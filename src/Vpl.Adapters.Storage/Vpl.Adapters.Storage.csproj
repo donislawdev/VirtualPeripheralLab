@@ -1,17 +1,16 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here. -->
+
+  <ItemGroup>
+    <!-- Reading only. Writing a scenario replaces character ranges inside the
+         original text, because no measured library preserves comments across a
+         round trip and scenarios live in other people's repositories. -->
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
-  </ItemGroup>
-
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
 
 </Project>

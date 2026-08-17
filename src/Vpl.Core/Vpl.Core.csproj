@@ -1,9 +1,7 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-  </PropertyGroup>
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+       This project declares no references of any kind, and that is the point: the
+       core depends on the runtime and on nothing else. A test holds that promise. -->
 
 </Project>
