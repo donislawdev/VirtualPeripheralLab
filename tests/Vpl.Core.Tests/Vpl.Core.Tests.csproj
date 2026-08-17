@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here. -->
+
+  <PropertyGroup>
+    <!-- xUnit.net v3 test projects are executables. The test host is the test
+         project itself, which is why no separate runner package is needed. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Microsoft.NET.Test.Sdk, xunit.runner.visualstudio and coverlet.collector are
+         deliberately absent. They belong to the older VSTest path, and the runner
+         is selected in global.json instead. Fewer dependencies, none of them stale. -->
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>
