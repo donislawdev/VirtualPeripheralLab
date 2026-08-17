@@ -1,0 +1,30 @@
+# Signature scenario: a pendrive on its way out.
+#
+# Comments like this one are the reason a scenario is never saved by serializing a
+# model. No measured library preserves them on a round trip, so the tool replaces
+# character ranges inside this very text instead.
+
+schemaVersion: 1
+
+meta:
+  name: dying-pendrive
+  description: rising latency, then write errors, then a read only medium
+
+device:
+  sizeBytes: 67108864
+  fileSystem: exFAT
+  removable: true
+
+timeline:
+  - on: { bytesWritten: 1000000 }
+    apply: latency
+    with:
+      delayMs: 250
+
+  - on: { bytesWritten: 4000000 }
+    apply: write-error
+    modifiers:
+      frequency: { oneIn: 5 }
+
+  - on: { bytesWritten: 8000000 }
+    apply: write-protect
