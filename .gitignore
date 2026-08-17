@@ -1,0 +1,48 @@
+# Virtual Peripheral Lab
+
+# Everything below lives WITHOUT HISTORY. Edits are irreversible, `git diff` does
+# not see them and `git add -A` will not stage them. Changes to these files must be
+# reported explicitly, because nothing else records them.
+
+# --- Internal documentation and project memory ---
+# Working material: competitor assessments, open risks, decisions in progress.
+docs/
+CLAUDE.md
+CHANGELOG-DEV.md
+
+# --- Internal tooling ---
+# The owner backs this directory up separately.
+# Future exception: a script invoked by CI must live in ci/ instead,
+# because tools/ does not exist in a fresh clone.
+tools/
+
+# --- Project files must never be excluded ---
+# This looks redundant and is not. A global ignore file outside this repository can
+# exclude *.csproj, and then the build files vanish from the repository without any
+# warning: the working tree still builds, a fresh clone does not. Rules in this file
+# take precedence over a global one, so the negation belongs here.
+# Measured 2026-08-17: both project files were silently excluded before this line.
+!*.csproj
+!*.slnx
+!*.props
+!*.targets
+
+# --- Local state and build artifacts ---
+# Stack chosen 2026-08-16: C# on .NET 10 LTS, WPF for the interface.
+[Bb]in/
+[Oo]bj/
+[Tt]est[Rr]esults/
+*.user
+*.log
+*.tmp
+.vs/
+.vscode/
+.idea/
+
+# --- Artifacts produced by the product itself ---
+# Virtual Peripheral Lab creates virtual device images. None of them belong in the
+# repository: they are large, generated, and often carry locally generated test data.
+*.vhd
+*.vhdx
+*.img
+*.iso

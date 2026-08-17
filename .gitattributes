@@ -1,0 +1,26 @@
+# Virtual Peripheral Lab
+#
+# Created together with the repository, not later. Without a single enforced line
+# ending style the same repository yields different bytes for different people,
+# which breaks every byte comparison - including the verbatim license text and
+# golden files used by guards.
+
+# Default: normalize to LF in the repository, keep native endings in the working tree.
+* text=auto
+
+# Files that must keep specific line endings regardless of platform.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sh  text eol=lf
+
+# Verbatim license text - never normalize, byte comparisons must match.
+LICENSE -text
+
+# Binaries and device images - never diff, never normalize.
+*.vhd  binary
+*.vhdx binary
+*.img  binary
+*.iso  binary
+*.png  binary
+*.ico  binary

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Vpl.Core/Vpl.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Vpl.Core.Tests/Vpl.Core.Tests.csproj" />
+  </Folder>
+</Solution>
