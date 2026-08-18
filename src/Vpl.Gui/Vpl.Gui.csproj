@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+       TargetFramework is the one exception and it is an override, not a repeat:
+       the interface needs the Windows desktop framework, which the shared value
+       deliberately does not carry so that the core stays platform neutral. -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>vpl-gui</AssemblyName>
+    <RootNamespace>Vpl.Gui</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

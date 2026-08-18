@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Override, not a repeat: these guards reach into the interface assembly, which
+         is built for the Windows desktop. Reading the real key tables beats parsing
+         the source with a regular expression, and the product is Windows only anyway. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The appearance guard reads the view FILES and needs nothing from here. The key
+         parity guard reads the real tables, which is why the reference exists. -->
+    <ProjectReference Include="..\..\src\Vpl.Gui\Vpl.Gui.csproj" />
+  </ItemGroup>
+
+</Project>

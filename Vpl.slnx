@@ -3,9 +3,11 @@
     <Project Path="src/Vpl.Adapters.Storage/Vpl.Adapters.Storage.csproj" />
     <Project Path="src/Vpl.Cli/Vpl.Cli.csproj" />
     <Project Path="src/Vpl.Core/Vpl.Core.csproj" />
+    <Project Path="src/Vpl.Gui/Vpl.Gui.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Vpl.Cli.Tests/Vpl.Cli.Tests.csproj" />
     <Project Path="tests/Vpl.Core.Tests/Vpl.Core.Tests.csproj" />
+    <Project Path="tests/Vpl.Gui.Tests/Vpl.Gui.Tests.csproj" />
   </Folder>
 </Solution>

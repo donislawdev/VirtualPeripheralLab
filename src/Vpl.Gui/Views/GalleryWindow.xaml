@@ -1,0 +1,49 @@
+<!--
+    The screen that shows every control in every state. Drift becomes visible on one
+    screenshot instead of being discovered after five screens.
+
+    Not a single design value is written here. Every colour, spacing, size and weight
+    is a name from Theme/Appearance.xaml, and the guard in Vpl.Gui.Tests reddens if
+    one of them turns into a number.
+
+    Text is not written here either. Every string is a key rendered through UiStrings,
+    because the interface is translated and a literal on a view cannot be.
+-->
+<Window
+    x:Class="Vpl.Gui.Views.GalleryWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{StaticResource SurfaceBase}"
+    SizeToContent="WidthAndHeight">
+
+    <StackPanel Margin="{StaticResource SpacingSection}">
+
+        <TextBlock
+            x:Name="Heading"
+            FontSize="{StaticResource TypeTitleSize}"
+            FontWeight="{StaticResource TypeWeightStrong}"
+            Margin="{StaticResource SpacingSnug}" />
+
+        <TextBlock
+            x:Name="Explanation"
+            Foreground="{StaticResource TextSecondary}"
+            Margin="{StaticResource SpacingSnug}" />
+
+        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
+            <Button x:Name="PreviewAction" Margin="{StaticResource SpacingTight}" />
+            <Button x:Name="CloseAction" Margin="{StaticResource SpacingTight}" />
+            <Button x:Name="DisabledAction" Margin="{StaticResource SpacingTight}" IsEnabled="False" />
+        </StackPanel>
+
+        <!-- Verdict row. Meaning never rides on colour alone: every entry carries a
+             shape and a label as well, because part of the audience does not separate
+             these hues and a textual surface carries no colour at all. -->
+        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
+            <TextBlock x:Name="VerdictPassedLabel" Foreground="{StaticResource VerdictPassed}" Margin="{StaticResource SpacingTight}" />
+            <TextBlock x:Name="VerdictFailedLabel" Foreground="{StaticResource VerdictFailed}" Margin="{StaticResource SpacingTight}" />
+            <TextBlock x:Name="VerdictBlockedLabel" Foreground="{StaticResource VerdictBlocked}" Margin="{StaticResource SpacingTight}" />
+            <TextBlock x:Name="VerdictNotApplicableLabel" Foreground="{StaticResource VerdictNotApplicable}" Margin="{StaticResource SpacingTight}" />
+        </StackPanel>
+
+    </StackPanel>
+</Window>
