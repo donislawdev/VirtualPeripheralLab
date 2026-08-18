@@ -1,3 +1,5 @@
+using Vpl.Core;
+
 namespace Vpl.Cli;
 
 /// <summary>
@@ -12,6 +14,11 @@ namespace Vpl.Cli;
 /// rather than the English half of one. The full mechanism - translation files with
 /// an identical set of keys, and a guard against literals - arrives with the first
 /// interface screen, which is where a second language first exists.
+///
+/// Exit code NAMES are deliberately absent from this catalogue. A name like
+/// FAULT_NOT_INJECTED is an identifier other people's pipelines match on, not prose,
+/// so it is derived from the enum rather than written here - the same reason fault
+/// names stay English in a translated interface.
 /// </remarks>
 internal static class Messages
 {
@@ -23,6 +30,20 @@ internal static class Messages
     public const string CommandFieldNotAllowed = "error.scenario.commandFieldNotAllowed";
     public const string UnresolvedIdentity = "error.target.unresolvedIdentity";
     public const string NotCreatedByThisRun = "error.target.notCreatedByThisRun";
+
+    public const string HelpSummary = "help.summary";
+    public const string HelpUsageHeading = "help.usage.heading";
+    public const string HelpUsageRun = "help.usage.run";
+    public const string HelpUsageHelp = "help.usage.help";
+    public const string HelpExitCodesHeading = "help.exitCodes.heading";
+
+    /// <summary>
+    /// The description key for one exit code. Built from the number rather than
+    /// from the member name, because the number is the part other people's CI
+    /// depends on and the part that must never be renamed.
+    /// </summary>
+    public static string ExitCodeDescription(ExitCode code) =>
+        $"help.exitCode.{(int)code}";
 
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
@@ -43,6 +64,47 @@ internal static class Messages
             "The target could not be resolved, so it cannot be proven to belong to this run.",
         [NotCreatedByThisRun] =
             "The target is not a virtual device created by this run. Point at a device the tool created.",
+
+        [HelpSummary] =
+            "vpl - create virtual storage devices, inject controlled faults, and prove how an "
+            + "application under test reacted.",
+        [HelpUsageHeading] =
+            "Usage:",
+        [HelpUsageRun] =
+            "vpl run <scenario-file>   Run a scenario and report what it proved.",
+        [HelpUsageHelp] =
+            "vpl --help                Show this help.",
+        [HelpExitCodesHeading] =
+            "Exit codes:",
+
+        ["help.exitCode.0"] =
+            "The run succeeded and no assertion failed. Warnings also end here.",
+        ["help.exitCode.1"] =
+            "A tool failure that cannot be attributed anywhere else.",
+        ["help.exitCode.2"] =
+            "Bad invocation syntax or an unknown flag.",
+        ["help.exitCode.3"] =
+            "The scenario is malformed: bad syntax, unknown fault or rule name.",
+        ["help.exitCode.4"] =
+            "The scenario is well formed but cannot be carried out.",
+        ["help.exitCode.5"] =
+            "Writing a report failed, or the tool lacks access to its own files.",
+        ["help.exitCode.6"] =
+            "The file comes from a newer schema version than this binary understands.",
+        ["help.exitCode.10"] =
+            "A rule raised to an assertion was broken. This is the domain code.",
+        ["help.exitCode.11"] =
+            "Nothing could be judged: missing rights, or an observation surface out of reach.",
+        ["help.exitCode.12"] =
+            "The fault could not be injected, so the run proved nothing.",
+        ["help.exitCode.20"] =
+            "The chosen target is not a virtual device created by this tool.",
+        ["help.exitCode.21"] =
+            "A repro file carries a command, the session is non-interactive and no consent was given.",
+        ["help.exitCode.130"] =
+            "Interrupted by the user.",
+        ["help.exitCode.143"] =
+            "Terminated by the operating system.",
     };
 
     /// <summary>

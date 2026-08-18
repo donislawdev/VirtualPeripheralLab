@@ -18,12 +18,22 @@ namespace Vpl.Cli;
 ///
 /// Channels are separated and that separation is contract. Machine readable data
 /// goes to standard output, everything a person reads goes to standard error, so a
-/// pipeline can consume one without the other.
+/// pipeline can consume one without the other. Help is the one deliberate exception
+/// and not a hole in the rule: it is the requested result of a successful run, so it
+/// is data on standard output rather than a note about a run that went wrong.
 /// </remarks>
 internal static class Program
 {
     private static int Main(string[] args)
     {
+        // Checked before anything else. Asking for help is a success, so it must not
+        // fall through into the branch that reports a badly written invocation.
+        if (IsHelpRequest(args))
+        {
+            Help.WriteTo(Console.Out);
+            return (int)ExitCode.Ok;
+        }
+
         if (args.Length < 2 || !string.Equals(args[0], "run", StringComparison.Ordinal))
         {
             Console.Error.WriteLine(Messages.Render(Messages.UsageMissingScenario));
@@ -94,6 +104,15 @@ internal static class Program
 
         return (int)code;
     }
+
+    /// <summary>
+    /// The three ways a person asks for help: either flag, or the tool with nothing
+    /// after it. All three are the documented set, and none of them is an error.
+    /// </summary>
+    private static bool IsHelpRequest(string[] args) =>
+        args.Length == 0
+        || string.Equals(args[0], "-h", StringComparison.Ordinal)
+        || string.Equals(args[0], "--help", StringComparison.Ordinal);
 
     /// <summary>
     /// Rules in the verdict catalogue. Every one of them is unjudgeable while nothing
