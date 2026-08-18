@@ -24,6 +24,7 @@ internal static class Help
         output.WriteLine();
         output.WriteLine(Messages.Render(Messages.HelpUsageHeading));
         output.WriteLine("  " + Messages.Render(Messages.HelpUsageRun));
+        output.WriteLine("  " + Messages.Render(Messages.HelpUsageDevicePreview));
         output.WriteLine("  " + Messages.Render(Messages.HelpUsageHelp));
         output.WriteLine();
         output.WriteLine(Messages.Render(Messages.HelpExitCodesHeading));

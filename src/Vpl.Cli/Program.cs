@@ -1,5 +1,6 @@
 using Vpl.Adapters.Storage;
 using Vpl.Core;
+using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 
@@ -32,6 +33,16 @@ internal static class Program
         {
             Help.WriteTo(Console.Out);
             return (int)ExitCode.Ok;
+        }
+
+        // The device preview answers "what will this device be" without creating
+        // anything. Removability has to be judgeable without starting a device, or
+        // the user finds out from a result instead of from the plan.
+        if (args.Length >= 3
+            && string.Equals(args[0], "device", StringComparison.Ordinal)
+            && string.Equals(args[1], "preview", StringComparison.Ordinal))
+        {
+            return PreviewDevice(args[2]);
         }
 
         if (args.Length < 2 || !string.Equals(args[0], "run", StringComparison.Ordinal))
@@ -104,6 +115,120 @@ internal static class Program
 
         return (int)code;
     }
+
+    /// <summary>
+    /// Shows what a device described by a scenario WILL be, creating nothing.
+    /// </summary>
+    /// <remarks>
+    /// The preview exists because one property refuses to stay a detail: removability
+    /// decides whether the operating system keeps write caching on, which decides how
+    /// the unflushed-write-cache fault behaves. That is one dependency and not two
+    /// switches, and the plan has to say so before the run rather than after it.
+    /// </remarks>
+    private static int PreviewDevice(string path)
+    {
+        if (!File.Exists(path))
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.ScenarioFileNotFound, path));
+            return (int)ExitCode.Config;
+        }
+
+        string text;
+        try
+        {
+            text = File.ReadAllText(path);
+        }
+        catch (IOException) { return (int)ExitCode.Io; }
+        catch (UnauthorizedAccessException) { return (int)ExitCode.Io; }
+
+        DocumentNode? document = YamlScenarioReader.TryRead(text);
+        if (document is null)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.ScenarioNotParseable, path));
+            return (int)ExitCode.Config;
+        }
+
+        // The shape guard runs before anything gives the document meaning here too.
+        // A preview that skipped it would read a scenario the run would refuse.
+        ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(document);
+        if (!shape.IsAccepted)
+        {
+            Console.Error.WriteLine(
+                Messages.Render(Messages.CommandFieldNotAllowed, shape.OffendingField ?? string.Empty));
+            return (int)shape.ExitCode;
+        }
+
+        DeviceReadResult read = DeviceSection.Read(document);
+        if (read.IsMissing)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.DeviceSectionMissing));
+            return (int)ExitCode.Config;
+        }
+
+        if (!read.IsAccepted)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.DeviceFieldNotUnderstood,
+                read.OffendingField ?? string.Empty,
+                read.OffendingValue ?? string.Empty));
+            return (int)ExitCode.Config;
+        }
+
+        DeviceProperties device = read.Properties!;
+        WriteDevicePreview(device);
+
+        // The dependency is prose because it is a warning about consequence, not a
+        // field of the plan. It goes to the diagnostic channel so a pipeline reading
+        // the plan is not handed a sentence in the middle of its data.
+        // Only when the scenario actually said so. Unknown stays silent rather than
+        // warning about a dependency nobody asked for.
+        if (device.WriteCachingDisabled == true)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.RemovableDisablesWriteCaching));
+        }
+
+        if (device.ReportsFalseCapacity)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.DeviceReportsFalseCapacity));
+        }
+
+        return (int)ExitCode.Ok;
+    }
+
+    private static void WriteDevicePreview(DeviceProperties device)
+    {
+        // Hand written for the same reason the run report is: the output format is a
+        // public contract with its own schema version and it does not exist yet.
+        //
+        // A property the scenario did not state is printed as null and listed under
+        // unspecified. It is NOT filled in with a default - the format contract does
+        // not say which of these fields are mandatory, so any default here would be
+        // this tool quietly writing a contract nobody agreed to.
+        Console.Out.WriteLine("{");
+        Console.Out.WriteLine($"  \"sizeBytes\": {Number(device.SizeBytes)},");
+        Console.Out.WriteLine($"  \"reportedSizeBytes\": {Number(device.ReportedSizeBytes)},");
+        Console.Out.WriteLine($"  \"sectorSize\": {Quoted(device.SectorSize?.ToScenarioValue())},");
+        Console.Out.WriteLine($"  \"logicalSectorBytes\": {Number(device.SectorSize?.LogicalBytes())},");
+        Console.Out.WriteLine($"  \"physicalSectorBytes\": {Number(device.SectorSize?.PhysicalBytes())},");
+        Console.Out.WriteLine($"  \"fileSystem\": {Quoted(device.FileSystem)},");
+        Console.Out.WriteLine($"  \"removable\": {Flag(device.Removable)},");
+        Console.Out.WriteLine($"  \"volumeLabel\": {Quoted(device.VolumeLabel)},");
+        Console.Out.WriteLine($"  \"vendor\": \"{device.Vendor}\",");
+        Console.Out.WriteLine($"  \"product\": \"{device.Product}\",");
+        Console.Out.WriteLine($"  \"revision\": \"{device.Revision}\",");
+        Console.Out.WriteLine($"  \"writeCachingDisabled\": {Flag(device.WriteCachingDisabled)},");
+        Console.Out.WriteLine($"  \"reportsFalseCapacity\": {Lower(device.ReportsFalseCapacity)},");
+        Console.Out.WriteLine($"  \"unspecified\": [{string.Join(", ", device.UnspecifiedProperties.Select(Quoted))}]");
+        Console.Out.WriteLine("}");
+    }
+
+    private static string Number(long? value) => value?.ToString(null as IFormatProvider) ?? "null";
+
+    private static string Flag(bool? value) => value is null ? "null" : Lower(value.Value);
+
+    private static string Lower(bool value) => value ? "true" : "false";
+
+    private static string Quoted(string? value) => value is null ? "null" : $"\"{value}\"";
 
     /// <summary>
     /// The three ways a person asks for help: either flag, or the tool with nothing

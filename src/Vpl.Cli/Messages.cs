@@ -36,6 +36,11 @@ internal static class Messages
     public const string HelpUsageRun = "help.usage.run";
     public const string HelpUsageHelp = "help.usage.help";
     public const string HelpExitCodesHeading = "help.exitCodes.heading";
+    public const string HelpUsageDevicePreview = "help.usage.devicePreview";
+    public const string DeviceSectionMissing = "error.device.sectionMissing";
+    public const string DeviceFieldNotUnderstood = "error.device.fieldNotUnderstood";
+    public const string RemovableDisablesWriteCaching = "device.removableDisablesWriteCaching";
+    public const string DeviceReportsFalseCapacity = "device.reportsFalseCapacity";
 
     /// <summary>
     /// The description key for one exit code. Built from the number rather than
@@ -76,6 +81,20 @@ internal static class Messages
             "vpl --help                Show this help.",
         [HelpExitCodesHeading] =
             "Exit codes:",
+        [HelpUsageDevicePreview] =
+            "vpl device preview <scenario-file>   Show what the device will be, creating nothing.",
+        [DeviceSectionMissing] =
+            "The scenario has no 'device' section, so there is no device to preview.",
+        [DeviceFieldNotUnderstood] =
+            "Field 'device.{0}' is not understood: '{1}'. Correct the scenario. "
+            + "Leaving the field out is allowed - the preview then reports it as unspecified.",
+        [RemovableDisablesWriteCaching] =
+            "This device is removable, so the system keeps write caching off for it. "
+            + "Removability and write caching are one dependency, not two switches, and this "
+            + "changes how the unflushed-write-cache fault behaves.",
+        [DeviceReportsFalseCapacity] =
+            "This device reports a capacity different from the one it has. Writes past the real "
+            + "end will be accepted and lost.",
 
         ["help.exitCode.0"] =
             "The run succeeded and no assertion failed. Warnings also end here.",

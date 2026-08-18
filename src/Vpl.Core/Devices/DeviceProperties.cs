@@ -1,0 +1,166 @@
+namespace Vpl.Core.Devices;
+
+/// <summary>
+/// Everything a virtual device is from the moment it is created, held in one place.
+/// </summary>
+/// <remarks>
+/// This record is the single source of truth for device identity. The adapter
+/// derives its protocol answers from here and never the other way round, and never
+/// in parallel - a second place holding the same fact drifts from the first one
+/// within weeks.
+///
+/// A trap worth naming before someone falls into it: removability LOOKS like an
+/// adapter concern, because on the wire it is one bit in one protocol answer. It is
+/// not. It is a property of the device, written in the scenario, and it has to be
+/// judgeable WITHOUT starting anything - otherwise the plan preview cannot show it,
+/// and the user discovers it from the result instead.
+///
+/// These are device properties, not faults. The difference is the line the whole
+/// fault catalogue stands on: a property exists from the beginning, a fault happens
+/// in time and has a trigger. The same observable situation can be either one, and
+/// for the application under test they are not the same thing.
+/// </remarks>
+public sealed record DeviceProperties
+{
+    // Every property is optional, and that is a deliberate reading of a contract that
+    // does not say otherwise. The format document lists the device fields WITHOUT a
+    // mandatory column - the column exists for scenario metadata and not here - so
+    // nothing in the contract makes any of them required. Treating them as optional is
+    // the safe direction: widening a contract later is safe, narrowing it is breaking.
+    //
+    // The consequence is that a property can be ABSENT, and absent is not the same as
+    // false or as zero. A preview that printed a default here would be inventing a
+    // contract nobody wrote, and would do it in the one place the user trusts to tell
+    // them what the device will be.
+
+    /// <summary>Real capacity, when the scenario states one.</summary>
+    public long? SizeBytes { get; init; }
+
+    /// <summary>
+    /// Sector size as the scenario spells it: one of a closed vocabulary rather than
+    /// a plain number. Absent when the scenario does not say.
+    /// </summary>
+    public SectorSizeKind? SectorSize { get; init; }
+
+    /// <summary>File system the device is created with, when the scenario states one.</summary>
+    public string? FileSystem { get; init; }
+
+    /// <summary>Removable medium rather than a fixed disk, when the scenario states it.</summary>
+    public bool? Removable { get; init; }
+
+    /// <summary>Volume label, when the scenario asks for one.</summary>
+    public string? VolumeLabel { get; init; }
+
+    /// <summary>
+    /// Capacity the device REPORTS, when the scenario asks for one different from the
+    /// real capacity. Absent means the device reports what it has.
+    /// </summary>
+    public long? DeclaredSizeBytes { get; init; }
+
+    // Identity. The scenario contract carries no fields for these yet, so they are
+    // the tool's own and live here rather than being invented inside the adapter.
+    public string Vendor { get; init; } = "VPL";
+    public string Product { get; init; } = "VirtualDevice";
+    public string Revision { get; init; } = "0001";
+    public string? Serial { get; init; }
+
+    /// <summary>
+    /// Whether the operating system will keep write caching off for this device.
+    /// </summary>
+    /// <remarks>
+    /// Measured, not assumed: Windows picks the quick removal policy for removable
+    /// media, and that policy disables write caching. Removability and write caching
+    /// are therefore ONE dependency, not two independent switches.
+    ///
+    /// The consequence reaches the user directly. Changing removable in a scenario
+    /// changes how the unflushed-write-cache fault behaves, so the plan preview has
+    /// to say this out loud rather than let it be discovered from a result.
+    /// </remarks>
+    /// Absent when the scenario does not say whether the device is removable - and
+    /// absent is the honest answer there, because guessing would hide the dependency
+    /// rather than show it.
+    public bool? WriteCachingDisabled => Removable;
+
+    /// <summary>Capacity the device reports, which is the real one unless the scenario says otherwise.</summary>
+    public long? ReportedSizeBytes => DeclaredSizeBytes ?? SizeBytes;
+
+    /// <summary>True when the device lies about its capacity.</summary>
+    public bool ReportsFalseCapacity => DeclaredSizeBytes is not null && DeclaredSizeBytes != SizeBytes;
+
+    /// <summary>Names every property the scenario left unsaid, so the preview can list them.</summary>
+    public IReadOnlyList<string> UnspecifiedProperties
+    {
+        get
+        {
+            var missing = new List<string>();
+            if (SizeBytes is null) missing.Add("sizeBytes");
+            if (SectorSize is null) missing.Add("sectorSize");
+            if (FileSystem is null) missing.Add("fileSystem");
+            if (Removable is null) missing.Add("removable");
+            return missing;
+        }
+    }
+}
+
+/// <summary>
+/// The closed vocabulary the scenario uses for sector size.
+/// </summary>
+/// <remarks>
+/// Not an integer, because two of the three values are not numbers. The contract
+/// lists 512, 512e and 4Kn and does not spell out what the last two mean, so the
+/// logical and physical sizes below carry the industry meaning: 512e reports 512
+/// byte logical sectors over 4096 byte physical ones, 4Kn reports 4096 for both.
+/// Stated here rather than assumed silently, because a wrong reading here produces
+/// a device that looks right and misaligns every write.
+/// </remarks>
+public enum SectorSizeKind
+{
+    /// <summary>512 byte logical and physical sectors.</summary>
+    Native512,
+
+    /// <summary>512 byte logical sectors emulated over 4096 byte physical ones.</summary>
+    Emulated512,
+
+    /// <summary>4096 byte logical and physical sectors.</summary>
+    Native4K,
+}
+
+/// <summary>Turns the sector size vocabulary into the two numbers a device needs.</summary>
+public static class SectorSizes
+{
+    /// <summary>The value a scenario writes, exactly as the contract spells it.</summary>
+    public static string ToScenarioValue(this SectorSizeKind kind) => kind switch
+    {
+        SectorSizeKind.Native512 => "512",
+        SectorSizeKind.Emulated512 => "512e",
+        SectorSizeKind.Native4K => "4Kn",
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>Sector size the operating system addresses the device with.</summary>
+    public static int LogicalBytes(this SectorSizeKind kind) => kind switch
+    {
+        SectorSizeKind.Native512 => 512,
+        SectorSizeKind.Emulated512 => 512,
+        SectorSizeKind.Native4K => 4096,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>Sector size the medium really uses underneath.</summary>
+    public static int PhysicalBytes(this SectorSizeKind kind) => kind switch
+    {
+        SectorSizeKind.Native512 => 512,
+        SectorSizeKind.Emulated512 => 4096,
+        SectorSizeKind.Native4K => 4096,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+
+    /// <summary>Reads the vocabulary value, returning null for anything outside it.</summary>
+    public static SectorSizeKind? TryParse(string? value) => value switch
+    {
+        "512" => SectorSizeKind.Native512,
+        "512e" => SectorSizeKind.Emulated512,
+        "4Kn" => SectorSizeKind.Native4K,
+        _ => null,
+    };
+}

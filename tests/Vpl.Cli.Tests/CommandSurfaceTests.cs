@@ -98,6 +98,79 @@ public sealed class CommandSurfaceTests
     }
 
     [Fact]
+    public void DevicePreview_SucceedsAndPutsThePlanOnTheDataChannel()
+    {
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        Assert.Equal((int)ExitCode.Ok, result.ExitCode);
+        Assert.Contains("\"removable\": true", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DevicePreview_NamesWhatTheScenarioLeftUnsaidInsteadOfInventingIt()
+    {
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        // The library scenario states no sectorSize. The preview must say so rather
+        // than print a plausible number - the format contract does not make the field
+        // mandatory, so any default here would be invented contract.
+        Assert.Contains("\"sectorSize\": null", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"unspecified\": [\"sectorSize\"]", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DevicePreview_SaysOutLoudThatRemovabilityDecidesWriteCaching()
+    {
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        Assert.Contains("write caching", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("unflushed-write-cache", result.StandardError, StringComparison.Ordinal);
+
+        // The warning is prose and must not leak into the data a pipeline reads.
+        Assert.DoesNotContain("write caching", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DevicePreview_CreatesNothing()
+    {
+        // The preview exists to answer "what will this device be" without starting
+        // anything. Nothing it does may leave a device behind.
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        Assert.Equal((int)ExitCode.Ok, result.ExitCode);
+        Assert.DoesNotContain("created", result.StandardError, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DevicePreview_OnAScenarioCarryingACommandField_IsRefusedLikeARun()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "vpl-preview-guard.yaml");
+        File.WriteAllLines(path, ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "command: calc.exe"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
+
+            // The shape guard runs on every path that reads a scenario, not only on run.
+            // A preview that skipped it would read a scenario the run would refuse.
+            Assert.Equal((int)ExitCode.Config, result.ExitCode);
+            Assert.Equal(string.Empty, result.StandardOutput);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Help_ListsTheDevicePreviewCommand()
+    {
+        CommandResult result = CommandRunner.Run("--help");
+
+        // Every command the tool accepts is in the help and the other way round.
+        Assert.Contains("device preview", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BadInvocation_WritesNothingAtAllToTheDataChannel()
     {
         CommandResult result = CommandRunner.Run("frobnicate");
