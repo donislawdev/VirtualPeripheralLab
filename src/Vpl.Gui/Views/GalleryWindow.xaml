@@ -8,6 +8,10 @@
 
     Text is not written here either. Every string is a key rendered through UiStrings,
     because the interface is translated and a literal on a view cannot be.
+
+    Hover and pressed are absent from this list on purpose: they cannot be held still
+    for a screenshot without driving the pointer, so they belong to the part of the
+    rule that needs a person rather than the part a picture answers.
 -->
 <Window
     x:Class="Vpl.Gui.Views.GalleryWindow"
@@ -29,21 +33,77 @@
             Foreground="{StaticResource TextSecondary}"
             Margin="{StaticResource SpacingSnug}" />
 
+        <!-- BUTTONS in every state a still picture can hold. -->
+        <TextBlock x:Name="ButtonsCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <Button x:Name="PreviewAction" Margin="{StaticResource SpacingTight}" />
-            <Button x:Name="CloseAction" Margin="{StaticResource SpacingTight}" />
-            <Button x:Name="DisabledAction" Margin="{StaticResource SpacingTight}" IsEnabled="False" />
+            <Button x:Name="ButtonNormal" Margin="{StaticResource SpacingTight}" />
+            <Button x:Name="ButtonDisabled" Margin="{StaticResource SpacingTight}" IsEnabled="False" />
+            <Button x:Name="ButtonEmpty" Margin="{StaticResource SpacingTight}" />
+            <Button x:Name="ButtonOverlong" Margin="{StaticResource SpacingTight}" />
         </StackPanel>
 
-        <!-- Verdict row. Meaning never rides on colour alone: every entry carries a
-             shape and a label as well, because part of the audience does not separate
-             these hues and a textual surface carries no colour at all. -->
-        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <TextBlock x:Name="VerdictPassedLabel" Foreground="{StaticResource VerdictPassed}" Margin="{StaticResource SpacingTight}" />
-            <TextBlock x:Name="VerdictFailedLabel" Foreground="{StaticResource VerdictFailed}" Margin="{StaticResource SpacingTight}" />
-            <TextBlock x:Name="VerdictBlockedLabel" Foreground="{StaticResource VerdictBlocked}" Margin="{StaticResource SpacingTight}" />
-            <TextBlock x:Name="VerdictNotApplicableLabel" Foreground="{StaticResource VerdictNotApplicable}" Margin="{StaticResource SpacingTight}" />
+        <!-- TEXT at every step of the closed typography scale. -->
+        <TextBlock x:Name="TypeCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <StackPanel Margin="{StaticResource SpacingSnug}">
+            <TextBlock x:Name="TypeDisplaySample" FontSize="{StaticResource TypeDisplaySize}"
+                       FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+            <TextBlock x:Name="TypeTitleSample" FontSize="{StaticResource TypeTitleSize}"
+                       FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+            <TextBlock x:Name="TypeBodySample" Margin="{StaticResource SpacingTight}" />
+            <TextBlock x:Name="TypeCaptionSample" FontSize="{StaticResource TypeCaptionSize}"
+                       Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingTight}" />
+            <TextBlock x:Name="TypeDisabledSample" Foreground="{StaticResource TextDisabled}"
+                       Margin="{StaticResource SpacingTight}" />
         </StackPanel>
+
+        <!-- VERDICTS. Meaning never rides on colour alone: each one carries a shape and
+             a written label as well, because part of the audience does not separate
+             these hues and a textual surface carries no colour at all. -->
+        <TextBlock x:Name="VerdictsCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+                <TextBlock x:Name="VerdictPassedMark" Foreground="{StaticResource VerdictPassed}"
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                <TextBlock x:Name="VerdictPassedLabel" Foreground="{StaticResource VerdictPassed}"
+                           Margin="{StaticResource SpacingTight}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+                <TextBlock x:Name="VerdictFailedMark" Foreground="{StaticResource VerdictFailed}"
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                <TextBlock x:Name="VerdictFailedLabel" Foreground="{StaticResource VerdictFailed}"
+                           Margin="{StaticResource SpacingTight}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+                <TextBlock x:Name="VerdictBlockedMark" Foreground="{StaticResource VerdictBlocked}"
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                <TextBlock x:Name="VerdictBlockedLabel" Foreground="{StaticResource VerdictBlocked}"
+                           Margin="{StaticResource SpacingTight}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+                <TextBlock x:Name="VerdictNotApplicableMark" Foreground="{StaticResource VerdictNotApplicable}"
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                <TextBlock x:Name="VerdictNotApplicableLabel" Foreground="{StaticResource VerdictNotApplicable}"
+                           Margin="{StaticResource SpacingTight}" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- THE LONGEST TRANSLATION the project allows. A control that comes apart on a
+             longer string is the commonest visual fault there is, and it is never
+             visible on a screen in the author's own language. -->
+        <TextBlock x:Name="LongestCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <Border Background="{StaticResource SurfaceRaised}"
+                BorderBrush="{StaticResource StrokeSubtle}"
+                BorderThickness="{StaticResource StrokeHairline}"
+                CornerRadius="{StaticResource RadiusSurface}"
+                Padding="{StaticResource SpacingBase}"
+                Margin="{StaticResource SpacingSnug}"
+                MaxWidth="{StaticResource WidthReadingColumn}">
+            <TextBlock x:Name="LongestSample" />
+        </Border>
 
     </StackPanel>
 </Window>

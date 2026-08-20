@@ -99,6 +99,18 @@
     <Thickness x:Key="StrokeHairline">1</Thickness>
     <Thickness x:Key="StrokeFocus">2</Thickness>
 
+    <!-- The one width in this file, and it needs its justification stated because a
+         dictionary that grows by a value per screen is an open scale wearing a closed
+         scale's clothes.
+
+         WHY THE EXISTING NAMES DID NOT DO: every other value here is a spacing step or
+         a type step, and neither answers "how wide before prose stops being readable".
+         That limit is a property of reading rather than of layout - it does not scale
+         with the spacing scale, and hanging it off one would tie two unrelated things
+         together. It is a maximum, never a fixed size: the layout still computes, and
+         hard geometry is what section 2.1 forbids. -->
+    <sys:Double x:Key="WidthReadingColumn">560</sys:Double>
+
     <sys:Double x:Key="OpacityDisabled">0.45</sys:Double>
     <sys:Double x:Key="OpacityFull">1</sys:Double>
 
@@ -153,6 +165,18 @@
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
+    <!-- The button carries its own template rather than only setters, and that is a
+         MEASURED necessity rather than thoroughness.
+
+         Measured 2026-08-18 by looking at a screenshot: with setters alone, a disabled
+         button came out WHITE next to two dark siblings. The stock template answers
+         IsEnabled=False with a trigger of its own that swaps the background for a system
+         brush, and a Setter on the control cannot outrank a trigger inside the template
+         it is handed to. The value was set, and it did not reach the pixel.
+
+         That is exactly the failure rule 13 section 8 exists to catch: a control must
+         look like its nearest sibling, and nothing but a live screenshot was going to
+         say that it did not. -->
     <Style TargetType="Button">
         <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
@@ -161,6 +185,32 @@
         <Setter Property="Padding" Value="{StaticResource SpacingBase}" />
         <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shell"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource SurfaceSunken}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
+                            <Setter Property="Foreground" Value="{StaticResource TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
 </ResourceDictionary>
