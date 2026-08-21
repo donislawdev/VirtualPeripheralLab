@@ -18,6 +18,20 @@ namespace Vpl.Gui.Views;
 /// </remarks>
 public partial class GalleryWindow : Window
 {
+    /// <summary>
+    /// Dark chrome, asked for at the first moment the window manager can hear it.
+    /// </summary>
+    /// <remarks>
+    /// Here rather than in the constructor because the window has no handle until its source
+    /// is initialised, and the call is made against a handle. One step earlier it succeeds and
+    /// does nothing, which is the quietest way for this to go wrong.
+    /// </remarks>
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        TitleBar.Darken(this);
+    }
+
     public GalleryWindow()
     {
         InitializeComponent();
