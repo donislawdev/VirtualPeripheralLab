@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+
+       This project guards the boundary BETWEEN the two surfaces, so it belongs to
+       neither. Folding it into the command line tests would have been cheaper by a
+       project file, and would have left a suite named after one surface reaching
+       into the other - which is the shape that makes a guard hard to find later. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The command line tool is referenced so its executable lands next to these
+         tests and can be asked what it recognises. No reference to the interface
+         project exists or is needed: the screen side is checked by looking for view
+         FILES, which needs no desktop framework and keeps this suite platform
+         neutral like the core. -->
+    <ProjectReference Include="..\..\src\Vpl.Cli\Vpl.Cli.csproj" />
+    <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

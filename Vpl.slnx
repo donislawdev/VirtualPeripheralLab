@@ -9,5 +9,6 @@
     <Project Path="tests/Vpl.Cli.Tests/Vpl.Cli.Tests.csproj" />
     <Project Path="tests/Vpl.Core.Tests/Vpl.Core.Tests.csproj" />
     <Project Path="tests/Vpl.Gui.Tests/Vpl.Gui.Tests.csproj" />
+    <Project Path="tests/Vpl.Parity.Tests/Vpl.Parity.Tests.csproj" />
   </Folder>
 </Solution>
