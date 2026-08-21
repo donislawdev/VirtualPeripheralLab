@@ -73,6 +73,30 @@
     <Thickness x:Key="SpacingLoose">16</Thickness>
     <Thickness x:Key="SpacingSection">24</Thickness>
 
+    <!-- TWO DIRECTIONAL STEPS, and section 8 says a value added here has to say why the
+         existing ones did not do. They did not, and the reason is structural rather than
+         a matter of taste.
+
+         Every step above is a UNIFORM thickness. A uniform thickness cannot express "put
+         space BETWEEN siblings without indenting the first one from its container", because
+         the same number does both jobs at once. Nesting one panel inside another therefore
+         adds the two together on the left, and the screen ends up with several left edges
+         where it should have one.
+
+         MEASURED on the control gallery, 2026-08-21: four of them. Captions landed at 8, the
+         buttons and type samples at 12, the verdict labels at 16, and the reading column
+         floated in the middle of the window because a MaxWidth under the default stretch
+         centres what it limits.
+
+         The cleaner answer does not exist here: StackPanel.Spacing was checked against this
+         runtime and is absent, so the gap has to live on the children.
+
+         These two are not a new scale. They carry the SAME numbers as SpacingTight and
+         SpacingSnug and only spend them on one axis, so nothing new becomes expressible - a
+         session wanting seven still cannot have it. -->
+    <Thickness x:Key="SpacingStackTight">0,4,0,4</Thickness>
+    <Thickness x:Key="SpacingInlineSnug">0,0,8,0</Thickness>
+
     <!-- ================================================================
          TYPOGRAPHY - fixed size and weight PAIRS, not two free axes.
          Nothing below TypeCaption exists, and that floor is the readability
@@ -97,7 +121,16 @@
     <CornerRadius x:Key="RadiusSurface">8</CornerRadius>
 
     <Thickness x:Key="StrokeHairline">1</Thickness>
-    <Thickness x:Key="StrokeFocus">2</Thickness>
+
+    <!-- A DOUBLE RATHER THAN A THICKNESS, changed 2026-08-21, and the old type was the reason
+         this value sat unused while the number it holds was spelled out by hand a few lines
+         below. Shape outlines take a stroke WIDTH, which is a single number, and a Thickness
+         cannot be handed to one - so the focus visual wrote 2 into the markup and the
+         dictionary kept a second copy of the same 2 that nothing could reach.
+
+         Two copies of one number in the one file whose whole purpose is that a value lives in
+         exactly one place. -->
+    <sys:Double x:Key="StrokeFocus">2</sys:Double>
 
     <!-- The one width in this file, and it needs its justification stated because a
          dictionary that grows by a value per screen is an open scale wearing a closed
@@ -132,7 +165,7 @@
                 <ControlTemplate>
                     <Rectangle
                         Stroke="{StaticResource AccentBase}"
-                        StrokeThickness="2"
+                        StrokeThickness="{StaticResource StrokeFocus}"
                         SnapsToDevicePixels="True" />
                 </ControlTemplate>
             </Setter.Value>

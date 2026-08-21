@@ -1,17 +1,27 @@
 <!--
-    The screen that shows every control in every state. Drift becomes visible on one
-    screenshot instead of being discovered after five screens.
+    The screen that shows every control in every state. Drift becomes visible on one screenshot
+    instead of being discovered after five screens.
 
-    Not a single design value is written here. Every colour, spacing, size and weight
-    is a name from Theme/Appearance.xaml, and the guard in Vpl.Gui.Tests reddens if
-    one of them turns into a number.
+    Not a single design value is written here. Every colour, spacing, size and weight is a name
+    from Theme/Appearance.xaml, and two guards in Vpl.Gui.Tests redden if one of them turns into
+    a number, or into a name that is not ours.
 
-    Text is not written here either. Every string is a key rendered through UiStrings,
-    because the interface is translated and a literal on a view cannot be.
+    Text is not written here either. Every string is a key rendered through UiStrings, because
+    the interface is translated and a literal on a view cannot be.
 
-    Hover and pressed are absent from this list on purpose: they cannot be held still
-    for a screenshot without driving the pointer, so they belong to the part of the
-    rule that needs a person rather than the part a picture answers.
+    ONE LEFT EDGE, and the two directional spacings are what buy it. A uniform margin on a
+    nested panel adds to the margin of the panel around it, so every level of nesting pushed its
+    contents further right - measured 2026-08-21 as four different left edges on this one
+    screen. Containers now carry the margin and their children spend theirs on one axis only.
+
+    AutomationId, not AutomationProperties.Name. The id is a stable technical handle that does
+    not change when the language does, which is what a probe needs to find a control by. Name is
+    text a person is read out loud, so it would be a translation key rather than a literal, and
+    nothing asks for it yet.
+
+    Hover and pressed are absent from this list on purpose: they cannot be held still for a
+    screenshot without driving the pointer, so they belong to the part of the rule that needs a
+    person rather than the part a picture answers.
 -->
 <Window
     x:Class="Vpl.Gui.Views.GalleryWindow"
@@ -37,10 +47,14 @@
         <TextBlock x:Name="ButtonsCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <Button x:Name="ButtonNormal" Margin="{StaticResource SpacingTight}" />
-            <Button x:Name="ButtonDisabled" Margin="{StaticResource SpacingTight}" IsEnabled="False" />
-            <Button x:Name="ButtonEmpty" Margin="{StaticResource SpacingTight}" />
-            <Button x:Name="ButtonOverlong" Margin="{StaticResource SpacingTight}" />
+            <Button x:Name="ButtonNormal" AutomationProperties.AutomationId="buttonNormal"
+                    Margin="{StaticResource SpacingInlineSnug}" />
+            <Button x:Name="ButtonDisabled" AutomationProperties.AutomationId="buttonDisabled"
+                    Margin="{StaticResource SpacingInlineSnug}" IsEnabled="False" />
+            <Button x:Name="ButtonEmpty" AutomationProperties.AutomationId="buttonEmpty"
+                    Margin="{StaticResource SpacingInlineSnug}" />
+            <Button x:Name="ButtonOverlong" AutomationProperties.AutomationId="buttonOverlong"
+                    Margin="{StaticResource SpacingInlineSnug}" />
         </StackPanel>
 
         <!-- TEXT at every step of the closed typography scale. -->
@@ -48,14 +62,14 @@
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <StackPanel Margin="{StaticResource SpacingSnug}">
             <TextBlock x:Name="TypeDisplaySample" FontSize="{StaticResource TypeDisplaySize}"
-                       FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                       FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingStackTight}" />
             <TextBlock x:Name="TypeTitleSample" FontSize="{StaticResource TypeTitleSize}"
-                       FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
-            <TextBlock x:Name="TypeBodySample" Margin="{StaticResource SpacingTight}" />
+                       FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingStackTight}" />
+            <TextBlock x:Name="TypeBodySample" Margin="{StaticResource SpacingStackTight}" />
             <TextBlock x:Name="TypeCaptionSample" FontSize="{StaticResource TypeCaptionSize}"
-                       Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingTight}" />
+                       Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingStackTight}" />
             <TextBlock x:Name="TypeDisabledSample" Foreground="{StaticResource TextDisabled}"
-                       Margin="{StaticResource SpacingTight}" />
+                       Margin="{StaticResource SpacingStackTight}" />
         </StackPanel>
 
         <!-- VERDICTS. Meaning never rides on colour alone: each one carries a shape and
@@ -64,35 +78,39 @@
         <TextBlock x:Name="VerdictsCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
                 <TextBlock x:Name="VerdictPassedMark" Foreground="{StaticResource VerdictPassed}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
                 <TextBlock x:Name="VerdictPassedLabel" Foreground="{StaticResource VerdictPassed}"
-                           Margin="{StaticResource SpacingTight}" />
+                           Margin="{StaticResource SpacingNone}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
                 <TextBlock x:Name="VerdictFailedMark" Foreground="{StaticResource VerdictFailed}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
                 <TextBlock x:Name="VerdictFailedLabel" Foreground="{StaticResource VerdictFailed}"
-                           Margin="{StaticResource SpacingTight}" />
+                           Margin="{StaticResource SpacingNone}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
                 <TextBlock x:Name="VerdictBlockedMark" Foreground="{StaticResource VerdictBlocked}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
                 <TextBlock x:Name="VerdictBlockedLabel" Foreground="{StaticResource VerdictBlocked}"
-                           Margin="{StaticResource SpacingTight}" />
+                           Margin="{StaticResource SpacingNone}" />
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingTight}">
+            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
                 <TextBlock x:Name="VerdictNotApplicableMark" Foreground="{StaticResource VerdictNotApplicable}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingTight}" />
+                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
                 <TextBlock x:Name="VerdictNotApplicableLabel" Foreground="{StaticResource VerdictNotApplicable}"
-                           Margin="{StaticResource SpacingTight}" />
+                           Margin="{StaticResource SpacingNone}" />
             </StackPanel>
         </StackPanel>
 
-        <!-- THE LONGEST TRANSLATION the project allows. A control that comes apart on a
-             longer string is the commonest visual fault there is, and it is never
-             visible on a screen in the author's own language. -->
+        <!-- THE LONGEST TRANSLATION the project allows. A control that comes apart on a longer
+             string is the commonest visual fault there is, and it is never visible on a screen
+             in the author's own language.
+
+             HorizontalAlignment is stated because the default is Stretch, and a MaxWidth under
+             Stretch CENTRES what it limits - which put this box in the middle of the window
+             while everything above it started at the left. -->
         <TextBlock x:Name="LongestCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <Border Background="{StaticResource SurfaceRaised}"
@@ -101,6 +119,7 @@
                 CornerRadius="{StaticResource RadiusSurface}"
                 Padding="{StaticResource SpacingBase}"
                 Margin="{StaticResource SpacingSnug}"
+                HorizontalAlignment="Left"
                 MaxWidth="{StaticResource WidthReadingColumn}">
             <TextBlock x:Name="LongestSample" />
         </Border>
