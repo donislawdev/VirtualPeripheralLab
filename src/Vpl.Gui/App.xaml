@@ -2,10 +2,41 @@
     x:Class="Vpl.Gui.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     StartupUri="Views/GalleryWindow.xaml">
+
+    <!--
+        ORDER IS NOT TASTE. A dictionary merged later wins, so the library goes first
+        and ours goes last. Reversing it hands our named values second place.
+
+        THERE IS NO ThemeMode ATTRIBUTE HERE AND THERE MUST NOT BE. The .NET theme
+        machinery hands the window a style that sets AllowsTransparency, by which
+        time the window already has a handle, and the application dies on startup.
+        Measured in a neighbouring project of the same owner on 2026-08-02, exit code
+        0xE0434352 - cited as their measurement rather than ours, and taken here as a
+        condition rather than a preference.
+
+        Theme="Dark" is stated outright because ThemesDictionary defaults to Light.
+        Measured here on 2026-08-20 by reading the type.
+
+        WHY OUR DEFAULT STYLES CARRY NO BasedOn ON THE LIBRARY'S. Measured here on
+        2026-08-20 on realised styles: their TextBlock style is empty - no setters,
+        no triggers, no template - so there is nothing to build on. Their Button
+        style carries 16 setters, and BasedOn would import the 8 we do not set,
+        CornerRadius among them, while the two that matter are ones we override
+        anyway: the template, which we wrote because a disabled button came out
+        white, and the focus visual. So BasedOn would bring eight design values in
+        from outside our closed scale and keep none of what it was reached for.
+
+        The library is not lost by that. Its controls are their own types, and an
+        implicit style is keyed by the exact type, so ours governs a stock Button
+        and theirs governs ui:Button.
+    -->
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
                 <ResourceDictionary Source="Theme/Appearance.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
