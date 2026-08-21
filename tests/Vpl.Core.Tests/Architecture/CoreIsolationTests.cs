@@ -55,6 +55,36 @@ public sealed class CoreIsolationTests
         "DiskAccessLibrary",
     ];
 
+    /// <summary>
+    /// The floor under the three assertions below.
+    /// </summary>
+    /// <remarks>
+    /// Every one of them ends in Assert.Empty, and an empty set has no violations in it - so a
+    /// scan that found NOTHING passes all three and looks exactly like a clean core. Added
+    /// 2026-08-21 after the same hole was measured in two of the project's document guards: one
+    /// reported "WSZYSTKIE TRAFIAJA" having read zero files, the other reported the bridge to
+    /// the specification as CHECKED with an empty register in front of it.
+    ///
+    /// The numbers are floors rather than exact counts on purpose. An exact count would have to
+    /// be edited every time the core grows a type, and a number edited that often stops being
+    /// read - which is the same reason the reference counts are called information rather than
+    /// expectation everywhere else in this project.
+    /// </remarks>
+    [Fact]
+    public void TheGuardIsLookingAtSomethingRealBeforeItFindsNothingWrong()
+    {
+        Assert.NotEmpty(Core.GetReferencedAssemblies());
+
+        Type[] published = Core.GetTypes().Where(type => type.IsPublic).ToArray();
+        Assert.NotEmpty(published);
+
+        MethodInfo[] surface = published
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))
+            .Where(method => method.DeclaringType?.Assembly == Core)
+            .ToArray();
+        Assert.NotEmpty(surface);
+    }
+
     [Fact]
     public void Core_DoesNotUseAnyLayerAboveIt()
     {
