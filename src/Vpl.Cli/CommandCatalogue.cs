@@ -16,15 +16,26 @@ namespace Vpl.Cli;
 /// What follows the words, shown in help. Contract-shaped rather than translated,
 /// for the same reason as the words themselves.
 /// </param>
-/// <param name="DescriptionKey">Translation key for the one line help shows.</param>
 /// <param name="Run">
 /// What to do, given the arguments left after the command words are consumed.
 /// </param>
 internal sealed record CommandEntry(
     string[] Words,
     string ArgumentsHint,
-    string DescriptionKey,
-    Func<string[], int> Run);
+    Func<string[], int> Run)
+{
+    /// <summary>
+    /// Translation key for the one line help shows, DERIVED from the words above.
+    /// </summary>
+    /// <remarks>
+    /// Not a constructor parameter, and that is the point rather than a style choice.
+    /// Written by hand it could be paired with the wrong command, and on 2026-08-22 it
+    /// was - swapping two of them made the help describe each command as the other
+    /// while all 110 tests stayed green. A key that cannot be supplied cannot be
+    /// mispaired. Reasoning in full: Messages.CommandDescription.
+    /// </remarks>
+    public string DescriptionKey => Messages.CommandDescription(Words);
+}
 
 /// <summary>
 /// Every command the tool knows. The single source both dispatch and help read.
@@ -62,13 +73,11 @@ internal static class CommandCatalogue
         new(
             Words: ["run"],
             ArgumentsHint: "<scenario-file>",
-            DescriptionKey: Messages.HelpUsageRun,
             Run: Program.RunScenario),
 
         new(
             Words: ["device", "preview"],
             ArgumentsHint: "<scenario-file>",
-            DescriptionKey: Messages.HelpUsageDevicePreview,
             Run: Program.PreviewDevice),
     ];
 

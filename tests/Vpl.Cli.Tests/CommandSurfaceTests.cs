@@ -298,10 +298,71 @@ public sealed class CommandSurfaceTests
     /// first argument placeholder or flag, so "vpl --help" yields no command - asking
     /// for help is a flag rather than a command, and the parity registry records why.
     /// </remarks>
-    private static string[][] CommandsAdvertisedInHelp()
+    /// <summary>
+    /// Every line of the usage block says what its command is for.
+    /// </summary>
+    /// <remarks>
+    /// Measured 2026-08-22, before this existed: emptying one description left the
+    /// help printing an invocation with nothing after it, and all 110 tests passed.
+    /// A line that names a command and says nothing about it is worse than no line,
+    /// because the command looks documented.
+    ///
+    /// The renderer pads the invocation and puts two spaces before the description, so
+    /// a line with no run of two spaces has no description at all. The block reader
+    /// trims, which is why an empty description leaves no trailing gap to find.
+    /// </remarks>
+    [Fact]
+    public void EveryLineOfTheUsageBlockSaysWhatItIsFor()
+    {
+        string[] lines = UsageLines();
+
+        // Floor. An empty block has no line to fail on, so the walk below would pass
+        // having looked at nothing.
+        Assert.NotEmpty(lines);
+
+        foreach (string line in lines)
+        {
+            Assert.False(
+                string.IsNullOrWhiteSpace(DescriptionIn(line)),
+                $"The usage line '{line}' carries no description.");
+        }
+    }
+
+    /// <summary>
+    /// No two commands are described with the same sentence.
+    /// </summary>
+    /// <remarks>
+    /// The key is derived from the command words now, so a description cannot be paired
+    /// with the wrong command any more. What derivation cannot prevent is the SENTENCE
+    /// behind a correct key being wrong, and no guard can - knowing what each command
+    /// ought to say would mean keeping a second copy of every description.
+    ///
+    /// This catches the one shape of that mistake worth catching: the same sentence
+    /// under two keys, which is what copying an entry and forgetting to change its text
+    /// produces.
+    /// </remarks>
+    [Fact]
+    public void NoTwoCommandsAreDescribedTheSameWay()
+    {
+        string[] descriptions = [.. UsageLines().Select(DescriptionIn)];
+
+        Assert.NotEmpty(descriptions);
+        Assert.Equal(descriptions.Length, descriptions.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    /// <summary>What a usage line says after the invocation, empty when it says nothing.</summary>
+    private static string DescriptionIn(string usageLine)
+    {
+        int gap = usageLine.IndexOf("  ", StringComparison.Ordinal);
+
+        return gap < 0 ? string.Empty : usageLine[gap..].Trim();
+    }
+
+    /// <summary>The lines of the usage block, whole and trimmed.</summary>
+    private static string[] UsageLines()
     {
         string help = CommandRunner.Run("--help").StandardOutput;
-        var commands = new List<string[]>();
+        var lines = new List<string>();
         bool inUsage = false;
 
         foreach (string line in help.Split('\n'))
@@ -319,8 +380,20 @@ public sealed class CommandSurfaceTests
                 break;
             }
 
-            int gap = trimmed.IndexOf("  ", StringComparison.Ordinal);
-            string invocation = gap < 0 ? trimmed : trimmed[..gap];
+            lines.Add(trimmed);
+        }
+
+        return [.. lines];
+    }
+
+    private static string[][] CommandsAdvertisedInHelp()
+    {
+        var commands = new List<string[]>();
+
+        foreach (string line in UsageLines())
+        {
+            int gap = line.IndexOf("  ", StringComparison.Ordinal);
+            string invocation = gap < 0 ? line : line[..gap];
 
             string[] tokens = invocation.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (tokens.Length < 2 || !tokens[0].Equals("vpl", StringComparison.Ordinal))

@@ -51,6 +51,37 @@ internal static class Messages
     public static string ExitCodeDescription(ExitCode code) =>
         $"help.exitCode.{(int)code}";
 
+    /// <summary>
+    /// The description key for one command, built from the words that invoke it.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 Derived rather than written beside each command, and the reason is measured.
+    /// Until 2026-08-22 every catalogue entry carried its key by hand, so two entries
+    /// of the same shape could have their keys SWAPPED. Done on purpose that day, the
+    /// help then told the reader that "vpl run" shows what a device will be without
+    /// creating anything and that "vpl device preview" runs a scenario. All 110 tests
+    /// stayed green. Nothing in the product or the suite had anything to compare.
+    ///
+    /// There is now nothing to swap. This is the same move the exit code table above
+    /// makes for the same reason, one contract later.
+    ///
+    /// It also removes an equivalent mutation. Renaming the constant used to move the
+    /// lookup and the table entry together, so the rename had no observable effect and
+    /// proved nothing. With the lookup derived, a renamed constant moves one end only
+    /// and the unrendered key shows up as its own name in brackets.
+    /// </remarks>
+    public static string CommandDescription(string[] words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+
+        string camel = string.Concat(words.Select((word, index) =>
+            index == 0 || word.Length == 0
+                ? word
+                : char.ToUpperInvariant(word[0]) + word[1..]));
+
+        return $"help.usage.{camel}";
+    }
+
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
         [ScenarioProvedNothing] =
