@@ -162,28 +162,6 @@ public sealed class CommandSurfaceTests
     }
 
     /// <summary>
-    /// One command named outright, so that the help cannot quietly stop listing it.
-    /// </summary>
-    /// <remarks>
-    /// This test used to carry a comment promising both directions while checking one,
-    /// for one command - the shape OBS-16 was raised about. The promise is gone and
-    /// the work moved to EveryCommandTheHelpAdvertisesIsKnownToTheTool.
-    ///
-    /// It is kept rather than deleted because a substring assertion turns out to cover
-    /// the one case the general guard cannot see: a renderer that SKIPS a catalogue
-    /// entry. The general guard walks what help lists, so an entry missing from that
-    /// list is missing from its walk too. Measured 2026-08-22 - a renderer made to drop
-    /// the second entry left every other assertion green and reddened this one.
-    /// </remarks>
-    [Fact]
-    public void Help_ListsTheDevicePreviewCommand()
-    {
-        CommandResult result = CommandRunner.Run("--help");
-
-        Assert.Contains("device preview", result.StandardOutput, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     /// A scenario path nothing can act on, so that asking whether a command EXISTS
     /// never runs one for real.
     /// </summary>
@@ -203,24 +181,18 @@ public sealed class CommandSurfaceTests
     /// MEASURED rather than reasoned about - the first draft of this paragraph claimed
     /// a gap that turned out not to exist, and a mutation said so.
     ///
-    /// It cannot prove the other direction - that the tool dispatches nothing help
-    /// leaves out - because there is no way from outside to enumerate every string the
-    /// tool might accept. That direction is held by two things instead. By
-    /// CONSTRUCTION: dispatch and help read the same array, so neither can carry a
-    /// command the other does not. And by Help_ListsTheDevicePreviewCommand, which
-    /// names one command outright - measured 2026-08-22, a renderer made to skip a
-    /// catalogue entry reddens it. That named test is the only thing standing between
-    /// a skipped entry and silence, which is the whole reason it survives next to this
-    /// one instead of being replaced by it.
-    ///
-    /// THE GAP THAT REALLY IS OPEN: a command skipped by the renderer that is not the
-    /// one that test names. Nothing would notice.
+    /// It cannot prove the other direction - that the tool advertises nothing it fails
+    /// to dispatch, and skips nothing it does - because there is no way from HERE to
+    /// enumerate what the tool offers, and this suite deliberately does not call into
+    /// the tool's own types. That direction lives in the surface parity guard, which
+    /// owns an independent registry of what the product is supposed to offer and holds
+    /// the help up against it. Measured 2026-08-22: a renderer made to skip a catalogue
+    /// entry reddens two assertions over there and none here.
     ///
     /// A command deleted from BOTH sides is also invisible here, and deliberately so.
-    /// That case belongs to the surface parity registry, which is hand maintained with
-    /// a floor under it exactly so a function cannot be quietly tidied away - measured
-    /// the same day: a catalogue entry renamed out of existence reddens that guard and
-    /// none of these.
+    /// Same address: that registry is hand maintained with a floor under it exactly so
+    /// a function cannot be quietly tidied away - measured the same day, a catalogue
+    /// entry renamed out of existence reddens that guard and none of these.
     /// </remarks>
     [Fact]
     public void EveryCommandTheHelpAdvertisesIsKnownToTheTool()

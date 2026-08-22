@@ -59,7 +59,23 @@ internal static class CommandProbe
         return code != (int)ExitCode.Usage;
     }
 
-    private static int Run(string[] arguments)
+    /// <summary>
+    /// The help text the built tool prints, read from the tool rather than described.
+    /// </summary>
+    /// <remarks>
+    /// Asking for help creates nothing and runs nothing, so it is safe here for the
+    /// same reason the recognition probe is: there is no scenario for it to act on.
+    ///
+    /// This exists so the registry can be compared against what a person actually sees
+    /// when they type vpl --help. A command the registry claims and the help omits is
+    /// a command nobody can find, which is a broken surface even though the dispatcher
+    /// would answer it.
+    /// </remarks>
+    public static string Help() => Capture(["--help"]).Output;
+
+    private static int Run(string[] arguments) => Capture(arguments).ExitCode;
+
+    private static (int ExitCode, string Output) Capture(string[] arguments)
     {
         ProcessStartInfo startInfo = BuildStartInfo(arguments);
         startInfo.RedirectStandardOutput = true;
@@ -70,13 +86,13 @@ internal static class CommandProbe
         using Process process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("The command line tool could not be started.");
 
-        // Both channels are drained and discarded. The answer here is the exit code,
-        // and a child filling a pipe nobody reads would hang instead of exiting.
-        process.StandardOutput.ReadToEnd();
+        // Both channels are drained even when only one is wanted. A child filling a
+        // pipe nobody reads would hang instead of exiting.
+        string output = process.StandardOutput.ReadToEnd();
         process.StandardError.ReadToEnd();
         process.WaitForExit();
 
-        return process.ExitCode;
+        return (process.ExitCode, output);
     }
 
     private static ProcessStartInfo BuildStartInfo(string[] arguments)

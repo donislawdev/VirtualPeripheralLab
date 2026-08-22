@@ -25,13 +25,16 @@ namespace Vpl.Parity.Tests;
 ///   - that the registry matches the architecture note. That note lives outside the
 ///     repository, so no test here may read it, and the two can drift apart with
 ///     nothing to say so.
-///   - that the tool has no command the registry never heard of. ⚠️ The reason
-///     recorded here until 2026-08-22 - "the commands are a chain of branches rather
-///     than a list, so there is nothing to enumerate" - STOPPED BEING TRUE that day.
-///     OBS-16 turned the chain into a catalogue and made help render it, so the tool
-///     can now be asked what it offers. This guard still does not ask. The reason is
-///     no longer impossibility, only that nobody has written it, and saying so is the
-///     difference between a limit and an excuse.
+///   - ~~that the tool has no command the registry never heard of~~ ✅ CHECKED since
+///     2026-08-22. This entry has now been wrong twice, which is worth leaving visible.
+///     First it said the commands were a chain of branches with nothing to enumerate -
+///     true until OBS-16 turned them into a catalogue the help renders. Then it said
+///     the check was merely unwritten. It is written: the help block is located and its
+///     line count compared against the commands this registry claims.
+///
+///   - that the help DESCRIBES a command correctly. The line is found and counted,
+///     never read. A command advertised with somebody else's description would pass
+///     everything here.
 /// </remarks>
 public sealed class SurfaceParityTests
 {
@@ -191,6 +194,134 @@ public sealed class SurfaceParityTests
             $"{ProductFunctions.All.Length} functions are registered and the floor is "
             + $"{RegisteredFunctionsFloor}. A missing surface can be hidden by deleting the "
             + "entry that records it, and this is the assertion that notices.");
+    }
+
+    /// <summary>
+    /// Every command the registry claims can be FOUND, not merely answered.
+    /// </summary>
+    /// <remarks>
+    /// A command the dispatcher accepts and the help never mentions is a command
+    /// nobody can discover. The surface exists and is unreachable, which is the same
+    /// broken promise as it not existing - worse, because everything else reports it
+    /// as present.
+    ///
+    /// This closes a gap named in the command line suite on 2026-08-22 and left open
+    /// there on purpose. That suite can only walk what the help lists, so an entry the
+    /// help SKIPS is missing from its walk as well. Until today only one command was
+    /// protected against that, by name, written out by hand. The registry protects all
+    /// of them, and the registry has a floor under it so it cannot be quietly emptied.
+    /// </remarks>
+    [Fact]
+    public void EveryCommandTheRegistryClaimsIsDiscoverableInTheHelp()
+    {
+        string[] usage = UsageBlock();
+
+        foreach (ProductFunction function in ProductFunctions.All)
+        {
+            if (function.CommandSide != SideState.Present)
+            {
+                continue;
+            }
+
+            string words = string.Join(' ', function.Command);
+
+            Assert.Contains(
+                usage,
+                line => line.Contains(words, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// The help offers nothing the registry never heard of.
+    /// </summary>
+    /// <remarks>
+    /// The direction this guard said it could not check until 2026-08-22, when the
+    /// commands stopped being a chain of branches and became a catalogue the help
+    /// renders. A command added to that catalogue without an entry here would exist,
+    /// be advertised, and carry NO record of its screen side - so the debt K6 exists
+    /// to make visible would arrive invisible.
+    ///
+    /// Counted rather than parsed, and that is deliberate. Pulling the words back out
+    /// of the help text would be a second copy of the thing the catalogue was built to
+    /// stop being copied. Paired with the assertion above - every registered command is
+    /// in the block - equal counts leave no room for an extra one.
+    ///
+    /// The one line that is not a command is the help flag itself. It is added rather
+    /// than derived because the registry records, in writing, that asking for help is
+    /// not a product function.
+    /// </remarks>
+    [Fact]
+    public void TheHelpAdvertisesNoCommandTheRegistryNeverHeardOf()
+    {
+        int claimed = ProductFunctions.All.Count(
+            function => function.CommandSide == SideState.Present);
+
+        string[] usage = UsageBlock();
+
+        Assert.Equal(claimed + 1, usage.Length);
+    }
+
+    /// <summary>
+    /// The floor under both assertions above.
+    /// </summary>
+    /// <remarks>
+    /// One of them walks a collection and the other compares two numbers. With an
+    /// empty registry the walk has nothing to fail on, and with an unreadable help
+    /// block the comparison would be between two wrong numbers that could still match.
+    /// Either way the pair would report a clean surface having looked at nothing.
+    ///
+    /// Structural rather than a count on purpose: at least one command is claimed, and
+    /// the block holds at least the help line plus that command.
+    /// </remarks>
+    [Fact]
+    public void TheHelpOracleIsLookingAtSomethingRealBeforeItFindsNothingWrong()
+    {
+        Assert.Contains(
+            ProductFunctions.All,
+            function => function.CommandSide == SideState.Present);
+
+        string[] usage = UsageBlock();
+
+        Assert.True(
+            usage.Length >= 2,
+            $"The usage block of the real help holds {usage.Length} lines. Either the help "
+            + "stopped listing commands or the block can no longer be located, and both "
+            + "assertions above would pass on that.");
+    }
+
+    /// <summary>
+    /// The lines of the usage block in the real tool's help output.
+    /// </summary>
+    /// <remarks>
+    /// Located rather than parsed - the block runs from the usage heading to the first
+    /// blank line, and the lines come back whole. Nothing here takes them apart into
+    /// command words, because that would be the second reader of a contract shaped
+    /// output and the whole point of the catalogue was to stop having two.
+    /// </remarks>
+    private static string[] UsageBlock()
+    {
+        var lines = new List<string>();
+        bool inBlock = false;
+
+        foreach (string line in CommandProbe.Help().Split('\n'))
+        {
+            string trimmed = line.Trim();
+
+            if (!inBlock)
+            {
+                inBlock = trimmed.Equals("Usage:", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (trimmed.Length == 0)
+            {
+                break;
+            }
+
+            lines.Add(trimmed);
+        }
+
+        return [.. lines];
     }
 
     private static string ViewPath(ProductFunction function) =>
