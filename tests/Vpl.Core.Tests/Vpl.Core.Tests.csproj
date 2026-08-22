@@ -18,8 +18,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The core and nothing else. Vpl.Adapters.Storage was referenced here until
+         2026-08-22 for one file of tests aimed at the YAML reader, which now lives in
+         the adapter's own suite. A test project named after the core and reaching
+         into an adapter is how a layer stops being real: the production graph stays
+         clean and the habit does not. -->
     <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
-    <ProjectReference Include="..\..\src\Vpl.Adapters.Storage\Vpl.Adapters.Storage.csproj" />
   </ItemGroup>
 
 </Project>

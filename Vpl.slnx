@@ -8,9 +8,11 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Vpl.Adapters.Iscsi.Tests/Vpl.Adapters.Iscsi.Tests.csproj" />
+    <Project Path="tests/Vpl.Adapters.Storage.Tests/Vpl.Adapters.Storage.Tests.csproj" />
     <Project Path="tests/Vpl.Cli.Tests/Vpl.Cli.Tests.csproj" />
     <Project Path="tests/Vpl.Core.Tests/Vpl.Core.Tests.csproj" />
     <Project Path="tests/Vpl.Gui.Tests/Vpl.Gui.Tests.csproj" />
     <Project Path="tests/Vpl.Parity.Tests/Vpl.Parity.Tests.csproj" />
+    <Project Path="tests/Vpl.Structure.Tests/Vpl.Structure.Tests.csproj" />
   </Folder>
 </Solution>

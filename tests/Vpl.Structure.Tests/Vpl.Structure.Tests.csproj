@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
+
+  <!-- NO PROJECT REFERENCE, AND THAT IS THE POINT RATHER THAN AN OMISSION.
+
+       This suite guards the graph of references between every compilation unit, so
+       it must not be a node in that graph. It reads project files as text, which
+       needs nothing linked in, and the empty ItemGroup below is left here rather
+       than deleted so that a later session adding one has to delete a comment
+       saying why not.
+
+       The other consequence is worth stating: a suite that referenced the projects
+       it judges would have to be excluded from its own matrix, and an entry that
+       excuses itself is the first row anybody stops trusting. -->
+
+</Project>

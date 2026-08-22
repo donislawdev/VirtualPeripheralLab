@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+
+       Split out of Vpl.Core.Tests on 2026-08-22, in the change that wrote the
+       reference matrix down. The tests were always about the storage adapter, and
+       the suite they lived in was named after the core - so the core's test project
+       carried a reference to an adapter, which is the one edge in the whole tree
+       that could not be written into the matrix as a decision without inventing a
+       reason for it. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vpl.Adapters.Storage\Vpl.Adapters.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

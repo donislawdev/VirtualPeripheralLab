@@ -1,0 +1,178 @@
+namespace Vpl.Structure.Tests;
+
+/// <summary>One compilation unit and the units it is allowed to reference.</summary>
+/// <remarks>
+/// Every property is required, so a row cannot be half written. A row that named a
+/// project and left the allowed set to a default would read as "this one is fine"
+/// while saying nothing, which is the failure this whole suite exists to stop.
+///
+/// The reason is required for the same purpose it is required in the parity
+/// registry: an edge recorded without one is indistinguishable from an edge nobody
+/// thought about, two sessions later.
+/// </remarks>
+internal sealed record MatrixRow
+{
+    /// <summary>The project name, matching the file on disk.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Where it sits, as a repository relative path such as src/Vpl.Core.</summary>
+    public required string Location { get; init; }
+
+    /// <summary>Every project this one may declare a reference to. May be empty.</summary>
+    public required string[] MayReference { get; init; }
+
+    /// <summary>Why those and not others.</summary>
+    public required string Reason { get; init; }
+}
+
+/// <summary>
+/// The written set of allowed references between compilation units.
+/// </summary>
+/// <remarks>
+/// In the glossary, referenceMatrix. The architecture note lists seven units and
+/// ends "referencje między jednostkami pilnuje strażnik" in the present tense - and
+/// from 2026-08-21 to 2026-08-22 that sentence described a guard that watched one
+/// edge out of the whole graph. This is the guard it was describing.
+///
+/// WHAT THIS IS AND IS NOT. It is a record of a decision, not a derivation of one.
+/// It cannot answer whether an edge written here OUGHT to be allowed - only that
+/// somebody wrote it down on purpose. That is the same narrow promise the parity
+/// registry makes: the register makes a change visible, never correct.
+///
+/// TWO UNITS OF THE SEVEN ARE MISSING AND THAT IS NOT A HOLE IN THIS FILE.
+/// Vpl.Application does not exist by decision - ADR-17 - and Vpl.Adapters.Observation
+/// has not been built. Rows are keyed to what is on disk, so both arrive with the
+/// project rather than being guessed at now. A row written in advance for a unit
+/// nobody has built would be a decision taken without the case that forces it.
+/// </remarks>
+internal static class ReferenceMatrix
+{
+    public static readonly MatrixRow[] Rows =
+    [
+        // ----- product units -------------------------------------------------
+
+        new()
+        {
+            Name = "Vpl.Core",
+            Location = "src/Vpl.Core",
+            MayReference = [],
+            Reason = "Zero dependencies beyond the runtime, and the ports live here. The empty "
+                   + "set is the strongest row in this table, and it is also the only one with a "
+                   + "second guard behind it: CoreIsolationTests reads what the core actually "
+                   + "uses, this row reads what it declares.",
+        },
+        new()
+        {
+            Name = "Vpl.Adapters.Storage",
+            Location = "src/Vpl.Adapters.Storage",
+            MayReference = ["Vpl.Core"],
+            Reason = "An adapter reaches the core directly because the layer that would sit "
+                   + "between them does not exist yet - ADR-17.",
+        },
+        new()
+        {
+            Name = "Vpl.Adapters.Iscsi",
+            Location = "src/Vpl.Adapters.Iscsi",
+            MayReference = ["Vpl.Core"],
+            Reason = "The same, and the architecture note says it in as many words for this one. "
+                   + "It is also the only unit allowed to know the iSCSI library exists, which is "
+                   + "a package reference and therefore outside what this matrix can see.",
+        },
+        new()
+        {
+            Name = "Vpl.Cli",
+            Location = "src/Vpl.Cli",
+            MayReference = ["Vpl.Core", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi"],
+            Reason = "An adapter referencing two other adapters, which looks wrong until the "
+                   + "reason is read: with no application layer the command line IS the "
+                   + "composition root, and something has to hand the core its ports. Resolved "
+                   + "2026-08-21 by ADR-17. This row shrinks the day Vpl.Application arrives.",
+        },
+        new()
+        {
+            Name = "Vpl.Gui",
+            Location = "src/Vpl.Gui",
+            MayReference = ["Vpl.Core"],
+            Reason = "The only unit that knows WPF and WPF-UI exist. It reaches no adapter today "
+                   + "because no screen does anything yet. The screens owed for device preview "
+                   + "and device create will need an executor, and this row is deliberately NOT "
+                   + "widened in advance - that slice should go red here and take the decision "
+                   + "rather than inherit permission from a session that had no case for it.",
+        },
+
+        // ----- test units ----------------------------------------------------
+        //
+        // Test projects are in the matrix on the same terms as product ones. They
+        // are compilation units, they declare references, and a test suite reaching
+        // across a layer is how a layer stops being real - the reach is written in
+        // a file nobody rereads, and the production graph stays clean while the
+        // habit does not.
+
+        new()
+        {
+            Name = "Vpl.Core.Tests",
+            Location = "tests/Vpl.Core.Tests",
+            MayReference = ["Vpl.Core"],
+            Reason = "Until 2026-08-22 this also referenced Vpl.Adapters.Storage, for one file "
+                   + "of six tests aimed at the YAML reader. Writing that edge down as allowed "
+                   + "would have been recording an accident as a decision, so the file moved to "
+                   + "the adapter's own suite in the change that added this matrix.",
+        },
+        new()
+        {
+            Name = "Vpl.Adapters.Storage.Tests",
+            Location = "tests/Vpl.Adapters.Storage.Tests",
+            MayReference = ["Vpl.Adapters.Storage", "Vpl.Core"],
+            Reason = "The adapter under test, plus the core because the document model the "
+                   + "reader produces is defined there and the assertions name it.",
+        },
+        new()
+        {
+            Name = "Vpl.Adapters.Iscsi.Tests",
+            Location = "tests/Vpl.Adapters.Iscsi.Tests",
+            MayReference = ["Vpl.Adapters.Iscsi", "Vpl.Core"],
+            Reason = "The adapter under test, plus the core because the INQUIRY answers are "
+                   + "DERIVED from a core record and the tests assert that derivation. Only the "
+                   + "clean half of the adapter is reachable this way - the live half is proved "
+                   + "by a run on the measurement machine and by nothing here.",
+        },
+        new()
+        {
+            Name = "Vpl.Cli.Tests",
+            Location = "tests/Vpl.Cli.Tests",
+            MayReference = ["Vpl.Cli", "Vpl.Core"],
+            Reason = "ADR-15: this suite runs the BUILT BINARY as a process rather than calling "
+                   + "product types, because the unit shaped variant leaves untouched exactly "
+                   + "the line that was broken. The reference is what puts the executable next "
+                   + "to the tests and what lets them name exit codes instead of numbers.",
+        },
+        new()
+        {
+            Name = "Vpl.Gui.Tests",
+            Location = "tests/Vpl.Gui.Tests",
+            MayReference = ["Vpl.Gui"],
+            Reason = "The interface under test and nothing else. This is the only suite that "
+                   + "targets a windows specific framework, so anything it referenced would be "
+                   + "dragged onto that target with it.",
+        },
+        new()
+        {
+            Name = "Vpl.Parity.Tests",
+            Location = "tests/Vpl.Parity.Tests",
+            MayReference = ["Vpl.Cli", "Vpl.Core"],
+            Reason = "Guards the boundary between the two surfaces, so it belongs to neither. It "
+                   + "reaches the command line project to get the binary copied next to it and "
+                   + "to read the command catalogue, and checks the screen side by looking for "
+                   + "view FILES - which is what keeps it off the windows target.",
+        },
+        new()
+        {
+            Name = "Vpl.Structure.Tests",
+            Location = "tests/Vpl.Structure.Tests",
+            MayReference = [],
+            Reason = "This suite. The empty set is load bearing: a guard that referenced the "
+                   + "projects it judges would be a node in the graph it judges, and its own row "
+                   + "would have to excuse itself. It reads project files as text instead.",
+        },
+    ];
+}

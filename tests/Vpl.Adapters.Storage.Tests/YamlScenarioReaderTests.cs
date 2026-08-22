@@ -2,7 +2,7 @@ using Vpl.Adapters.Storage;
 using Vpl.Core.Scenarios;
 using Xunit;
 
-namespace Vpl.Core.Tests.Scenarios;
+namespace Vpl.Adapters.Storage.Tests;
 
 /// <summary>
 /// Checks that the parser hands the core a document faithful to the file.
