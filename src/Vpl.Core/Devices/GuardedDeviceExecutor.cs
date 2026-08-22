@@ -29,6 +29,22 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         _claims = claimsHeldByThisRun ?? throw new ArgumentNullException(nameof(claimsHeldByThisRun));
     }
 
+    /// <summary>
+    /// Passes straight through, and that is a decision rather than an omission.
+    /// </summary>
+    /// <remarks>
+    /// A reader arriving here will ask why the most dangerous looking verb is the one
+    /// that is not checked. The answer is that there is nothing to check: creating
+    /// takes PROPERTIES and never a target, so it cannot name a device that already
+    /// exists and therefore cannot name the user's. The guard asks "is this target
+    /// mine", and before this call returns there is no target to ask about.
+    ///
+    /// What it produces is the input to every later check. The claim minted from this
+    /// result is the only reason the write and release below can say yes to anything,
+    /// so getting the identity wrong here defeats the guard without ever touching it.
+    /// </remarks>
+    public CreateOutcome Create(DeviceProperties properties) => _inner.Create(properties);
+
     public WriteOutcome Write(DeviceId target, long offset, ReadOnlyMemory<byte> data)
     {
         TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
@@ -40,5 +56,20 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         }
 
         return _inner.Write(target, offset, data);
+    }
+
+    public ReleaseOutcome Release(DeviceId target)
+    {
+        TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
+
+        if (!decision.IsAllowed)
+        {
+            // Refused before delegating, for the same reason as the write above and a
+            // sharper consequence: a release that got through would log out a session
+            // this run never opened.
+            return ReleaseOutcome.RefusedByGuard(decision);
+        }
+
+        return _inner.Release(target);
     }
 }

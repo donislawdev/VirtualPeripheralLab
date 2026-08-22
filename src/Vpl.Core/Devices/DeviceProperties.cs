@@ -100,6 +100,39 @@ public sealed record DeviceProperties
             return missing;
         }
     }
+
+    /// <summary>
+    /// Properties this record leaves unsaid that a device cannot be BUILT without.
+    /// </summary>
+    /// <remarks>
+    /// READING the contract stays permissive and ACTING on it needs more, and holding
+    /// those two apart is the whole point of this being separate from the list above.
+    /// The format states no mandatory column, so absence is legal and a preview prints
+    /// it as null - that does not change here. What changes is that a wire has no way
+    /// to carry "unknown": the removable bit is one bit, capacity is one number, and a
+    /// device has to be one thing or the other the moment it exists.
+    ///
+    /// So creation refuses and NAMES what it needs rather than choosing for the user.
+    /// A default picked here would be this tool writing a contract nobody agreed to,
+    /// in the one place where the wrong guess produces a device that looks right - a
+    /// fixed disk when the whole product is about removable media, or a sector size
+    /// that misaligns every write.
+    ///
+    /// The file system is deliberately NOT in this list. Nothing in this slice creates
+    /// one, so its absence blocks nothing - and its PRESENCE is reported as ignored
+    /// rather than silently skipped, which is inviolable rule 1.
+    /// </remarks>
+    public IReadOnlyList<string> MissingForCreation
+    {
+        get
+        {
+            var required = new List<string>();
+            if (SizeBytes is null) required.Add("sizeBytes");
+            if (SectorSize is null) required.Add("sectorSize");
+            if (Removable is null) required.Add("removable");
+            return required;
+        }
+    }
 }
 
 /// <summary>

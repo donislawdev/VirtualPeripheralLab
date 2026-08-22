@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here. -->
+
+  <!-- The Windows only declaration is an assembly attribute in AssemblyPlatform.cs
+       rather than a property here. There is no MSBuild property that emits it, and
+       a property that looks like it should is worse than none. -->
+
+  <ItemGroup>
+    <!-- The device executor chosen by measurement: our own iSCSI target in user
+         mode, attached through the initiator Windows already ships. It is the only
+         measured mechanism that delivers removable media and sector level faults,
+         and it installs nothing.
+
+         LGPL-3.0-or-later, checked against GPL-3.0 on 2026-08-22. Build targets are
+         netstandard2.0 only. DiskAccessLibrary arrives with it and is used for the
+         Disk abstraction the target serves. -->
+    <PackageReference Include="ISCSI" Version="1.5.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

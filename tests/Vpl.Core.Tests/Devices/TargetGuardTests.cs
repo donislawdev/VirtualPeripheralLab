@@ -28,10 +28,26 @@ public sealed class TargetGuardTests
     {
         public List<DeviceId> ReceivedWrites { get; } = [];
 
+        public List<DeviceId> ReceivedReleases { get; } = [];
+
+        public int ReceivedCreates { get; private set; }
+
+        public CreateOutcome Create(DeviceProperties properties)
+        {
+            ReceivedCreates++;
+            return CreateOutcome.Success(OurDevice);
+        }
+
         public WriteOutcome Write(DeviceId target, long offset, ReadOnlyMemory<byte> data)
         {
             ReceivedWrites.Add(target);
             return WriteOutcome.Success();
+        }
+
+        public ReleaseOutcome Release(DeviceId target)
+        {
+            ReceivedReleases.Add(target);
+            return ReleaseOutcome.Success();
         }
     }
 
@@ -89,6 +105,105 @@ public sealed class TargetGuardTests
 
         // A device left behind by an interrupted run is not ours. Otherwise a crash
         // would hand the next run a target it never created.
+        Assert.False(outcome.Succeeded);
+        Assert.Empty(inner.ReceivedWrites);
+    }
+
+    /// <summary>
+    /// The release counterpart of the test that matters, and it matters for a sharper
+    /// reason than symmetry.
+    /// </summary>
+    /// <remarks>
+    /// A release that reached an unclaimed target would log out an iSCSI session this
+    /// run never opened. On a machine where somebody else's storage is attached that
+    /// disconnects real data - so this asserts the call NEVER ARRIVED, not that a flag
+    /// came back false.
+    /// </remarks>
+    [Fact]
+    public void Release_OfTargetThisRunDidNotCreate_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        ReleaseOutcome outcome = guarded.Release(UsersPhysicalDisk);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Empty(inner.ReceivedReleases);
+    }
+
+    [Fact]
+    public void Release_WithNoClaimsAtAll_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner);
+
+        guarded.Release(OurDevice);
+
+        // Default deny again. A run holding no claims tears down nothing, including a
+        // device that carries our own naming.
+        Assert.Empty(inner.ReceivedReleases);
+    }
+
+    [Fact]
+    public void Release_OfDeviceCreatedByThisRun_ReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        ReleaseOutcome outcome = guarded.Release(OurDevice);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal([OurDevice], inner.ReceivedReleases);
+    }
+
+    /// <summary>
+    /// Creating is NOT guarded, written as a test so that the decision is visible
+    /// rather than looking like an omission somebody should fix.
+    /// </summary>
+    /// <remarks>
+    /// There is nothing to guard: creating takes properties and never a target, so it
+    /// cannot name a device that already exists. A future session tempted to "close
+    /// the hole" by refusing this call would stop the tool creating anything at all,
+    /// because a run holds no claims until this call returns.
+    /// </remarks>
+    [Fact]
+    public void Create_IsNotGuarded_BecauseItNamesNoTarget()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner);
+
+        CreateOutcome outcome = guarded.Create(new DeviceProperties());
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal(1, inner.ReceivedCreates);
+    }
+
+    /// <summary>
+    /// The initialising write a create has to perform goes through the guard like any
+    /// other write, and this proves it can be stopped there.
+    /// </summary>
+    /// <remarks>
+    /// Measured on the test machine: a freshly created device shows to Windows as an
+    /// MBR disk with a remembered partition on it, and only a WRITE clears that. So
+    /// creating a device necessarily writes to it.
+    ///
+    /// The mutation this is written against is a create that zeroes the device INSIDE
+    /// the adapter. That write would never pass this class, and it would be the one
+    /// write in the product that inviolable rule 17 does not cover - hidden in the
+    /// place hardest to notice. Minting the claim first and writing through the guard
+    /// is what keeps our own bytes on the same path as everybody else's.
+    /// </remarks>
+    [Fact]
+    public void TheInitialisingWriteAfterCreate_IsRefusedWhenTheClaimWasNeverMinted()
+    {
+        var inner = new RecordingExecutor();
+        CreateOutcome created = inner.Create(new DeviceProperties());
+
+        // The claim is deliberately NOT minted here, which is exactly the mistake.
+        var guarded = Guarded(inner);
+
+        WriteOutcome outcome = guarded.Write(created.Device, offset: 0, new byte[512]);
+
         Assert.False(outcome.Succeeded);
         Assert.Empty(inner.ReceivedWrites);
     }
