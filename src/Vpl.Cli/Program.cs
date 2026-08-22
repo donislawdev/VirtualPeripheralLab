@@ -35,23 +35,46 @@ internal static class Program
             return (int)ExitCode.Ok;
         }
 
-        // The device preview answers "what will this device be" without creating
-        // anything. Removability has to be judgeable without starting a device, or
-        // the user finds out from a result instead of from the plan.
-        if (args.Length >= 3
-            && string.Equals(args[0], "device", StringComparison.Ordinal)
-            && string.Equals(args[1], "preview", StringComparison.Ordinal))
-        {
-            return PreviewDevice(args[2]);
-        }
+        // Dispatch reads the catalogue rather than a chain of branches, and that is
+        // the whole point rather than a tidy up. Help renders the same array, so the
+        // two cannot advertise different sets of commands - which they did, measured.
+        CommandEntry? command = CommandCatalogue.Match(args);
 
-        if (args.Length < 2 || !string.Equals(args[0], "run", StringComparison.Ordinal))
+        if (command is null)
         {
-            Console.Error.WriteLine(Messages.Render(Messages.UsageMissingScenario));
+            // The list comes from the catalogue rather than the message. Until
+            // 2026-08-22 this answered every unknown command with the usage line of
+            // ONE command, so "vpl device" was told about "vpl run".
+            Console.Error.WriteLine(
+                Messages.Render(Messages.UsageUnknownCommand, CommandCatalogue.KnownCommands()));
             return (int)ExitCode.Usage;
         }
 
-        string path = args[1];
+        string[] remaining = args[command.Words.Length..];
+
+        if (remaining.Length < 1)
+        {
+            // The command was recognised and its argument is missing, which is a
+            // different mistake from typing a command that does not exist. Saying so
+            // with that command's own usage line beats naming an unrelated one.
+            Console.Error.WriteLine(
+                Messages.Render(Messages.UsageMissingArgument, CommandCatalogue.Invocation(command)));
+            return (int)ExitCode.Usage;
+        }
+
+        return command.Run(remaining);
+    }
+
+    /// <summary>
+    /// Runs a scenario and reports what the run proved.
+    /// </summary>
+    /// <remarks>
+    /// Reached through the catalogue rather than called from a branch, so that the
+    /// list of commands has exactly one copy.
+    /// </remarks>
+    internal static int RunScenario(string[] remaining)
+    {
+        string path = remaining[0];
 
         if (!File.Exists(path))
         {
@@ -125,8 +148,10 @@ internal static class Program
     /// the unflushed-write-cache fault behaves. That is one dependency and not two
     /// switches, and the plan has to say so before the run rather than after it.
     /// </remarks>
-    private static int PreviewDevice(string path)
+    internal static int PreviewDevice(string[] remaining)
     {
+        string path = remaining[0];
+
         if (!File.Exists(path))
         {
             Console.Error.WriteLine(Messages.Render(Messages.ScenarioFileNotFound, path));

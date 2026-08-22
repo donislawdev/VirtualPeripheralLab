@@ -161,13 +161,212 @@ public sealed class CommandSurfaceTests
         }
     }
 
+    /// <summary>
+    /// One command named outright, so that the help cannot quietly stop listing it.
+    /// </summary>
+    /// <remarks>
+    /// This test used to carry a comment promising both directions while checking one,
+    /// for one command - the shape OBS-16 was raised about. The promise is gone and
+    /// the work moved to EveryCommandTheHelpAdvertisesIsKnownToTheTool.
+    ///
+    /// It is kept rather than deleted because a substring assertion turns out to cover
+    /// the one case the general guard cannot see: a renderer that SKIPS a catalogue
+    /// entry. The general guard walks what help lists, so an entry missing from that
+    /// list is missing from its walk too. Measured 2026-08-22 - a renderer made to drop
+    /// the second entry left every other assertion green and reddened this one.
+    /// </remarks>
     [Fact]
     public void Help_ListsTheDevicePreviewCommand()
     {
         CommandResult result = CommandRunner.Run("--help");
 
-        // Every command the tool accepts is in the help and the other way round.
         Assert.Contains("device preview", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A scenario path nothing can act on, so that asking whether a command EXISTS
+    /// never runs one for real.
+    /// </summary>
+    private const string UnusableScenario = "vpl-help-guard-no-such-scenario.yaml";
+
+    /// <summary>
+    /// Every command the help advertises is a command the tool actually knows.
+    /// </summary>
+    /// <remarks>
+    /// This is the assertion the old one only claimed to be. Its predecessor looked
+    /// for the substring "device preview" in the help text and never asked the tool
+    /// anything - so when a mutation removed the dispatch branch on 2026-08-20, six
+    /// tests reddened and that one stayed green while help advertised a command the
+    /// tool answered USAGE to.
+    ///
+    /// WHAT THIS DOES NOT CHECK, written here rather than discovered later, and
+    /// MEASURED rather than reasoned about - the first draft of this paragraph claimed
+    /// a gap that turned out not to exist, and a mutation said so.
+    ///
+    /// It cannot prove the other direction - that the tool dispatches nothing help
+    /// leaves out - because there is no way from outside to enumerate every string the
+    /// tool might accept. That direction is held by two things instead. By
+    /// CONSTRUCTION: dispatch and help read the same array, so neither can carry a
+    /// command the other does not. And by Help_ListsTheDevicePreviewCommand, which
+    /// names one command outright - measured 2026-08-22, a renderer made to skip a
+    /// catalogue entry reddens it. That named test is the only thing standing between
+    /// a skipped entry and silence, which is the whole reason it survives next to this
+    /// one instead of being replaced by it.
+    ///
+    /// THE GAP THAT REALLY IS OPEN: a command skipped by the renderer that is not the
+    /// one that test names. Nothing would notice.
+    ///
+    /// A command deleted from BOTH sides is also invisible here, and deliberately so.
+    /// That case belongs to the surface parity registry, which is hand maintained with
+    /// a floor under it exactly so a function cannot be quietly tidied away - measured
+    /// the same day: a catalogue entry renamed out of existence reddens that guard and
+    /// none of these.
+    /// </remarks>
+    [Fact]
+    public void EveryCommandTheHelpAdvertisesIsKnownToTheTool()
+    {
+        foreach (string[] command in CommandsAdvertisedInHelp())
+        {
+            int code = CommandRunner.Run([.. command, UnusableScenario]).ExitCode;
+
+            Assert.False(
+                code == (int)ExitCode.Ok,
+                $"'{string.Join(' ', command)}' reported success on a scenario path that does not "
+                + "exist. This guard rests on no command being able to act without its file. "
+                + "Rework it before trusting it again.");
+
+            Assert.False(
+                code == (int)ExitCode.Usage,
+                $"The help advertises '{string.Join(' ', command)}' and the tool answers USAGE to "
+                + "it. Either the command was removed and the help was not, or the help was "
+                + "written for a command nobody built.");
+        }
+    }
+
+    /// <summary>
+    /// The floor under the assertion above.
+    /// </summary>
+    /// <remarks>
+    /// That test walks a collection, and an empty collection has nothing to fail on -
+    /// so a parser that stopped understanding the help layout would pass it while
+    /// checking nothing at all. This project has measured that shape four times in
+    /// its own guards.
+    ///
+    /// The floor is structural rather than a count: the parsed set must be non empty
+    /// AND must contain the one command the tool has had since the walking skeleton.
+    /// A count would need editing every time a command is added, and a number edited
+    /// that often stops being read.
+    /// </remarks>
+    [Fact]
+    public void TheHelpParserFoundRealCommandsBeforeItFoundNothingWrong()
+    {
+        string[][] commands = CommandsAdvertisedInHelp();
+
+        Assert.NotEmpty(commands);
+        Assert.Contains(commands, command => command is ["run"]);
+    }
+
+    /// <summary>
+    /// The negative control: the probe can tell a real command from an invented one.
+    /// </summary>
+    /// <remarks>
+    /// Without this, a probe that answered "recognised" to everything would satisfy
+    /// the assertion above no matter what the tool did. A positive control alone
+    /// proves the question was asked, never that the answer discriminates.
+    /// </remarks>
+    [Fact]
+    public void ACommandTheHelpDoesNotAdvertiseIsRejected()
+    {
+        string[][] advertised = CommandsAdvertisedInHelp();
+        Assert.DoesNotContain(advertised, command => command is ["frobnicate"]);
+
+        CommandResult result = CommandRunner.Run("frobnicate", UnusableScenario);
+
+        Assert.Equal((int)ExitCode.Usage, result.ExitCode);
+    }
+
+    /// <summary>
+    /// A wrong command is answered with the commands that are right.
+    /// </summary>
+    /// <remarks>
+    /// The message that used to answer an unknown command named ONE command as though
+    /// it were the only one, so somebody typing "vpl device" was told about "vpl run".
+    /// That was true when the tool had a single command and quietly stopped being true.
+    ///
+    /// Checked against the commands the help advertises rather than a written list, so
+    /// this cannot be the third hand maintained copy of the very thing OBS-16 was about.
+    /// </remarks>
+    [Fact]
+    public void AnUnknownCommandIsAnsweredWithTheCommandsThatDoExist()
+    {
+        CommandResult result = CommandRunner.Run("frobnicate");
+
+        Assert.Equal((int)ExitCode.Usage, result.ExitCode);
+
+        foreach (string[] command in CommandsAdvertisedInHelp())
+        {
+            Assert.Contains(
+                string.Join(' ', command),
+                result.StandardError,
+                StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// The commands named in the usage block of the real tool's help output.
+    /// </summary>
+    /// <remarks>
+    /// Read from the built binary rather than from the catalogue type, because this
+    /// suite deliberately does not call into the tool's own code: the promise being
+    /// kept is what a person and a pipeline observe from outside.
+    ///
+    /// The block runs from the usage heading to the first blank line. On each line
+    /// the invocation is separated from its description by at least two spaces, which
+    /// the renderer guarantees by padding to the longest invocation. Words end at the
+    /// first argument placeholder or flag, so "vpl --help" yields no command - asking
+    /// for help is a flag rather than a command, and the parity registry records why.
+    /// </remarks>
+    private static string[][] CommandsAdvertisedInHelp()
+    {
+        string help = CommandRunner.Run("--help").StandardOutput;
+        var commands = new List<string[]>();
+        bool inUsage = false;
+
+        foreach (string line in help.Split('\n'))
+        {
+            string trimmed = line.Trim();
+
+            if (!inUsage)
+            {
+                inUsage = trimmed.Equals("Usage:", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (trimmed.Length == 0)
+            {
+                break;
+            }
+
+            int gap = trimmed.IndexOf("  ", StringComparison.Ordinal);
+            string invocation = gap < 0 ? trimmed : trimmed[..gap];
+
+            string[] tokens = invocation.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (tokens.Length < 2 || !tokens[0].Equals("vpl", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            string[] words = [.. tokens
+                .Skip(1)
+                .TakeWhile(token => !token.StartsWith('<') && !token.StartsWith('-'))];
+
+            if (words.Length > 0)
+            {
+                commands.Add(words);
+            }
+        }
+
+        return [.. commands];
     }
 
     [Fact]

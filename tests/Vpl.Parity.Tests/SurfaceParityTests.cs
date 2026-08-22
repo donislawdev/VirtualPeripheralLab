@@ -25,8 +25,13 @@ namespace Vpl.Parity.Tests;
 ///   - that the registry matches the architecture note. That note lives outside the
 ///     repository, so no test here may read it, and the two can drift apart with
 ///     nothing to say so.
-///   - that the tool has no command the registry never heard of. The commands are a
-///     chain of branches rather than a list, so there is nothing to enumerate.
+///   - that the tool has no command the registry never heard of. ⚠️ The reason
+///     recorded here until 2026-08-22 - "the commands are a chain of branches rather
+///     than a list, so there is nothing to enumerate" - STOPPED BEING TRUE that day.
+///     OBS-16 turned the chain into a catalogue and made help render it, so the tool
+///     can now be asked what it offers. This guard still does not ask. The reason is
+///     no longer impossibility, only that nobody has written it, and saying so is the
+///     difference between a limit and an excuse.
 /// </remarks>
 public sealed class SurfaceParityTests
 {

@@ -23,9 +23,32 @@ internal static class Help
         output.WriteLine(Messages.Render(Messages.HelpSummary));
         output.WriteLine();
         output.WriteLine(Messages.Render(Messages.HelpUsageHeading));
-        output.WriteLine("  " + Messages.Render(Messages.HelpUsageRun));
-        output.WriteLine("  " + Messages.Render(Messages.HelpUsageDevicePreview));
-        output.WriteLine("  " + Messages.Render(Messages.HelpUsageHelp));
+
+        // Built from the catalogue rather than typed out, for the same reason the exit
+        // code table below is built from the enum. Measured 2026-08-20: with the two
+        // hand written, removing a dispatch branch left help advertising a command the
+        // tool no longer knew, and the test watching for it stayed green.
+        //
+        // Asking for help is appended rather than living in the catalogue. It is not a
+        // command in the same sense - the parity registry records it as not a product
+        // function - but a person still has to be told how to get here.
+        List<(string Invocation, string DescriptionKey)> usage =
+        [
+            .. CommandCatalogue.All.Select(entry =>
+                (CommandCatalogue.Invocation(entry), entry.DescriptionKey)),
+            ("vpl --help", Messages.HelpUsageHelp),
+        ];
+
+        // Padded to the longest invocation rather than to a constant, so that adding a
+        // command cannot quietly produce a ragged block. It already had: the device
+        // preview line broke the column the other two established.
+        int usageWidth = usage.Max(line => line.Invocation.Length);
+
+        foreach ((string invocation, string descriptionKey) in usage)
+        {
+            output.WriteLine($"  {invocation.PadRight(usageWidth)}  {Messages.Render(descriptionKey)}");
+        }
+
         output.WriteLine();
         output.WriteLine(Messages.Render(Messages.HelpExitCodesHeading));
 

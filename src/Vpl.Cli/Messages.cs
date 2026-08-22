@@ -24,7 +24,8 @@ internal static class Messages
 {
     public const string ScenarioProvedNothing = "run.provedNothing";
     public const string ScenarioAccepted = "run.scenarioAccepted";
-    public const string UsageMissingScenario = "usage.missingScenario";
+    public const string UsageUnknownCommand = "usage.unknownCommand";
+    public const string UsageMissingArgument = "usage.missingArgument";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
     public const string ScenarioNotParseable = "error.scenario.notParseable";
     public const string CommandFieldNotAllowed = "error.scenario.commandFieldNotAllowed";
@@ -56,8 +57,11 @@ internal static class Messages
             "This run proved nothing. No fault was injected, so no rule could be judged.",
         [ScenarioAccepted] =
             "Scenario accepted.",
-        [UsageMissingScenario] =
-            "Usage: vpl run <scenario-file>",
+        [UsageUnknownCommand] =
+            "Unknown command. Known commands: {0}. Run 'vpl --help' for the full list "
+            + "and the exit codes.",
+        [UsageMissingArgument] =
+            "Missing argument. Usage: {0}",
         [ScenarioFileNotFound] =
             "Scenario file not found: {0}",
         [ScenarioNotParseable] =
@@ -76,13 +80,13 @@ internal static class Messages
         [HelpUsageHeading] =
             "Usage:",
         [HelpUsageRun] =
-            "vpl run <scenario-file>   Run a scenario and report what it proved.",
+            "Run a scenario and report what it proved.",
         [HelpUsageHelp] =
-            "vpl --help                Show this help.",
+            "Show this help.",
         [HelpExitCodesHeading] =
             "Exit codes:",
         [HelpUsageDevicePreview] =
-            "vpl device preview <scenario-file>   Show what the device will be, creating nothing.",
+            "Show what the device will be, creating nothing.",
         [DeviceSectionMissing] =
             "The scenario has no 'device' section, so there is no device to preview.",
         [DeviceFieldNotUnderstood] =
