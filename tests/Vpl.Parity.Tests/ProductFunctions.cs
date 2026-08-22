@@ -114,6 +114,20 @@ internal static class ProductFunctions
         },
         new()
         {
+            Id = "create-device",
+            Origin = "product-spec 8.1",
+            Command = ["device", "create"],
+            CommandSide = SideState.Present,
+            View = "CreateDeviceWindow.xaml",
+            ViewSide = SideState.Owed,
+            Note = "Owed since 2026-08-22, and it is the THIRD screen side owed in a row. The "
+                 + "owner took that price knowingly when device creation was given its own "
+                 + "command: the ceiling below rises from 2 to 3 in the same change, which is "
+                 + "the only reason the raise is visible at all. The architecture pairs "
+                 + "creation with a properties form and a plan preview before confirming.",
+        },
+        new()
+        {
             Id = "control-gallery",
             Origin = "rule 13 section 3",
             Command = ["gallery"],

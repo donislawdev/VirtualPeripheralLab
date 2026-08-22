@@ -1,3 +1,4 @@
+using Vpl.Adapters.Iscsi;
 using Vpl.Core;
 
 namespace Vpl.Cli;
@@ -38,10 +39,13 @@ internal static class Messages
     public const string HelpUsageHelp = "help.usage.help";
     public const string HelpExitCodesHeading = "help.exitCodes.heading";
     public const string HelpUsageDevicePreview = "help.usage.devicePreview";
+    public const string HelpUsageDeviceCreate = "help.usage.deviceCreate";
     public const string DeviceSectionMissing = "error.device.sectionMissing";
     public const string DeviceFieldNotUnderstood = "error.device.fieldNotUnderstood";
     public const string RemovableDisablesWriteCaching = "device.removableDisablesWriteCaching";
     public const string DeviceReportsFalseCapacity = "device.reportsFalseCapacity";
+    public const string DeviceFileSystemIgnored = "device.fileSystemIgnored";
+    public const string DeviceCreatedAndReleased = "device.createdAndReleased";
 
     /// <summary>
     /// The description key for one exit code. Built from the number rather than
@@ -118,6 +122,50 @@ internal static class Messages
             "Exit codes:",
         [HelpUsageDevicePreview] =
             "Show what the device will be, creating nothing.",
+        [HelpUsageDeviceCreate] =
+            "Create the device, prove it exists, then release it again.",
+
+        [AdapterMessageKeys.AdministratorRequired] =
+            "Creating a device needs administrator rights, because starting the iSCSI initiator "
+            + "service does. Without them Windows reports that the service does not exist, which "
+            + "is not true - run the tool elevated.",
+        [AdapterMessageKeys.PropertiesMissingForCreation] =
+            "The scenario does not say: {0}. A preview may leave these unspecified, but a device "
+            + "has to be one thing or the other the moment it exists, so creating one needs them "
+            + "stated. Add them to the scenario.",
+        [AdapterMessageKeys.InitiatorServiceUnavailable] =
+            "The iSCSI initiator service could not be started, so no device could be attached.",
+        [AdapterMessageKeys.PortUnavailable] =
+            "Port 3260 on 127.0.0.1 is already in use, so this run could not listen on it. "
+            + "An interrupted run may still be holding it.",
+        [AdapterMessageKeys.DeviceNeverAppeared] =
+            "The target was created and the initiator logged in, and no disk carrying this run's "
+            + "serial number appeared. The device cannot be identified, so nothing was written to it.",
+        [AdapterMessageKeys.DeviceNotHeld] =
+            "That device is not held by this run.",
+        [AdapterMessageKeys.DeviceStillAttached] =
+            "The device was asked to go away and it is still attached. It will show as a disk "
+            + "with no media until the iSCSI service restarts. This run left something behind "
+            + "and is saying so rather than reporting a clean exit.",
+        [AdapterMessageKeys.WriteFailed] =
+            "Writing to the device failed.",
+        [AdapterMessageKeys.LeftoverDeviceFound] =
+            "A disk carrying this tool's serial prefix was already attached before this run started. "
+            + "An earlier run did not finish cleaning up. It was left alone, not adopted.",
+        [AdapterMessageKeys.InitiatorServiceLeftRunning] =
+            "The iSCSI initiator service was started for this run and is left running. Stopping "
+            + "it again would disconnect any other storage attached through it on this machine, "
+            + "so it is left alone and reported instead.",
+        [AdapterMessageKeys.TargetEntryRemains] =
+            "The target entry stays in the initiator's list until the iSCSI service restarts. "
+            + "Removing the portal does not remove it and this tool will not restart a service "
+            + "other people on this machine share.",
+        [DeviceFileSystemIgnored] =
+            "The scenario asks for the '{0}' file system. This version creates no file system at "
+            + "all, so that part of the scenario was not carried out.",
+        [DeviceCreatedAndReleased] =
+            "The device was created, proven and released again. This version does not keep it "
+            + "attached - a scenario run will.",
         [DeviceSectionMissing] =
             "The scenario has no 'device' section, so there is no device to preview.",
         [DeviceFieldNotUnderstood] =

@@ -79,6 +79,11 @@ internal static class CommandCatalogue
             Words: ["device", "preview"],
             ArgumentsHint: "<scenario-file>",
             Run: Program.PreviewDevice),
+
+        new(
+            Words: ["device", "create"],
+            ArgumentsHint: "<scenario-file>",
+            Run: Program.CreateDevice),
     ];
 
     /// <summary>

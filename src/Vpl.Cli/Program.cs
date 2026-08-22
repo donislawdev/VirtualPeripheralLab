@@ -1,3 +1,4 @@
+using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Storage;
 using Vpl.Core;
 using Vpl.Core.Devices;
@@ -202,6 +203,17 @@ internal static class Program
         DeviceProperties device = read.Properties!;
         WriteDevicePreview(device);
 
+        // The unspecified ones are listed in the plan above. Naming here, on the
+        // diagnostic channel, the ones that CREATING would refuse over is the whole
+        // point of a preview: the difference between reading a scenario and acting on
+        // it should be discovered before the run, not from its exit code.
+        if (device.MissingForCreation.Count > 0)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                AdapterMessageKeys.PropertiesMissingForCreation,
+                string.Join(", ", device.MissingForCreation)));
+        }
+
         // The dependency is prose because it is a warning about consequence, not a
         // field of the plan. It goes to the diagnostic channel so a pipeline reading
         // the plan is not handed a sentence in the middle of its data.
@@ -218,6 +230,229 @@ internal static class Program
         }
 
         return (int)ExitCode.Ok;
+    }
+
+    /// <summary>
+    /// Creates the device a scenario describes, proves it exists, and releases it.
+    /// </summary>
+    /// <remarks>
+    /// The first command in this product that changes anything outside its own
+    /// process, so what it does and does NOT do is written out rather than inferred.
+    ///
+    /// IT WRITES TO THE DEVICE IT CREATES, and that is not optional. Measured: a
+    /// device that has never been written to appears to Windows as an MBR disk with a
+    /// partition on it, and only a write clears that. The device is left with no
+    /// partition table and no file system - empty of structure, not empty of writes.
+    ///
+    /// The initialising write goes through the SAME GUARD as any other write rather
+    /// than happening inside the adapter. Our own bytes are on the same path as
+    /// everybody else's, so inviolable rule 17 covers the one write that would
+    /// otherwise be invisible to it.
+    ///
+    /// It releases what it created before returning. A command that left a device
+    /// attached would leave one behind on every failure, and this version has no
+    /// scenario run to hand it to.
+    /// </remarks>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static int CreateDevice(string[] remaining)
+    {
+        DeviceReadOutcome read = ReadDeviceFromScenario(remaining[0]);
+        if (read.Properties is null)
+        {
+            return (int)read.ExitCode;
+        }
+
+        DeviceProperties device = read.Properties;
+
+        // Refused before anything is started, and it names every missing property at
+        // once rather than one per run.
+        if (device.MissingForCreation.Count > 0)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                AdapterMessageKeys.PropertiesMissingForCreation,
+                string.Join(", ", device.MissingForCreation)));
+            return (int)ExitCode.Data;
+        }
+
+        // Said before the run rather than left to be noticed afterwards. The scenario
+        // asked for something this version does not do, and silence would read as
+        // having done it.
+        if (device.FileSystem is not null)
+        {
+            Console.Error.WriteLine(
+                Messages.Render(Messages.DeviceFileSystemIgnored, device.FileSystem));
+        }
+
+        var runId = new RunId(Guid.NewGuid());
+        using var executor = new IscsiDeviceExecutor();
+
+        CreateOutcome created = executor.Create(device);
+
+        foreach (string leftover in created.LeftoverMessageKeys)
+        {
+            Console.Error.WriteLine(Messages.Render(leftover));
+        }
+
+        if (!created.Succeeded)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                created.MessageKey ?? string.Empty,
+                string.Join(", ", device.MissingForCreation)));
+
+            // Evidence after the sentence, never instead of it. A failure that says
+            // only "it did not work" cannot be acted on by the person it happened to.
+            if (!string.IsNullOrWhiteSpace(executor.InitiatorTranscript))
+            {
+                Console.Error.WriteLine(executor.InitiatorTranscript);
+            }
+
+            return (int)created.ExitCode;
+        }
+
+        // The claim is minted HERE, from what the system reported, and the guard is
+        // built around it. Everything below this line is checked against it.
+        var claim = new DeviceClaim(runId, created.Device);
+        var guarded = new GuardedDeviceExecutor(executor, runId, [claim]);
+
+        WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
+
+        // 🔴 READ BEFORE THE RELEASE, and the order is the whole point. Releasing tears
+        // the backing store down, after which this number reads as -1 - which means
+        // "nothing was ever written". The one field in the report whose job is to prove
+        // the write LANDED would have said the opposite of the truth on every
+        // successful run.
+        long highestSectorWritten = executor.HighestSectorWritten;
+
+        ReleaseOutcome released = guarded.Release(created.Device);
+
+        WriteCreateReport(created, cleared, released, highestSectorWritten);
+
+        foreach (string residue in released.ResidueMessageKeys)
+        {
+            Console.Error.WriteLine(Messages.Render(residue));
+        }
+
+        if (!cleared.Succeeded)
+        {
+            Console.Error.WriteLine(Messages.Render(cleared.MessageKey ?? string.Empty));
+            return (int)cleared.ExitCode;
+        }
+
+        // A release that did not release ends the run as a failure. Reporting success
+        // here would be the tool leaving a device behind and saying it did not.
+        if (!released.Succeeded)
+        {
+            return (int)released.ExitCode;
+        }
+
+        Console.Error.WriteLine(Messages.Render(Messages.DeviceCreatedAndReleased));
+
+        return (int)ExitCode.Ok;
+    }
+
+    /// <summary>Writes zeroes over the ranges a fresh device has to have cleared.</summary>
+    private static WriteOutcome ClearLayout(
+        IDeviceExecutor executor, DeviceId device, DeviceProperties properties)
+    {
+        WriteOutcome outcome = WriteOutcome.Success();
+
+        foreach ((long offset, long length) in DeviceLayout.RangesToClear(properties.SizeBytes!.Value))
+        {
+            outcome = executor.Write(device, offset, new byte[length]);
+
+            if (!outcome.Succeeded)
+            {
+                return outcome;
+            }
+        }
+
+        return outcome;
+    }
+
+    private static void WriteCreateReport(
+        CreateOutcome created, WriteOutcome cleared, ReleaseOutcome released, long highestSectorWritten)
+    {
+        // Hand written for the same reason the other two reports are: the output
+        // format is a public contract with its own schema version and it does not
+        // exist yet.
+        Console.Out.WriteLine("{");
+        Console.Out.WriteLine($"  \"deviceId\": {Quoted(created.Device.Value)},");
+        Console.Out.WriteLine($"  \"created\": {Lower(created.Succeeded)},");
+        Console.Out.WriteLine($"  \"layoutCleared\": {Lower(cleared.Succeeded)},");
+
+        // Proof the write LANDED rather than proof the call returned. Those are two
+        // different claims and this project has already paid for confusing them.
+        Console.Out.WriteLine($"  \"highestSectorWritten\": {highestSectorWritten},");
+        Console.Out.WriteLine($"  \"leftoversFound\": {created.LeftoverMessageKeys.Count},");
+
+        // 🔴 Taken from the outcome, never written as a constant. This line said "true"
+        // unconditionally in the first version, and the first live run printed it while
+        // the device was still attached. A field that is always true reports nothing
+        // and reads like proof.
+        Console.Out.WriteLine($"  \"released\": {Lower(released.Succeeded)},");
+        Console.Out.WriteLine($"  \"residue\": {released.ResidueMessageKeys.Count}");
+        Console.Out.WriteLine("}");
+    }
+
+    /// <summary>What reading the device section of a scenario produced.</summary>
+    private readonly record struct DeviceReadOutcome(DeviceProperties? Properties, ExitCode ExitCode);
+
+    /// <summary>
+    /// Reads a scenario file down to its device properties, or says why it could not.
+    /// </summary>
+    /// <remarks>
+    /// Shared by the preview and by creation on purpose. Two copies of this sequence
+    /// would let one of them skip the shape guard, and the shape guard is the thing
+    /// that keeps a scenario from carrying a command.
+    /// </remarks>
+    private static DeviceReadOutcome ReadDeviceFromScenario(string path)
+    {
+        if (!File.Exists(path))
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.ScenarioFileNotFound, path));
+            return new DeviceReadOutcome(null, ExitCode.Config);
+        }
+
+        string text;
+        try
+        {
+            text = File.ReadAllText(path);
+        }
+        catch (IOException) { return new DeviceReadOutcome(null, ExitCode.Io); }
+        catch (UnauthorizedAccessException) { return new DeviceReadOutcome(null, ExitCode.Io); }
+
+        DocumentNode? document = YamlScenarioReader.TryRead(text);
+        if (document is null)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.ScenarioNotParseable, path));
+            return new DeviceReadOutcome(null, ExitCode.Config);
+        }
+
+        ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(document);
+        if (!shape.IsAccepted)
+        {
+            Console.Error.WriteLine(
+                Messages.Render(Messages.CommandFieldNotAllowed, shape.OffendingField ?? string.Empty));
+            return new DeviceReadOutcome(null, shape.ExitCode);
+        }
+
+        DeviceReadResult read = DeviceSection.Read(document);
+        if (read.IsMissing)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.DeviceSectionMissing));
+            return new DeviceReadOutcome(null, ExitCode.Config);
+        }
+
+        if (!read.IsAccepted)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.DeviceFieldNotUnderstood,
+                read.OffendingField ?? string.Empty,
+                read.OffendingValue ?? string.Empty));
+            return new DeviceReadOutcome(null, ExitCode.Config);
+        }
+
+        return new DeviceReadOutcome(read.Properties!, ExitCode.Ok);
     }
 
     private static void WriteDevicePreview(DeviceProperties device)

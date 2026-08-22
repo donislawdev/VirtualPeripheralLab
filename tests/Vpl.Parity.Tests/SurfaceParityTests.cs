@@ -39,14 +39,37 @@ namespace Vpl.Parity.Tests;
 public sealed class SurfaceParityTests
 {
     /// <summary>
-    /// How many surfaces are missing and owed. A CEILING: it may fall and never rise.
+    /// How many surfaces are missing and owed. Held EQUAL to the real count, and
+    /// asserted from both sides.
     /// </summary>
     /// <remarks>
     /// The first of the two dials the rules ask for on any metric that decays slowly.
     /// Raising this number to make a run green is the same act as editing a baseline
     /// to match a wrong answer, and it is the owner's call rather than a way out.
+    ///
+    /// Until 2026-08-22 only the upper half was asserted, so raising this constant to
+    /// any larger number left the whole suite green - the one edit this dial exists to
+    /// notice was the one edit nothing noticed. The rules ask for a separate test on
+    /// the ceiling itself, "so that it does not drift up away from the state of the
+    /// code", and TheCeilingNeverStandsAboveTheDebtItRecords is that test.
+    ///
+    /// WHAT THE PAIR BUYS, said narrowly so that nobody reads more into it than it
+    /// gives. Together the two assertions make this number a MIRROR of the code rather
+    /// than a barrier in front of it. A silent raise reddens. A raise made in advance
+    /// of the debt reddens. Paying a debt forces the number down in the same change. A
+    /// deliberate raise alongside a real new debt still passes, and it is meant to -
+    /// that raise is the owner's decision to make. What changed is that it can no
+    /// longer be made quietly.
+    ///
+    /// RAISED FROM 2 TO 3 ON 2026-08-22, by the owner's decision, and the pair above
+    /// is the reason this sentence exists. Giving device creation its own command adds
+    /// a function whose screen side nobody has built, which is the third screen debt in
+    /// a row against a constraint that says the two surfaces arrive together. The price
+    /// was named before the decision rather than discovered after it, and the run went
+    /// red until this number was changed - which is exactly what the lower half was
+    /// written for, one slice earlier.
     /// </remarks>
-    private const int OwedSidesCeiling = 2;
+    private const int OwedSidesCeiling = 3;
 
     /// <summary>
     /// How many functions are registered. A FLOOR: it may rise and never fall.
@@ -56,8 +79,20 @@ public sealed class SurfaceParityTests
     /// to disappear by deleting the entry that records it, which lowers the owed count
     /// and leaves every assertion green. One dial catches a debt growing, the other
     /// catches a debt being tidied away.
+    ///
+    /// 🔴 THIS NUMBER HAD THE SAME DEFECT AS THE CEILING, IN MIRROR IMAGE, AND IT WAS
+    /// FOUND BY THE MUTATION REGISTRY ON 2026-08-22 RATHER THAN BY READING. The
+    /// observation that closed the ceiling said this dial "works", and that was true
+    /// only while the number happened to equal the count. A fourth function was added
+    /// and the floor stayed at three - so deleting an entry left three, three is not
+    /// below the floor, and the mutation that proves this dial exists SURVIVED.
+    ///
+    /// A floor that lags behind reality protects nothing: it permits exactly as many
+    /// deletions as the gap it has drifted open. So it is now held EQUAL to the real
+    /// count from both sides, the same shape the ceiling got one slice earlier, and
+    /// adding a function forces this number up in the same change.
     /// </remarks>
-    private const int RegisteredFunctionsFloor = 3;
+    private const int RegisteredFunctionsFloor = 4;
 
     [Fact]
     public void NoEntryIsHalfWritten()
@@ -174,17 +209,52 @@ public sealed class SurfaceParityTests
     [Fact]
     public void TheNumberOfOwedSurfacesNeverRises()
     {
-        // Counted per SIDE and not per function. A function owing both of its surfaces
-        // is two debts, and counting it once would let the second one arrive for free.
-        int owed = ProductFunctions.All.Sum(function =>
-            (function.CommandSide == SideState.Owed ? 1 : 0)
-            + (function.ViewSide == SideState.Owed ? 1 : 0));
+        int owed = OwedSides();
 
         Assert.True(
             owed <= OwedSidesCeiling,
             $"{owed} surfaces are owed and the ceiling is {OwedSidesCeiling}. The ceiling only "
             + "moves down. Build the missing surface, or take the raise to the owner.");
     }
+
+    /// <summary>The ceiling never stands above the debt it records.</summary>
+    /// <remarks>
+    /// The lower half of the pair, and a test of its own rather than a second assertion
+    /// inside the one above. The two directions have to redden DIFFERENT tests: a
+    /// ceiling raised above the real count is a guard being quietly widened, a debt
+    /// grown past the ceiling is a guard doing its job. One test covering both would go
+    /// red for either and say the same sentence, and the mutation registry could not
+    /// tell the two entries apart - which is the whole reason this one exists.
+    ///
+    /// It also turns out to be a second net under the registry itself. Emptying
+    /// ProductFunctions drops the owed count to zero, and this assertion notices that
+    /// before anything else does.
+    /// </remarks>
+    [Fact]
+    public void TheCeilingNeverStandsAboveTheDebtItRecords()
+    {
+        int owed = OwedSides();
+
+        Assert.True(
+            OwedSidesCeiling <= owed,
+            $"The ceiling is {OwedSidesCeiling} and only {owed} surfaces are owed. Room left "
+            + "above the real count is room a later debt arrives into with nothing to say so. "
+            + "If a debt was just paid, lower the ceiling in the same change.");
+    }
+
+    /// <summary>How many surfaces are owed right now.</summary>
+    /// <remarks>
+    /// Counted per SIDE and not per function. A function owing both of its surfaces is
+    /// two debts, and counting it once would let the second one arrive for free.
+    ///
+    /// Shared by both halves of the pair on purpose. Two copies of this expression
+    /// could drift apart, and the drift would be invisible - each test would be
+    /// measuring its own number and both would pass.
+    /// </remarks>
+    private static int OwedSides() =>
+        ProductFunctions.All.Sum(function =>
+            (function.CommandSide == SideState.Owed ? 1 : 0)
+            + (function.ViewSide == SideState.Owed ? 1 : 0));
 
     [Fact]
     public void TheNumberOfRegisteredFunctionsNeverFalls()
@@ -194,6 +264,28 @@ public sealed class SurfaceParityTests
             $"{ProductFunctions.All.Length} functions are registered and the floor is "
             + $"{RegisteredFunctionsFloor}. A missing surface can be hidden by deleting the "
             + "entry that records it, and this is the assertion that notices.");
+    }
+
+    /// <summary>The floor never lags behind the functions that actually exist.</summary>
+    /// <remarks>
+    /// The other half of the second dial, added 2026-08-22 after the registry proved
+    /// it was needed rather than after somebody suspected it. A floor left below the
+    /// real count permits exactly as many silent deletions as the gap it has drifted
+    /// open - and the gap opens by itself, every time a function is added and this
+    /// number is not.
+    ///
+    /// Separate from the assertion above for the same reason the ceiling pair is
+    /// separate: the two directions have to redden different tests, or the mutation
+    /// registry cannot tell one entry from the other.
+    /// </remarks>
+    [Fact]
+    public void TheFloorNeverLagsBehindTheFunctionsThatExist()
+    {
+        Assert.True(
+            RegisteredFunctionsFloor >= ProductFunctions.All.Length,
+            $"{ProductFunctions.All.Length} functions are registered and the floor is only "
+            + $"{RegisteredFunctionsFloor}. Every function above the floor can be deleted "
+            + "with nothing going red. Raise the floor in the change that adds the function.");
     }
 
     /// <summary>
