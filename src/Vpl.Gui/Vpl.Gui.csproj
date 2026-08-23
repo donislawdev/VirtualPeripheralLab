@@ -17,8 +17,19 @@
     <PackageReference Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
+  <!-- The interface reaches two adapters, and that is a decision rather than a
+       convenience. With no application layer yet, a surface IS the composition
+       root - the same reasoning already written into the command line row of the
+       reference matrix. The screens for device preview and device create have to
+       load a scenario file and, for the second one, hand the core an executor.
+
+       The matrix deliberately did NOT carry these edges in advance, so adding
+       them here reddens the structure guard first and takes the decision in the
+       open. Reasoning in full: the Vpl.Gui row in ReferenceMatrix. -->
   <ItemGroup>
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+    <ProjectReference Include="..\Vpl.Adapters.Storage\Vpl.Adapters.Storage.csproj" />
+    <ProjectReference Include="..\Vpl.Adapters.Iscsi\Vpl.Adapters.Iscsi.csproj" />
   </ItemGroup>
 
 </Project>

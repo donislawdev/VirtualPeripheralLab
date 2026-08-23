@@ -1,0 +1,94 @@
+<!--
+    The device plan, shown the same way on both device screens.
+
+    ONE COPY RATHER THAN TWO. Preview and create show the SAME core record, and that is
+    the whole reason the owner asked for one slice covering both screens. Two copies of
+    this layout would drift within weeks, and the drift would be invisible: each screen
+    would look right on its own, and only somebody opening both would see that the same
+    device is described differently.
+
+    Not a single design value is written here, and no text a person reads either. Both
+    are names, and two guards in Vpl.Gui.Tests redden if either turns into a literal.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.DevicePlanView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel>
+
+        <Border x:Name="PlanCard"
+                Background="{StaticResource SurfaceRaised}"
+                BorderBrush="{StaticResource StrokeSubtle}"
+                BorderThickness="{StaticResource StrokeHairline}"
+                CornerRadius="{StaticResource RadiusSurface}"
+                Padding="{StaticResource SpacingBase}"
+                Margin="{StaticResource SpacingSnug}"
+                HorizontalAlignment="Left"
+                Visibility="Collapsed">
+            <StackPanel>
+                <TextBlock x:Name="PlanHeading" FontWeight="{StaticResource TypeWeightStrong}"
+                           Margin="{StaticResource SpacingStackTight}" />
+
+                <!-- AN ITEMS CONTROL RATHER THAN ROWS BUILT IN CODE, and that is the
+                     appearance rule rather than a WPF preference. Rows assembled in code
+                     behind would carry their sizes and brushes in C#, where the literal
+                     guard cannot see them - it reads .xaml files. With a template every
+                     design value this list uses is still a name in a view. -->
+                <ItemsControl x:Name="PlanRows" Margin="{StaticResource SpacingStackTight}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <!-- A horizontal panel rather than a grid with a fixed column.
+                                 ColumnDefinition.Width needs a GridLength and the dictionary
+                                 holds Doubles, and StaticResource hands the value over
+                                 WITHOUT running a type converter - so a named column width
+                                 would silently fail to apply. MinWidth takes a Double, so
+                                 the column stays a name instead of becoming a number. -->
+                            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingStackTight}">
+                                <TextBlock Text="{Binding Field}"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           MinWidth="{StaticResource WidthPlanFieldColumn}"
+                                           Margin="{StaticResource SpacingInlineSnug}" />
+                                <TextBlock Text="{Binding Value}"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           Margin="{StaticResource SpacingInlineSnug}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- The two lists kept apart, because reading the contract is permissive and
+             acting on it is not - ADR-16 and ADR-20. Everything the scenario left unsaid
+             is one list; the narrower set that CREATING refuses over is another, and
+             folding them together would either invent required fields or let a device be
+             built out of blanks. -->
+        <TextBlock x:Name="UnspecifiedCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}"
+                   Visibility="Collapsed" />
+        <!-- TextSecondary rather than VerdictNotApplicable, and the reason is both
+             measured and semantic. Measured: the verdict grey is 4.24:1 on the base
+             surface, under the 4.5:1 ordinary text needs, and this was found by taking
+             a screenshot and measuring it rather than by any test. Semantic: a list of
+             properties the scenario left unsaid is INFORMATION, not a verdict - reusing
+             a verdict colour here would teach the palette a second meaning. -->
+        <TextBlock x:Name="UnspecifiedList" Foreground="{StaticResource TextSecondary}"
+                   Margin="{StaticResource SpacingSnug}" Visibility="Collapsed" />
+
+        <TextBlock x:Name="MissingCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}"
+                   Visibility="Collapsed" />
+        <TextBlock x:Name="MissingList" Foreground="{StaticResource VerdictBlocked}"
+                   Margin="{StaticResource SpacingSnug}" Visibility="Collapsed" />
+
+        <TextBlock x:Name="WriteCachingNote"
+                   Foreground="{StaticResource TextSecondary}"
+                   MaxWidth="{StaticResource WidthReadingColumn}"
+                   HorizontalAlignment="Left"
+                   TextWrapping="Wrap"
+                   Margin="{StaticResource SpacingSnug}"
+                   Visibility="Collapsed" />
+
+    </StackPanel>
+</UserControl>

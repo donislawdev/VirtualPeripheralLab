@@ -1,3 +1,5 @@
+using Vpl.Adapters.Iscsi;
+
 namespace Vpl.Gui;
 
 /// <summary>
@@ -36,6 +38,48 @@ public static class UiStrings
     public const string SampleDisabled = "gui.sample.disabled";
     public const string SampleLongest = "gui.sample.longest";
 
+    // ----- the two device screens ------------------------------------------
+    //
+    // WHAT IS DELIBERATELY NOT HERE: the names of the plan fields. sizeBytes,
+    // sectorSize, removable and the rest are scenario field names - identifiers
+    // that travel inside other people's files - so they stay English in every
+    // language, exactly as fault names and verdict statuses do. Translating them
+    // would teach a Polish reader a vocabulary their scenario file cannot use.
+    public const string ScenarioFileLabel = "gui.device.scenarioFile";
+    public const string ActionLoad = "gui.action.load";
+    public const string PlanHeading = "gui.device.planHeading";
+    public const string Unspecified = "gui.device.unspecified";
+    public const string MissingForCreation = "gui.device.missingForCreation";
+    public const string WriteCachingNote = "gui.device.writeCachingNote";
+    public const string NothingLoadedYet = "gui.device.nothingLoadedYet";
+
+    public const string PreviewHeading = "gui.preview.heading";
+    public const string PreviewExplanation = "gui.preview.explanation";
+
+    public const string CreateHeading = "gui.create.heading";
+    public const string CreateExplanation = "gui.create.explanation";
+    public const string ActionCreate = "gui.action.create";
+    public const string VirtualDeviceBadge = "gui.create.virtualBadge";
+    public const string CreateReady = "gui.create.ready";
+    public const string CreateBlocked = "gui.create.blocked";
+    public const string CreateSucceeded = "gui.create.succeeded";
+    public const string CreateFailed = "gui.create.failed";
+    public const string FileSystemIgnored = "gui.create.fileSystemIgnored";
+
+    // Why loading stopped. One key per case rather than one general apology,
+    // because inviolable rule 1 is about saying what actually happened.
+    public const string ScenarioNotFound = "gui.scenario.notFound";
+    public const string ScenarioUnreadable = "gui.scenario.unreadable";
+    public const string ScenarioTooLarge = "gui.scenario.tooLarge";
+    public const string ScenarioTooDeep = "gui.scenario.tooDeep";
+    public const string ScenarioUsesAnchor = "gui.scenario.usesAnchor";
+    public const string ScenarioUsesAlias = "gui.scenario.usesAlias";
+    public const string ScenarioUsesTypeTag = "gui.scenario.usesTypeTag";
+    public const string ScenarioNotParseable = "gui.scenario.notParseable";
+    public const string ScenarioForbiddenField = "gui.scenario.forbiddenField";
+    public const string DeviceSectionMissing = "gui.scenario.deviceSectionMissing";
+    public const string DeviceFieldNotUnderstood = "gui.scenario.deviceFieldNotUnderstood";
+
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
         [WindowTitle] = "Virtual Peripheral Lab",
@@ -59,6 +103,77 @@ public static class UiStrings
             "A device reported a capacity different from the one it has, so writes past "
             + "the real end were accepted and lost, and the run could not judge the rule "
             + "that depends on them.",
+
+        [ScenarioFileLabel] = "Scenario file",
+        [ActionLoad] = "Load",
+        [PlanHeading] = "Device plan",
+        [Unspecified] = "The scenario does not say:",
+        [MissingForCreation] = "Creating a device needs these stated:",
+        [WriteCachingNote] =
+            "This device is removable, so the system keeps write caching off for it. "
+            + "Removability and write caching are one dependency, not two switches.",
+        [NothingLoadedYet] = "No scenario loaded yet.",
+
+        [PreviewHeading] = "Device preview",
+        [PreviewExplanation] =
+            "Reads a scenario and shows the device it describes. Nothing is created and "
+            + "nothing is written.",
+
+        [CreateHeading] = "Create device",
+        [CreateExplanation] =
+            "Reads a scenario and builds the device it describes. This one does create a "
+            + "device, and it is released when the window closes.",
+        [ActionCreate] = "Create device",
+        [VirtualDeviceBadge] = "VIRTUAL DEVICE",
+        [CreateReady] = "Ready to create. Nothing has been created yet.",
+        [CreateBlocked] = "Cannot create until the scenario states every property below.",
+        [CreateSucceeded] = "Device created.",
+        [CreateFailed] = "The device was not created.",
+        [FileSystemIgnored] =
+            "The scenario asks for a file system. This version creates none, so that part "
+            + "of the scenario was not carried out.",
+
+        [ScenarioNotFound] = "There is no file at that path.",
+        [ScenarioUnreadable] = "The file is there and could not be read.",
+        [ScenarioTooLarge] = "Larger than this tool will read at all.",
+        [ScenarioTooDeep] = "Nested deeper than this tool will walk.",
+        [ScenarioUsesAnchor] = "The file carries an anchor, which a scenario may not.",
+        [ScenarioUsesAlias] = "The file carries an alias, which a scenario may not.",
+        [ScenarioUsesTypeTag] = "The file carries an explicit type tag, which a scenario may not.",
+        [ScenarioNotParseable] = "The file could not be turned into a document.",
+        [ScenarioForbiddenField] = "The scenario carries a field it may not have.",
+        [DeviceSectionMissing] = "The scenario has no device section.",
+        [DeviceFieldNotUnderstood] = "A device field carries a value outside its vocabulary.",
+
+        // The executor's own keys. It emits keys and never sentences, so every surface
+        // renders them in its own words - the command line in English by rule, this one
+        // in whichever language is on.
+        [AdapterMessageKeys.AdministratorRequired] =
+            "Creating a device needs administrator rights. Without them Windows reports that "
+            + "the iSCSI service does not exist, which is not true.",
+        [AdapterMessageKeys.PropertiesMissingForCreation] =
+            "The scenario leaves properties unsaid that a device cannot be built without.",
+        [AdapterMessageKeys.InitiatorServiceUnavailable] =
+            "The iSCSI initiator service could not be started, so nothing could be attached.",
+        [AdapterMessageKeys.PortUnavailable] =
+            "Port 3260 on 127.0.0.1 is already in use. An interrupted run may still hold it.",
+        [AdapterMessageKeys.DeviceNeverAppeared] =
+            "No disk carrying this run's serial number appeared, so the device cannot be "
+            + "identified and nothing was written to it.",
+        [AdapterMessageKeys.DeviceNotHeld] = "That device is not held by this run.",
+        [AdapterMessageKeys.DeviceStillAttached] =
+            "The device was asked to go away and is still attached. It will show as a disk "
+            + "with no media until the iSCSI service restarts.",
+        [AdapterMessageKeys.WriteFailed] = "Writing to the device failed.",
+        [AdapterMessageKeys.LeftoverDeviceFound] =
+            "A disk carrying this tool's serial prefix was already attached before this run "
+            + "started. It was left alone, not adopted.",
+        [AdapterMessageKeys.InitiatorServiceLeftRunning] =
+            "The iSCSI initiator service was started for this run and is left running. "
+            + "Stopping it would disconnect other storage attached through it.",
+        [AdapterMessageKeys.TargetEntryRemains] =
+            "The target entry stays in the initiator's list until the iSCSI service restarts. "
+            + "This tool will not restart a service other people share.",
     };
 
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
@@ -84,6 +199,74 @@ public static class UiStrings
             "Urządzenie zgłosiło pojemność inną niż faktyczna, więc zapisy poza realnym "
             + "końcem zostały przyjęte i utracone, a przebieg nie mógł ocenić reguły, "
             + "która od nich zależy.",
+
+        [ScenarioFileLabel] = "Plik scenariusza",
+        [ActionLoad] = "Wczytaj",
+        [PlanHeading] = "Plan urządzenia",
+        [Unspecified] = "Scenariusz nie mówi o:",
+        [MissingForCreation] = "Utworzenie urządzenia wymaga podania:",
+        [WriteCachingNote] =
+            "To urządzenie jest wymienne, więc system trzyma dla niego bufor zapisu "
+            + "wyłączony. Wymienność i bufor zapisu to jedna zależność, nie dwa przełączniki.",
+        [NothingLoadedYet] = "Nie wczytano jeszcze żadnego scenariusza.",
+
+        [PreviewHeading] = "Podgląd urządzenia",
+        [PreviewExplanation] =
+            "Czyta scenariusz i pokazuje urządzenie, które on opisuje. Nic nie powstaje "
+            + "i nic nie jest zapisywane.",
+
+        [CreateHeading] = "Utwórz urządzenie",
+        [CreateExplanation] =
+            "Czyta scenariusz i buduje urządzenie, które on opisuje. To okno naprawdę "
+            + "tworzy urządzenie, a zwalnia je przy zamknięciu.",
+        [ActionCreate] = "Utwórz urządzenie",
+        [VirtualDeviceBadge] = "URZĄDZENIE WIRTUALNE",
+        [CreateReady] = "Gotowe do utworzenia. Nic jeszcze nie powstało.",
+        [CreateBlocked] = "Nie można tworzyć, dopóki scenariusz nie poda każdej właściwości poniżej.",
+        [CreateSucceeded] = "Urządzenie utworzone.",
+        [CreateFailed] = "Urządzenie nie powstało.",
+        [FileSystemIgnored] =
+            "Scenariusz prosi o system plików. Ta wersja żadnego nie tworzy, więc ta część "
+            + "scenariusza nie została wykonana.",
+
+        [ScenarioNotFound] = "Pod tą ścieżką nie ma pliku.",
+        [ScenarioUnreadable] = "Plik jest na miejscu i nie dało się go odczytać.",
+        [ScenarioTooLarge] = "Większy, niż to narzędzie w ogóle czyta.",
+        [ScenarioTooDeep] = "Zagnieżdżony głębiej, niż to narzędzie przechodzi.",
+        [ScenarioUsesAnchor] = "Plik niesie kotwicę, której scenariusz mieć nie może.",
+        [ScenarioUsesAlias] = "Plik niesie alias, którego scenariusz mieć nie może.",
+        [ScenarioUsesTypeTag] = "Plik niesie jawny znacznik typu, którego scenariusz mieć nie może.",
+        [ScenarioNotParseable] = "Nie dało się zamienić pliku na dokument.",
+        [ScenarioForbiddenField] = "Scenariusz niesie pole, którego mieć nie może.",
+        [DeviceSectionMissing] = "Scenariusz nie ma sekcji urządzenia.",
+        [DeviceFieldNotUnderstood] = "Pole urządzenia niesie wartość spoza swojego słownika.",
+
+        [AdapterMessageKeys.AdministratorRequired] =
+            "Utworzenie urządzenia wymaga praw administratora. Bez nich Windows zgłasza, "
+            + "że usługa iSCSI nie istnieje, co nie jest prawdą.",
+        [AdapterMessageKeys.PropertiesMissingForCreation] =
+            "Scenariusz przemilcza właściwości, bez których urządzenia zbudować się nie da.",
+        [AdapterMessageKeys.InitiatorServiceUnavailable] =
+            "Nie dało się uruchomić usługi inicjatora iSCSI, więc nic nie zostało podpięte.",
+        [AdapterMessageKeys.PortUnavailable] =
+            "Port 3260 na 127.0.0.1 jest już zajęty. Może go nadal trzymać przerwany przebieg.",
+        [AdapterMessageKeys.DeviceNeverAppeared] =
+            "Nie pojawił się żaden dysk z numerem seryjnym tego przebiegu, więc urządzenia "
+            + "nie da się rozpoznać i nic nie zostało na nim zapisane.",
+        [AdapterMessageKeys.DeviceNotHeld] = "To urządzenie nie należy do tego przebiegu.",
+        [AdapterMessageKeys.DeviceStillAttached] =
+            "Urządzenie dostało polecenie odejścia i nadal jest podpięte. Będzie widoczne "
+            + "jako dysk bez nośnika, dopóki usługa iSCSI się nie zrestartuje.",
+        [AdapterMessageKeys.WriteFailed] = "Zapis na urządzenie nie powiódł się.",
+        [AdapterMessageKeys.LeftoverDeviceFound] =
+            "Dysk z przedrostkiem seryjnym tego narzędzia był podpięty już przed startem "
+            + "tego przebiegu. Został zostawiony w spokoju, nie przejęty.",
+        [AdapterMessageKeys.InitiatorServiceLeftRunning] =
+            "Usługa inicjatora iSCSI została uruchomiona na potrzeby tego przebiegu i zostaje "
+            + "uruchomiona. Zatrzymanie odcięłoby inny magazyn podpięty przez nią.",
+        [AdapterMessageKeys.TargetEntryRemains] =
+            "Wpis celu zostaje na liście inicjatora, dopóki usługa iSCSI się nie zrestartuje. "
+            + "To narzędzie nie restartuje usługi współdzielonej z innymi.",
     };
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>

@@ -1,0 +1,140 @@
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using Vpl.Gui;
+using Xunit;
+
+namespace Vpl.Gui.Tests;
+
+/// <summary>
+/// The path from a typed in file name to a device plan, as both device screens take it.
+/// </summary>
+/// <remarks>
+/// These run without a desktop because DeviceScreenModel touches no WPF type. That is
+/// the reason the reading logic was pulled out of the windows rather than left in code
+/// behind: a window needs a single threaded apartment and a message pump, and anything
+/// that needs those stops being tested.
+/// </remarks>
+public sealed class DeviceScreenTests
+{
+    private static string LibraryScenario =>
+        Path.Combine(ViewScan.RepositoryRoot(), "scenarios", "dying-pendrive.yaml");
+
+    [Fact]
+    public void AnEmptyPathIsNotReportedAsAFailure()
+    {
+        DeviceScreenOutcome outcome = DeviceScreenModel.Read("   ");
+
+        // Somebody who has not typed anything yet has not done anything wrong. Reporting
+        // this as a refusal would teach them the tool is broken.
+        Assert.Equal(UiStrings.NothingLoadedYet, outcome.StatusKey);
+        Assert.False(outcome.HasPlan);
+    }
+
+    [Fact]
+    public void AMissingFileIsNamedAsMissingRatherThanAsSomethingElse()
+    {
+        string absent = Path.Combine(Path.GetTempPath(), "vpl-no-such-scenario-40e1f.yaml");
+
+        DeviceScreenOutcome outcome = DeviceScreenModel.Read(absent);
+
+        Assert.Equal(UiStrings.ScenarioNotFound, outcome.StatusKey);
+        Assert.False(outcome.HasPlan);
+    }
+
+    [Fact]
+    public void TheLibraryScenarioProducesAPlanAndSaysCreationIsBlocked()
+    {
+        // The project's own scenario states no sectorSize, so it previews fine and
+        // cannot be created. That is the difference ADR-16 and ADR-20 hold apart, and
+        // this is the screen showing it before anything is attempted rather than after.
+        DeviceScreenOutcome outcome = DeviceScreenModel.Read(LibraryScenario);
+
+        Assert.True(outcome.HasPlan, $"The library scenario did not produce a plan: {outcome.StatusKey}");
+        Assert.Equal(UiStrings.CreateBlocked, outcome.StatusKey);
+        Assert.Contains("sectorSize", outcome.Properties!.MissingForCreation);
+    }
+
+    [Fact]
+    public void ThePlanNamesEveryFieldTheCommandPrints()
+    {
+        DeviceScreenOutcome outcome = DeviceScreenModel.Read(LibraryScenario);
+        IReadOnlyList<DevicePlanRow> rows = DeviceScreenModel.PlanRows(outcome.Properties!);
+
+        // The same field names the machine readable output carries, so a person
+        // comparing the two surfaces is comparing like with like. Named one by one
+        // rather than counted, because a count passes when a field is renamed.
+        string[] expected =
+        [
+            "sizeBytes", "reportedSizeBytes", "sectorSize",
+            "logicalSectorBytes", "physicalSectorBytes",
+            "fileSystem", "removable", "volumeLabel",
+            "vendor", "product", "revision",
+            "writeCachingDisabled", "reportsFalseCapacity",
+        ];
+
+        string[] actual = [.. rows.Select(row => row.Field)];
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void AnUnstatedPropertyIsShownAsAbsentRatherThanAsBlankOrAGuess()
+    {
+        DeviceScreenOutcome outcome = DeviceScreenModel.Read(LibraryScenario);
+        IReadOnlyList<DevicePlanRow> rows = DeviceScreenModel.PlanRows(outcome.Properties!);
+
+        DevicePlanRow sector = rows.Single(row => row.Field == "sectorSize");
+
+        // A blank cell reads as a value of nothing. The preview's job is to show what
+        // the scenario SAYS, and this one says nothing about sector size - ADR-16.
+        Assert.Equal(DeviceScreenModel.Absent, sector.Value);
+    }
+
+    /// <summary>
+    /// Every key the interface names has a sentence behind it, in every language.
+    /// </summary>
+    /// <remarks>
+    /// The parity check next door compares the two language tables against EACH OTHER,
+    /// so a key missing from both passes it. This compares them against the keys the
+    /// code actually asks for, which is the case that reaches the screen: Render falls
+    /// back to printing the key in brackets, so the fault is visible but only to
+    /// somebody who happens to open that screen in that state.
+    ///
+    /// WHAT THIS DOES NOT COVER, said rather than left to be discovered: the executor's
+    /// own keys. AdapterMessageKeys lives in Vpl.Adapters.Iscsi, which this suite does
+    /// not reference - the matrix allows it Vpl.Gui and nothing else. All eleven have
+    /// entries today, put there by hand, and a twelfth added later would reach the
+    /// screen as a bracketed key with nothing reddening.
+    /// </remarks>
+    [Fact]
+    public void EveryKeyTheInterfaceNamesHasASentenceInEveryLanguage()
+    {
+        string[] keys =
+        [
+            .. typeof(UiStrings)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+                .Select(field => (string)field.GetRawConstantValue()!)
+        ];
+
+        Assert.True(keys.Length > 0, "No translation keys were found, so this guard checked nothing.");
+
+        var offences = new List<string>();
+        foreach (string culture in UiStrings.Languages.Keys)
+        {
+            foreach (string key in keys)
+            {
+                if (!UiStrings.Languages[culture].ContainsKey(key))
+                {
+                    offences.Add($"{culture} has no sentence for {key}, so the screen shows [{key}].");
+                }
+            }
+        }
+
+        // Assert.True with a joined message rather than Assert.Empty, because Assert.Empty
+        // prints the collection ELIDED - the verdict arrives and the sentence saying what
+        // to do about it does not.
+        Assert.True(offences.Count == 0, string.Join(Environment.NewLine, offences));
+    }
+}

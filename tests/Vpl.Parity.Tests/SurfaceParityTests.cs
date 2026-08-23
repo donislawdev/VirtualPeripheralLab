@@ -68,8 +68,15 @@ public sealed class SurfaceParityTests
     /// was named before the decision rather than discovered after it, and the run went
     /// red until this number was changed - which is exactly what the lower half was
     /// written for, one slice earlier.
+    ///
+    /// LOWERED FROM 3 TO 1 ON 2026-08-23, and this is the first time this number has
+    /// ever gone DOWN. The slice that closed OBS-15 built both device screens at once,
+    /// so preview-device and create-device stopped being owed in the same change. What
+    /// is left is run-scenario, owed since 2026-08-18 and now the oldest debt in the
+    /// project - it stands alone rather than in a crowd, which is the point of a dial
+    /// that has to be moved by hand.
     /// </remarks>
-    private const int OwedSidesCeiling = 3;
+    private const int OwedSidesCeiling = 1;
 
     /// <summary>
     /// How many functions are registered. A FLOOR: it may rise and never fall.
@@ -204,6 +211,73 @@ public sealed class SurfaceParityTests
                 + $"'{function.Id}' as {function.ViewSide}. A debt that was paid has to be "
                 + "written off here, or the next session reads it as still owed.");
         }
+    }
+
+    /// <summary>
+    /// A view the registry calls present has to be a SCREEN, not just a file.
+    /// </summary>
+    /// <remarks>
+    /// Found 2026-08-23 by the slice that closed OBS-15, and found because that slice
+    /// was the first one ever to write a screen side OFF. Until then every entry said
+    /// Owed and File.Exists was enough to catch the opposite mistake - a view appearing
+    /// while the registry still called it missing.
+    ///
+    /// The direction that had no guard is the one that matters more: an empty file
+    /// named PreviewDeviceWindow.xaml would let the ceiling drop by two and every
+    /// assertion here stay green. That is the debt-tidied-away failure the floor was
+    /// added for, in a shape the floor cannot see, because the entry is still there and
+    /// still counted - it just points at nothing.
+    ///
+    /// x:Class rather than a length or an element name. A file with a class declaration
+    /// matching its own name is one WPF has bound to code behind, which an empty file
+    /// and a stub cannot be. Checking for a non-zero length would pass on a single
+    /// space, and checking for a Window element would refuse a screen that is legitimately
+    /// something else later.
+    /// </remarks>
+    [Fact]
+    public void AViewTheRegistryCallsPresentIsBoundToCodeRatherThanEmpty()
+    {
+        var offences = new List<string>();
+
+        foreach (ProductFunction function in ProductFunctions.All)
+        {
+            if (function.ViewSide != SideState.Present)
+            {
+                continue;
+            }
+
+            string path = ViewPath(function);
+            if (!File.Exists(path))
+            {
+                // Said by the assertion above. Repeating it here would report one fault
+                // as two and send the reader looking for a second cause.
+                continue;
+            }
+
+            string expected = $"x:Class=\"{Path.GetFileNameWithoutExtension(function.View)}\"";
+            string markup = File.ReadAllText(path);
+
+            // The namespace in front of the class name is the project's own and may
+            // change, so only the tail is compared.
+            bool bound = markup.Contains(
+                Path.GetFileNameWithoutExtension(function.View) + "\"",
+                StringComparison.Ordinal)
+                && markup.Contains("x:Class=", StringComparison.Ordinal);
+
+            if (!bound)
+            {
+                offences.Add(
+                    $"{function.View} is on disk and declares no class of its own, so it is a "
+                    + $"file rather than a screen. The registry calls '{function.Id}' present "
+                    + $"on both surfaces, and an empty file would let the owed count fall "
+                    + $"without anything being built. Expected markup ending {expected}.");
+            }
+        }
+
+        // Assert.True with a joined message rather than Assert.Empty, because Assert.Empty
+        // prints the collection ELIDED - the verdict arrives and the sentence saying what
+        // to do about it does not.
+        Assert.True(offences.Count == 0, string.Join(Environment.NewLine, offences));
     }
 
     [Fact]

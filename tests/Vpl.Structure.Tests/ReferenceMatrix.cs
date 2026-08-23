@@ -92,12 +92,17 @@ internal static class ReferenceMatrix
         {
             Name = "Vpl.Gui",
             Location = "src/Vpl.Gui",
-            MayReference = ["Vpl.Core"],
-            Reason = "The only unit that knows WPF and WPF-UI exist. It reaches no adapter today "
-                   + "because no screen does anything yet. The screens owed for device preview "
-                   + "and device create will need an executor, and this row is deliberately NOT "
-                   + "widened in advance - that slice should go red here and take the decision "
-                   + "rather than inherit permission from a session that had no case for it.",
+            MayReference = ["Vpl.Core", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi"],
+            Reason = "The only unit that knows WPF and WPF-UI exist. Widened 2026-08-23 by the "
+                   + "slice that built the device preview and device create screens, and the "
+                   + "previous wording asked for exactly that: the row was left narrow so this "
+                   + "would redden and be decided in the open. It did redden, on both edges.\n"
+                   + "The edges are the same ones the command line has and they are here for "
+                   + "the same reason - with no application layer, a SURFACE is the composition "
+                   + "root, so something on it has to hand the core its ports. Storage loads a "
+                   + "scenario file, iSCSI creates the device.\n"
+                   + "This row shrinks the day Vpl.Application arrives, together with the "
+                   + "command line row, and both shrink for one reason rather than two.",
         },
 
         // ----- test units ----------------------------------------------------

@@ -107,10 +107,11 @@ internal static class ProductFunctions
             Command = ["device", "preview"],
             CommandSide = SideState.Present,
             View = "PreviewDeviceWindow.xaml",
-            ViewSide = SideState.Owed,
-            Note = "Owed since 2026-08-18. The slice that built the command named this tension "
-                 + "out loud and recorded that the screen would arrive with the next one. Two "
-                 + "slices arrived and neither carried it.",
+            ViewSide = SideState.Present,
+            Note = "Owed from 2026-08-18 to 2026-08-23, paid together with create-device "
+                 + "because both screens show the same core record and one piece of screen "
+                 + "work settles both. The debt outlived two slices that were each recorded "
+                 + "as the one that would carry it - OBS-15.",
         },
         new()
         {
@@ -119,12 +120,12 @@ internal static class ProductFunctions
             Command = ["device", "create"],
             CommandSide = SideState.Present,
             View = "CreateDeviceWindow.xaml",
-            ViewSide = SideState.Owed,
-            Note = "Owed since 2026-08-22, and it is the THIRD screen side owed in a row. The "
-                 + "owner took that price knowingly when device creation was given its own "
-                 + "command: the ceiling below rises from 2 to 3 in the same change, which is "
-                 + "the only reason the raise is visible at all. The architecture pairs "
-                 + "creation with a properties form and a plan preview before confirming.",
+            ViewSide = SideState.Present,
+            Note = "Owed from 2026-08-22 to 2026-08-23, one day, because the slice that paid "
+                 + "OBS-15 covered both device screens at once. The screen takes a scenario "
+                 + "path and no property flags, which is exactly what the command takes - a "
+                 + "form of editable properties would have made the screen WIDER than the "
+                 + "command and turned this debt round to face the other way.",
         },
         new()
         {

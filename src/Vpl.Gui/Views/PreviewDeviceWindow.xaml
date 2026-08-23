@@ -1,0 +1,83 @@
+<!--
+    The screen half of "device preview". It reads a scenario and shows the device the
+    scenario describes, and it creates nothing - the same promise the command makes.
+
+    PAIRED WITH A COMMAND THAT TAKES A PATH AND NOTHING ELSE. vpl device preview takes
+    <scenario-file> and no property flags, so this screen takes a path too. A form of
+    editable device properties would make the screen WIDER than the command and turn the
+    parity debt around to face the other way, which is the thing this slice exists to pay
+    off rather than reverse.
+
+    THE PLAN ITSELF IS NOT HERE. It lives in DevicePlanView, shared with the create
+    screen, because both show the same core record and two copies of that layout would
+    drift apart invisibly.
+
+    Not a single design value is written here, and no text a person reads either. Both are
+    names - one from Theme/Appearance.xaml, one from UiStrings - and two guards in
+    Vpl.Gui.Tests redden if either turns into a literal.
+
+    ONE LEFT EDGE. Containers carry the margin and their children spend theirs on one axis
+    only, because a uniform margin on a nested panel adds to the one around it - measured
+    on the gallery in 2026-08-21 as four different left edges on one screen.
+-->
+<Window
+    x:Class="Vpl.Gui.Views.PreviewDeviceWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="clr-namespace:Vpl.Gui.Views"
+    Background="{StaticResource SurfaceBase}"
+    SizeToContent="WidthAndHeight">
+
+    <StackPanel Margin="{StaticResource SpacingSection}">
+
+        <TextBlock
+            x:Name="Heading"
+            FontSize="{StaticResource TypeTitleSize}"
+            FontWeight="{StaticResource TypeWeightStrong}"
+            Margin="{StaticResource SpacingSnug}" />
+
+        <TextBlock
+            x:Name="Explanation"
+            Foreground="{StaticResource TextSecondary}"
+            MaxWidth="{StaticResource WidthReadingColumn}"
+            HorizontalAlignment="Left"
+            TextWrapping="Wrap"
+            Margin="{StaticResource SpacingSnug}" />
+
+        <!-- THE INPUT. A path typed in, because the command takes a path. -->
+        <TextBlock x:Name="ScenarioLabel" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
+            <!-- Background and foreground are stated because our implicit styles cover
+                 Button and TextBlock only. An unstyled TextBox comes out light on a dark
+                 surface, which is the same class of fault OBS-14 caught on a disabled
+                 button - invisible to every green test and obvious on one screenshot. -->
+            <TextBox x:Name="ScenarioPath"
+                     AutomationProperties.AutomationId="scenarioPath"
+                     Background="{StaticResource SurfaceRaised}"
+                     Foreground="{StaticResource TextPrimary}"
+                     BorderBrush="{StaticResource StrokeSubtle}"
+                     BorderThickness="{StaticResource StrokeHairline}"
+                     CaretBrush="{StaticResource TextPrimary}"
+                     Padding="{StaticResource SpacingTight}"
+                     Width="{StaticResource WidthReadingColumn}"
+                     Margin="{StaticResource SpacingInlineSnug}" />
+            <Button x:Name="LoadButton"
+                    AutomationProperties.AutomationId="loadScenario"
+                    Click="OnLoad"
+                    Margin="{StaticResource SpacingInlineSnug}" />
+        </StackPanel>
+
+        <!-- WHAT HAPPENED. Never blank: before anything is loaded it says so, and a
+             refusal says which one it was rather than apologising in general. -->
+        <TextBlock x:Name="Status"
+                   AutomationProperties.AutomationId="status"
+                   MaxWidth="{StaticResource WidthReadingColumn}"
+                   HorizontalAlignment="Left"
+                   TextWrapping="Wrap"
+                   Margin="{StaticResource SpacingSnug}" />
+
+        <views:DevicePlanView x:Name="Plan" Margin="{StaticResource SpacingNone}" />
+
+    </StackPanel>
+</Window>

@@ -144,6 +144,20 @@
          hard geometry is what section 2.1 forbids. -->
     <sys:Double x:Key="WidthReadingColumn">560</sys:Double>
 
+    <!-- How wide the field name column of a device plan is. Added 2026-08-23 with the
+         two device screens.
+
+         WHY NOT WidthReadingColumn: that one answers "how wide before prose stops being
+         readable" and this one answers "how far right do the values line up". They are
+         different questions about different content - one is a maximum for wrapped
+         sentences, this is a minimum for a column of identifiers - and sharing a name
+         would make a change to either one move the other for no reason.
+
+         A minimum rather than a fixed width, so a longer field name in a later version
+         pushes the column out instead of being clipped. Hard geometry is what section
+         2.1 forbids. -->
+    <sys:Double x:Key="WidthPlanFieldColumn">170</sys:Double>
+
     <sys:Double x:Key="OpacityDisabled">0.45</sys:Double>
     <sys:Double x:Key="OpacityFull">1</sys:Double>
 
