@@ -8,24 +8,79 @@ namespace Vpl.Adapters.Storage.Tests;
 /// Checks that the parser hands the core a document faithful to the file.
 /// </summary>
 /// <remarks>
-/// The guard downstream is only as good as what it is shown. A reader that loses
-/// a duplicate key, flattens nesting or swallows a malformed file would leave the
-/// guard inspecting something other than what is on disk, and the guard would
-/// still report green.
+/// The guard downstream is only as good as what it is shown. A reader that dropped
+/// a field, flattened nesting or swallowed a malformed file would leave the guard
+/// inspecting something other than what is on disk, and the guard would still
+/// report green.
+///
+/// UNTIL 2026-08-23 THIS BLOCK NAMED A DIFFERENT PROPERTY AND THE TEST BELOW WAS
+/// NAMED AFTER IT: that a duplicate key survives into the document, so that a
+/// forbidden field hidden behind one could not slip past. Two things were wrong
+/// with that at once, and a mutation found them rather than a reading.
+///
+/// The test supplied two DIFFERENT keys, so a dictionary based reader would have
+/// kept both and passed it. And the property itself cannot arise: the parser
+/// refuses a document carrying a duplicate key outright, measured at every nesting
+/// level. The safety it described is delivered, by a refusal upstream rather than
+/// by the shape of the model, and that is now pinned by a test of its own.
 /// </remarks>
 public sealed class YamlScenarioReaderTests
 {
     [Fact]
-    public void DuplicateKeys_BothSurviveIntoTheDocument()
+    public void EveryFieldInAMappingReachesTheGuard()
     {
-        // The property the whole shape guard rests on. A dictionary based reader would
-        // silently keep one of these, and a forbidden field hidden behind a duplicate
-        // would never be seen.
+        // What the test that used to stand here actually checked. Two fields, both
+        // arriving, and the guard seeing the one that offends. Worth keeping under a
+        // name that says so.
         DocumentNode? document = YamlScenarioReader.TryRead("apply: write-error\ncommand: app.exe\n");
 
         var map = Assert.IsType<DocumentMap>(document);
         Assert.Equal(2, map.Fields.Count);
         Assert.False(ScenarioShapeGuard.Inspect(map).IsAccepted);
+    }
+
+    /// <summary>A document with a duplicate key is refused, not quietly narrowed.</summary>
+    /// <remarks>
+    /// This is a REQUIREMENT ON WHATEVER PARSES, not a description of what today's
+    /// parser happens to do, and that distinction is the whole reason the test exists.
+    ///
+    /// The reader's own remarks say the library choice is replaceable because nothing
+    /// above it knows which library read the text. That stays true only while a
+    /// replacement keeps this behaviour. A parser that tolerated duplicates and kept
+    /// the last one would hand the core a document narrower than the file, and the
+    /// forbidden field guard would then inspect something that is not on disk - with
+    /// every comment in the code still saying the case was handled.
+    ///
+    /// Measured 2026-08-23 on YamlDotNet 18.1.0: refused at the top level, nested
+    /// inside a block, inside a sequence item, and for a repeated empty key. The
+    /// exception carries the offending key by name and a line and column, none of
+    /// which reaches the user today - that is OBS-24, not this.
+    /// </remarks>
+    [Theory]
+    [InlineData("apply: write-error\napply: no-space\n")]
+    [InlineData("device:\n  sizeBytes: 1\n  sizeBytes: 2\n")]
+    [InlineData("timeline:\n  - apply: a\n    apply: b\n")]
+    [InlineData("? \n: a\n? \n: b\n")]
+    public void DuplicateKeys_AreRefusedRatherThanQuietlyCollapsed(string yaml)
+    {
+        Assert.Null(YamlScenarioReader.TryRead(yaml));
+    }
+
+    /// <summary>The control that keeps the theory above from passing on nothing.</summary>
+    /// <remarks>
+    /// Four inputs that all come back null are indistinguishable from a reader that
+    /// returns null for everything, and this project has already had one measurement
+    /// where a uniform result was the strongest possible answer from a run that never
+    /// happened. The same name at two DIFFERENT levels is not a duplicate and has to
+    /// come back readable.
+    /// </remarks>
+    [Fact]
+    public void TheSameNameAtTwoDifferentLevelsIsNotADuplicate()
+    {
+        DocumentNode? document = YamlScenarioReader.TryRead("apply: a\ndevice:\n  apply: b\n");
+
+        var map = Assert.IsType<DocumentMap>(document);
+        Assert.Equal(2, map.Fields.Count);
     }
 
     [Fact]

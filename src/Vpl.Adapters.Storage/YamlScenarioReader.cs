@@ -52,9 +52,18 @@ public static class YamlScenarioReader
         {
             case YamlMappingNode mapping:
             {
-                // Built as an ordered list rather than a dictionary. A dictionary would
-                // drop a duplicate key, and the guard downstream would then inspect a
-                // document that is not the one on disk.
+                // Built as an ordered list rather than a dictionary, because order is
+                // load bearing downstream - the reasons are on DocumentMap itself, and
+                // duplicate keys are NOT among them. A document carrying one is refused
+                // by the parser before this method runs, measured at every nesting level
+                // and held by a test in this project's suite.
+                //
+                // The line below is a KNOWN LOSSY CONVERSION and is recorded as such in
+                // the project's observation register rather than left to be discovered:
+                // a key that is not a scalar is given an empty name, so two structurally
+                // different complex keys arrive as two fields called the same thing.
+                // The scenario format has no complex keys, so nothing reaches this today
+                // by any route a person would write on purpose.
                 var fields = new List<DocumentField>(mapping.Children.Count);
                 foreach (KeyValuePair<YamlNode, YamlNode> pair in mapping.Children)
                 {
