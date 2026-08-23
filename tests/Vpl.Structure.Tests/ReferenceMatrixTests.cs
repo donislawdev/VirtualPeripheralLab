@@ -7,11 +7,12 @@ namespace Vpl.Structure.Tests;
 /// </summary>
 /// <remarks>
 /// OBS-21, and the position it closes had been deferred three times with a
-/// different reason each time. The architecture note has said "referencje między
-/// jednostkami pilnuje strażnik" in the present tense since it was written, while
-/// the only guard that existed watched the edges leaving the core - one direction
-/// out of a graph of twelve projects. Inviolable rule 16 calls a guard written into
-/// a document and missing from the code worse than one nobody wrote down.
+/// different reason each time. The architecture note has said in the present tense,
+/// since it was written, that a guard watches the references between compilation
+/// units, while the only guard that existed watched the edges leaving the core -
+/// one direction out of a graph of twelve projects. Inviolable rule 16 calls a
+/// guard written into a document and missing from the code worse than one nobody
+/// wrote down.
 ///
 /// WHAT THIS DOES NOT CHECK, written here rather than discovered later:
 ///

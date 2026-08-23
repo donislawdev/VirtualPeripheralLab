@@ -30,8 +30,8 @@ internal sealed record MatrixRow
 /// </summary>
 /// <remarks>
 /// In the glossary, referenceMatrix. The architecture note lists seven units and
-/// ends "referencje między jednostkami pilnuje strażnik" in the present tense - and
-/// from 2026-08-21 to 2026-08-22 that sentence described a guard that watched one
+/// says, in the present tense, that a guard watches the references between them -
+/// and from 2026-08-21 to 2026-08-22 that sentence described a guard watching one
 /// edge out of the whole graph. This is the guard it was describing.
 ///
 /// WHAT THIS IS AND IS NOT. It is a record of a decision, not a derivation of one.
