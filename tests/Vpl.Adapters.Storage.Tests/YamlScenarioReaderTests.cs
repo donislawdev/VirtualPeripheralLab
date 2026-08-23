@@ -107,6 +107,68 @@ public sealed class YamlScenarioReaderTests
         Assert.Null(YamlScenarioReader.TryRead("timeline:\n  - apply: [unclosed\n"));
     }
 
+    /// <summary>The reader says WHERE it stopped, not only that it stopped.</summary>
+    /// <remarks>
+    /// The format contract has promised a message naming the line since the day it was
+    /// written, and until 2026-08-23 the reader threw the position away and the tool
+    /// said "not valid YAML" and nothing else. The parser has known it all along -
+    /// measured on four kinds of malformed input, all four carried a line and a column.
+    /// </remarks>
+    [Fact]
+    public void MalformedYaml_SaysWhereItStopped()
+    {
+        DocumentNode? document = YamlScenarioReader.TryRead(
+            "timeline:\n  - apply: [unclosed\n", out ScenarioReadProblem? problem);
+
+        Assert.Null(document);
+        Assert.NotNull(problem);
+        Assert.Equal(ScenarioReadProblemKind.Malformed, problem.Kind);
+        Assert.Equal(3, problem.Line);
+        Assert.Equal(1, problem.Column);
+    }
+
+    /// <summary>A key that is not a scalar is refused rather than renamed to nothing.</summary>
+    /// <remarks>
+    /// Until 2026-08-23 both of the keys below were given the EMPTY NAME, so two
+    /// structurally different keys arrived as two fields called the same thing -
+    /// measured, MAP with two fields named "" and "". That is a document unfaithful to
+    /// the file, produced silently, by the one class whose whole job is not to produce
+    /// one.
+    ///
+    /// The scenario format has no complex keys, so nothing legitimate is lost. What is
+    /// gained is that the ordered field list stops resting on an accident: with this
+    /// refusal in place there is no longer any route by which two fields can share a
+    /// name.
+    /// </remarks>
+    [Theory]
+    [InlineData("? [a, b]\n: pierwsza\n")]
+    [InlineData("? {a: 1}\n: pierwsza\n")]
+    public void AKeyThatIsNotAScalar_IsRefusedWithAPosition(string yaml)
+    {
+        DocumentNode? document = YamlScenarioReader.TryRead(yaml, out ScenarioReadProblem? problem);
+
+        Assert.Null(document);
+        Assert.NotNull(problem);
+        Assert.Equal(ScenarioReadProblemKind.UnsupportedKey, problem.Kind);
+        Assert.Equal(1, problem.Line);
+    }
+
+    /// <summary>The control: an ordinary key is still read.</summary>
+    /// <remarks>
+    /// Two refusals that both fire are indistinguishable from a reader that refuses
+    /// every mapping. A quoted key is the nearest legitimate neighbour of the refused
+    /// shape and has to keep working.
+    /// </remarks>
+    [Fact]
+    public void AQuotedKeyIsStillAnOrdinaryName()
+    {
+        DocumentNode? document = YamlScenarioReader.TryRead("\"sizeBytes\": 1\n", out ScenarioReadProblem? problem);
+
+        Assert.Null(problem);
+        var map = Assert.IsType<DocumentMap>(document);
+        Assert.Equal("sizeBytes", Assert.Single(map.Fields).Name);
+    }
+
     [Fact]
     public void EmptyFile_ReadsAsAnEmptyDocument()
     {

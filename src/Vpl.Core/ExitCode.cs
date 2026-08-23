@@ -55,6 +55,25 @@ public enum ExitCode
     /// <summary>A repro file carries a command, the session is non-interactive and no explicit consent was given.</summary>
     LaunchRefused = 21,
 
+    /// <summary>The input was refused before it was understood: over an explicit limit, or using a forbidden construct.</summary>
+    /// <remarks>
+    /// In the 20s because it is a refusal rather than a complaint about syntax. The
+    /// tool has not read the file and is not saying it is wrong - it is saying it
+    /// will not read it. That distinction matters to whoever holds the file: CONFIG
+    /// means find the mistake, this means the file is outside what the tool accepts
+    /// at all, and the repair is to shrink it or drop the construct.
+    ///
+    /// One code for every limit rather than one each. The command line rules put it
+    /// plainly - a pipeline needs one bit and a person needs the detail - so which
+    /// limit was crossed is carried by the message, and the group a pipeline can
+    /// branch on stays the group.
+    ///
+    /// It also covers the template directory when that arrives, which is the same
+    /// question asked of a different input, so the name says input rather than
+    /// scenario.
+    /// </remarks>
+    InputRefused = 22,
+
     /// <summary>Interrupted by the user.</summary>
     Interrupted = 130,
 

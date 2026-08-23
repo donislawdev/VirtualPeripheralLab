@@ -29,6 +29,12 @@ internal static class Messages
     public const string UsageMissingArgument = "usage.missingArgument";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
     public const string ScenarioNotParseable = "error.scenario.notParseable";
+    public const string ScenarioKeyNotSupported = "error.scenario.keyNotSupported";
+    public const string ScenarioTooLarge = "error.intake.tooLarge";
+    public const string ScenarioTooDeep = "error.intake.tooDeep";
+    public const string ScenarioUsesAnchor = "error.intake.usesAnchor";
+    public const string ScenarioUsesAlias = "error.intake.usesAlias";
+    public const string ScenarioUsesTypeTag = "error.intake.usesTypeTag";
     public const string CommandFieldNotAllowed = "error.scenario.commandFieldNotAllowed";
     public const string UnresolvedIdentity = "error.target.unresolvedIdentity";
     public const string NotCreatedByThisRun = "error.target.notCreatedByThisRun";
@@ -100,7 +106,31 @@ internal static class Messages
         [ScenarioFileNotFound] =
             "Scenario file not found: {0}",
         [ScenarioNotParseable] =
-            "Scenario file is not valid YAML: {0}",
+            "Scenario file is not valid YAML at line {1}, column {2}: {0}",
+        [ScenarioKeyNotSupported] =
+            "Scenario file uses a key that is not a plain name, at line {1}, column {2}: {0}. "
+            + "Every key in a scenario is a name. Rewrite the key as one.",
+
+        // The five below all end in the same exit code and say five different things,
+        // which is the split the command line rules ask for: a pipeline branches on
+        // the group, a person needs to be told which limit they crossed. None of them
+        // says the file is wrong - the tool is saying it will not read it.
+        [ScenarioTooLarge] =
+            "Scenario file is larger than this tool will read: {1} bytes, and the limit is {2}. "
+            + "Refused before reading it. Split the scenario or shrink it: {0}",
+        [ScenarioTooDeep] =
+            "Scenario file nests deeper than this tool will walk, and the limit is {1} levels. "
+            + "Refused before building anything from it: {0}",
+        [ScenarioUsesAnchor] =
+            "Scenario file uses a YAML anchor, which a scenario may not contain. Write the value "
+            + "out in full instead: {0}",
+        [ScenarioUsesAlias] =
+            "Scenario file uses a YAML alias, which a scenario may not contain. An alias lets a "
+            + "small file expand without limit, so it is refused before anything is built. Write "
+            + "the value out in full instead: {0}",
+        [ScenarioUsesTypeTag] =
+            "Scenario file uses an explicit YAML type tag, which a scenario may not contain. The "
+            + "tool builds only its own types, never the ones a file asks for. Remove the tag: {0}",
         [CommandFieldNotAllowed] =
             "Field '{0}' is not allowed in a scenario. A scenario describes what to break, "
             + "never how to start a program. Remove the field.",
@@ -203,6 +233,9 @@ internal static class Messages
             "The chosen target is not a virtual device created by this tool.",
         ["help.exitCode.21"] =
             "A repro file carries a command, the session is non-interactive and no consent was given.",
+        ["help.exitCode.22"] =
+            "The input was refused before being read: over an explicit limit, or using a construct "
+            + "a scenario may not contain.",
         ["help.exitCode.130"] =
             "Interrupted by the user.",
         ["help.exitCode.143"] =

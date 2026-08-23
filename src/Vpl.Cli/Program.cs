@@ -77,41 +77,10 @@ internal static class Program
     {
         string path = remaining[0];
 
-        if (!File.Exists(path))
+        ScenarioReadOutcome scenario = ReadScenario(path);
+        if (scenario.Document is not { } document)
         {
-            Console.Error.WriteLine(Messages.Render(Messages.ScenarioFileNotFound, path));
-            return (int)ExitCode.Config;
-        }
-
-        string text;
-        try
-        {
-            text = File.ReadAllText(path);
-        }
-        catch (IOException)
-        {
-            return (int)ExitCode.Io;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return (int)ExitCode.Io;
-        }
-
-        DocumentNode? document = YamlScenarioReader.TryRead(text);
-        if (document is null)
-        {
-            Console.Error.WriteLine(Messages.Render(Messages.ScenarioNotParseable, path));
-            return (int)ExitCode.Config;
-        }
-
-        // The shape guard runs before anything gives the document meaning. A scenario
-        // may describe what to break and never how to start a program.
-        ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(document);
-        if (!shape.IsAccepted)
-        {
-            Console.Error.WriteLine(
-                Messages.Render(Messages.CommandFieldNotAllowed, shape.OffendingField ?? string.Empty));
-            return (int)shape.ExitCode;
+            return (int)scenario.ExitCode;
         }
 
         Console.Error.WriteLine(Messages.Render(Messages.ScenarioAccepted));
@@ -153,35 +122,12 @@ internal static class Program
     {
         string path = remaining[0];
 
-        if (!File.Exists(path))
+        // The same one path every command takes, including the shape guard - a preview
+        // that skipped it would read a scenario the run would refuse.
+        ScenarioReadOutcome scenario = ReadScenario(path);
+        if (scenario.Document is not { } document)
         {
-            Console.Error.WriteLine(Messages.Render(Messages.ScenarioFileNotFound, path));
-            return (int)ExitCode.Config;
-        }
-
-        string text;
-        try
-        {
-            text = File.ReadAllText(path);
-        }
-        catch (IOException) { return (int)ExitCode.Io; }
-        catch (UnauthorizedAccessException) { return (int)ExitCode.Io; }
-
-        DocumentNode? document = YamlScenarioReader.TryRead(text);
-        if (document is null)
-        {
-            Console.Error.WriteLine(Messages.Render(Messages.ScenarioNotParseable, path));
-            return (int)ExitCode.Config;
-        }
-
-        // The shape guard runs before anything gives the document meaning here too.
-        // A preview that skipped it would read a scenario the run would refuse.
-        ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(document);
-        if (!shape.IsAccepted)
-        {
-            Console.Error.WriteLine(
-                Messages.Render(Messages.CommandFieldNotAllowed, shape.OffendingField ?? string.Empty));
-            return (int)shape.ExitCode;
+            return (int)scenario.ExitCode;
         }
 
         DeviceReadResult read = DeviceSection.Read(document);
@@ -405,12 +351,53 @@ internal static class Program
     /// would let one of them skip the shape guard, and the shape guard is the thing
     /// that keeps a scenario from carrying a command.
     /// </remarks>
-    private static DeviceReadOutcome ReadDeviceFromScenario(string path)
+    /// <summary>A document, or the code to exit with instead.</summary>
+    private readonly record struct ScenarioReadOutcome(DocumentNode? Document, ExitCode ExitCode);
+
+    /// <summary>
+    /// The one path from a scenario path to a document every command may use.
+    /// </summary>
+    /// <remarks>
+    /// Extracted 2026-08-23, when the intake checks below had to be added. Until then
+    /// this sequence existed THREE TIMES, once in each command, and the third copy was
+    /// found by counting rather than by reading. Adding a check to a sequence written
+    /// out three times means adding it three times or, far more likely, twice.
+    ///
+    /// THE ORDER IS THE POINT AND IT IS NOT ARBITRARY. Size is answered from the
+    /// directory entry, so a file over the limit is refused WITHOUT BEING READ - which
+    /// is what D23 means by "before parsing" and what a size check placed after
+    /// File.ReadAllText would quietly not do. Then the event walk, which is where
+    /// depth and the forbidden constructs are decided and where a hostile file stops
+    /// costing anything. Only then is a document built, and only then may anything ask
+    /// what the document says.
+    ///
+    /// WHAT IS STILL OWED HERE: the interface will need this same sequence, and what
+    /// it cannot reuse is the message rendering, which belongs to this surface. The
+    /// sequence itself would move to the application layer, which does not exist by
+    /// decision. Recorded in the observation register rather than left as a surprise
+    /// for whoever builds the screen.
+    /// </remarks>
+    private static ScenarioReadOutcome ReadScenario(string path)
     {
         if (!File.Exists(path))
         {
             Console.Error.WriteLine(Messages.Render(Messages.ScenarioFileNotFound, path));
-            return new DeviceReadOutcome(null, ExitCode.Config);
+            return new ScenarioReadOutcome(null, ExitCode.Config);
+        }
+
+        long sizeBytes;
+        try
+        {
+            sizeBytes = new FileInfo(path).Length;
+        }
+        catch (IOException) { return new ScenarioReadOutcome(null, ExitCode.Io); }
+        catch (UnauthorizedAccessException) { return new ScenarioReadOutcome(null, ExitCode.Io); }
+
+        if (sizeBytes > ScenarioIntake.MaxSizeBytes)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.ScenarioTooLarge, path, sizeBytes, ScenarioIntake.MaxSizeBytes));
+            return new ScenarioReadOutcome(null, ExitCode.InputRefused);
         }
 
         string text;
@@ -418,22 +405,65 @@ internal static class Program
         {
             text = File.ReadAllText(path);
         }
-        catch (IOException) { return new DeviceReadOutcome(null, ExitCode.Io); }
-        catch (UnauthorizedAccessException) { return new DeviceReadOutcome(null, ExitCode.Io); }
+        catch (IOException) { return new ScenarioReadOutcome(null, ExitCode.Io); }
+        catch (UnauthorizedAccessException) { return new ScenarioReadOutcome(null, ExitCode.Io); }
 
-        DocumentNode? document = YamlScenarioReader.TryRead(text);
-        if (document is null)
+        IntakeVerdict intake = ScenarioIntake.Inspect(ScenarioIntakeReader.Measure(text, sizeBytes));
+        if (intake != IntakeVerdict.Accepted)
         {
-            Console.Error.WriteLine(Messages.Render(Messages.ScenarioNotParseable, path));
-            return new DeviceReadOutcome(null, ExitCode.Config);
+            Console.Error.WriteLine(intake switch
+            {
+                IntakeVerdict.TooDeep =>
+                    Messages.Render(Messages.ScenarioTooDeep, path, ScenarioIntake.MaxDepth),
+                IntakeVerdict.UsesAnchor => Messages.Render(Messages.ScenarioUsesAnchor, path),
+                IntakeVerdict.UsesAlias => Messages.Render(Messages.ScenarioUsesAlias, path),
+                IntakeVerdict.UsesTypeTag => Messages.Render(Messages.ScenarioUsesTypeTag, path),
+
+                // TooLarge is answered above, from the directory entry, and Accepted
+                // never reaches here. A verdict added later and not given a sentence
+                // would land here rather than being rendered as an empty line.
+                _ => throw new InvalidOperationException($"No message for intake verdict {intake}."),
+            });
+
+            return new ScenarioReadOutcome(null, ExitCode.InputRefused);
         }
 
+        DocumentNode? document = YamlScenarioReader.TryRead(text, out ScenarioReadProblem? problem);
+        if (document is null)
+        {
+            ScenarioReadProblem stop = problem
+                ?? throw new InvalidOperationException("The reader refused a scenario and said nothing about where.");
+
+            Console.Error.WriteLine(Messages.Render(
+                stop.Kind == ScenarioReadProblemKind.UnsupportedKey
+                    ? Messages.ScenarioKeyNotSupported
+                    : Messages.ScenarioNotParseable,
+                path,
+                stop.Line,
+                stop.Column));
+
+            return new ScenarioReadOutcome(null, ExitCode.Config);
+        }
+
+        // The shape guard runs before anything gives the document meaning. A scenario
+        // may describe what to break and never how to start a program.
         ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(document);
         if (!shape.IsAccepted)
         {
             Console.Error.WriteLine(
                 Messages.Render(Messages.CommandFieldNotAllowed, shape.OffendingField ?? string.Empty));
-            return new DeviceReadOutcome(null, shape.ExitCode);
+            return new ScenarioReadOutcome(null, shape.ExitCode);
+        }
+
+        return new ScenarioReadOutcome(document, ExitCode.Ok);
+    }
+
+    private static DeviceReadOutcome ReadDeviceFromScenario(string path)
+    {
+        ScenarioReadOutcome scenario = ReadScenario(path);
+        if (scenario.Document is not { } document)
+        {
+            return new DeviceReadOutcome(null, scenario.ExitCode);
         }
 
         DeviceReadResult read = DeviceSection.Read(document);
