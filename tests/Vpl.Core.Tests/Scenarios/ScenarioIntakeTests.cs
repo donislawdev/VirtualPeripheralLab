@@ -16,7 +16,6 @@ namespace Vpl.Core.Tests.Scenarios;
 public sealed class ScenarioIntakeTests
 {
     private static ScenarioIntakeFacts Facts(
-        long size = 1,
         int depth = 1,
         int anchors = 0,
         int aliases = 0,
@@ -24,7 +23,6 @@ public sealed class ScenarioIntakeTests
         bool cutShort = false) =>
         new()
         {
-            SizeBytes = size,
             MaxDepth = depth,
             Anchors = anchors,
             Aliases = aliases,
@@ -71,23 +69,20 @@ public sealed class ScenarioIntakeTests
     [Fact]
     public void AnOrdinaryScenarioIsAccepted()
     {
-        Assert.Equal(IntakeVerdict.Accepted, ScenarioIntake.Inspect(Facts(size: 713, depth: 5)));
+        Assert.Equal(IntakeVerdict.Accepted, ScenarioIntake.Inspect(Facts(depth: 5)));
+        Assert.Equal(IntakeVerdict.Accepted, ScenarioIntake.InspectSize(713));
     }
 
     [Fact]
     public void AFileExactlyAtTheSizeLimitIsAccepted()
     {
-        Assert.Equal(
-            IntakeVerdict.Accepted,
-            ScenarioIntake.Inspect(Facts(size: ScenarioIntake.MaxSizeBytes)));
+        Assert.Equal(IntakeVerdict.Accepted, ScenarioIntake.InspectSize(ScenarioIntake.MaxSizeBytes));
     }
 
     [Fact]
     public void AFileOneByteOverTheSizeLimitIsRefused()
     {
-        Assert.Equal(
-            IntakeVerdict.TooLarge,
-            ScenarioIntake.Inspect(Facts(size: ScenarioIntake.MaxSizeBytes + 1)));
+        Assert.Equal(IntakeVerdict.TooLarge, ScenarioIntake.InspectSize(ScenarioIntake.MaxSizeBytes + 1));
     }
 
     [Fact]
@@ -148,16 +143,24 @@ public sealed class ScenarioIntakeTests
         Assert.Equal(IntakeVerdict.TooDeep, ScenarioIntake.Inspect(facts));
     }
 
-    /// <summary>Size outranks everything, because it is answered without reading.</summary>
+    /// <summary>The verdict on a walk does not judge size, and that is the point.</summary>
+    /// <remarks>
+    /// The two questions were answered together until 2026-08-23, and a surviving
+    /// mutant is what separated them. Size lived in the facts, so the limit was checked
+    /// TWICE: once early, from the directory entry and before the file was read, and
+    /// again here. Deleting the early check - the only one that keeps a file out of
+    /// memory - changed nothing observable, because this one still refused. A check
+    /// nothing depends on is a check that can be removed in silence.
+    ///
+    /// So the facts now describe only what the walk saw, and asking them about size is
+    /// no longer possible. This test holds that separation from the side that is easy
+    /// to undo: somebody re-adding a size field to the facts would have to delete it.
+    /// </remarks>
     [Fact]
-    public void SizeIsAnsweredBeforeEverythingElse()
+    public void TheVerdictOnAWalkDoesNotJudgeSize()
     {
-        ScenarioIntakeFacts facts = Facts(
-            size: ScenarioIntake.MaxSizeBytes + 1,
-            depth: ScenarioIntake.MaxDepth + 1,
-            aliases: 1,
-            cutShort: true);
-
-        Assert.Equal(IntakeVerdict.TooLarge, ScenarioIntake.Inspect(facts));
+        Assert.DoesNotContain(
+            typeof(ScenarioIntakeFacts).GetProperties(),
+            property => property.Name.Contains("Size", StringComparison.Ordinal));
     }
 }

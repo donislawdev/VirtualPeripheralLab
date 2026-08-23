@@ -30,6 +30,7 @@ internal static class Messages
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
     public const string ScenarioNotParseable = "error.scenario.notParseable";
     public const string ScenarioKeyNotSupported = "error.scenario.keyNotSupported";
+    public const string ScenarioHasSeveralDocuments = "error.scenario.severalDocuments";
     public const string ScenarioTooLarge = "error.intake.tooLarge";
     public const string ScenarioTooDeep = "error.intake.tooDeep";
     public const string ScenarioUsesAnchor = "error.intake.usesAnchor";
@@ -107,6 +108,11 @@ internal static class Messages
             "Scenario file not found: {0}",
         [ScenarioNotParseable] =
             "Scenario file is not valid YAML at line {1}, column {2}: {0}",
+        [ScenarioHasSeveralDocuments] =
+            "Scenario file holds more than one YAML document, and the second one starts at "
+            + "line {1}, column {2}: {0}. A scenario is one document. Reading the first and "
+            + "ignoring the rest would report a success for a file only half used, so it is "
+            + "refused instead. Split it into separate files.",
         [ScenarioKeyNotSupported] =
             "Scenario file uses a key that is not a plain name, at line {1}, column {2}: {0}. "
             + "Every key in a scenario is a name. Rewrite the key as one.",

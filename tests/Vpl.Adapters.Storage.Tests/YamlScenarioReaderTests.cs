@@ -153,6 +153,46 @@ public sealed class YamlScenarioReaderTests
         Assert.Equal(1, problem.Line);
     }
 
+    /// <summary>A file holding several documents is refused, not read down to one.</summary>
+    /// <remarks>
+    /// Measured on the real tool before this existed: a file whose first document asked
+    /// for a 100 byte device and whose second asked for a much larger one previewed as
+    /// the first, exited zero, and never mentioned the second. Half a file used and a
+    /// success reported - inviolable rule 1.
+    ///
+    /// Refused rather than warned about, because a warning ends in exit code zero by
+    /// decision, and zero is exactly what told the pipeline the whole file was used.
+    /// The position points at the SECOND document, which is the part being ignored and
+    /// therefore the part somebody has to look at.
+    /// </remarks>
+    [Fact]
+    public void SeveralDocuments_AreRefusedRatherThanReadDownToTheFirst()
+    {
+        DocumentNode? document = YamlScenarioReader.TryRead(
+            "device:\n  sizeBytes: 100\n---\ndevice:\n  sizeBytes: 999\n", out ScenarioReadProblem? problem);
+
+        Assert.Null(document);
+        Assert.NotNull(problem);
+        Assert.Equal(ScenarioReadProblemKind.MultipleDocuments, problem.Kind);
+        Assert.Equal(4, problem.Line);
+    }
+
+    /// <summary>The control: one document with a separator in front of it is fine.</summary>
+    /// <remarks>
+    /// A leading --- is how many people start a YAML file, and it makes ONE document,
+    /// not two. Without this the refusal above could be reading the separator rather
+    /// than the count and nothing would say so.
+    /// </remarks>
+    [Fact]
+    public void ALeadingSeparatorIsStillOneDocument()
+    {
+        DocumentNode? document = YamlScenarioReader.TryRead(
+            "---\ndevice:\n  sizeBytes: 100\n", out ScenarioReadProblem? problem);
+
+        Assert.Null(problem);
+        Assert.IsType<DocumentMap>(document);
+    }
+
     /// <summary>The control: an ordinary key is still read.</summary>
     /// <remarks>
     /// Two refusals that both fire are indistinguishable from a reader that refuses

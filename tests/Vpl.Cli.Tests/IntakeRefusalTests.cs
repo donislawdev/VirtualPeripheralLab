@@ -134,6 +134,28 @@ public sealed class IntakeRefusalTests : IDisposable
         Assert.Equal((int)ExitCode.InputRefused, result.ExitCode);
     }
 
+    /// <summary>A file holding several documents is refused, not half used.</summary>
+    /// <remarks>
+    /// Measured on the real tool before the refusal existed: the preview printed the
+    /// first document's device, exited zero, and never mentioned the second. A
+    /// pipeline reading that zero was told the whole file had been used.
+    ///
+    /// Against a real process because that zero is the thing that was wrong, and a
+    /// unit test asserting a result object would not have seen it.
+    /// </remarks>
+    [Fact]
+    public void AFileWithSeveralDocumentsIsRefused()
+    {
+        string path = this.Write(
+            "multi.yaml",
+            "device:\n  sizeBytes: 100\n  removable: true\n---\ndevice:\n  sizeBytes: 999999\n");
+
+        CommandResult result = CommandRunner.Run("device", "preview", path);
+
+        Assert.Equal((int)ExitCode.Config, result.ExitCode);
+        Assert.Contains("more than one", result.StandardError, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>A malformed file names the line, and stays a CONFIG error.</summary>
     /// <remarks>
     /// The distinction the exit codes carry: a refusal in the twenties means the tool

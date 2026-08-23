@@ -50,9 +50,6 @@ public enum IntakeVerdict
 /// </remarks>
 public sealed record ScenarioIntakeFacts
 {
-    /// <summary>Size of the file on disk, in bytes.</summary>
-    public required long SizeBytes { get; init; }
-
     /// <summary>The deepest nesting reached before the walk stopped.</summary>
     public required int MaxDepth { get; init; }
 
@@ -119,18 +116,32 @@ public static class ScenarioIntake
     /// </remarks>
     public const int MaxDepth = 32;
 
-    /// <summary>Whether a file with these measurements may be read.</summary>
+    /// <summary>Whether a file of this size may be read at all.</summary>
+    /// <remarks>
+    /// SEPARATE FROM THE VERDICT BELOW, and a surviving mutant is what forced the
+    /// split rather than taste. Until 2026-08-23 the size was carried in the facts and
+    /// judged alongside them, which meant the limit was answered TWICE: once early,
+    /// before the file was read, and again afterwards. Deleting the early one - the
+    /// only one that stops a file entering memory - changed nothing anybody could
+    /// observe, because the late one still refused. The mutation registry reported the
+    /// mutant as surviving, which is exactly what a check nothing depends on looks
+    /// like.
+    ///
+    /// Split this way, the size is answered where it is known - from the directory
+    /// entry, before reading - and the facts below describe only what the walk saw.
+    /// Removing the early call now lets an oversized file through, and several tests
+    /// say so.
+    /// </remarks>
+    public static IntakeVerdict InspectSize(long sizeBytes) =>
+        sizeBytes > MaxSizeBytes ? IntakeVerdict.TooLarge : IntakeVerdict.Accepted;
+
+    /// <summary>Whether a file the walk saw this much of may be read.</summary>
     public static IntakeVerdict Inspect(ScenarioIntakeFacts facts)
     {
         ArgumentNullException.ThrowIfNull(facts);
 
-        if (facts.SizeBytes > MaxSizeBytes)
-        {
-            return IntakeVerdict.TooLarge;
-        }
-
-        // Before the construct checks, and the remarks above say why: a walk that was
-        // cut short counted only what it reached.
+        // Depth before the construct checks, and the remarks above say why: a walk that
+        // was cut short counted only what it reached.
         if (facts.MaxDepth > MaxDepth)
         {
             return IntakeVerdict.TooDeep;

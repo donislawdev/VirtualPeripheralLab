@@ -29,7 +29,7 @@ public sealed class ScenarioIntakeReaderTests
     public void OrdinaryYamlCarriesNoAnchorNoAliasAndNoTag()
     {
         ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure(
-            "schemaVersion: 1\ndevice:\n  sizeBytes: 67108864\n  removable: true\n", 70);
+            "schemaVersion: 1\ndevice:\n  sizeBytes: 67108864\n  removable: true\n");
 
         Assert.Equal(0, facts.Anchors);
         Assert.Equal(0, facts.Aliases);
@@ -47,7 +47,7 @@ public sealed class ScenarioIntakeReaderTests
     [Fact]
     public void AnAnchorIsSeen()
     {
-        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("base: &b\n  sizeBytes: 1\ncopy: *b\n", 33);
+        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("base: &b\n  sizeBytes: 1\ncopy: *b\n");
 
         Assert.Equal(1, facts.Anchors);
     }
@@ -55,7 +55,7 @@ public sealed class ScenarioIntakeReaderTests
     [Fact]
     public void AnAliasIsSeen()
     {
-        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("base: &b\n  sizeBytes: 1\ncopy: *b\n", 33);
+        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("base: &b\n  sizeBytes: 1\ncopy: *b\n");
 
         Assert.Equal(1, facts.Aliases);
     }
@@ -63,7 +63,7 @@ public sealed class ScenarioIntakeReaderTests
     [Fact]
     public void AnExplicitTypeTagIsSeen()
     {
-        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("value: !!python/object:os.system 1\n", 35);
+        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("value: !!python/object:os.system 1\n");
 
         Assert.Equal(1, facts.TypeTags);
     }
@@ -82,7 +82,7 @@ public sealed class ScenarioIntakeReaderTests
     [Fact]
     public void DepthIsCountedAcrossBothMappingsAndSequences()
     {
-        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("timeline:\n  - with:\n      a: 1\n", 30);
+        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("timeline:\n  - with:\n      a: 1\n");
 
         Assert.Equal(4, facts.MaxDepth);
         Assert.False(facts.WalkWasCutShort);
@@ -106,7 +106,7 @@ public sealed class ScenarioIntakeReaderTests
     [Fact]
     public void TheWalkStopsAtTheLimitRatherThanReachingTheEnd()
     {
-        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure(Nested(100_000), 200_001);
+        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure(Nested(100_000));
 
         Assert.True(facts.WalkWasCutShort);
         Assert.Equal(ScenarioIntake.MaxDepth + 1, facts.MaxDepth);
@@ -122,7 +122,7 @@ public sealed class ScenarioIntakeReaderTests
     public void AFileExactlyAtTheDepthLimitIsWalkedToTheEnd()
     {
         ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure(
-            Nested(ScenarioIntake.MaxDepth), (ScenarioIntake.MaxDepth * 2) + 1);
+            Nested(ScenarioIntake.MaxDepth));
 
         Assert.False(facts.WalkWasCutShort);
         Assert.Equal(ScenarioIntake.MaxDepth, facts.MaxDepth);
@@ -149,7 +149,7 @@ public sealed class ScenarioIntakeReaderTests
             bomb.Append("]\n");
         }
 
-        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure(bomb.ToString(), bomb.Length);
+        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure(bomb.ToString());
 
         Assert.Equal(28, facts.Aliases);
         Assert.False(facts.WalkWasCutShort);
@@ -165,7 +165,7 @@ public sealed class ScenarioIntakeReaderTests
     [Fact]
     public void UnparseableTextLeavesTheWalkMarkedAsIncomplete()
     {
-        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("timeline:\n  - apply: [unclosed\n", 31);
+        ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure("timeline:\n  - apply: [unclosed\n");
 
         Assert.True(facts.WalkWasCutShort);
     }

@@ -27,14 +27,13 @@ public static class ScenarioIntakeReader
 {
     /// <summary>Walks the events of a scenario text and reports what it saw.</summary>
     /// <param name="text">The scenario text. Already inside the size limit.</param>
-    /// <param name="sizeBytes">The size of the file this text came from.</param>
     /// <remarks>
     /// The size is passed in rather than taken from the text, and the difference is
     /// not pedantry: the limit is on the FILE, checked before it is read into memory,
     /// because reading a hostile file to measure it is the thing being avoided. A
     /// length taken from the string would be measuring a decision already made.
     /// </remarks>
-    public static ScenarioIntakeFacts Measure(string text, long sizeBytes)
+    public static ScenarioIntakeFacts Measure(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -99,7 +98,6 @@ public static class ScenarioIntakeReader
 
         return new ScenarioIntakeFacts
         {
-            SizeBytes = sizeBytes,
             MaxDepth = maxDepth,
             Anchors = anchors,
             Aliases = aliases,

@@ -50,7 +50,33 @@ public static class YamlScenarioReader
                 Line = failure.Start.Line,
                 Column = failure.Start.Column,
             };
+        }
 
+        // A scenario is one document. Taking the first and ignoring the rest is the
+        // silence rule 1 forbids, and it was measured doing exactly that: a file whose
+        // second document described a different device previewed as the first one and
+        // reported success. The position points at the SECOND document, because that is
+        // the part being ignored.
+        //
+        // Guarded on problem being null because the stream holds whatever the parser
+        // managed before it threw, and counting that would be reading a half built list.
+        if (problem is null && stream.Documents.Count > 1)
+        {
+            problem = new ScenarioReadProblem
+            {
+                Kind = ScenarioReadProblemKind.MultipleDocuments,
+                Line = stream.Documents[1].RootNode.Start.Line,
+                Column = stream.Documents[1].RootNode.Start.Column,
+            };
+        }
+
+        // One place where this method gives up before a document exists, rather than
+        // three. The three were three identical lines, and the mutation registry
+        // reported the entry aimed at them as stale twice in one day - each time a new
+        // way to give up was added, the line stopped being unique. That is a guard
+        // noticing a real thing about the code rather than a nuisance to work around.
+        if (problem is not null)
+        {
             return null;
         }
 
@@ -73,8 +99,8 @@ public static class YamlScenarioReader
             };
         }
 
-        // Outside the catch rather than inside it, so that the two ways this method
-        // gives up do not read as the same line of code twice.
+        // The only other way out, and it sits at a different indentation from the one
+        // above on purpose - a substitution aimed at either has to name which.
         return null;
     }
 

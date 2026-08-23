@@ -20,6 +20,19 @@ public enum ScenarioReadProblemKind
     /// person needs is different. Nothing is wrong with their YAML.
     /// </remarks>
     UnsupportedKey,
+
+    /// <summary>The text carries more than one YAML document.</summary>
+    /// <remarks>
+    /// A scenario is one document. YAML lets a file hold several, separated by ---,
+    /// and until 2026-08-23 the reader took the FIRST and said nothing about the rest.
+    /// Measured: a file whose second document asked for a different device was read as
+    /// the first one, reported as a success, and the second half never mentioned. That
+    /// is inviolable rule 1 - a run that did less than it promised has to say so.
+    ///
+    /// Refusing rather than warning, because a warning ends in exit code zero by
+    /// decision, and a pipeline that sees zero has been told the whole file was used.
+    /// </remarks>
+    MultipleDocuments,
 }
 
 /// <summary>Where the reader stopped, and why.</summary>
