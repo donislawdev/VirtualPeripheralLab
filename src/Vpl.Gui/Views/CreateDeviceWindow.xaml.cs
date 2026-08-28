@@ -116,12 +116,12 @@ public partial class CreateDeviceWindow : Window
             _created = created.Device;
             lines.Add(Text(UiStrings.CreateSucceeded));
 
-            // The scenario asked for something this version does not do. Saying so is
-            // the difference between a device that is what was asked for and one that
-            // merely looks like it.
-            if (device.FileSystem is not null)
+            // What was really made, rather than what was asked for. The two can differ
+            // even on a success, because FAT12 and FAT16 share one name in the
+            // formatting API and the width follows the volume size.
+            if (device.FileSystem is not null && _executor.CreatedFileSystem is { } made)
             {
-                lines.Add(Text(UiStrings.FileSystemIgnored));
+                lines.Add(made);
             }
         }
         else

@@ -117,6 +117,74 @@ public sealed class DeviceCreationTests
     }
 
     [Fact]
+    public void RangesToClearAfterPartitioning_LeavesTheFrontAlone()
+    {
+        // 🔴 The front carries the partition table this slice writes. Clearing it
+        // would erase the very thing creation produced - and the clearing existed to
+        // remove a REMEMBERED layout, which a device with a real record has none of.
+        const long Size = 64L * 1024 * 1024;
+
+        IReadOnlyList<(long Offset, long Length)> ranges =
+            DeviceLayout.RangesToClearAfterPartitioning(Size, false);
+
+        (long offset, long length) = Assert.Single(ranges);
+        Assert.Equal(Size - DeviceLayout.ClearedBytesAtEachEnd, offset);
+        Assert.Equal(DeviceLayout.ClearedBytesAtEachEnd, length);
+    }
+
+    [Fact]
+    public void RangesToClearAfterPartitioning_StillReachesTheFarEndOfTheDevice()
+    {
+        // The tail is not tidiness. It is the only remaining write that reaches the
+        // far end, which is what proves the write LANDED rather than that the call
+        // returned - the distinction a whole probe run was spent on.
+        const long Size = 64L * 1024 * 1024;
+
+        IReadOnlyList<(long Offset, long Length)> ranges =
+            DeviceLayout.RangesToClearAfterPartitioning(Size, false);
+
+        (long offset, long length) = ranges[0];
+        Assert.Equal(Size, offset + length);
+    }
+
+    [Fact]
+    public void RangesToClearAfterPartitioning_ClearsNothingWhenAFileSystemIsComing()
+    {
+        // 🔴 Measured 2026-08-23: once a file system exists the volume is mounted and
+        // Windows refuses a raw write into the space it covers. The first live run
+        // through that path reported "writing to the device failed" for exactly this.
+        //
+        // Nothing is lost. Clearing exists to prove the write landed, and creating a
+        // file system writes far more, far further in, than zeroing the tail did.
+        const long Size = 64L * 1024 * 1024;
+
+        Assert.Empty(DeviceLayout.RangesToClearAfterPartitioning(Size, true));
+
+        // The negative half of the same pair: a device with no file system still gets
+        // its tail cleared, so this is a condition rather than a switch that is always
+        // off.
+        Assert.NotEmpty(DeviceLayout.RangesToClearAfterPartitioning(Size, false));
+    }
+
+    [Fact]
+    public void WillCarryAFileSystem_TreatsRawAndSilenceAlike()
+    {
+        // RAW is in the format's closed vocabulary and means unformatted, so it counts
+        // as no file system just as silence does - ADR-27.
+        Assert.False(new DeviceProperties { FileSystem = null }.WillCarryAFileSystem);
+        Assert.False(new DeviceProperties { FileSystem = "RAW" }.WillCarryAFileSystem);
+        Assert.True(new DeviceProperties { FileSystem = "exFAT" }.WillCarryAFileSystem);
+    }
+
+    [Fact]
+    public void RangesToClearAfterPartitioning_ClearsNothingOnADeviceTooSmallToHaveTwoEnds()
+    {
+        // On a device this small the partition table occupies the only end there is,
+        // so anything cleared would be the record itself.
+        Assert.Empty(DeviceLayout.RangesToClearAfterPartitioning(512 * 1024, false));
+    }
+
+    [Fact]
     public void RangesToClear_NeverProducesRangesPastTheEndOfTheDevice()
     {
         // The arithmetic that would fail here writes past the device on every size

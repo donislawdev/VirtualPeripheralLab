@@ -16,6 +16,25 @@
          netstandard2.0 only. DiskAccessLibrary arrives with it and is used for the
          Disk abstraction the target serves. -->
     <PackageReference Include="ISCSI" Version="1.5.6" />
+
+    <!-- The storage management classes, used for ONE thing: creating a file system
+         on a partition that has no drive letter.
+
+         WHY A DEPENDENCY AT ALL, measured rather than assumed. FormatEx from
+         fmifs.dll needs no package and REQUIRES A DRIVE LETTER - measured
+         2026-08-23, it refuses a volume path even on a fixed disk. Windows does not
+         give a letter to a partition with no file system on removable media, and
+         removable media is what this product is about, so the letter is not
+         something creation can wait for. MSFT_Volume.Format works on the volume
+         itself and was measured creating exFAT on a letterless partition.
+
+         The parameters travel as TYPED CIM VALUES, so no command text is built out
+         of a scenario value - the same property that made FormatEx acceptable and
+         diskpart not. ADR-26.
+
+         MIT, from Microsoft, checked against GPL-3.0 on 2026-08-23. Version taken
+         from the package feed on that date rather than from memory. -->
+    <PackageReference Include="System.Management" Version="10.0.11" />
   </ItemGroup>
 
   <ItemGroup>

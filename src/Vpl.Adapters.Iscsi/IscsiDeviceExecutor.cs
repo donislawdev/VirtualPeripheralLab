@@ -72,6 +72,17 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// </remarks>
     public string InitiatorTranscript { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// The file system Windows reports on the created device, or null when there is
+    /// none.
+    /// </summary>
+    /// <remarks>
+    /// Read from the volume rather than copied from the request, so it can DIFFER
+    /// from what the scenario asked for. That difference is the whole reason this
+    /// property exists: it is evidence, not an echo.
+    /// </remarks>
+    public string? CreatedFileSystem { get; private set; }
+
     private static string Condense(string output) =>
         string.Join(' ', output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
@@ -101,6 +112,21 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
         SectorSizeKind sectorSize = properties.SectorSize!.Value;
         _disk = new VirtualDisk(properties.SizeBytes!.Value, sectorSize.LogicalBytes());
+
+        // THE PARTITION TABLE IS WRITTEN BEFORE THE DEVICE IS VISIBLE, and the order
+        // is the point rather than tidiness. Windows reads sector zero when the
+        // initiator logs in and decides then whether the disk carries a layout. A
+        // record written afterwards would need a rescan to be noticed, and the run
+        // that measured this project's first device already learned that neither
+        // Update-HostStorageCache nor a diskpart rescan reliably re-reads it.
+        //
+        // Written into our own buffer, so nothing touches the machine's storage. That
+        // is why the backing store is an array rather than a file - inviolable rule 17
+        // is easier to keep than to enforce.
+        if (PartitionTableBytes.FitsAPartition(properties))
+        {
+            _disk.WriteSectors(0, PartitionTableBytes.Build(properties, DiskSignature(_serial)));
+        }
 
         var target = new VplScsiTarget(_disk, properties, _serial);
         target.AttachIdentity();
@@ -148,6 +174,37 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
                 AdapterMessageKeys.DeviceNeverAppeared, ExitCode.Runtime, _leftovers);
         }
 
+        // The file system is created only when the scenario asked for one. Silence
+        // means an unformatted device, not missing information - ADR-27 - and RAW is
+        // in the format's own vocabulary, so this is a state a scenario can ask for
+        // on purpose rather than a gap.
+        if (FileSystemNames.ToApiName(properties.FileSystem) is { } apiName)
+        {
+            if (!FormatOurDrive(apiName, properties.VolumeLabel))
+            {
+                // The device exists and is not what the scenario asked for. Reported
+                // as a failure rather than as a success with a note, because a run
+                // that hands back a device with the wrong file system has produced
+                // evidence about the wrong thing.
+                Dispose();
+                return CreateOutcome.Failed(
+                    AdapterMessageKeys.FileSystemNotCreated, ExitCode.Runtime, _leftovers);
+            }
+
+            // Succeeded, and possibly not with what was asked for. FAT12 and FAT16
+            // share one API name and the width is chosen by volume size, so this is
+            // the only place the difference can be noticed at all.
+            CreatedFileSystem = _driveNumber >= 0
+                && WindowsStorage.FindVolumePath(_driveNumber) is { } created
+                ? WindowsStorage.ReadFileSystemName(created)
+                : null;
+
+            if (!FileSystemNames.Matches(properties.FileSystem, CreatedFileSystem))
+            {
+                _leftovers.Add(AdapterMessageKeys.FileSystemDiffers);
+            }
+        }
+
         return CreateOutcome.Success(new DeviceId(_serial), _leftovers);
     }
 
@@ -183,7 +240,18 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return ReleaseOutcome.Failed(AdapterMessageKeys.DeviceNotHeld, ExitCode.UnsafeTarget);
         }
 
-        // 🔴 LOGGING OUT COMES FIRST, and the order was learned by getting it wrong.
+        // 🔴 DISMOUNTING COMES BEFORE LOGGING OUT, and this order was also learned by
+        // getting it wrong. The first run that created a file system successfully then
+        // reported "released": false - Windows had mounted the new volume and held the
+        // device. Creating a file system is what makes the device harder to release,
+        // so the two steps belong in the same place.
+        if (_driveNumber >= 0 && WindowsStorage.FindVolumePath(_driveNumber) is { } mounted)
+        {
+            WindowsStorage.DismountVolume(mounted);
+        }
+
+        // 🔴 LOGGING OUT COMES FIRST OF THE INITIATOR STEPS, and that order was learned
+        // by getting it wrong too.
         // The first live run removed the portal, stopped the target and reported the
         // device released - and left the disk and the session exactly where they were.
         // Removing a portal logs nothing out. Stopping our own server after that just
@@ -268,6 +336,58 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         }
     }
 
+    /// <summary>
+    /// A disk signature derived from the run's own serial number.
+    /// </summary>
+    /// <remarks>
+    /// Derived rather than random, because determinism is a product promise - D24 -
+    /// and a signature drawn from a random source would make two runs of the same
+    /// scenario differ in a byte the user can see. The serial is already unique per
+    /// run, so this inherits that without inventing a second source of uniqueness.
+    ///
+    /// Zero is avoided: Windows treats a disk signature of zero as uninitialised and
+    /// offers to write one, which is a dialog appearing during somebody's test run.
+    /// </remarks>
+    private static uint DiskSignature(string serial)
+    {
+        uint value = 2166136261;
+        foreach (char character in serial)
+        {
+            value = (value ^ character) * 16777619;
+        }
+
+        return value == 0 ? 1u : value;
+    }
+
+    /// <summary>
+    /// Formats the drive this run created, once Windows has given it a letter.
+    /// </summary>
+    /// <remarks>
+    /// The letter is looked up by DRIVE NUMBER, which this run knows because it found
+    /// its own device by a serial only it knows. That chain is what keeps the format
+    /// pointed at our device: at no point is a drive chosen because of how it looks.
+    ///
+    /// The wait exists because a letter does not appear at the same moment the disk
+    /// does. This project has already measured one service call that returns before
+    /// its work is visible, and treated the same shape as a certainty then.
+    /// </remarks>
+    private bool FormatOurDrive(string fileSystem, string? label)
+    {
+        DateTime deadline = DateTime.UtcNow + AttachTimeout;
+
+        while (DateTime.UtcNow < deadline)
+        {
+            if (WindowsStorage.FindVolumePath(_driveNumber) is { } volume)
+            {
+                return WindowsStorage.FormatVolume(volume, fileSystem, label);
+            }
+
+            Thread.Sleep(500);
+        }
+
+        return false;
+    }
+
     private static int WaitForOurDrive(string serial)
     {
         DateTime deadline = DateTime.UtcNow + AttachTimeout;
@@ -298,6 +418,8 @@ public static class AdapterMessageKeys
     public const string DeviceNotHeld = "error.device.notHeldByThisRun";
     public const string DeviceStillAttached = "error.device.stillAttachedAfterRelease";
     public const string WriteFailed = "error.device.writeFailed";
+    public const string FileSystemNotCreated = "error.device.fileSystemNotCreated";
+    public const string FileSystemDiffers = "device.fileSystemDiffers";
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";
     public const string InitiatorServiceLeftRunning = "device.initiatorServiceLeftRunning";

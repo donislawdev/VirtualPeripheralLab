@@ -64,7 +64,8 @@ public static class UiStrings
     public const string CreateBlocked = "gui.create.blocked";
     public const string CreateSucceeded = "gui.create.succeeded";
     public const string CreateFailed = "gui.create.failed";
-    public const string FileSystemIgnored = "gui.create.fileSystemIgnored";
+    public const string FileSystemNotCreated = "gui.create.fileSystemNotCreated";
+    public const string FileSystemDiffers = "gui.create.fileSystemDiffers";
 
     // Why loading stopped. One key per case rather than one general apology,
     // because inviolable rule 1 is about saying what actually happened.
@@ -129,9 +130,12 @@ public static class UiStrings
         [CreateBlocked] = "Cannot create until the scenario states every property below.",
         [CreateSucceeded] = "Device created.",
         [CreateFailed] = "The device was not created.",
-        [FileSystemIgnored] =
-            "The scenario asks for a file system. This version creates none, so that part "
-            + "of the scenario was not carried out.",
+        [FileSystemNotCreated] =
+            "The device was created and the file system was not, so it is not the device the "
+            + "scenario describes.",
+        [FileSystemDiffers] =
+            "The file system created is not the one the scenario named. FAT12 and FAT16 share "
+            + "one name in the formatting API, so asking for one can produce the other.",
 
         [ScenarioNotFound] = "There is no file at that path.",
         [ScenarioUnreadable] = "The file is there and could not be read.",
@@ -165,6 +169,10 @@ public static class UiStrings
             "The device was asked to go away and is still attached. It will show as a disk "
             + "with no media until the iSCSI service restarts.",
         [AdapterMessageKeys.WriteFailed] = "Writing to the device failed.",
+        [AdapterMessageKeys.FileSystemNotCreated] =
+            "The file system could not be created on the new device.",
+        [AdapterMessageKeys.FileSystemDiffers] =
+            "The file system created is not the one the scenario named.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "A disk carrying this tool's serial prefix was already attached before this run "
             + "started. It was left alone, not adopted.",
@@ -225,9 +233,12 @@ public static class UiStrings
         [CreateBlocked] = "Nie można tworzyć, dopóki scenariusz nie poda każdej właściwości poniżej.",
         [CreateSucceeded] = "Urządzenie utworzone.",
         [CreateFailed] = "Urządzenie nie powstało.",
-        [FileSystemIgnored] =
-            "Scenariusz prosi o system plików. Ta wersja żadnego nie tworzy, więc ta część "
-            + "scenariusza nie została wykonana.",
+        [FileSystemNotCreated] =
+            "Urządzenie powstało, a system plików nie, więc nie jest to urządzenie, które "
+            + "opisuje scenariusz.",
+        [FileSystemDiffers] =
+            "Powstał inny system plików niż ten, który nazwał scenariusz. FAT12 i FAT16 dzielą "
+            + "jedną nazwę w API formatowania, więc prośba o jeden może dać drugi.",
 
         [ScenarioNotFound] = "Pod tą ścieżką nie ma pliku.",
         [ScenarioUnreadable] = "Plik jest na miejscu i nie dało się go odczytać.",
@@ -258,6 +269,10 @@ public static class UiStrings
             "Urządzenie dostało polecenie odejścia i nadal jest podpięte. Będzie widoczne "
             + "jako dysk bez nośnika, dopóki usługa iSCSI się nie zrestartuje.",
         [AdapterMessageKeys.WriteFailed] = "Zapis na urządzenie nie powiódł się.",
+        [AdapterMessageKeys.FileSystemNotCreated] =
+            "Nie udało się utworzyć systemu plików na nowym urządzeniu.",
+        [AdapterMessageKeys.FileSystemDiffers] =
+            "Powstał inny system plików niż ten, który nazwał scenariusz.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "Dysk z przedrostkiem seryjnym tego narzędzia był podpięty już przed startem "
             + "tego przebiegu. Został zostawiony w spokoju, nie przejęty.",

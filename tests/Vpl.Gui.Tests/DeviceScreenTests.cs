@@ -69,7 +69,7 @@ public sealed class DeviceScreenTests
         [
             "sizeBytes", "reportedSizeBytes", "sectorSize",
             "logicalSectorBytes", "physicalSectorBytes",
-            "fileSystem", "removable", "volumeLabel",
+            "fileSystem", "partitionLayout", "removable", "volumeLabel",
             "vendor", "product", "revision",
             "writeCachingDisabled", "reportsFalseCapacity",
         ];

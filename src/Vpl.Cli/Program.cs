@@ -220,15 +220,6 @@ internal static class Program
             return (int)ExitCode.Data;
         }
 
-        // Said before the run rather than left to be noticed afterwards. The scenario
-        // asked for something this version does not do, and silence would read as
-        // having done it.
-        if (device.FileSystem is not null)
-        {
-            Console.Error.WriteLine(
-                Messages.Render(Messages.DeviceFileSystemIgnored, device.FileSystem));
-        }
-
         var runId = new RunId(Guid.NewGuid());
         using var executor = new IscsiDeviceExecutor();
 
@@ -269,9 +260,13 @@ internal static class Program
         // successful run.
         long highestSectorWritten = executor.HighestSectorWritten;
 
+        // Read before the release for the same reason as the line above: releasing
+        // tears the device down, and afterwards there is no volume left to ask.
+        string? createdFileSystem = executor.CreatedFileSystem;
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
-        WriteCreateReport(created, cleared, released, highestSectorWritten);
+        WriteCreateReport(created, cleared, released, highestSectorWritten, createdFileSystem);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -302,7 +297,7 @@ internal static class Program
     {
         WriteOutcome outcome = WriteOutcome.Success();
 
-        foreach ((long offset, long length) in DeviceLayout.RangesToClear(properties.SizeBytes!.Value))
+        foreach ((long offset, long length) in DeviceLayout.RangesToClearAfterPartitioning(properties.SizeBytes!.Value, properties.WillCarryAFileSystem))
         {
             outcome = executor.Write(device, offset, new byte[length]);
 
@@ -316,7 +311,11 @@ internal static class Program
     }
 
     private static void WriteCreateReport(
-        CreateOutcome created, WriteOutcome cleared, ReleaseOutcome released, long highestSectorWritten)
+        CreateOutcome created,
+        WriteOutcome cleared,
+        ReleaseOutcome released,
+        long highestSectorWritten,
+        string? createdFileSystem)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -325,6 +324,12 @@ internal static class Program
         Console.Out.WriteLine($"  \"deviceId\": {Quoted(created.Device.Value)},");
         Console.Out.WriteLine($"  \"created\": {Lower(created.Succeeded)},");
         Console.Out.WriteLine($"  \"layoutCleared\": {Lower(cleared.Succeeded)},");
+
+        // 🔴 READ FROM THE VOLUME, never echoed from the request. FAT12 and FAT16 share
+        // one name in the format API and the width is chosen by volume size, so a
+        // report repeating what was asked for would state the wrong thing on exactly
+        // the runs where it matters.
+        Console.Out.WriteLine($"  \"fileSystem\": {Quoted(createdFileSystem)},");
 
         // Proof the write LANDED rather than proof the call returned. Those are two
         // different claims and this project has already paid for confusing them.
@@ -468,6 +473,11 @@ internal static class Program
         Console.Out.WriteLine($"  \"logicalSectorBytes\": {Number(device.SectorSize?.LogicalBytes())},");
         Console.Out.WriteLine($"  \"physicalSectorBytes\": {Number(device.SectorSize?.PhysicalBytes())},");
         Console.Out.WriteLine($"  \"fileSystem\": {Quoted(device.FileSystem)},");
+
+        // Derived, never read from the scenario - ADR-25. Shown anyway, because the
+        // preview's job is to say what the device WILL be, and the layout is part of
+        // that whether the scenario chose it or not.
+        Console.Out.WriteLine($"  \"partitionLayout\": {Quoted(device.PartitionLayout.ToString())},");
         Console.Out.WriteLine($"  \"removable\": {Flag(device.Removable)},");
         Console.Out.WriteLine($"  \"volumeLabel\": {Quoted(device.VolumeLabel)},");
         Console.Out.WriteLine($"  \"vendor\": \"{device.Vendor}\",");

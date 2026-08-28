@@ -68,4 +68,56 @@ public static class DeviceLayout
             (sizeBytes - ClearedBytesAtEachEnd, ClearedBytesAtEachEnd),
         ];
     }
+
+    /// <summary>
+    /// The ranges to clear on a device that is given a partition table instead.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE FRONT IS NOT CLEARED HERE, AND THAT IS THE POINT. Clearing existed to
+    /// remove a layout Windows REMEMBERED for a device that carried none - the
+    /// phantom partition that made creating one impossible. A device written with a
+    /// real master boot record has no phantom to remove: sector zero says what the
+    /// layout is, and zeroing it afterwards would erase the very thing the slice
+    /// created.
+    ///
+    /// The tail is still cleared, for two reasons that are not the same. It is where
+    /// a backup partition table would sit if the remembered layout was a GPT one. And
+    /// it is the only remaining WRITE THAT REACHES THE FAR END of the device, which is
+    /// what proves the write landed rather than that the call returned - the distinction
+    /// this project paid a whole probe run to learn.
+    ///
+    /// ⚠️ Whether the front needed clearing at all once a real record is present is a
+    /// claim to be earned on the measurement machine. Until a run confirms it, this
+    /// comment is the honest state of it, exactly like the note on the constant above.
+    /// </remarks>
+    public static IReadOnlyList<(long Offset, long Length)> RangesToClearAfterPartitioning(
+        long sizeBytes, bool willCarryAFileSystem)
+    {
+        // 🔴 NOTHING IS CLEARED ON A DEVICE THAT IS ABOUT TO BE FORMATTED, and this is
+        // measured rather than tidy. Once a file system exists the volume is mounted,
+        // and Windows refuses a raw write into the space it covers - the first live run
+        // through this path reported "writing to the device failed" for exactly that.
+        //
+        // Nothing is lost by skipping it. Clearing exists to prove the write LANDED,
+        // and creating a file system writes far more, far further in, than zeroing a
+        // megabyte at the end ever did.
+        if (willCarryAFileSystem)
+        {
+            return [];
+        }
+
+        if (sizeBytes <= 0)
+        {
+            return [];
+        }
+
+        // Too small to have two distinct ends means the partition table occupies the
+        // only end there is. Clearing anything would erase it.
+        if (sizeBytes <= ClearedBytesAtEachEnd * 2)
+        {
+            return [];
+        }
+
+        return [(sizeBytes - ClearedBytesAtEachEnd, ClearedBytesAtEachEnd)];
+    }
 }

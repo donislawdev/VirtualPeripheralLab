@@ -51,7 +51,7 @@ internal static class Messages
     public const string DeviceFieldNotUnderstood = "error.device.fieldNotUnderstood";
     public const string RemovableDisablesWriteCaching = "device.removableDisablesWriteCaching";
     public const string DeviceReportsFalseCapacity = "device.reportsFalseCapacity";
-    public const string DeviceFileSystemIgnored = "device.fileSystemIgnored";
+
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
 
     /// <summary>
@@ -196,9 +196,6 @@ internal static class Messages
             "The target entry stays in the initiator's list until the iSCSI service restarts. "
             + "Removing the portal does not remove it and this tool will not restart a service "
             + "other people on this machine share.",
-        [DeviceFileSystemIgnored] =
-            "The scenario asks for the '{0}' file system. This version creates no file system at "
-            + "all, so that part of the scenario was not carried out.",
         [DeviceCreatedAndReleased] =
             "The device was created, proven and released again. This version does not keep it "
             + "attached - a scenario run will.",
@@ -246,6 +243,14 @@ internal static class Messages
             "Interrupted by the user.",
         ["help.exitCode.143"] =
             "Terminated by the operating system.",
+        [AdapterMessageKeys.FileSystemNotCreated] =
+            "The device was created and the file system was not. The scenario asked for one, "
+            + "so the device is not what it describes, and the run ends rather than handing "
+            + "back a device that would produce evidence about the wrong thing.",
+        [AdapterMessageKeys.FileSystemDiffers] =
+            "The file system created is not the one the scenario named. FAT12 and FAT16 share "
+            + "a single name in the formatting API and the width is chosen by volume size, so "
+            + "asking for one can produce the other. The report carries what was really made.",
     };
 
     /// <summary>

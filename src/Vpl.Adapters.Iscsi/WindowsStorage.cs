@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
@@ -246,6 +247,284 @@ internal static class WindowsStorage
             {
                 return candidate;
             }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The volume path for a partition on this physical drive, if there is one.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A VOLUME PATH RATHER THAN A DRIVE LETTER, and that is measured rather than
+    /// stylistic. Windows does NOT give a drive letter to a partition with no file
+    /// system on REMOVABLE media - measured 2026-08-23 on the test machine, where the
+    /// identical scenario with removable set to false was formatted successfully and
+    /// the removable one waited for a letter that never came. Since this product is
+    /// about removable media, a letter is not something creation can wait for.
+    ///
+    /// The volume itself does exist. The same measurement showed the partition
+    /// carrying an access path of the form \\?\Volume{...}\ with an empty file
+    /// system - so there is something to format, and only the naming was missing.
+    ///
+    /// Volumes are enumerated and matched by DISK NUMBER through the storage stack,
+    /// so a volume belonging to somebody else's disk answers with their number and is
+    /// skipped. Nothing here trusts a name, a size or a shape.
+    /// </remarks>
+    public static string? FindVolumePath(int driveNumber)
+    {
+        var name = new StringBuilder(260);
+        IntPtr search = FindFirstVolumeW(name, name.Capacity);
+
+        if (search == new IntPtr(-1))
+        {
+            return null;
+        }
+
+        try
+        {
+            do
+            {
+                string path = name.ToString();
+                if (VolumeSitsOnDisk(path, driveNumber))
+                {
+                    return path;
+                }
+            }
+            while (FindNextVolumeW(search, name, name.Capacity));
+        }
+        finally
+        {
+            FindVolumeClose(search);
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether this volume's storage lives on the given physical drive.</summary>
+    /// <remarks>
+    /// The trailing separator has to come off before opening: the path with it is a
+    /// directory, the path without it is the device. Opening the wrong one fails in a
+    /// way that reads as "no such volume".
+    /// </remarks>
+    private static bool VolumeSitsOnDisk(string volumePath, int driveNumber)
+    {
+        string device = volumePath.TrimEnd('\\');
+
+        using SafeFileHandleWrapper handle = Open(device, 0);
+        if (handle.IsInvalid)
+        {
+            return false;
+        }
+
+        // Room for the header and one extent. One is enough for our devices, which
+        // carry a single partition, and asking about the first is the honest limit of
+        // the question being asked.
+        var buffer = new byte[ExtentsBufferBytes];
+
+        bool ok = DeviceIoControl(
+            handle.Handle, IoctlVolumeGetVolumeDiskExtents,
+            null!, 0, buffer, buffer.Length, out _, IntPtr.Zero);
+
+        if (!ok)
+        {
+            return false;
+        }
+
+        uint extentCount = BitConverter.ToUInt32(buffer, 0);
+        uint diskNumber = BitConverter.ToUInt32(buffer, FirstExtentOffset);
+        long extentLength = BitConverter.ToInt64(buffer, FirstExtentOffset + ExtentLengthOffset);
+
+        // 🔴 A LENGTH OF ZERO IS NOT A VOLUME YET. Measured 2026-08-23: the first
+        // volume the system registers for a freshly attached removable device answers
+        // with our disk number and an extent of zero bytes at offset zero. The real
+        // volume, with the partition's offset and size, appears about a second later.
+        // Taking the first answer means formatting something that is not there.
+        return extentCount > 0 && diskNumber == driveNumber && extentLength > 0;
+    }
+
+    /// <summary>
+    /// Where the first extent begins inside VOLUME_DISK_EXTENTS.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 EIGHT, NOT FOUR, AND THE DIFFERENCE COST A LIVE RUN. The header is one
+    /// DWORD, but an extent begins with a DWORD followed by two 64 bit values, so it
+    /// aligns to eight and the array starts there. Reading from four returns the
+    /// padding, every volume answers zero, and that looks exactly like "no volume is
+    /// on our disk".
+    /// </remarks>
+    private const int FirstExtentOffset = 8;
+
+    /// <summary>Where a single extent keeps its length, counted from its own start.</summary>
+    private const int ExtentLengthOffset = 16;
+
+    /// <summary>Header plus one extent, which is all this asks for.</summary>
+    private const int ExtentsBufferBytes = 32;
+
+    private const uint IoctlVolumeGetVolumeDiskExtents = 0x00560000;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindFirstVolumeW(StringBuilder volumeName, int bufferLength);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FindNextVolumeW(IntPtr search, StringBuilder volumeName, int bufferLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FindVolumeClose(IntPtr search);
+
+    /// <summary>
+    /// Creates a file system on a volume, and says whether it actually happened.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THROUGH THE STORAGE MANAGEMENT CLASSES RATHER THAN FormatEx, and that is a
+    /// measurement rather than a preference - ADR-26, corrected 2026-08-23.
+    ///
+    /// FormatEx needs no package and REQUIRES A DRIVE LETTER. Measured: it refuses a
+    /// volume path, and it refuses it on a FIXED disk too, so the letter is the
+    /// obstacle rather than removability. Windows does not give a letter to a
+    /// partition with no file system on removable media, and this product is about
+    /// removable media - so waiting for a letter waits forever. MSFT_Volume.Format
+    /// works on the volume, which exists from about a second after the device
+    /// attaches.
+    ///
+    /// THE INJECTION ARGUMENT SURVIVES THE CHANGE. Every value here travels as a
+    /// typed CIM property, so no command text is assembled out of anything a scenario
+    /// carries. volumeLabel comes from a scenario file and has no validation - in a
+    /// diskpart script a newline inside it would be extra commands, and here it is a
+    /// string property and nothing else.
+    ///
+    /// The query asks for ALL volumes and the match is made in code. A WQL filter
+    /// would mean building a query string containing a path, which is the shape this
+    /// method exists to avoid, even though the path is one we generated ourselves.
+    /// </remarks>
+    public static bool FormatVolume(string volumePath, string fileSystem, string? label)
+    {
+        ManagementObject? volume = FindVolume(volumePath);
+        if (volume is null)
+        {
+            return false;
+        }
+
+        using (volume)
+        {
+            using ManagementBaseObject arguments = volume.GetMethodParameters("Format");
+            arguments["FileSystem"] = fileSystem;
+            arguments["FileSystemLabel"] = label ?? string.Empty;
+
+            // Quick rather than full. A full format writes every sector, which on a
+            // device whose whole purpose is injected faults would be a long run of
+            // exactly the operations under test.
+            arguments["Full"] = false;
+            arguments["Force"] = true;
+
+            using ManagementBaseObject result = volume.InvokeMethod("Format", arguments, null);
+
+            // Zero is success. Anything else is a status code, and treating a missing
+            // value as success would report a formatted device on every failure.
+            return result?["ReturnValue"] is uint code && code == 0;
+        }
+    }
+
+    /// <summary>
+    /// The file system a volume really carries, or null when it has none.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ASKED AFTER FORMATTING RATHER THAN ASSUMED. The scenario vocabulary
+    /// distinguishes FAT12 from FAT16 and no formatting interface takes either - the
+    /// width follows the volume size. So a scenario asking for FAT12 on a large
+    /// enough device gets FAT16, and without this the tool would report having
+    /// delivered what was asked for.
+    ///
+    /// This is inviolable rule 1 where the product is most tempted to skip it: the
+    /// operation SUCCEEDED and still did not do quite what the scenario said.
+    /// </remarks>
+    public static string? ReadFileSystemName(string volumePath)
+    {
+        using ManagementObject? volume = FindVolume(volumePath);
+        if (volume is null)
+        {
+            return null;
+        }
+
+        // 🔴 FileSystem, NOT FileSystemType. The type property is a numeric enum and
+        // reporting it puts "16" in a field whose whole job is to name the file system
+        // - measured 2026-08-23 on the first live run through this path.
+        string? name = volume["FileSystem"]?.ToString();
+
+        // Windows reports an unformatted volume as "Unknown" rather than as nothing.
+        // Passing that through would put the word Unknown in a report where the
+        // honest answer is that there is no file system.
+        if (string.IsNullOrWhiteSpace(name)
+            || name.Equals("Unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// Dismounts a volume so the device under it can be released.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 MEASURED, NOT PRECAUTIONARY. The first live run that successfully created a
+    /// file system then reported "released": false - Windows had mounted the new
+    /// volume and would not let the device go while it held it. Creating a file
+    /// system is exactly what makes releasing harder, so the two belong together.
+    ///
+    /// A failure here is not fatal and is not reported as a separate complaint: the
+    /// release that follows VERIFIES whether the device actually went away, and that
+    /// check is the one that tells the truth. Reporting a failed dismount as well
+    /// would name the same fact twice.
+    /// </remarks>
+    public static bool DismountVolume(string volumePath)
+    {
+        string device = volumePath.TrimEnd('\\');
+
+        using SafeFileHandleWrapper handle = Open(device, GenericRead | GenericWrite);
+        if (handle.IsInvalid)
+        {
+            return false;
+        }
+
+        return DeviceIoControl(
+            handle.Handle, FsctlDismountVolume, null!, 0, null!, 0, out _, IntPtr.Zero);
+    }
+
+    private const uint FsctlDismountVolume = 0x00090020;
+    private const uint GenericWrite = 0x40000000;
+
+    /// <summary>The storage management object for a volume path, or null.</summary>
+    private static ManagementObject? FindVolume(string volumePath)
+    {
+        try
+        {
+            var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
+            scope.Connect();
+
+            using var searcher = new ManagementObjectSearcher(
+                scope, new ObjectQuery("SELECT * FROM MSFT_Volume"));
+
+            foreach (ManagementBaseObject found in searcher.Get())
+            {
+                var candidate = (ManagementObject)found;
+                string? path = candidate["Path"]?.ToString();
+
+                if (string.Equals(path, volumePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    return candidate;
+                }
+
+                candidate.Dispose();
+            }
+        }
+        catch (ManagementException)
+        {
+            // The management service can be unavailable, and that is a failure to
+            // create the file system rather than a crash. The caller reports it.
+            return null;
         }
 
         return null;

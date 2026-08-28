@@ -1,0 +1,159 @@
+using Vpl.Core.Devices;
+
+namespace Vpl.Adapters.Iscsi;
+
+/// <summary>
+/// Builds the master boot record a virtual device is created with.
+/// </summary>
+/// <remarks>
+/// PURE BYTE ARITHMETIC, no operating system in it, exactly like ScsiAnswers next
+/// door - and for the same reason. The live path can only be exercised on the
+/// measurement machine, so everything that CAN be decided without a device is
+/// decided here, where a unit test can reach it. The analyser drew this line once
+/// already: marking the whole assembly Windows-only was rejected because this half
+/// is arithmetic.
+///
+/// WRITTEN BY HAND RATHER THAN THROUGH DiskAccessLibrary, which does carry a
+/// MasterBootRecord type. Two reasons, both practical. Its PartitionTableEntry
+/// exposes CHS addresses as a separate type that still has to be filled in
+/// correctly, so the arithmetic below would be written either way. And a record
+/// built here is testable without a Disk instance, while the library's writer takes
+/// one.
+///
+/// A LAYOUT DERIVED RATHER THAN CHOSEN - ADR-25. One primary partition spanning the
+/// device, MBR scheme, because the scenario format has no field to say otherwise and
+/// a field with one possible value is ceremony.
+/// </remarks>
+public static class PartitionTableBytes
+{
+    /// <summary>Where the first partition starts. 1 MiB in, expressed in sectors.</summary>
+    /// <remarks>
+    /// The alignment every current tool uses, and it is alignment rather than
+    /// tradition: a partition starting at sector 63 straddles physical sectors on a
+    /// 4Kn or 512e device, so every write turns into a read-modify-write. This
+    /// product creates 512e and 4Kn devices deliberately, so the misalignment would
+    /// be ours rather than the scenario's.
+    /// </remarks>
+    private const long AlignmentBytes = 1024 * 1024;
+
+    /// <summary>Partition type for a Windows installable file system.</summary>
+    /// <remarks>
+    /// 0x07 covers NTFS and exFAT both, which is why one value serves the two file
+    /// systems this slice creates. It is what Windows itself writes for either.
+    /// </remarks>
+    private const byte InstallableFileSystem = 0x07;
+
+    /// <summary>Bytes of a master boot record, always one sector long.</summary>
+    /// <remarks>
+    /// The record occupies the first sector whatever its size, so the array is as
+    /// long as one sector rather than a fixed 512 - on a 4Kn device a 512 byte buffer
+    /// would leave the rest of sector zero untouched and the signature in the wrong
+    /// place.
+    /// </remarks>
+    public static byte[] Build(DeviceProperties properties, uint diskSignature)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+
+        int sectorBytes = properties.SectorSize!.Value.LogicalBytes();
+        long totalSectors = properties.SizeBytes!.Value / sectorBytes;
+
+        var record = new byte[sectorBytes];
+
+        // A disk signature of zero makes Windows treat the disk as uninitialised and
+        // offer to write one, which is a dialog appearing on somebody's screen in the
+        // middle of a test run.
+        Write32(record, 0x1B8, diskSignature);
+
+        long firstSector = AlignmentBytes / sectorBytes;
+        long sectorCount = totalSectors - firstSector;
+
+        // A device too small to hold the alignment gap plus a partition gets a record
+        // with no partitions rather than a nonsensical one. Windows shows it as
+        // uninitialised, which is the truth about it.
+        if (sectorCount > 0)
+        {
+            WriteEntry(record, 0x1BE, firstSector, sectorCount);
+        }
+
+        // The signature that makes this a partition table at all. Without it Windows
+        // reads the sector as data and reports the disk as raw.
+        record[sectorBytes - 2] = 0x55;
+        record[sectorBytes - 1] = 0xAA;
+
+        return record;
+    }
+
+    /// <summary>Whether a device is big enough to carry a partition at all.</summary>
+    public static bool FitsAPartition(DeviceProperties properties)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+
+        int sectorBytes = properties.SectorSize!.Value.LogicalBytes();
+        return properties.SizeBytes!.Value / sectorBytes > AlignmentBytes / sectorBytes;
+    }
+
+    private static void WriteEntry(byte[] record, int offset, long firstSector, long sectorCount)
+    {
+        // Not bootable. Nothing here is meant to be booted from, and marking it active
+        // would be a claim about the device that is not true.
+        record[offset] = 0x00;
+
+        WriteChs(record, offset + 1, firstSector);
+        record[offset + 4] = InstallableFileSystem;
+        WriteChs(record, offset + 5, firstSector + sectorCount - 1);
+
+        // A partition table entry holds 32 bit sector numbers, so a device beyond that
+        // range is clamped rather than silently truncated by the cast. 2 TiB at 512
+        // byte sectors, and far more at 4Kn.
+        Write32(record, offset + 8, (uint)Math.Min(firstSector, uint.MaxValue));
+        Write32(record, offset + 12, (uint)Math.Min(sectorCount, uint.MaxValue));
+    }
+
+    /// <summary>
+    /// The legacy cylinder-head-sector form of a sector number.
+    /// </summary>
+    /// <remarks>
+    /// Obsolete for addressing and still required to be present. Windows reads the
+    /// LBA fields, but a record whose CHS fields are absurd is reported as damaged by
+    /// some tools, so they are filled in properly.
+    ///
+    /// The geometry is the conventional 255 heads by 63 sectors. Beyond what that can
+    /// express the accepted marker is the maximum value, which is what every current
+    /// tool writes and what Windows expects to see on a large disk.
+    /// </remarks>
+    private static void WriteChs(byte[] record, int offset, long lba)
+    {
+        const long HeadsPerCylinder = 255;
+        const long SectorsPerTrack = 63;
+
+        long cylinder = lba / (HeadsPerCylinder * SectorsPerTrack);
+        long head = lba / SectorsPerTrack % HeadsPerCylinder;
+        long sector = (lba % SectorsPerTrack) + 1;
+
+        if (cylinder > 1023)
+        {
+            record[offset] = 0xFE;
+            record[offset + 1] = 0xFF;
+            record[offset + 2] = 0xFF;
+            return;
+        }
+
+        record[offset] = (byte)head;
+
+        // The cylinder is ten bits: its top two ride in the high bits of the byte the
+        // sector number shares.
+        record[offset + 1] = (byte)(((cylinder >> 2) & 0xC0) | sector);
+        record[offset + 2] = (byte)(cylinder & 0xFF);
+    }
+
+    private static void Write32(byte[] record, int offset, uint value)
+    {
+        // Little endian, because that is what the structure is, not what the machine
+        // happens to be. Writing this with BitConverter would produce a record that is
+        // correct on x64 and wrong the day anything runs elsewhere.
+        record[offset] = (byte)(value & 0xFF);
+        record[offset + 1] = (byte)((value >> 8) & 0xFF);
+        record[offset + 2] = (byte)((value >> 16) & 0xFF);
+        record[offset + 3] = (byte)((value >> 24) & 0xFF);
+    }
+}

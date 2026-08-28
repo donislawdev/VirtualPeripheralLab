@@ -81,6 +81,30 @@ public sealed record DeviceProperties
     /// rather than show it.
     public bool? WriteCachingDisabled => Removable;
 
+    /// <summary>How the device is divided, before anything is formatted on it.</summary>
+    /// <remarks>
+    /// DERIVED, never read from the scenario, and that is ADR-25 rather than an
+    /// omission. The format carries no field for a partition table, and v1 offers one
+    /// layout, so a field here would be a choice with a single value - ceremony rather
+    /// than a decision. It becomes a real property the day a second scheme is measured,
+    /// and widening a contract then is safe where narrowing it now would not be.
+    ///
+    /// A property rather than a constant inside the adapter, because the plan preview
+    /// has to be able to show it. The user should learn how their device will be laid
+    /// out BEFORE it exists, not from what Windows reports afterwards.
+    /// </remarks>
+    public PartitionLayout PartitionLayout => PartitionLayout.SinglePrimaryMbr;
+
+    /// <summary>Whether creating this device will put a file system on it.</summary>
+    /// <remarks>
+    /// RAW is in the format's closed vocabulary and means an unformatted device, so
+    /// it counts as no file system just as silence does - ADR-27. The distinction
+    /// matters beyond the format step: a device that will be mounted cannot also be
+    /// written to raw afterwards.
+    /// </remarks>
+    public bool WillCarryAFileSystem =>
+        FileSystem is not null && !FileSystem.Equals("RAW", StringComparison.Ordinal);
+
     /// <summary>Capacity the device reports, which is the real one unless the scenario says otherwise.</summary>
     public long? ReportedSizeBytes => DeclaredSizeBytes ?? SizeBytes;
 
@@ -133,6 +157,25 @@ public sealed record DeviceProperties
             return required;
         }
     }
+}
+
+/// <summary>
+/// How a device is divided before anything is formatted on it.
+/// </summary>
+/// <remarks>
+/// ONE VALUE TODAY, AND AN ENUM ANYWAY. A boolean or a bare constant would say the
+/// same thing now and force a rewrite of every reader the moment GPT is measured.
+/// The single value is the whole of ADR-25 in the type system: v1 lays out one
+/// primary MBR partition spanning the device, derived rather than chosen.
+///
+/// What is deliberately NOT here: GPT, several partitions, a hidden partition and
+/// unallocated space. All four are in product-spec 8.1 and none is delivered, which
+/// is written down rather than left as an empty enum to be discovered later.
+/// </remarks>
+public enum PartitionLayout
+{
+    /// <summary>One primary MBR partition spanning the whole device.</summary>
+    SinglePrimaryMbr,
 }
 
 /// <summary>

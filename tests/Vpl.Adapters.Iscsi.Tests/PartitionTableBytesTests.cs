@@ -1,0 +1,177 @@
+using Vpl.Adapters.Iscsi;
+using Vpl.Core.Devices;
+using Xunit;
+
+namespace Vpl.Adapters.Iscsi.Tests;
+
+/// <summary>
+/// The master boot record a device is created with.
+/// </summary>
+/// <remarks>
+/// Byte arithmetic, so it is tested here rather than on the measurement machine.
+/// That split is the whole reason the record is built by hand: everything decidable
+/// without a device is decided where a test can reach it, and the live run is left
+/// to answer only what a live run can.
+///
+/// These assertions read OFFSETS, not a whole expected array. A test comparing 512
+/// bytes against a golden copy fails as one opaque difference and has to be rewritten
+/// whenever anything moves; these say which field is wrong.
+/// </remarks>
+public sealed class PartitionTableBytesTests
+{
+    private static DeviceProperties Device(long sizeBytes, SectorSizeKind sectorSize) =>
+        new() { SizeBytes = sizeBytes, SectorSize = sectorSize, Removable = true };
+
+    [Fact]
+    public void TheRecordIsOneSectorLongWhateverTheSectorSize()
+    {
+        byte[] native = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native512), 1);
+        byte[] fourK = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native4K), 1);
+
+        // A fixed 512 byte buffer on a 4Kn device would leave the rest of sector zero
+        // untouched and put the signature in the wrong place.
+        Assert.Equal(512, native.Length);
+        Assert.Equal(4096, fourK.Length);
+    }
+
+    [Fact]
+    public void TheBootSignatureSitsInTheLastTwoBytes()
+    {
+        foreach (SectorSizeKind kind in new[] { SectorSizeKind.Native512, SectorSizeKind.Native4K })
+        {
+            byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, kind), 1);
+
+            // Without this Windows reads sector zero as data and calls the disk raw.
+            Assert.Equal(0x55, record[^2]);
+            Assert.Equal(0xAA, record[^1]);
+        }
+    }
+
+    [Fact]
+    public void TheDiskSignatureIsWrittenLittleEndianWhereWindowsLooksForIt()
+    {
+        byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native512), 0x11223344);
+
+        // Offset 0x1B8, four bytes. A zero signature makes Windows offer to write one,
+        // which is a dialog appearing in the middle of somebody's test run.
+        Assert.Equal(0x44, record[0x1B8]);
+        Assert.Equal(0x33, record[0x1B9]);
+        Assert.Equal(0x22, record[0x1BA]);
+        Assert.Equal(0x11, record[0x1BB]);
+    }
+
+    [Fact]
+    public void ThePartitionStartsOneMebibyteInAndRunsToTheEnd()
+    {
+        const long Size = 64 * 1024 * 1024;
+        byte[] record = PartitionTableBytes.Build(Device(Size, SectorSizeKind.Native512), 1);
+
+        // 1 MiB at 512 byte sectors is sector 2048 - the alignment every current tool
+        // uses, and alignment rather than tradition: a partition starting at sector 63
+        // straddles physical sectors on 512e and 4Kn.
+        Assert.Equal(2048u, ReadUInt32(record, 0x1BE + 8));
+        Assert.Equal((uint)((Size / 512) - 2048), ReadUInt32(record, 0x1BE + 12));
+    }
+
+    [Fact]
+    public void TheAlignmentIsExpressedInSectorsRatherThanCopiedAsANumber()
+    {
+        const long Size = 64 * 1024 * 1024;
+        byte[] record = PartitionTableBytes.Build(Device(Size, SectorSizeKind.Native4K), 1);
+
+        // The same 1 MiB, which on 4Kn is 256 sectors rather than 2048. A record
+        // reusing 2048 here would start the partition 8 MiB in and lose the space.
+        Assert.Equal(256u, ReadUInt32(record, 0x1BE + 8));
+        Assert.Equal((uint)((Size / 4096) - 256), ReadUInt32(record, 0x1BE + 12));
+    }
+
+    [Fact]
+    public void ThePartitionTypeIsTheInstallableFileSystemOne()
+    {
+        byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native512), 1);
+
+        // 0x07 covers NTFS and exFAT both, which is what Windows itself writes for
+        // either of them.
+        Assert.Equal(0x07, record[0x1BE + 4]);
+    }
+
+    [Fact]
+    public void ThePartitionIsNotMarkedBootable()
+    {
+        byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native512), 1);
+
+        // Nothing here is meant to be booted from, and the active flag would be a
+        // claim about the device that is not true.
+        Assert.Equal(0x00, record[0x1BE]);
+    }
+
+    [Fact]
+    public void OnlyTheFirstOfTheFourEntriesIsUsed()
+    {
+        byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native512), 1);
+
+        // ADR-25: one primary partition, derived rather than chosen. A second entry
+        // appearing here would be a layout nobody decided on.
+        for (int entry = 1; entry < 4; entry++)
+        {
+            int offset = 0x1BE + (entry * 16);
+            for (int index = 0; index < 16; index++)
+            {
+                Assert.Equal(0, record[offset + index]);
+            }
+        }
+    }
+
+    [Fact]
+    public void ADeviceTooSmallForTheAlignmentGapGetsNoPartitionAtAll()
+    {
+        // Half a mebibyte cannot hold the gap plus a partition. A record claiming a
+        // partition of negative length would be worse than none.
+        DeviceProperties tiny = Device(512 * 1024, SectorSizeKind.Native512);
+
+        Assert.False(PartitionTableBytes.FitsAPartition(tiny));
+
+        byte[] record = PartitionTableBytes.Build(tiny, 1);
+        Assert.Equal(0u, ReadUInt32(record, 0x1BE + 12));
+
+        // Still a valid, empty partition table rather than a blank sector. Windows
+        // shows the disk as uninitialised, which is the truth about it.
+        Assert.Equal(0x55, record[^2]);
+        Assert.Equal(0xAA, record[^1]);
+    }
+
+    [Fact]
+    public void ChsFieldsFallBackToTheMaximumMarkerBeyondWhatTheyCanExpress()
+    {
+        // 64 GiB is far past what 1023 cylinders of 255 by 63 can address, so both
+        // CHS triples carry the accepted marker. Tools that still read CHS report a
+        // record with absurd values as damaged.
+        byte[] record = PartitionTableBytes.Build(Device(64L * 1024 * 1024 * 1024, SectorSizeKind.Native512), 1);
+
+        Assert.Equal(0xFE, record[0x1BE + 5]);
+        Assert.Equal(0xFF, record[0x1BE + 6]);
+        Assert.Equal(0xFF, record[0x1BE + 7]);
+    }
+
+    [Fact]
+    public void ChsForTheFirstSectorIsComputedRatherThanFilledWithTheMarker()
+    {
+        byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native512), 1);
+
+        // Sector 2048 with 255 heads and 63 sectors per track: cylinder 0, head 32,
+        // sector 33. Well inside the range, so the marker would be wrong here - and a
+        // builder that always wrote the marker would pass the test above while this
+        // one is what notices.
+        //
+        // 2048 / 63 = 32 remainder 32, and the sector number is one based, so 33.
+        Assert.Equal(32, record[0x1BE + 1]);
+        Assert.Equal(33, record[0x1BE + 2]);
+        Assert.Equal(0, record[0x1BE + 3]);
+    }
+
+    private static uint ReadUInt32(byte[] record, int offset) =>
+        (uint)(record[offset]
+            | (record[offset + 1] << 8)
+            | (record[offset + 2] << 16)
+            | (record[offset + 3] << 24));
+}

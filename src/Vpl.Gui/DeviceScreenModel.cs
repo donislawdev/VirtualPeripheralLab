@@ -145,6 +145,7 @@ public static class DeviceScreenModel
             new("logicalSectorBytes", Text(device.SectorSize?.LogicalBytes())),
             new("physicalSectorBytes", Text(device.SectorSize?.PhysicalBytes())),
             new("fileSystem", device.FileSystem ?? Absent),
+            new("partitionLayout", device.PartitionLayout.ToString()),
             new("removable", Text(device.Removable)),
             new("volumeLabel", device.VolumeLabel ?? Absent),
             new("vendor", device.Vendor),
