@@ -187,8 +187,9 @@ internal static class Program
     ///
     /// IT WRITES TO THE DEVICE IT CREATES, and that is not optional. Measured: a
     /// device that has never been written to appears to Windows as an MBR disk with a
-    /// partition on it, and only a write clears that. The device is left with no
-    /// partition table and no file system - empty of structure, not empty of writes.
+    /// partition on it, and only a write clears that. Since 2026-08-23 the device is
+    /// left with a partition table and, when the scenario names one, a file system -
+    /// so it is no longer empty of structure either.
     ///
     /// The initialising write goes through the SAME GUARD as any other write rather
     /// than happening inside the adapter. Our own bytes are on the same path as
