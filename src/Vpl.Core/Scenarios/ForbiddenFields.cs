@@ -65,9 +65,22 @@ public static class ForbiddenFields
     ///
     /// The primary defence is structural: there is no code path in this product
     /// that executes anything read from a scenario. A field carrying a command
-    /// would be inert even if it slipped past this list. If a code path that
-    /// executes anything is ever added, this comment is the one that stopped being
-    /// true, and the list stops being sufficient.
+    /// would be inert even if it slipped past this list.
+    ///
+    /// 🔴 THAT SENTENCE USED TO REST ON NOBODY HAVING WRITTEN ONE, and it named its
+    /// own expiry: "if a code path that executes anything is ever added, this comment
+    /// is the one that stopped being true". P5a is the slice that adds one, so ADR-30
+    /// requires the promise to be held by a mechanism before then rather than after.
+    ///
+    /// It now is. ExecutionBoundaryTests in the structure suite reads what the units on
+    /// the scenario path ACTUALLY reference and refuses the assembly that starts
+    /// processes - across the reader, the core and the command line alike. The launcher
+    /// therefore has to arrive as an adapter behind a port, which is where it belonged
+    /// anyway.
+    ///
+    /// ⚠️ The order of the two defences is unchanged: that guard is structural and this
+    /// list is a loud early warning in front of it. Neither replaces the other, and a
+    /// name invented by somebody that nobody listed still slips past this half.
     /// </remarks>
     public static IReadOnlyCollection<string> KnownNames => Names;
 }
