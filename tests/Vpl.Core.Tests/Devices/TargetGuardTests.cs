@@ -30,6 +30,8 @@ public sealed class TargetGuardTests
 
         public List<DeviceId> ReceivedReleases { get; } = [];
 
+        public List<DeviceId> ReceivedInjections { get; } = [];
+
         public int ReceivedCreates { get; private set; }
 
         public CreateOutcome Create(DeviceProperties properties)
@@ -42,6 +44,12 @@ public sealed class TargetGuardTests
         {
             ReceivedWrites.Add(target);
             return WriteOutcome.Success();
+        }
+
+        public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
+        {
+            ReceivedInjections.Add(target);
+            return InjectOutcome.Success();
         }
 
         public ReleaseOutcome Release(DeviceId target)
@@ -93,6 +101,59 @@ public sealed class TargetGuardTests
         // Default deny. A run holding no claims may touch nothing, including a device
         // that carries our own naming.
         Assert.Empty(inner.ReceivedWrites);
+    }
+
+    [Fact]
+    public void InjectFault_IntoDeviceCreatedByThisRun_ReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        InjectOutcome outcome = guarded.InjectFault(OurDevice, FaultKind.WriteError);
+
+        Assert.True(outcome.Armed);
+        Assert.Equal([OurDevice], inner.ReceivedInjections);
+    }
+
+    /// <summary>
+    /// 🔴 The sharpest one in this file. A write that got through would put our bytes
+    /// on somebody else's disk once. A fault that got through would make that disk
+    /// START REFUSING THEIR WRITES, and keep doing it after this run ends.
+    /// </summary>
+    [Fact]
+    public void InjectFault_IntoTargetThisRunDidNotCreate_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        InjectOutcome outcome = guarded.InjectFault(UsersPhysicalDisk, FaultKind.WriteError);
+
+        Assert.False(outcome.Armed);
+        Assert.Empty(inner.ReceivedInjections);
+    }
+
+    [Fact]
+    public void InjectFault_WithNoClaimsAtAll_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner);
+
+        guarded.InjectFault(OurDevice, FaultKind.WriteError);
+
+        Assert.Empty(inner.ReceivedInjections);
+    }
+
+    [Fact]
+    public void InjectFault_IntoADeviceAnotherRunCreated_NeverReachesTheExecutor()
+    {
+        // A claim exists for this device, but it belongs to a different run. Identity
+        // alone is not permission - the claim is a pair, and both halves have to match.
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(AnotherRun, OurDevice));
+
+        guarded.InjectFault(OurDevice, FaultKind.WriteError);
+
+        Assert.Empty(inner.ReceivedInjections);
     }
 
     [Fact]

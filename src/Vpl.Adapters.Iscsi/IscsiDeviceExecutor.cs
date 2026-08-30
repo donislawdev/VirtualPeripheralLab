@@ -48,6 +48,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     private readonly List<string> _leftovers = [];
     private ISCSIServer? _server;
     private VirtualDisk? _disk;
+    private VplScsiTarget? _target;
     private DeviceAdmission? _admission;
     private string? _serial;
     private string? _targetName;
@@ -132,6 +133,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
         var target = new VplScsiTarget(_disk, properties, _serial);
         target.AttachIdentity();
+        _target = target;
 
         try
         {
@@ -246,6 +248,38 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         }
     }
 
+    /// <summary>How many operations the injected fault has actually refused.</summary>
+    /// <remarks>
+    /// Zero until a fault is armed AND something asks the device to do the thing it
+    /// refuses. That gap is the point: a run may only report a fault as injected on
+    /// the strength of this number, never on the strength of having armed one.
+    /// </remarks>
+    public int RefusedOperations => _target?.RefusedOperations ?? 0;
+
+    public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
+    {
+        if (_target is null)
+        {
+            // Nothing to arm. Reported rather than treated as a harmless no-op, because
+            // a run that silently skipped the injection would go on to say no fault was
+            // injected without ever saying it never tried.
+            return InjectOutcome.NotSupported(AdapterMessageKeys.NoDeviceToFault);
+        }
+
+        // 🔴 REFUSING WHAT WE CANNOT DELIVER IS THE POINT OF THIS BRANCH. The catalogue
+        // names 27 faults and this executor carries out one. A fault silently ignored
+        // would leave the run reporting "no fault injected" while looking exactly like
+        // a run where the application simply never wrote anything - two very different
+        // findings collapsed into one sentence.
+        if (fault != FaultKind.WriteError)
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
+        }
+
+        _target.Arm(fault);
+        return InjectOutcome.Success();
+    }
+
     public ReleaseOutcome Release(DeviceId target)
     {
         if (!string.Equals(target.Value, _serial, StringComparison.Ordinal))
@@ -319,6 +353,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         _server?.Stop();
         _server = null;
         _disk = null;
+        _target = null;
         _admission = null;
         _driveNumber = -1;
     }
@@ -437,4 +472,15 @@ public static class AdapterMessageKeys
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";
     public const string InitiatorServiceLeftRunning = "device.initiatorServiceLeftRunning";
+
+    /// <summary>The scenario asked for a fault this version cannot inject.</summary>
+    /// <remarks>
+    /// Its own key rather than a general failure, because the two read differently to
+    /// the person holding the report: this one says the tool is not there yet, and
+    /// saying it plainly is the difference between an honest gap and a broken run.
+    /// </remarks>
+    public const string FaultNotSupported = "error.device.faultNotSupported";
+
+    /// <summary>Asked to inject a fault before any device existed.</summary>
+    public const string NoDeviceToFault = "error.device.noDeviceToFault";
 }

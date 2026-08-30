@@ -14,8 +14,10 @@ namespace Vpl.Core.Devices;
 /// to the core and to the plan - an executor that picks for itself breaks the
 /// determinism promise and makes the seed meaningless.
 ///
-/// Three of the four roles exist now. Applying and lifting a fault arrives with the
-/// slice that needs it, rather than being sketched ahead of a confirmed consumer.
+/// Applying a fault arrived once there was a mechanism measured to deliver one.
+/// LIFTING it has not: write-error has the shape of a PERIOD in the catalogue, so
+/// clearing it is real work, and there is no timeline yet to say when it would
+/// happen. Sketching that verb now would be an abstraction ahead of its consumer.
 /// </remarks>
 public interface IDeviceExecutor
 {
@@ -29,14 +31,32 @@ public interface IDeviceExecutor
     /// CALLER out of what this returns, because a claim binds a device to a RUN and
     /// the executor has no business knowing about runs.
     ///
-    /// The device it produces is EMPTY of structure: no partition table, no file
-    /// system. It is not empty of writes - see the outcome type.
+    /// The device it produces carries a partition table, and a file system when the
+    /// scenario names one. It carries no injected fault and no content.
     /// </remarks>
     CreateOutcome Create(DeviceProperties properties);
 
     /// <summary>Writes a range of bytes to a device.</summary>
     /// <returns>What actually happened, including the error code the system delivered.</returns>
     WriteOutcome Write(DeviceId target, long offset, ReadOnlyMemory<byte> data);
+
+    /// <summary>Makes a device start behaving as the named fault describes.</summary>
+    /// <remarks>
+    /// 🔴 GUARDED, and for the sharpest reason in this interface. Injecting a fault
+    /// into a target this run did not create is the exact harm inviolable rule 17
+    /// exists to prevent - it would make somebody else's disk start refusing writes.
+    /// A caller who forgets the guard must still be unable to get through, which is
+    /// why the check sits between the caller and the executor rather than beside it.
+    ///
+    /// THE EXECUTOR CARRIES OUT AND NEVER DECIDES (architecture 2c). Which fault to
+    /// apply belongs to the core and the plan, because an executor choosing for itself
+    /// breaks the determinism D24 promises and makes the seed worthless.
+    ///
+    /// One fault at a time in this version. Asking for a second replaces the first
+    /// rather than stacking, and there is no timeline yet - a fault injected here
+    /// stays until the device is released.
+    /// </remarks>
+    InjectOutcome InjectFault(DeviceId target, FaultKind fault);
 
     /// <summary>Tears down a device this run created.</summary>
     /// <remarks>
@@ -189,4 +209,50 @@ public sealed record WriteOutcome
             deliveredErrorCode: 0,
             messageKey: decision.RefusalMessageKey,
             decision.ExitCode);
+}
+
+/// <summary>What an attempt to inject a fault produced.</summary>
+/// <remarks>
+/// 🔴 ARMED IS NOT INJECTED, and keeping those apart is the point of this type.
+/// Success here means the executor accepted the fault and the device will now behave
+/// as it describes. It does NOT mean anything has failed yet - nothing has, until
+/// somebody performs an operation the fault applies to.
+///
+/// That distinction decides what a run may claim. A run reporting "fault injected"
+/// on the strength of arming alone would be reporting its own intention as evidence,
+/// which is the failure inviolable rule 1 exists to prevent. The count of operations
+/// the fault actually refused is the evidence, and it is read from the executor
+/// afterwards rather than promised here.
+/// </remarks>
+public sealed record InjectOutcome
+{
+    private InjectOutcome(bool armed, string? messageKey, ExitCode exitCode)
+    {
+        Armed = armed;
+        MessageKey = messageKey;
+        ExitCode = exitCode;
+    }
+
+    /// <summary>Whether the device will now behave as the fault describes.</summary>
+    public bool Armed { get; }
+
+    /// <summary>Translation key, never the message itself.</summary>
+    public string? MessageKey { get; }
+
+    public ExitCode ExitCode { get; }
+
+    public static InjectOutcome Success() =>
+        new(armed: true, messageKey: null, ExitCode.Ok);
+
+    /// <summary>The fault is one this version cannot carry out.</summary>
+    /// <remarks>
+    /// A separate outcome from a refused target, because the two are different
+    /// failures for the person reading the report: one says "this tool cannot do
+    /// that yet", the other says "that device is not yours".
+    /// </remarks>
+    public static InjectOutcome NotSupported(string messageKey) =>
+        new(armed: false, messageKey, ExitCode.NotEvaluable);
+
+    public static InjectOutcome RefusedByGuard(TargetDecision decision) =>
+        new(armed: false, decision.RefusalMessageKey, decision.ExitCode);
 }

@@ -58,6 +58,22 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         return _inner.Write(target, offset, data);
     }
 
+    public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
+    {
+        TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
+
+        if (!decision.IsAllowed)
+        {
+            // 🔴 The sharpest of the three. A write that got through would put our bytes
+            // on somebody else's disk; a fault that got through would make that disk
+            // START REFUSING THEIR WRITES, and keep doing it after this run ends. The
+            // refusal happens before delegating, so nothing below this line runs.
+            return InjectOutcome.RefusedByGuard(decision);
+        }
+
+        return _inner.InjectFault(target, fault);
+    }
+
     public ReleaseOutcome Release(DeviceId target)
     {
         TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);

@@ -227,3 +227,50 @@ public sealed class ScsiAnswersTests
         return value;
     }
 }
+
+/// <summary>
+/// Which opcodes put bytes on the medium, which is what write-error refuses.
+/// </summary>
+/// <remarks>
+/// 🔴 THE INTERESTING ASSERTIONS ARE THE NEGATIVE ONES. A fault that also refused
+/// INQUIRY or READ CAPACITY would not be write-error - it would be a device that
+/// vanished, which the catalogue calls abrupt-disconnect and judges differently.
+/// </remarks>
+public sealed class WriteOpcodeTests
+{
+    [Theory]
+    [InlineData(ScsiAnswers.Write6Opcode)]
+    [InlineData(ScsiAnswers.Write10Opcode)]
+    [InlineData(ScsiAnswers.Write12Opcode)]
+    [InlineData(ScsiAnswers.Write16Opcode)]
+    public void EveryWriteWidthIsRecognised(byte opcode)
+    {
+        // All four, because recognising only the common one would be a fault that works
+        // most of the time: Windows issues WRITE(10) for ordinary volumes and WRITE(16)
+        // once addressing needs 64 bits.
+        Assert.True(ScsiAnswers.IsWrite(opcode));
+    }
+
+    [Theory]
+    [InlineData(ScsiAnswers.InquiryOpcode)]
+    [InlineData(ScsiAnswers.ReadCapacity10Opcode)]
+    [InlineData(ScsiAnswers.ServiceActionIn16Opcode)]
+    public void TheCommandsThatCarryIdentityAreNotWrites(byte opcode)
+    {
+        // These must keep answering while write-error is active. A device that stopped
+        // reporting who it is would disappear from the system rather than refuse work.
+        Assert.False(ScsiAnswers.IsWrite(opcode));
+    }
+
+    [Theory]
+    [InlineData((byte)0x28)] // READ(10)
+    [InlineData((byte)0x88)] // READ(16)
+    [InlineData((byte)0x00)] // TEST UNIT READY
+    public void ReadsAndStatusCommandsAreNotWrites(byte opcode)
+    {
+        // write-error refuses to ACCEPT bytes. Reading back what is already on the
+        // medium is a different fault entirely, and conflating them would make the
+        // verdict rules judge the wrong thing.
+        Assert.False(ScsiAnswers.IsWrite(opcode));
+    }
+}

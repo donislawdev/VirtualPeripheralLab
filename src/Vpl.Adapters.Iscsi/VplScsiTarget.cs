@@ -89,6 +89,29 @@ internal sealed class VplScsiTarget : SCSITarget
         };
     }
 
+    /// <summary>The fault this device is currently behaving as, if any.</summary>
+    /// <remarks>
+    /// Volatile because it is written by the run's own thread and read on the
+    /// library's, once per operation. A lock here would sit on the hot path and buy
+    /// nothing - a single enum write is already atomic, and there is no invariant
+    /// spanning two fields to protect.
+    /// </remarks>
+    private volatile FaultKind _activeFault = FaultKind.None;
+
+    private int _refusedOperations;
+
+    /// <summary>How many operations the active fault has actually refused.</summary>
+    /// <remarks>
+    /// 🔴 THIS IS THE EVIDENCE, and arming is not. A run may only claim a fault was
+    /// injected once the device has refused something - claiming it on the strength
+    /// of having armed it would report an intention as a result, which inviolable
+    /// rule 1 forbids.
+    /// </remarks>
+    public int RefusedOperations => Volatile.Read(ref _refusedOperations);
+
+    /// <summary>Makes this device start behaving as the given fault describes.</summary>
+    public void Arm(FaultKind fault) => _activeFault = fault;
+
     public override SCSIStatusCodeName ExecuteCommand(
         byte[] commandBytes,
         LUNStructure lun,
@@ -98,6 +121,27 @@ internal sealed class VplScsiTarget : SCSITarget
         ArgumentNullException.ThrowIfNull(commandBytes);
 
         byte operation = commandBytes[0];
+
+        // FIRST, and the order is about cost rather than precedence. On a device with
+        // no fault this is one comparison against a field already in cache, which is
+        // what keeps the check affordable on a path that runs tens of thousands of
+        // times while an application copies a single file.
+        //
+        // Reads, INQUIRY and READ CAPACITY still answer normally while write-error is
+        // active. That is the fault as the catalogue describes it - the medium refuses
+        // to ACCEPT bytes, it does not disappear - and a device that stopped answering
+        // identity queries would be an abrupt-disconnect wearing the wrong name.
+        if (_activeFault != FaultKind.None && ScsiAnswers.IsWrite(operation))
+        {
+            Interlocked.Increment(ref _refusedOperations);
+
+            // MEDIUM ERROR / WRITE FAULT. Measured to reach the application as
+            // ERROR_IO_DEVICE 1117 - the storage stack collapses sense data into one
+            // code, which is why the scenario format no longer offers to choose it
+            // (ADR-12). The tool reports the code that ARRIVED instead.
+            response = SenseDataParameter.GetMediumErrorWriteFaultSenseData().GetBytes();
+            return SCSIStatusCodeName.CheckCondition;
+        }
 
         if (operation == ScsiAnswers.InquiryOpcode)
         {

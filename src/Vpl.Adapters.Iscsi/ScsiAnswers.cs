@@ -38,6 +38,37 @@ public static class ScsiAnswers
     /// <summary>Service action selecting READ CAPACITY(16) inside SERVICE ACTION IN(16).</summary>
     public const byte ReadCapacity16ServiceAction = 0x10;
 
+    /// <summary>SCSI opcode for WRITE(6).</summary>
+    public const byte Write6Opcode = 0x0A;
+
+    /// <summary>SCSI opcode for WRITE(10).</summary>
+    public const byte Write10Opcode = 0x2A;
+
+    /// <summary>SCSI opcode for WRITE(12).</summary>
+    public const byte Write12Opcode = 0xAA;
+
+    /// <summary>SCSI opcode for WRITE(16).</summary>
+    public const byte Write16Opcode = 0x8A;
+
+    /// <summary>Whether an opcode is one that puts bytes on the medium.</summary>
+    /// <remarks>
+    /// 🔴 ALL FOUR WIDTHS, and listing only the common one would be a fault that
+    /// works most of the time. Windows issues WRITE(10) for ordinary volumes and
+    /// WRITE(16) once addressing needs 64 bits, so a write-error recognising one of
+    /// them would refuse writes on small devices and let them through on large ones -
+    /// a difference nobody would connect back to this line.
+    ///
+    /// ⚠️ WRITE SAME, WRITE AND VERIFY and UNMAP are deliberately NOT here. They put
+    /// bytes on the medium too, so a complete write-error would have to name them -
+    /// and that completeness has to be MEASURED against a real initiator rather than
+    /// assumed from a specification. Named as a gap instead of quietly pretended.
+    ///
+    /// This is on the HOT PATH (architecture 15b): it runs once per operation, so it
+    /// stays a switch over a byte with no allocation and no lookup.
+    /// </remarks>
+    public static bool IsWrite(byte opcode) =>
+        opcode is Write6Opcode or Write10Opcode or Write12Opcode or Write16Opcode;
+
     /// <summary>VPD page listing the pages this device supports.</summary>
     public const byte SupportedPagesPage = 0x00;
 
