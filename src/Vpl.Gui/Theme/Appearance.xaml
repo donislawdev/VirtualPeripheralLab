@@ -187,23 +187,32 @@
     </Style>
 
     <!--
-        WARNING BEFORE THE LIBRARY DICTIONARIES ARE EVER MERGED.
+        WHY THESE DEFAULT STYLES CARRY NO BasedOn.
 
-        A default style is keyed by TYPE, not by name. When WPF UI's dictionaries are
-        merged alongside these, the one merged LAST wins entirely for that type and the
-        loser disappears without a trace - so the styles below would silently discard
-        the library's Fluent templates, leaving it installed and invisible.
+        A default style is keyed by TYPE, not by name, and the dictionary merged LAST
+        wins for that type outright while the loser disappears without a trace. The
+        library's dictionaries are merged in App.xaml BEFORE this one, which is what
+        makes the styles below govern a stock TextBlock and a stock Button. That order
+        is a condition, not a preference - reversing it hands our named values second
+        place and nothing warns you.
 
-        The fix is that each of these carries BasedOn pointing at the library's
-        counterpart. They deliberately do NOT yet, because this project has not merged
-        those dictionaries and has not measured the result for itself.
+        The reason we do not chain onto the library lives in App.xaml, beside the merge
+        it belongs to, and it is OUR OWN measurement: their TextBlock style is empty,
+        and BasedOn on their Button would import eight design values we deliberately do
+        not set. Do NOT restate that reason here. Two copies of it would rot apart, and
+        one already did.
 
-        Source of this warning, and its strength, stated plainly: it is a measured
-        finding from a NEIGHBOURING project of the same owner (BetterWindowsServices,
-        note 10-WPF-UI, trap 4, measured 2026-08-05 on a realised control). Under rule
-        16 that is second-tier evidence - a measurement from someone else's real code,
-        admissible and required to be cited as such. It is NOT this project's own
-        measurement and must not be written up as one.
+        THAT ROT IS WHY THIS COMMENT WAS REWRITTEN ON 2026-08-28 (OBS-34). It used to
+        open with "WARNING BEFORE THE LIBRARY DICTIONARIES ARE EVER MERGED" and state
+        that this project had not merged them and had not measured the result for
+        itself. Both had been false since 2026-08-21. It also cited a neighbouring
+        project of the same owner (BetterWindowsServices, note 10-WPF-UI, trap 4,
+        measured 2026-08-05) as second-tier evidence under rule 16 - correct on the day
+        it was written, and superseded a week later by a first-tier measurement of our
+        own, recorded in docs/dziennik-integracji.md section 1.5 down to the client
+        area pixel. The borrowed finding is still named because it is what got the
+        merge order right before we could measure it ourselves, not because it is the
+        evidence we now stand on.
     -->
     <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
