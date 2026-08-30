@@ -52,6 +52,33 @@ internal static class Messages
 
     /// <summary>The fault was armed and the device returned bytes other than the stored ones.</summary>
     public const string FaultProvenByContent = "device.faultProvenByContent";
+
+    /// <summary>The launch profile flag was given with nothing after it.</summary>
+    public const string LaunchProfilePathMissing = "error.launch.profilePathMissing";
+
+    /// <summary>The file named as a launch profile could not be read.</summary>
+    public const string LaunchProfileNotUsable = "error.launch.profileNotUsable";
+
+    /// <summary>The profile was read and carries too little to start anything.</summary>
+    public const string LaunchProfileIncomplete = "error.launch.profileIncomplete";
+
+    /// <summary>Header above the three forms of the command.</summary>
+    public const string LaunchCommandHeading = "launch.commandHeading";
+
+    /// <summary>The command as it reads, with control characters made visible.</summary>
+    public const string LaunchCommandSource = "launch.commandSource";
+
+    /// <summary>The command with its control characters spelled out.</summary>
+    public const string LaunchCommandRevealed = "launch.commandRevealed";
+
+    /// <summary>The command as bytes, for settling arguments.</summary>
+    public const string LaunchCommandBytes = "launch.commandBytes";
+
+    /// <summary>The command carries characters that can rewrite what a terminal shows.</summary>
+    public const string LaunchCommandLooksHostile = "launch.commandLooksHostile";
+
+    /// <summary>This version reads and shows a profile and starts nothing.</summary>
+    public const string LaunchNotPerformedByThisVersion = "launch.notPerformedByThisVersion";
     public const string UsageUnknownCommand = "usage.unknownCommand";
     public const string UsageMissingArgument = "usage.missingArgument";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
@@ -162,6 +189,40 @@ internal static class Messages
         [FaultProven] =
             "The fault '{0}' reached the device. The same write that succeeded before "
             + "the injection was refused after it, with error code {1}.",
+        [LaunchProfilePathMissing] =
+            "The option '--launch-profile' needs a path after it. Nothing was read, and "
+            + "the run did not quietly carry on as though no profile had been asked for.",
+        [LaunchProfileNotUsable] =
+            "The launch profile at {0} could not be read, so nothing about starting an "
+            + "application is known. A profile is a local file that belongs to you - it "
+            + "never arrives inside a scenario, and this tool never looks for one on its "
+            + "own.",
+        [LaunchProfileIncomplete] =
+            "The launch profile at {0} names no executable, so it could not start "
+            + "anything. Arguments and a working directory are optional. The program is "
+            + "not.",
+
+        // 🔴 THREE FORMS, AND THE THIRD IS NOT DECORATION. A value carrying a hidden
+        // character that reverses writing direction scrambles the display of whatever
+        // shows it - including the terminal reading this. Then the first two forms can
+        // both be wrong at once and only the bytes settle it (rule 14 section 2.8).
+        [LaunchCommandHeading] =
+            "This is the command the profile describes. It is shown in three forms "
+            + "because what you see and what would run have to be the same thing:",
+        [LaunchCommandSource] =
+            "  as written : {0}",
+        [LaunchCommandRevealed] =
+            "  revealed   : {0}",
+        [LaunchCommandBytes] =
+            "  bytes      : {0}",
+        [LaunchCommandLooksHostile] =
+            "🔴 This command carries characters that can change what a terminal shows "
+            + "without changing what runs. Compare the three forms above before trusting "
+            + "any of them, and treat the byte form as the one that settles it.",
+        [LaunchNotPerformedByThisVersion] =
+            "This version does not start applications. The profile was read and shown so "
+            + "that nothing about it is hidden, and no process was created.",
+
         [FaultControlReadDisagrees] =
             "This run proved nothing about the fault '{0}'. The verifying read disagreed "
             + "with what had just been written, BEFORE anything was injected - so what "

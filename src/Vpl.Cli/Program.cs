@@ -75,7 +75,22 @@ internal static class Program
     /// </remarks>
     internal static int RunScenario(string[] remaining)
     {
-        string path = remaining[0];
+        CommandOptions options = CommandOptions.From(remaining);
+
+        if (options.MalformedOptionMessageKey is { } malformed)
+        {
+            Console.Error.WriteLine(Messages.Render(malformed));
+            return (int)CommandOptions.MalformedCode;
+        }
+
+        if (options.Arguments.Length == 0)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.UsageMissingArgument, CommandCatalogue.UsageOf(["run"])));
+            return (int)ExitCode.Usage;
+        }
+
+        string path = options.Arguments[0];
 
         ScenarioReadOutcome scenario = ReadScenario(path);
         if (scenario.Document is not { } document)
@@ -84,6 +99,15 @@ internal static class Program
         }
 
         Console.Error.WriteLine(Messages.Render(Messages.ScenarioAccepted));
+
+        // 🔴 THE PROFILE IS READ ONLY BECAUSE THE USER NAMED IT, never found. Searching
+        // beside the scenario would let an archive carry one along, and then unpacking
+        // somebody's download would be enough to hand them execution (ADR-31).
+        if (options.LaunchProfilePath is { } profilePath
+            && ShowLaunchProfile(profilePath) is { } profileFailure)
+        {
+            return (int)profileFailure;
+        }
 
         // 🔴 SAYING WHY, not only that nothing happened. Until now this command
         // reported "3 requested, 0 injected" and left the reader to guess whether the
@@ -351,6 +375,68 @@ internal static class Program
         }
 
         return (int)ExitCode.Ok;
+    }
+
+    /// <summary>
+    /// Reads the launch profile the user named and shows what it would run.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 SHOWN BEFORE ANYTHING ELSE HAPPENS TO IT, which is the ordering ADR-30 fixed:
+    /// the display exists before the execution, for the same reason masking exists
+    /// before the generator it protects. Building it afterwards would leave a version in
+    /// which a command can be started without having been shown.
+    ///
+    /// ⚠️ THIS VERSION STARTS NOTHING, and says so rather than implying it. The consent
+    /// gate that will stand between the profile and a process lives in the core already
+    /// and is exercised there - it is deliberately NOT wired here, because a gate that
+    /// refused a launch this version would never perform would be reporting a decision
+    /// nobody faced.
+    ///
+    /// The profile goes through the same intake as a scenario. It is a local file and
+    /// the trust model is one person's own machine, but ADR-30 settled that local is not
+    /// trusted: this tool runs elevated, and any unprivileged process on the machine can
+    /// write a file.
+    /// </remarks>
+    /// <returns>An exit code when the run must stop, or null when it may carry on.</returns>
+    private static ExitCode? ShowLaunchProfile(string path)
+    {
+        ScenarioLoadResult loaded = LaunchProfileFile.Load(path);
+
+        if (loaded.Document is not { } document)
+        {
+            // One sentence naming the file, rather than the scenario wording. A message
+            // saying "scenario file not found" about a launch profile sends the reader
+            // to the wrong file, and they would go.
+            Console.Error.WriteLine(Messages.Render(Messages.LaunchProfileNotUsable, path));
+            return loaded.Failure == ScenarioLoadFailure.Refused
+                ? ExitCode.InputRefused
+                : ExitCode.Config;
+        }
+
+        LaunchProfile profile = LaunchProfileReading.From(document);
+
+        if (!profile.CanStartAnything)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.LaunchProfileIncomplete, path));
+            return ExitCode.Config;
+        }
+
+        VerbatimDisplay.ThreeForms forms = VerbatimDisplay.Of(profile.CommandForDisplay);
+
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandHeading));
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandSource, forms.Source));
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandRevealed, forms.Revealed));
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandBytes, forms.Bytes));
+
+        if (VerbatimDisplay.LooksHostile(profile.CommandForDisplay))
+        {
+            // Said out loud rather than left for the reader to notice by comparing three
+            // lines. Somebody scanning output is exactly who this is aimed at.
+            Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandLooksHostile));
+        }
+
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchNotPerformedByThisVersion));
+        return null;
     }
 
     /// <summary>Names, step by step, why nothing on the timeline could run.</summary>

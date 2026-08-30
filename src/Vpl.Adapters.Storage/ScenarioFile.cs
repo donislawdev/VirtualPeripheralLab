@@ -34,7 +34,45 @@ namespace Vpl.Adapters.Storage;
 public static class ScenarioFile
 {
     /// <summary>Loads a scenario, or says what stopped it.</summary>
+    /// <remarks>
+    /// 🔴 THE SHAPE GUARD IS THE LAST STEP AND IT IS WHAT MAKES THIS A SCENARIO LOADER
+    /// RATHER THAN A YAML LOADER. Everything before it - size, depth, anchors, aliases,
+    /// type tags, parsing - is common to every document this tool reads. The refusal of
+    /// execution fields is what only a scenario gets.
+    ///
+    /// A launch profile goes through <see cref="ReadDocument"/> instead, because those
+    /// same field names are its entire content (ADR-31). The two paths differ by exactly
+    /// one step and that difference is load bearing in both directions: applying the
+    /// guard to a profile makes profiles impossible, and skipping it for a scenario
+    /// opens the hole the guard exists to close. Both directions have a test.
+    /// </remarks>
     public static ScenarioLoadResult Load(string path)
+    {
+        ScenarioLoadResult read = ReadDocument(path);
+
+        if (read.Document is not { } parsed)
+        {
+            return read;
+        }
+
+        ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(parsed);
+
+        return shape.IsAccepted
+            ? read
+            : ScenarioLoadResult.ForbiddenField(shape.OffendingField ?? string.Empty);
+    }
+
+    /// <summary>
+    /// Reads any document this tool accepts, WITHOUT deciding what shape it must have.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ NOT A SCENARIO LOADER, and calling it one would be the mistake. It applies
+    /// every protection that is about the FILE - a hostile input is hostile whatever it
+    /// claims to be - and none of the rules that are about what a scenario may contain.
+    ///
+    /// Used by the launch profile reader, whose fields a scenario is forbidden to carry.
+    /// </remarks>
+    internal static ScenarioLoadResult ReadDocument(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -91,10 +129,9 @@ public static class ScenarioFile
                     "The reader refused a scenario and said nothing about where."));
         }
 
-        ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(document);
-
-        return shape.IsAccepted
-            ? ScenarioLoadResult.Loaded(document)
-            : ScenarioLoadResult.ForbiddenField(shape.OffendingField ?? string.Empty);
+        // Stops here on purpose. What the document is ALLOWED TO CONTAIN is decided by
+        // whoever asked for it, because a scenario and a launch profile want opposite
+        // answers about the same field names.
+        return ScenarioLoadResult.Loaded(document);
     }
 }

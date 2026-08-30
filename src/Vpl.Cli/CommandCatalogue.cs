@@ -72,7 +72,7 @@ internal static class CommandCatalogue
     [
         new(
             Words: ["run"],
-            ArgumentsHint: "<scenario-file>",
+            ArgumentsHint: "<scenario-file> [--launch-profile <path>]",
             Run: Program.RunScenario),
 
         new(
@@ -133,6 +133,24 @@ internal static class CommandCatalogue
         ArgumentNullException.ThrowIfNull(entry);
 
         return $"vpl {string.Join(' ', entry.Words)} {entry.ArgumentsHint}";
+    }
+
+    /// <summary>The usage line of one command, found by its words.</summary>
+    /// <remarks>
+    /// Looked up rather than written out, so a command whose words change cannot leave
+    /// a second copy of them behind in a message. Throws on an unknown name because the
+    /// caller is this assembly, not a user - a wrong name here is a mistake in the
+    /// product, and swallowing it would print a usage line for the wrong command.
+    /// </remarks>
+    public static string UsageOf(string[] words)
+    {
+        ArgumentNullException.ThrowIfNull(words);
+
+        CommandEntry entry = All.FirstOrDefault(candidate => candidate.Words.SequenceEqual(words))
+            ?? throw new ArgumentException(
+                $"No command is invoked by '{string.Join(' ', words)}'.", nameof(words));
+
+        return Invocation(entry);
     }
 
     private static bool Starts(string[] arguments, string[] words)

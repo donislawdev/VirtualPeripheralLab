@@ -52,7 +52,21 @@ public enum ExitCode
     /// <summary>The chosen target is not a virtual device created by this tool.</summary>
     UnsafeTarget = 20,
 
-    /// <summary>A repro file carries a command, the session is non-interactive and no explicit consent was given.</summary>
+    /// <summary>
+    /// Something would start a program, the session is non-interactive and no explicit
+    /// consent was given.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ THE WORDING USED TO SAY "a repro file", and that was narrower than the rule it
+    /// carries. D19 wrote the five conditions for the repro file because that artifact
+    /// travels between people; ADR-30 found that nothing said what protects a LOCAL
+    /// launch profile, and extended them. The two decisions read like a pair and are
+    /// not one.
+    ///
+    /// The meaning of the code is unchanged - consent was needed and could not be got -
+    /// so this is a widening of when it fires, never a change to what it means. Widening
+    /// a contract is safe, narrowing is not (rule 15 section 1).
+    /// </remarks>
     LaunchRefused = 21,
 
     /// <summary>The input was refused before it was understood: over an explicit limit, or using a forbidden construct.</summary>
