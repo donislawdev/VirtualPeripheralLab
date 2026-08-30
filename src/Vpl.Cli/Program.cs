@@ -261,6 +261,16 @@ internal static class Program
 
         WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
 
+        // 🔴 THE FAULT GOES IN AFTER THE PROVING WRITE, and the order IS the evidence.
+        // The write above had to succeed; the identical write below has to fail. One
+        // address, one operation, two results, and the only thing that changed between
+        // them is the injection - so a failure here has no other explanation available.
+        //
+        // Without the first write, "the write failed" would also be consistent with a
+        // device that never came up properly. Positive control before negative control.
+        FaultProof proof = ProveFaultReachesTheDevice(
+            guarded, created.Device, device, read.Document, cleared.Succeeded);
+
         // 🔴 READ BEFORE THE RELEASE, and the order is the whole point. Releasing tears
         // the backing store down, after which this number reads as -1 - which means
         // "nothing was ever written". The one field in the report whose job is to prove
@@ -274,7 +284,7 @@ internal static class Program
 
         ReleaseOutcome released = guarded.Release(created.Device);
 
-        WriteCreateReport(created, cleared, released, highestSectorWritten, createdFileSystem);
+        WriteCreateReport(created, cleared, released, highestSectorWritten, createdFileSystem, proof);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -295,6 +305,32 @@ internal static class Program
         }
 
         Console.Error.WriteLine(Messages.Render(Messages.DeviceCreatedAndReleased));
+
+        // 🔴 A FAULT THAT WAS ARMED AND DID NOTHING ENDS THE RUN AS PROVING NOTHING.
+        // The device was created and released correctly, so every other check passes -
+        // and reporting success here would be the tool saying it injected a fault on
+        // the strength of having asked for one. That is the exact failure the walking
+        // skeleton was built to make impossible.
+        // The verdict lives in the core, where it can be exercised without a device.
+        // It answers "asked and not proven", never "armed and not proven" - a run
+        // refused before arming has proved just as little.
+        ExitCode faultVerdict = proof.Verdict;
+        if (faultVerdict != ExitCode.Ok)
+        {
+            if (proof.Armed)
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.FaultArmedButNotProvoked, proof.FaultName ?? "-"));
+            }
+
+            return (int)faultVerdict;
+        }
+
+        if (proof.Provoked)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.FaultProven, proof.FaultName ?? "-", proof.DeliveredErrorCode));
+        }
 
         return (int)ExitCode.Ok;
     }
@@ -339,6 +375,79 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// Arms the fault a scenario asks for and proves it reaches the device.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE SECOND WRITE HAS TO FAIL, and a run where it succeeds is a run that
+    /// proved nothing - reported as such rather than as a success with a quiet note.
+    /// Arming a fault and then watching the device accept writes anyway means the
+    /// injection did not reach the medium, whatever the arming call returned.
+    ///
+    /// It writes into THE SAME RANGE the proving write used, deliberately. A different
+    /// address could fail for reasons of its own - past the end, inside a mounted
+    /// volume - and then the evidence would be about geography rather than the fault.
+    /// </remarks>
+    internal static FaultProof ProveFaultReachesTheDevice(
+        IDeviceExecutor guarded,
+        DeviceId target,
+        DeviceProperties properties,
+        DocumentNode? document,
+        bool provingWriteSucceeded)
+    {
+        if (document is null)
+        {
+            return FaultProof.NothingAsked();
+        }
+
+        IReadOnlyList<TimelineStep> timeline = Timeline.Read(document);
+        ReportTimelineRefusals(timeline);
+
+        // A scenario that named steps ASKED for something, even when none of them can
+        // run here. Treating that as "no fault requested" is what let a refused run
+        // exit 0.
+        bool anyAsked = timeline.Count > 0;
+
+        TimelineStep? carriable = timeline.FirstOrDefault(step => step.IsCarriable);
+        if (carriable is null)
+        {
+            return anyAsked
+                ? FaultProof.AskedAndFailed(timeline[0].FaultName)
+                : FaultProof.NothingAsked();
+        }
+
+        // Nothing to write into means nothing to prove with. A formatted device has no
+        // cleared range - the volume covers it and Windows refuses raw writes there -
+        // so the honest answer is that this device cannot carry the proof, not that the
+        // fault failed.
+        var ranges = DeviceLayout.RangesToClearAfterPartitioning(
+            properties.SizeBytes!.Value, properties.WillCarryAFileSystem);
+
+        if (!provingWriteSucceeded || ranges.Count == 0)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.FaultCannotBeProvenHere));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind);
+        if (!injected.Armed)
+        {
+            Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        (long offset, long length) = ranges[0];
+        WriteOutcome afterInjection = guarded.Write(target, offset, new byte[length]);
+
+        return new FaultProof(
+            carriable.FaultName,
+            AnyFaultRequested: true,
+            Armed: true,
+            Provoked: !afterInjection.Succeeded,
+            guarded.RefusedOperations,
+            afterInjection.DeliveredErrorCode);
+    }
+
     /// <summary>Writes zeroes over the ranges a fresh device has to have cleared.</summary>
     private static WriteOutcome ClearLayout(
         IDeviceExecutor executor, DeviceId device, DeviceProperties properties)
@@ -363,7 +472,8 @@ internal static class Program
         WriteOutcome cleared,
         ReleaseOutcome released,
         long highestSectorWritten,
-        string? createdFileSystem)
+        string? createdFileSystem,
+        FaultProof proof)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -389,12 +499,33 @@ internal static class Program
         // the device was still attached. A field that is always true reports nothing
         // and reads like proof.
         Console.Out.WriteLine($"  \"released\": {Lower(released.Succeeded)},");
-        Console.Out.WriteLine($"  \"residue\": {released.ResidueMessageKeys.Count}");
+        Console.Out.WriteLine($"  \"residue\": {released.ResidueMessageKeys.Count},");
+
+        // 🔴 THREE SEPARATE FIELDS BECAUSE THEY ARE THREE SEPARATE CLAIMS, and one
+        // boolean covering all of them would be the report this project keeps warning
+        // about: asked is not armed, and armed is not proven. A run can arm a fault the
+        // device then ignores, and that run has to look different from one where the
+        // fault bit.
+        Console.Out.WriteLine($"  \"faultRequested\": {Quoted(proof.FaultName)},");
+        Console.Out.WriteLine($"  \"faultArmed\": {Lower(proof.Armed)},");
+        Console.Out.WriteLine($"  \"faultRefusedOperations\": {proof.RefusedOperations},");
+
+        // The code the system ACTUALLY delivered. Asking for a specific one was removed
+        // from the scenario format because the storage stack collapses sense data, but
+        // removing the ability to order a code never removed the duty to report the one
+        // that arrived.
+        Console.Out.WriteLine($"  \"faultDeliveredErrorCode\": {proof.DeliveredErrorCode}");
         Console.Out.WriteLine("}");
     }
 
-    /// <summary>What reading the device section of a scenario produced.</summary>
-    private readonly record struct DeviceReadOutcome(DeviceProperties? Properties, ExitCode ExitCode);
+    /// <summary>The device block, plus the document it came out of.</summary>
+    /// <remarks>
+    /// The whole document travels alongside the properties because the timeline lives
+    /// OUTSIDE the device block, and a create that only received the device block
+    /// would have no way to learn which fault the scenario asked for.
+    /// </remarks>
+    private readonly record struct DeviceReadOutcome(
+        DeviceProperties? Properties, DocumentNode? Document, ExitCode ExitCode);
 
     /// <summary>
     /// Reads a scenario file down to its device properties, or says why it could not.
@@ -483,14 +614,14 @@ internal static class Program
         ScenarioReadOutcome scenario = ReadScenario(path);
         if (scenario.Document is not { } document)
         {
-            return new DeviceReadOutcome(null, scenario.ExitCode);
+            return new DeviceReadOutcome(null, null, scenario.ExitCode);
         }
 
         DeviceReadResult read = DeviceSection.Read(document);
         if (read.IsMissing)
         {
             Console.Error.WriteLine(Messages.Render(Messages.DeviceSectionMissing));
-            return new DeviceReadOutcome(null, ExitCode.Config);
+            return new DeviceReadOutcome(null, null, ExitCode.Config);
         }
 
         if (!read.IsAccepted)
@@ -499,10 +630,10 @@ internal static class Program
                 Messages.DeviceFieldNotUnderstood,
                 read.OffendingField ?? string.Empty,
                 read.OffendingValue ?? string.Empty));
-            return new DeviceReadOutcome(null, ExitCode.Config);
+            return new DeviceReadOutcome(null, null, ExitCode.Config);
         }
 
-        return new DeviceReadOutcome(read.Properties!, ExitCode.Ok);
+        return new DeviceReadOutcome(read.Properties!, document, ExitCode.Ok);
     }
 
     private static void WriteDevicePreview(DeviceProperties device)

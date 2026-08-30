@@ -1,0 +1,33 @@
+# A device that refuses every write, from the moment it appears.
+#
+# This scenario exists to PROVE THE MECHANISM rather than to test an application.
+# It asks for the one fault this version can inject, with the one trigger it
+# understands, and nothing else - so a run that fails says something about the tool
+# instead of about a feature that has not arrived yet.
+#
+# Two things here are deliberate and would be wrong to "tidy up":
+#
+#   NO fileSystem. A formatted device is a mounted volume, and Windows refuses a raw
+#   write into the space a volume covers - measured. The proving write would then fail
+#   for a reason that has nothing to do with the injected fault, and the evidence would
+#   be worthless. Leaving it unformatted keeps the end of the device writable, so the
+#   same write can be made twice: once before the fault and once after.
+#
+#   start: true. Every other trigger needs something watching the device - bytes
+#   written, a file closed, a process exiting - and none of that exists. A scenario
+#   asking for one would be refused, by design.
+
+schemaVersion: 1
+
+meta:
+  name: write-error-at-start
+  description: proves a write error reaches the application, nothing more
+
+device:
+  sizeBytes: 16777216
+  sectorSize: 512
+  removable: true
+
+timeline:
+  - on: { start: true }
+    apply: write-error

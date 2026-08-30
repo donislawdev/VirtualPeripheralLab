@@ -46,6 +46,8 @@ public sealed class TargetGuardTests
             return WriteOutcome.Success();
         }
 
+        public int RefusedOperations { get; set; }
+
         public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
         {
             ReceivedInjections.Add(target);

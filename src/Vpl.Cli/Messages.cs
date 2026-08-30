@@ -29,6 +29,15 @@ internal static class Messages
 
     /// <summary>Header printed before the per-step refusals.</summary>
     public const string TimelineStepsRefused = "run.timelineStepsRefused";
+
+    /// <summary>This device has no writable range to demonstrate the fault in.</summary>
+    public const string FaultCannotBeProvenHere = "device.faultCannotBeProvenHere";
+
+    /// <summary>The fault was armed and the device accepted a write anyway.</summary>
+    public const string FaultArmedButNotProvoked = "device.faultArmedButNotProvoked";
+
+    /// <summary>The fault was armed and the device refused the write, as asked.</summary>
+    public const string FaultProven = "device.faultProven";
     public const string UsageUnknownCommand = "usage.unknownCommand";
     public const string UsageMissingArgument = "usage.missingArgument";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
@@ -129,6 +138,16 @@ internal static class Messages
         [TimelineStepsRefused] =
             "Nothing on the timeline can run as written. {0} of {1} steps were "
             + "refused, each for a named reason:",
+        [FaultCannotBeProvenHere] =
+            "The fault was not injected: this device has no range that can be written "
+            + "twice, so nothing here could show the fault taking effect. A device with "
+            + "a file system has none - the volume covers it and raw writes are refused.",
+        [FaultArmedButNotProvoked] =
+            "The fault '{0}' was armed and the device accepted a write anyway. This run "
+            + "proved nothing: the injection did not reach the medium.",
+        [FaultProven] =
+            "The fault '{0}' reached the device. The same write that succeeded before "
+            + "the injection was refused after it, with error code {1}.",
         [ScenarioAccepted] =
             "Scenario accepted.",
         [UsageUnknownCommand] =

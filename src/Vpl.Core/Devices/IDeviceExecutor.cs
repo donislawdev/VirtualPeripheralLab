@@ -58,6 +58,19 @@ public interface IDeviceExecutor
     /// </remarks>
     InjectOutcome InjectFault(DeviceId target, FaultKind fault);
 
+    /// <summary>How many operations the injected fault has actually refused.</summary>
+    /// <remarks>
+    /// 🔴 THE EVIDENCE, and the reason it belongs on the port rather than on one
+    /// adapter. A run may claim a fault was injected only on the strength of this
+    /// number - arming produces nothing observable, so a caller reading only the
+    /// arming result would be reporting its own intention.
+    ///
+    /// It is on the interface so the decision "asked for a fault and got nothing"
+    /// can be exercised WITHOUT a device. That path had a defect measured on the test
+    /// machine, and a defect only reachable on hardware is a defect nothing guards.
+    /// </remarks>
+    int RefusedOperations { get; }
+
     /// <summary>Tears down a device this run created.</summary>
     /// <remarks>
     /// GUARDED, and the reason is not symmetry with writing. Releasing a target we did
