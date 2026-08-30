@@ -1,7 +1,7 @@
 namespace Vpl.Core.Devices;
 
 /// <summary>
-/// Wraps a device executor so that no write can reach a target this run did not
+/// Wraps a device executor so that no operation can reach a target this run did not
 /// create.
 /// </summary>
 /// <remarks>
@@ -56,6 +56,25 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         }
 
         return _inner.Write(target, offset, data);
+    }
+
+    public ReadOutcome Read(DeviceId target, long offset, int length)
+    {
+        TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
+
+        if (!decision.IsAllowed)
+        {
+            // 🔴 GUARDED THOUGH IT DESTROYS NOTHING, and that is the point worth
+            // writing down. The other three verbs are refused because they would change
+            // somebody else's device; this one is refused because it would READ it.
+            // Inviolable rule 17 says the tool never touches a physical device, and a
+            // raw sector read of the user's disk is a touch - it hands us the contents
+            // of storage we were never pointed at. Refused before delegating, so
+            // nothing below this line runs.
+            return ReadOutcome.RefusedByGuard(decision);
+        }
+
+        return _inner.Read(target, offset, length);
     }
 
     /// <summary>Reported straight through - a count is not an action to refuse.</summary>

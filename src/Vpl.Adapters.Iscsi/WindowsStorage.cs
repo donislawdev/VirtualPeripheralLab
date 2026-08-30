@@ -31,6 +31,31 @@ internal static class WindowsStorage
     private const uint OpenExisting = 3;
     private const uint IoctlStorageQueryProperty = 0x002D1400;
 
+    /// <summary>Tells Windows to answer this handle from the device, not from its cache.</summary>
+    /// <remarks>
+    /// 🔴 THE ONE FLAG THIS PRODUCT CANNOT DO WITHOUT, and it is here because of a
+    /// measurement rather than a preference. The same content read from the same device
+    /// gave 0 differing bytes through the file system and 8 through a raw sector read
+    /// carrying this flag - the cache masked a fault we had injected ourselves (ADR-2).
+    /// </remarks>
+    private const uint FileFlagNoBuffering = 0x20000000;
+
+    /// <summary>
+    /// Alignment the buffer of an unbuffered read must satisfy.
+    /// </summary>
+    /// <remarks>
+    /// 4096 rather than 512, because it covers both sector sizes this product supports
+    /// and over aligning costs nothing on a buffer allocated once per verifying read.
+    ///
+    /// ⚠️ THE PROBE GOT AWAY WITHOUT THIS AND THAT IS NOT A REASON TO SKIP IT. The
+    /// ADR-2 probe read into an ordinary managed array and worked, which proves the
+    /// mechanism and not that an unaligned buffer is safe: Windows documents alignment
+    /// as a requirement of this flag, and the failure it produces is ERROR_INVALID_
+    /// PARAMETER - a failure that would read as "the unbuffered path does not work"
+    /// rather than as "the buffer moved".
+    /// </remarks>
+    private const int UnbufferedAlignment = 4096;
+
     /// <summary>Highest physical drive number this adapter will look at.</summary>
     /// <remarks>
     /// A bound rather than an enumeration, because enumerating disks properly needs a
@@ -161,6 +186,89 @@ internal static class WindowsStorage
         stream.Write(data, 0, data.Length);
         stream.Flush();
     }
+
+    /// <summary>
+    /// Reads bytes back from a physical drive WITHOUT the system cache in the way.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE WHOLE POINT IS THE ROUTE, NOT THE BYTES. An ordinary read of this device
+    /// can be answered from the system's own cache, and when it is, an injected
+    /// corruption is invisible - measured on our own device: 0 differing bytes that
+    /// way, 8 this way. Anything built on the assumption that a read reaches the medium
+    /// is built on a measurement that came out the other way (ADR-2).
+    ///
+    /// Written with the raw API rather than a FileStream because the flag has to be on
+    /// the handle and the buffer has to be aligned, and neither is expressible through
+    /// the stream constructor.
+    ///
+    /// Offset and length must both be multiples of the sector size. They are NOT
+    /// checked here: Windows refuses them with ERROR_INVALID_PARAMETER, which reaches
+    /// the caller as a failed read carrying that code, and a second check here would
+    /// invite the caller's own alignment to be dropped as redundant.
+    /// </remarks>
+    /// <exception cref="IOException">The device refused the read, carrying its code.</exception>
+    public static byte[] ReadRaw(int driveNumber, long offset, int length)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+
+        using SafeFileHandleWrapper handle = Open(
+            $@"\\.\PhysicalDrive{driveNumber}", GenericRead, FileFlagNoBuffering);
+
+        if (handle.IsInvalid)
+        {
+            throw LastWin32AsIoException("Opening the device for an unbuffered read failed.");
+        }
+
+        if (!SetFilePointerEx(handle.Handle, offset, IntPtr.Zero, FileBegin))
+        {
+            throw LastWin32AsIoException("Seeking to the verifying read offset failed.");
+        }
+
+        // Over allocated by one alignment and then rounded up inside the block, which
+        // is the whole trick: the runtime gives no alignment guarantee and this flag
+        // demands one. Plain allocation plus pointer arithmetic keeps the method free
+        // of unsafe code, so the project's compiler settings do not have to change for
+        // one read.
+        IntPtr allocated = Marshal.AllocHGlobal(length + UnbufferedAlignment);
+
+        try
+        {
+            IntPtr buffer = AlignUp(allocated, UnbufferedAlignment);
+
+            if (!ReadFile(handle.Handle, buffer, (uint)length, out uint read, IntPtr.Zero))
+            {
+                throw LastWin32AsIoException("The unbuffered read failed.");
+            }
+
+            // A short read comes back as the bytes that ARRIVED rather than padded out
+            // to the length asked for. Padding would hand the comparison above a buffer
+            // that looks complete, and "the device returned less than it was asked for"
+            // is a finding rather than a detail to smooth over.
+            var result = new byte[read];
+            Marshal.Copy(buffer, result, 0, (int)read);
+            return result;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(allocated);
+        }
+    }
+
+    /// <summary>Rounds a pointer up to the next multiple of an alignment.</summary>
+    private static IntPtr AlignUp(IntPtr pointer, int alignment)
+    {
+        long value = pointer.ToInt64();
+        return new IntPtr((value + alignment - 1) & ~((long)alignment - 1));
+    }
+
+    /// <summary>The last Win32 error as an exception carrying its code.</summary>
+    /// <remarks>
+    /// The code has to survive the trip. The caller turns it into the delivered error
+    /// code of the outcome, and evidence that says only "it failed" takes away the
+    /// evaluation's ability to tell causes apart.
+    /// </remarks>
+    private static IOException LastWin32AsIoException(string message) =>
+        new(message, Marshal.GetHRForLastWin32Error());
 
     /// <summary>
     /// Starts the iSCSI initiator service and WAITS for it to be running.
@@ -564,7 +672,11 @@ internal static class WindowsStorage
     }
 
     private static SafeFileHandleWrapper Open(string path, uint access) =>
-        new(CreateFileW(path, access, FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero));
+        Open(path, access, flags: 0);
+
+    private static SafeFileHandleWrapper Open(string path, uint access, uint flags) =>
+        new(CreateFileW(
+            path, access, FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero));
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr CreateFileW(
@@ -587,6 +699,25 @@ internal static class WindowsStorage
         int outBufferSize,
         out uint bytesReturned,
         IntPtr overlapped);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFilePointerEx(
+        IntPtr file,
+        long distanceToMove,
+        IntPtr newFilePointer,
+        uint moveMethod);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReadFile(
+        IntPtr file,
+        IntPtr buffer,
+        uint bytesToRead,
+        out uint bytesRead,
+        IntPtr overlapped);
+
+    private const uint FileBegin = 0;
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -120,4 +120,41 @@ public static class DeviceLayout
 
         return [(sizeBytes - ClearedBytesAtEachEnd, ClearedBytesAtEachEnd)];
     }
+
+    /// <summary>
+    /// Which bytes silent-corruption alters on a device whose scenario named no range.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A STAND IN, NOT A GUESS AT WHERE THE DATA IS, and the report has to say so.
+    /// The catalogue gives silent-corruption a sectorRange and a pattern; the scenario
+    /// format has neither yet. ADR-29 chose a named default over refusing the fault,
+    /// because D11 forbids moving this one out of v1 - it is one of the two faults that
+    /// the decision calls the reason the tool exists.
+    ///
+    /// 🔴 KEYED BY DEVICE ADDRESS, never by request boundary. The measured probe
+    /// inverted the first eight bytes of each RETURNED BUFFER, which means the same
+    /// sector reads differently depending on how Windows chopped the request. No report
+    /// can state that as an offset, and the unverified-read rule is required to carry
+    /// "offset and length of the corruption". The probe proved the mechanism - that
+    /// altered bytes come back with no error - and proved nothing about its shape.
+    ///
+    /// THE LAST WHOLE SECTOR, for three separate reasons rather than one:
+    ///   it is never the partition table, which lives at sector zero;
+    ///   it sits inside the tail range a fresh device already has written over, so the
+    ///     proving write reaches it without a new path;
+    ///   it is counted from the REAL capacity and not the reported one, so a device
+    ///     that lies about its size corrupts bytes that exist rather than bytes past
+    ///     the end that are silently dropped.
+    /// </remarks>
+    /// <returns>The range, or <c>null</c> when the device holds no whole sector.</returns>
+    public static (long Offset, long Length)? SilentCorruptionRange(long sizeBytes, int sectorBytes)
+    {
+        if (sizeBytes <= 0 || sectorBytes <= 0 || sizeBytes < sectorBytes)
+        {
+            return null;
+        }
+
+        long wholeSectors = sizeBytes / sectorBytes;
+        return ((wholeSectors - 1) * sectorBytes, sectorBytes);
+    }
 }

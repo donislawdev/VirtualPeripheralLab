@@ -66,8 +66,12 @@ public sealed class TimelineTests
     [Fact]
     public void AFaultThisVersionCannotInjectIsNamedAsSuch()
     {
+        // A real catalogue entry, and one that stays out of reach until there is a way
+        // to control when the cache is flushed. It was silent-corruption here until
+        // that fault became injectable - the assertion had to move to a name still in
+        // the gap, because the property is "the gap is refused", not "this name is".
         DocumentMap document = WithTimeline(
-            Step(StartTrigger(), DocumentField.Of("apply", "silent-corruption")));
+            Step(StartTrigger(), DocumentField.Of("apply", "unflushed-write-cache")));
 
         TimelineStep only = Assert.Single(Timeline.Read(document));
 
@@ -76,7 +80,30 @@ public sealed class TimelineTests
 
         // The name the scenario used survives the refusal. A report quoting an enum
         // value would be quoting something the author never wrote.
-        Assert.Equal("silent-corruption", only.FaultName);
+        Assert.Equal("unflushed-write-cache", only.FaultName);
+    }
+
+    /// <summary>
+    /// The second injectable fault is carriable at start, and carries its OWN kind.
+    /// </summary>
+    /// <remarks>
+    /// The kind is asserted rather than just carriability, because a step that reads as
+    /// runnable while naming the wrong fault would arm write-error for a scenario
+    /// asking for silent-corruption - a device refusing every write where the author
+    /// asked for one that quietly returns wrong bytes.
+    /// </remarks>
+    [Fact]
+    public void SilentCorruptionAtStartIsCarriableAndKeepsItsOwnKind()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "silent-corruption")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.True(
+            only.IsCarriable,
+            "Refused for: " + string.Join(", ", only.RefusalKeys));
+        Assert.Equal(FaultKind.SilentCorruption, only.Kind);
     }
 
     [Theory]

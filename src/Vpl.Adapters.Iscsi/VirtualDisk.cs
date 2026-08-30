@@ -45,6 +45,51 @@ internal sealed class VirtualDisk : Disk
     /// </remarks>
     public long HighestSectorWritten { get; private set; } = -1;
 
+    /// <summary>Whether silent-corruption is armed on this disk.</summary>
+    /// <remarks>
+    /// Volatile, and the two offset fields below are deliberately not. They are written
+    /// BEFORE this flag and read AFTER it, so the volatile write publishes them and the
+    /// volatile read acquires them. A lock here would sit on the hot path - this runs
+    /// once per operation the application performs - and would buy nothing, because
+    /// arming happens once, from the run's own thread, before anything reads.
+    /// </remarks>
+    private volatile bool _corrupting;
+
+    private long _corruptionOffset;
+
+    private long _corruptionLength;
+
+    /// <summary>
+    /// Sets which range of the disk returns altered bytes, or turns that off.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE RANGE IS AN ADDRESS ON THE DEVICE, not a position in a returned buffer,
+    /// and that is the whole difference between this and the probe that measured the
+    /// mechanism. The probe inverted the first eight bytes of whatever buffer it was
+    /// about to hand back, so the same sector came out differently depending on how
+    /// Windows had chopped the request - unstateable as an offset, and dependent on the
+    /// machine rather than the scenario. Where the range comes from is ADR-29.
+    ///
+    /// 🔴 IT TAKES AN ABSENT RANGE RATHER THAN OFFERING A SEPARATE "STOP", and that
+    /// shape is the fix for a defect rather than a preference. The port promises that
+    /// asking for a second fault REPLACES the first; with two methods, replacing
+    /// silent-corruption by write-error meant remembering to call the other one, and
+    /// forgetting left the disk quietly corrupting under a fault that says nothing
+    /// about content. One method with a nullable argument has nothing to forget.
+    /// </remarks>
+    public void SetCorruption((long Offset, long Length)? range)
+    {
+        if (range is { } armed)
+        {
+            _corruptionOffset = armed.Offset;
+            _corruptionLength = armed.Length;
+            _corrupting = true;
+            return;
+        }
+
+        _corrupting = false;
+    }
+
     public override byte[] ReadSectors(long sectorIndex, int sectorCount)
     {
         var buffer = new byte[sectorCount * BytesPerSector];
@@ -52,13 +97,24 @@ internal sealed class VirtualDisk : Disk
 
         // Past the real end reads as zeroes rather than throwing. A device that
         // reports more capacity than it has must answer for the sectors it claims.
-        if (offset >= _bytes.Length)
+        if (offset < _bytes.Length)
         {
-            return buffer;
+            int available = (int)Math.Min(buffer.Length, _bytes.Length - offset);
+            Array.Copy(_bytes, offset, buffer, 0, available);
         }
 
-        int available = (int)Math.Min(buffer.Length, _bytes.Length - offset);
-        Array.Copy(_bytes, offset, buffer, 0, available);
+        // ONE comparison against a field already in cache when nothing is armed, which
+        // is what keeps this affordable on a path that runs tens of thousands of times
+        // while an application copies a single file.
+        if (_corrupting)
+        {
+            // No error, no sense data, no short read - the request succeeds in every
+            // way a caller can observe and the bytes are simply not the ones that were
+            // stored. That is the fault as the catalogue describes it, and it is why
+            // the only evidence for it is a comparison of content.
+            SectorCorruption.Apply(buffer, offset, _corruptionOffset, _corruptionLength);
+        }
+
         return buffer;
     }
 

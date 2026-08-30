@@ -22,8 +22,12 @@ namespace Vpl.Adapters.Iscsi;
 /// written down in two places, and it is not a default to be overridden.
 ///
 /// WHAT IT BUILDS: a device with a partition table, a file system when the scenario
-/// names one, and one injectable fault - write-error. What it does NOT build is
-/// content, and it cannot LIFT a fault once injected.
+/// names one, and two injectable faults - write-error and silent-corruption. What it
+/// does NOT build is content, and it cannot LIFT a fault once injected.
+///
+/// It also READS the device back, bypassing the system cache, because the second of
+/// those faults succeeds at every operation and can only be proven by comparing what
+/// comes back with what went in.
 ///
 /// Writing to the device is not optional, for a reason that took a probe run to find:
 /// a device nobody wrote to appears to Windows as a disk that already carries a
@@ -269,17 +273,56 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         }
 
         // 🔴 REFUSING WHAT WE CANNOT DELIVER IS THE POINT OF THIS BRANCH. The catalogue
-        // names 27 faults and this executor carries out one. A fault silently ignored
+        // names 27 faults and this executor carries out two. A fault silently ignored
         // would leave the run reporting "no fault injected" while looking exactly like
         // a run where the application simply never wrote anything - two very different
         // findings collapsed into one sentence.
-        if (fault != FaultKind.WriteError)
+        if (fault is not (FaultKind.WriteError or FaultKind.SilentCorruption))
         {
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
         }
 
-        _target.Arm(fault);
+        // Arming reports back rather than being assumed to work. silent-corruption acts
+        // on a range, and a device with no whole sector has none - arming it silently
+        // would leave the run claiming a fault that could never fire.
+        if (!_target.Arm(fault))
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.FaultHasNowhereToBite);
+        }
+
         return InjectOutcome.Success();
+    }
+
+    /// <summary>Reads bytes back from the device, bypassing the system cache.</summary>
+    /// <remarks>
+    /// 🔴 THE ROUTE IS STATED WHERE THE FLAG IS SET, never assumed by the caller. This
+    /// method can claim DeviceDirect because the handle underneath it carries
+    /// FILE_FLAG_NO_BUFFERING - if that ever changes, the claim has to change in the
+    /// same edit, which is the only reason it is safe to make at all.
+    /// </remarks>
+    public ReadOutcome Read(DeviceId target, long offset, int length)
+    {
+        if (_driveNumber < 0 || !string.Equals(target.Value, _serial, StringComparison.Ordinal))
+        {
+            // Not ours. The guard above should already have refused, and this says so
+            // again rather than reading somewhere on a guess.
+            return ReadOutcome.Failed(0, AdapterMessageKeys.DeviceNotHeld, ExitCode.UnsafeTarget);
+        }
+
+        try
+        {
+            return ReadOutcome.Success(
+                WindowsStorage.ReadRaw(_driveNumber, offset, length), ReadPath.DeviceDirect);
+        }
+        catch (IOException exception)
+        {
+            return ReadOutcome.Failed(
+                exception.HResult & 0xFFFF, AdapterMessageKeys.ReadFailed, ExitCode.Io);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return ReadOutcome.Failed(5, AdapterMessageKeys.ReadFailed, ExitCode.Io);
+        }
     }
 
     public ReleaseOutcome Release(DeviceId target)
@@ -469,6 +512,7 @@ public static class AdapterMessageKeys
     public const string DeviceNotHeld = "error.device.notHeldByThisRun";
     public const string DeviceStillAttached = "error.device.stillAttachedAfterRelease";
     public const string WriteFailed = "error.device.writeFailed";
+    public const string ReadFailed = "error.device.readFailed";
     public const string FileSystemNotCreated = "error.device.fileSystemNotCreated";
     public const string FileSystemDiffers = "device.fileSystemDiffers";
     public const string LeftoverDeviceFound = "device.leftoverFound";
@@ -485,4 +529,13 @@ public static class AdapterMessageKeys
 
     /// <summary>Asked to inject a fault before any device existed.</summary>
     public const string NoDeviceToFault = "error.device.noDeviceToFault";
+
+    /// <summary>The fault is one this version injects, and this device gives it nowhere to act.</summary>
+    /// <remarks>
+    /// Separate from FaultNotSupported, because the two send the reader somewhere
+    /// different: that one says the tool cannot do it at all, this one says the tool
+    /// can and this particular device is too small to hold the range it would touch.
+    /// One message for both would be true and useless.
+    /// </remarks>
+    public const string FaultHasNowhereToBite = "error.device.faultHasNowhereToBite";
 }

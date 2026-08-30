@@ -15,9 +15,10 @@ namespace Vpl.Core.Devices;
 /// determinism promise and makes the seed meaningless.
 ///
 /// Applying a fault arrived once there was a mechanism measured to deliver one.
-/// LIFTING it has not: write-error has the shape of a PERIOD in the catalogue, so
-/// clearing it is real work, and there is no timeline yet to say when it would
-/// happen. Sketching that verb now would be an abstraction ahead of its consumer.
+/// LIFTING it has not: both faults this version injects have the shape of a PERIOD in
+/// the catalogue, so clearing them is real work, and there is no timeline yet to say
+/// when it would happen. Sketching that verb now would be an abstraction ahead of its
+/// consumer.
 /// </remarks>
 public interface IDeviceExecutor
 {
@@ -39,6 +40,26 @@ public interface IDeviceExecutor
     /// <summary>Writes a range of bytes to a device.</summary>
     /// <returns>What actually happened, including the error code the system delivered.</returns>
     WriteOutcome Write(DeviceId target, long offset, ReadOnlyMemory<byte> data);
+
+    /// <summary>Reads a range of bytes back from a device, to see what is really there.</summary>
+    /// <remarks>
+    /// 🔴 NOT A NEW ABSTRACTION. Architecture 2a has named this role since the port was
+    /// designed - serve a range, reading and writing - and only half of it was ever
+    /// implemented. Writing arrived first because creating a device requires it; reading
+    /// arrives now because silent-corruption is the first fault whose evidence is
+    /// CONTENT rather than an error code.
+    ///
+    /// 🔴 GUARDED, and the reason differs from the other two verbs. Reading someone
+    /// else's disk destroys nothing - it DISCLOSES. Inviolable rule 17 says the tool
+    /// never touches a physical device, not that it never damages one, and a raw sector
+    /// read of the user's storage is exactly the touch it forbids.
+    ///
+    /// The outcome carries the ROUTE it took, and that is the part no caller may skip.
+    /// ADR-2 measured the same content reading as intact through the file system and
+    /// corrupted by a raw sector read - so a read that cannot say how it was taken is
+    /// not evidence, it is a number that looks like one.
+    /// </remarks>
+    ReadOutcome Read(DeviceId target, long offset, int length);
 
     /// <summary>Makes a device start behaving as the named fault describes.</summary>
     /// <remarks>
@@ -221,6 +242,73 @@ public sealed record WriteOutcome
         new(succeeded: false,
             deliveredErrorCode: 0,
             messageKey: decision.RefusalMessageKey,
+            decision.ExitCode);
+}
+
+/// <summary>What a verifying read produced, including the route it took.</summary>
+/// <remarks>
+/// 🔴 THE ROUTE IS NOT A DETAIL ON THIS TYPE, IT IS HALF OF IT. Bytes without a route
+/// cannot be judged: ADR-2 measured the same device content coming back intact through
+/// one path and corrupted through another, so "what did you read" is only an answer
+/// once "how did you read it" is beside it. Architecture 5b turns that into a rule -
+/// a route the system cache may have served earns blocked and exit code 11, never a
+/// pass.
+///
+/// A read that failed or was refused reports <see cref="ReadPath.Missing"/> rather
+/// than the route it would have used. Nothing reached the device, so naming the
+/// intended path would describe an attempt as though it were an observation.
+/// </remarks>
+public sealed record ReadOutcome
+{
+    private ReadOutcome(
+        bool succeeded,
+        ReadOnlyMemory<byte> bytes,
+        ReadPath path,
+        int deliveredErrorCode,
+        string? messageKey,
+        ExitCode exitCode)
+    {
+        Succeeded = succeeded;
+        Bytes = bytes;
+        Path = path;
+        DeliveredErrorCode = deliveredErrorCode;
+        MessageKey = messageKey;
+        ExitCode = exitCode;
+    }
+
+    public bool Succeeded { get; }
+
+    /// <summary>What the device returned. Empty when the read did not happen.</summary>
+    public ReadOnlyMemory<byte> Bytes { get; }
+
+    /// <summary>How this read reached the device, or that it never did.</summary>
+    public ReadPath Path { get; }
+
+    /// <summary>The error code the system delivered. Zero when the read succeeded.</summary>
+    public int DeliveredErrorCode { get; }
+
+    /// <summary>Translation key, never the message itself.</summary>
+    public string? MessageKey { get; }
+
+    public ExitCode ExitCode { get; }
+
+    public static ReadOutcome Success(ReadOnlyMemory<byte> bytes, ReadPath path) =>
+        new(succeeded: true, bytes, path, deliveredErrorCode: 0, messageKey: null, ExitCode.Ok);
+
+    public static ReadOutcome Failed(int deliveredErrorCode, string messageKey, ExitCode exitCode) =>
+        new(succeeded: false,
+            ReadOnlyMemory<byte>.Empty,
+            ReadPath.Missing,
+            deliveredErrorCode,
+            messageKey,
+            exitCode);
+
+    public static ReadOutcome RefusedByGuard(TargetDecision decision) =>
+        new(succeeded: false,
+            ReadOnlyMemory<byte>.Empty,
+            ReadPath.Missing,
+            deliveredErrorCode: 0,
+            decision.RefusalMessageKey,
             decision.ExitCode);
 }
 

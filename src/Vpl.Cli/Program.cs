@@ -317,7 +317,16 @@ internal static class Program
         ExitCode faultVerdict = proof.Verdict;
         if (faultVerdict != ExitCode.Ok)
         {
-            if (proof.Armed)
+            // Two instruments, two sentences. Saying "the device accepted a write
+            // anyway" about silent-corruption would be true of every run of it,
+            // including the ones where it worked - the fault accepts every write by
+            // definition, and the whole finding is in the content.
+            if (proof.Armed && proof.RestsOnReading)
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.FaultArmedButContentUnchanged, proof.FaultName ?? "-"));
+            }
+            else if (proof.Armed)
             {
                 Console.Error.WriteLine(Messages.Render(
                     Messages.FaultArmedButNotProvoked, proof.FaultName ?? "-"));
@@ -326,7 +335,16 @@ internal static class Program
             return (int)faultVerdict;
         }
 
-        if (proof.Provoked)
+        if (proof.Provoked && proof.RestsOnReading)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.FaultProvenByContent,
+                proof.FaultName ?? "-",
+                proof.ProofLength,
+                proof.DifferingBytes,
+                proof.ProofOffset));
+        }
+        else if (proof.Provoked)
         {
             Console.Error.WriteLine(Messages.Render(
                 Messages.FaultProven, proof.FaultName ?? "-", proof.DeliveredErrorCode));
@@ -379,14 +397,17 @@ internal static class Program
     /// Arms the fault a scenario asks for and proves it reaches the device.
     /// </summary>
     /// <remarks>
-    /// 🔴 THE SECOND WRITE HAS TO FAIL, and a run where it succeeds is a run that
-    /// proved nothing - reported as such rather than as a success with a quiet note.
-    /// Arming a fault and then watching the device accept writes anyway means the
-    /// injection did not reach the medium, whatever the arming call returned.
+    /// 🔴 TWO FAULTS, TWO INSTRUMENTS, AND THE SECOND ONE IS NOT THE FIRST ONE WITH A
+    /// DIFFERENT NAME. write-error is proven by an operation that FAILS: the same write
+    /// succeeds before the injection and is refused after it. silent-corruption never
+    /// fails at anything - the write is accepted, the read completes, no error is
+    /// delivered - so the only thing left to compare is the content, and comparing it
+    /// takes a read that reaches the device rather than the system cache (ADR-2).
     ///
-    /// It writes into THE SAME RANGE the proving write used, deliberately. A different
-    /// address could fail for reasons of its own - past the end, inside a mounted
-    /// volume - and then the evidence would be about geography rather than the fault.
+    /// What both share is the shape of the evidence: ONE ADDRESS, the same operation
+    /// twice, and the injection as the only difference between the two results. A
+    /// different address could differ for reasons of its own - past the end, inside a
+    /// mounted volume - and then the finding would be about geography.
     /// </remarks>
     internal static FaultProof ProveFaultReachesTheDevice(
         IDeviceExecutor guarded,
@@ -429,6 +450,18 @@ internal static class Program
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
+        return carriable.Kind == FaultKind.SilentCorruption
+            ? ProveByContent(guarded, target, properties, carriable)
+            : ProveByRefusedWrite(guarded, target, ranges[0], carriable);
+    }
+
+    /// <summary>Proves a fault whose evidence is an operation the device refuses.</summary>
+    private static FaultProof ProveByRefusedWrite(
+        IDeviceExecutor guarded,
+        DeviceId target,
+        (long Offset, long Length) range,
+        TimelineStep carriable)
+    {
         InjectOutcome injected = guarded.InjectFault(target, carriable.Kind);
         if (!injected.Armed)
         {
@@ -436,8 +469,7 @@ internal static class Program
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
-        (long offset, long length) = ranges[0];
-        WriteOutcome afterInjection = guarded.Write(target, offset, new byte[length]);
+        WriteOutcome afterInjection = guarded.Write(target, range.Offset, new byte[range.Length]);
 
         return new FaultProof(
             carriable.FaultName,
@@ -445,7 +477,116 @@ internal static class Program
             Armed: true,
             Provoked: !afterInjection.Succeeded,
             guarded.RefusedOperations,
-            afterInjection.DeliveredErrorCode);
+            afterInjection.DeliveredErrorCode,
+            // No read is owed. The error code IS the evidence, and marking this Missing
+            // would send an answered question to the not evaluable pile.
+            ReadPath.NotNeeded,
+            DifferingBytes: 0,
+            range.Offset,
+            range.Length);
+    }
+
+    /// <summary>
+    /// The bytes written before the injection, so that a difference afterwards is
+    /// visible rather than inferred.
+    /// </summary>
+    /// <remarks>
+    /// A fixed value, because the run has to be repeatable. Not zero: the range is
+    /// zeroed on creation anyway, so writing zeroes would leave "the write landed" and
+    /// "the write did nothing" looking identical.
+    /// </remarks>
+    private const byte ProvingByte = 0x5A;
+
+    /// <summary>Proves a fault whose evidence is the content the device returns.</summary>
+    /// <remarks>
+    /// 🔴 FOUR STEPS AND NONE OF THEM IS OPTIONAL. Write a known pattern; read it back
+    /// BEFORE arming anything and require it to match; arm; read the same address again
+    /// and require it to differ.
+    ///
+    /// The third step is the one a reader will want to drop as redundant. It is the
+    /// positive control: without it, "the bytes came back different" is equally
+    /// consistent with the write never having landed and with the read being broken -
+    /// and both of those would be reported as a working fault injection.
+    /// </remarks>
+    private static FaultProof ProveByContent(
+        IDeviceExecutor guarded,
+        DeviceId target,
+        DeviceProperties properties,
+        TimelineStep carriable)
+    {
+        // From the core, and the same call the executor makes when it arms the fault.
+        // Two derivations of one decision rather than two decisions - if this drifted
+        // from that one, the proof would read an address the fault never touches and
+        // report a working injection as dead.
+        if (DeviceLayout.SilentCorruptionRange(
+                properties.SizeBytes!.Value,
+                properties.SectorSize!.Value.LogicalBytes()) is not { } where)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.FaultCannotBeProvenHere));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        var pattern = new byte[where.Length];
+        Array.Fill(pattern, ProvingByte);
+
+        WriteOutcome placed = guarded.Write(target, where.Offset, pattern);
+        if (!placed.Succeeded)
+        {
+            Console.Error.WriteLine(Messages.Render(placed.MessageKey ?? string.Empty));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        // 🔴 POSITIVE CONTROL, BEFORE ANYTHING IS ARMED. A disagreement here is our
+        // instrument failing, not the device, and the two must not end in the same
+        // report - so this earns not evaluable rather than "the fault did not bite".
+        ReadOutcome control = guarded.Read(target, where.Offset, pattern.Length);
+        if (!control.Succeeded || !control.Bytes.Span.SequenceEqual(pattern))
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.FaultControlReadDisagrees, carriable.FaultName ?? "-"));
+
+            return new FaultProof(
+                carriable.FaultName,
+                AnyFaultRequested: true,
+                Armed: false,
+                Provoked: false,
+                RefusedOperations: 0,
+                control.DeliveredErrorCode,
+                ReadPath.Missing,
+                DifferingBytes: 0,
+                where.Offset,
+                where.Length);
+        }
+
+        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind);
+        if (!injected.Armed)
+        {
+            Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        ReadOutcome after = guarded.Read(target, where.Offset, pattern.Length);
+        if (!after.Succeeded)
+        {
+            // Armed, and then the verifying read did not happen. Not evaluable: the
+            // device was never asked the question this proof rests on.
+            Console.Error.WriteLine(Messages.Render(after.MessageKey ?? string.Empty));
+
+            return new FaultProof(
+                carriable.FaultName,
+                AnyFaultRequested: true,
+                Armed: true,
+                Provoked: false,
+                RefusedOperations: 0,
+                after.DeliveredErrorCode,
+                ReadPath.Missing,
+                DifferingBytes: 0,
+                where.Offset,
+                where.Length);
+        }
+
+        return FaultProof.FromContentComparison(
+            carriable.FaultName, pattern, after.Bytes, after.Path, where.Offset);
     }
 
     /// <summary>Writes zeroes over the ranges a fresh device has to have cleared.</summary>
@@ -514,9 +655,36 @@ internal static class Program
         // from the scenario format because the storage stack collapses sense data, but
         // removing the ability to order a code never removed the duty to report the one
         // that arrived.
-        Console.Out.WriteLine($"  \"faultDeliveredErrorCode\": {proof.DeliveredErrorCode}");
+        Console.Out.WriteLine($"  \"faultDeliveredErrorCode\": {proof.DeliveredErrorCode},");
+
+        // 🔴 WHERE, ALWAYS. ADR-29 chose a default range for silent-corruption because
+        // the format has no sectorRange yet, and a stand in that the report does not
+        // name would read as a scope somebody chose. The verdict rule that will judge
+        // this fault is required to carry the offset and length of the corruption.
+        Console.Out.WriteLine($"  \"faultRangeOffset\": {proof.ProofOffset},");
+        Console.Out.WriteLine($"  \"faultRangeLength\": {proof.ProofLength},");
+        Console.Out.WriteLine($"  \"faultDifferingBytes\": {proof.DifferingBytes},");
+
+        // 🔴 THE ROUTE TRAVELS WITH THE FINDING (architecture 5b). The same content read
+        // two ways gave 0 differing bytes and 8, so a report stating the count without
+        // stating how it was taken hands the reader a number it cannot weigh.
+        Console.Out.WriteLine($"  \"faultReadPath\": {Quoted(WireName(proof.ProofReadPath))}");
         Console.Out.WriteLine("}");
     }
+
+    /// <summary>The name a read path goes by in the machine report.</summary>
+    /// <remarks>
+    /// Written out rather than taken from the enum. These are keys of a public contract
+    /// and renaming a C# member is not supposed to be able to break somebody's pipeline.
+    /// </remarks>
+    private static string WireName(ReadPath path) => path switch
+    {
+        ReadPath.NotNeeded => "not-needed",
+        ReadPath.Missing => "missing",
+        ReadPath.SystemBuffered => "system-buffered",
+        ReadPath.DeviceDirect => "device-direct",
+        _ => "unknown",
+    };
 
     /// <summary>The device block, plus the document it came out of.</summary>
     /// <remarks>

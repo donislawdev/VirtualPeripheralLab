@@ -9,7 +9,7 @@ namespace Vpl.Core.Tests.Devices;
 /// <remarks>
 /// Every assertion here is about the GAP between the two vocabularies rather than
 /// about a table being copied correctly. The catalogue names 27 faults, this version
-/// carries out one, and a name landing in that gap has to be refused rather than
+/// carries out two, and a name landing in that gap has to be refused rather than
 /// quietly treated as nothing.
 /// </remarks>
 public sealed class FaultNamesTests
@@ -21,10 +21,36 @@ public sealed class FaultNamesTests
         Assert.Equal(FaultKind.WriteError, kind);
     }
 
+    [Fact]
+    public void TheSecondFaultThisVersionInjectsResolves()
+    {
+        Assert.True(FaultNames.TryResolve("silent-corruption", out FaultKind kind));
+        Assert.Equal(FaultKind.SilentCorruption, kind);
+    }
+
+    /// <summary>
+    /// The two names resolve to two DIFFERENT kinds, asserted on its own.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 WRITTEN AGAINST A MUTATION THE TWO TESTS ABOVE CANNOT SEE ON THEIR OWN: a
+    /// second branch that returns the FIRST kind. Everything still resolves, every
+    /// "is this name known" check still passes, and a scenario asking for
+    /// silent-corruption gets a device refusing writes - the fault under the wrong
+    /// name, which is the failure mode this whole file exists to prevent.
+    /// </remarks>
+    [Fact]
+    public void TheTwoFaultsThisVersionInjectsDoNotResolveToTheSameKind()
+    {
+        FaultNames.TryResolve("write-error", out FaultKind write);
+        FaultNames.TryResolve("silent-corruption", out FaultKind corrupt);
+
+        Assert.NotEqual(write, corrupt);
+    }
+
     [Theory]
-    [InlineData("silent-corruption")]
     [InlineData("unflushed-write-cache")]
     [InlineData("slow-motion")]
+    [InlineData("abrupt-disconnect")]
     public void AFaultTheCatalogueHasAndThisVersionCannotInjectIsRefused(string name)
     {
         // These are real catalogue entries, not nonsense. A version that cannot deliver
@@ -38,6 +64,9 @@ public sealed class FaultNamesTests
     [InlineData("Write-Error")]
     [InlineData("WRITE-ERROR")]
     [InlineData("writeError")]
+    [InlineData("Silent-Corruption")]
+    [InlineData("SILENT-CORRUPTION")]
+    [InlineData("silentCorruption")]
     public void ANameSpelledOutsideTheContractIsRefusedRatherThanGuessed(string name)
     {
         // Ordinal on purpose. These are identifiers in kebab-case (D20), and accepting

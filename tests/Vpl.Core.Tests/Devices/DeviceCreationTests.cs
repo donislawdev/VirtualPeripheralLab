@@ -207,4 +207,68 @@ public sealed class DeviceCreationTests
     {
         Assert.Empty(DeviceLayout.RangesToClear(0));
     }
+
+    [Fact]
+    public void SilentCorruptionRange_IsTheLastWholeSector()
+    {
+        const long Size = 16L * 1024 * 1024;
+
+        (long Offset, long Length) where = Assert.NotNull(
+            DeviceLayout.SilentCorruptionRange(Size, 512));
+
+        Assert.Equal(Size - 512, where.Offset);
+        Assert.Equal(512, where.Length);
+    }
+
+    /// <summary>
+    /// The range is inside the tail a fresh device already clears, checked rather than
+    /// assumed.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE TWO ARE DECIDED IN DIFFERENT PLACES AND HAVE TO AGREE. The proof writes a
+    /// pattern into this range and reads it back, and a raw write only lands where the
+    /// device has no mounted volume over it. If the corruption range ever drifted
+    /// outside the cleared tail, the proof would fail for a reason that has nothing to
+    /// do with the fault - and would be reported as the fault not working.
+    /// </remarks>
+    [Fact]
+    public void SilentCorruptionRange_SitsInsideTheTailThatCreationAlreadyClears()
+    {
+        const long Size = 16L * 1024 * 1024;
+
+        (long Offset, long Length) where = Assert.NotNull(
+            DeviceLayout.SilentCorruptionRange(Size, 512));
+
+        (long tailOffset, long tailLength) = Assert.Single(
+            DeviceLayout.RangesToClearAfterPartitioning(Size, willCarryAFileSystem: false));
+
+        Assert.True(
+            where.Offset >= tailOffset && where.Offset + where.Length <= tailOffset + tailLength,
+            $"The corruption range {where.Offset}+{where.Length} falls outside the cleared "
+            + $"tail {tailOffset}+{tailLength}, so the proving write could not reach it.");
+    }
+
+    [Fact]
+    public void SilentCorruptionRange_IsCountedInWholeSectorsRatherThanBytes()
+    {
+        // A device whose size is not a whole number of sectors still gets a range that
+        // ends on a sector boundary. An unbuffered read is refused outright otherwise,
+        // and the refusal reads as "the verifying path does not work".
+        (long Offset, long Length) where = Assert.NotNull(
+            DeviceLayout.SilentCorruptionRange(sizeBytes: 1000, sectorBytes: 512));
+
+        Assert.Equal(0, where.Offset);
+        Assert.Equal(512, where.Length);
+    }
+
+    [Theory]
+    [InlineData(0, 512)]
+    [InlineData(511, 512)]
+    [InlineData(4096, 0)]
+    public void SilentCorruptionRange_OnADeviceWithNoWholeSectorIsAbsent(long size, int sector)
+    {
+        // Absent rather than a range of zero length. A zero length range would arm the
+        // fault on nothing and let the run report it as armed.
+        Assert.Null(DeviceLayout.SilentCorruptionRange(size, sector));
+    }
 }

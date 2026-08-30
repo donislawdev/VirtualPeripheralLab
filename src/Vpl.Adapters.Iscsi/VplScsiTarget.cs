@@ -27,6 +27,8 @@ namespace Vpl.Adapters.Iscsi;
 internal sealed class VplScsiTarget : SCSITarget
 {
     private readonly VirtualSCSITarget _inner;
+    private readonly VirtualDisk _disk;
+    private readonly (long Offset, long Length)? _corruptionRange;
     private readonly byte[] _supportedPages;
     private readonly byte[] _serialPage;
     private readonly byte[] _capacity10;
@@ -38,6 +40,7 @@ internal sealed class VplScsiTarget : SCSITarget
         ArgumentNullException.ThrowIfNull(properties);
 
         _inner = new VirtualSCSITarget([disk]);
+        _disk = disk;
 
         SectorSizeKind sectorSize = properties.SectorSize
             ?? throw new ArgumentException("Sector size is required to create a device.", nameof(properties));
@@ -54,6 +57,19 @@ internal sealed class VplScsiTarget : SCSITarget
         _serialPage = ScsiAnswers.UnitSerialNumber(serial);
         _capacity10 = ScsiAnswers.ReadCapacity10(reportedSectors, logicalBytes);
         _capacity16 = ScsiAnswers.ReadCapacity16(reportedSectors, logicalBytes, exponent);
+
+        // 🔴 FROM THE CORE, and the executor does not get a vote. Architecture 2c: the
+        // executor carries out and never decides, because an executor choosing its own
+        // fault parameters makes the seed worthless and the run unrepeatable. What the
+        // range IS, and why it is this one rather than the whole device, is ADR-29.
+        //
+        // Counted from the REAL size, never the reported one. A device that lies about
+        // its capacity would otherwise corrupt bytes past its own end, which the write
+        // path silently drops - the fault would be armed on nothing.
+        _corruptionRange = DeviceLayout.SilentCorruptionRange(
+            properties.SizeBytes
+                ?? throw new ArgumentException("A size is required to create a device.", nameof(properties)),
+            logicalBytes);
 
         Removable = properties.Removable
             ?? throw new ArgumentException("Removability is required to create a device.", nameof(properties));
@@ -110,7 +126,33 @@ internal sealed class VplScsiTarget : SCSITarget
     public int RefusedOperations => Volatile.Read(ref _refusedOperations);
 
     /// <summary>Makes this device start behaving as the given fault describes.</summary>
-    public void Arm(FaultKind fault) => _activeFault = fault;
+    /// <returns><c>false</c> when this device cannot carry the fault at all.</returns>
+    /// <remarks>
+    /// Returns a verdict rather than assuming success, because one of the two faults
+    /// needs somewhere to bite. A device holding no whole sector has no range to corrupt,
+    /// and arming silently on it would leave the run reporting an armed fault that could
+    /// never fire - an intention dressed as a result.
+    /// </remarks>
+    public bool Arm(FaultKind fault)
+    {
+        bool altersContent = FaultBehaviour.AltersContentOnRead(fault);
+
+        if (altersContent && _corruptionRange is null)
+        {
+            return false;
+        }
+
+        // 🔴 SET ON EVERY ARMING, not only when a content fault arrives. The port
+        // promises that a second fault REPLACES the first, and a branch that only
+        // switched corruption ON would leave it running under write-error - a device
+        // returning altered bytes while the run reports a fault that says nothing about
+        // content. Unreachable today, because a run injects once; the contract is what
+        // has to be true, not the current call pattern.
+        _disk.SetCorruption(altersContent ? _corruptionRange : null);
+
+        _activeFault = fault;
+        return true;
+    }
 
     public override SCSIStatusCodeName ExecuteCommand(
         byte[] commandBytes,
@@ -131,7 +173,13 @@ internal sealed class VplScsiTarget : SCSITarget
         // active. That is the fault as the catalogue describes it - the medium refuses
         // to ACCEPT bytes, it does not disappear - and a device that stopped answering
         // identity queries would be an abrupt-disconnect wearing the wrong name.
-        if (_activeFault != FaultKind.None && ScsiAnswers.IsWrite(operation))
+        //
+        // 🔴 THE TEST NAMES THE FAULT AND MUST KEEP NAMING IT. This line asked "is any
+        // fault active" while exactly one existed, which was correct and became wrong
+        // the moment a second arrived: silent-corruption succeeds at every write by
+        // definition, and a device refusing them would be write-error under the wrong
+        // name - the failure that is worst here, because the run still looks right.
+        if (FaultBehaviour.RefusesWrites(_activeFault) && ScsiAnswers.IsWrite(operation))
         {
             Interlocked.Increment(ref _refusedOperations);
 

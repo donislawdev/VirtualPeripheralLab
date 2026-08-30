@@ -38,6 +38,20 @@ internal static class Messages
 
     /// <summary>The fault was armed and the device refused the write, as asked.</summary>
     public const string FaultProven = "device.faultProven";
+
+    /// <summary>The verifying read disagreed with the write BEFORE anything was injected.</summary>
+    /// <remarks>
+    /// 🔴 ITS OWN MESSAGE, AND ITS OWN EXIT CODE, because this is the one case where
+    /// the instrument failed rather than the device. Reporting it as "the fault did not
+    /// bite" would blame the device for a reading we already know we cannot trust.
+    /// </remarks>
+    public const string FaultControlReadDisagrees = "device.faultControlReadDisagrees";
+
+    /// <summary>The fault was armed and the device returned exactly what was written.</summary>
+    public const string FaultArmedButContentUnchanged = "device.faultArmedButContentUnchanged";
+
+    /// <summary>The fault was armed and the device returned bytes other than the stored ones.</summary>
+    public const string FaultProvenByContent = "device.faultProvenByContent";
     public const string UsageUnknownCommand = "usage.unknownCommand";
     public const string UsageMissingArgument = "usage.missingArgument";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
@@ -148,6 +162,20 @@ internal static class Messages
         [FaultProven] =
             "The fault '{0}' reached the device. The same write that succeeded before "
             + "the injection was refused after it, with error code {1}.",
+        [FaultControlReadDisagrees] =
+            "This run proved nothing about the fault '{0}'. The verifying read disagreed "
+            + "with what had just been written, BEFORE anything was injected - so what "
+            + "failed here is the instrument, not the device. The result is not "
+            + "evaluable rather than negative.",
+        [FaultArmedButContentUnchanged] =
+            "The fault '{0}' was armed and the device returned exactly the bytes that "
+            + "were written. This run proved nothing: the injection did not reach the "
+            + "medium.",
+        [FaultProvenByContent] =
+            "The fault '{0}' reached the device. The same {1} bytes read back intact "
+            + "before the injection came back with {2} of them different afterwards, at "
+            + "offset {3}, and the device reported no error at all. The read bypassed "
+            + "the system cache - through it the corruption would have been invisible.",
         [ScenarioAccepted] =
             "Scenario accepted.",
         [UsageUnknownCommand] =

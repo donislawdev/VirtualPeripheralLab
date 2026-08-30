@@ -32,6 +32,8 @@ public sealed class TargetGuardTests
 
         public List<DeviceId> ReceivedInjections { get; } = [];
 
+        public List<DeviceId> ReceivedReads { get; } = [];
+
         public int ReceivedCreates { get; private set; }
 
         public CreateOutcome Create(DeviceProperties properties)
@@ -44,6 +46,12 @@ public sealed class TargetGuardTests
         {
             ReceivedWrites.Add(target);
             return WriteOutcome.Success();
+        }
+
+        public ReadOutcome Read(DeviceId target, long offset, int length)
+        {
+            ReceivedReads.Add(target);
+            return ReadOutcome.Success(new byte[length], ReadPath.DeviceDirect);
         }
 
         public int RefusedOperations { get; set; }
@@ -170,6 +178,99 @@ public sealed class TargetGuardTests
         // would hand the next run a target it never created.
         Assert.False(outcome.Succeeded);
         Assert.Empty(inner.ReceivedWrites);
+    }
+
+    [Fact]
+    public void Read_OfDeviceCreatedByThisRun_ReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        ReadOutcome outcome = guarded.Read(OurDevice, offset: 0, length: 512);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal([OurDevice], inner.ReceivedReads);
+    }
+
+    /// <summary>
+    /// The read counterpart, and it is guarded for a reason none of the others share.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THIS ONE DESTROYS NOTHING AND IS STILL REFUSED. A write puts our bytes on
+    /// somebody else's disk, a fault makes it refuse theirs, a release disconnects it -
+    /// all changes. A read CHANGES NOTHING and hands us the raw sectors of storage we
+    /// were never pointed at. Inviolable rule 17 says the tool never touches a physical
+    /// device, not that it never damages one.
+    ///
+    /// The mutation this is written against is the same as everywhere else in this
+    /// file: dropping the guard, not breaking detection. So it asserts the call NEVER
+    /// ARRIVED rather than that a flag came back false - a check that ran after the
+    /// sectors were already in our hands would still pass the flag test.
+    /// </remarks>
+    [Fact]
+    public void Read_OfTargetThisRunDidNotCreate_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        ReadOutcome outcome = guarded.Read(UsersPhysicalDisk, offset: 0, length: 512);
+
+        Assert.False(outcome.Succeeded);
+        Assert.True(
+            inner.ReceivedReads.Count == 0,
+            "The guard let a read through to: "
+            + string.Join(", ", inner.ReceivedReads.Select(device => device.Value)));
+    }
+
+    [Fact]
+    public void Read_WithNoClaimsAtAll_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner);
+
+        guarded.Read(OurDevice, offset: 0, length: 512);
+
+        // Default deny. A run holding no claims reads nothing, including a device that
+        // carries our own naming.
+        Assert.True(
+            inner.ReceivedReads.Count == 0,
+            "The guard let a read through to: "
+            + string.Join(", ", inner.ReceivedReads.Select(device => device.Value)));
+    }
+
+    [Fact]
+    public void Read_OfDeviceClaimedByAnotherRun_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(AnotherRun, OurDevice));
+
+        guarded.Read(OurDevice, offset: 0, length: 512);
+
+        Assert.True(
+            inner.ReceivedReads.Count == 0,
+            "The guard let a read through to: "
+            + string.Join(", ", inner.ReceivedReads.Select(device => device.Value)));
+    }
+
+    /// <summary>
+    /// A refused read hands back NO BYTES, which is a separate claim from the guard
+    /// having refused.
+    /// </summary>
+    /// <remarks>
+    /// The verdict this feeds compares content. An outcome that said "refused" while
+    /// still carrying a buffer would let a caller comparing bytes reach a finding about
+    /// a device it was never allowed to look at.
+    /// </remarks>
+    [Fact]
+    public void Read_ThatWasRefused_CarriesNoBytesAndNoRoute()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        ReadOutcome outcome = guarded.Read(UsersPhysicalDisk, offset: 0, length: 512);
+
+        Assert.Equal(0, outcome.Bytes.Length);
+        Assert.Equal(ReadPath.Missing, outcome.Path);
     }
 
     /// <summary>

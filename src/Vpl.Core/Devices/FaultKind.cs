@@ -30,4 +30,21 @@ public enum FaultKind
 
     /// <summary>The medium refuses a write. Catalogue name: write-error.</summary>
     WriteError = 1,
+
+    /// <summary>
+    /// The medium returns bytes other than the ones stored, and reports no error.
+    /// Catalogue name: silent-corruption.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE ONLY FAULT HERE WHOSE PROOF IS NOT AN ERROR. Every operation succeeds -
+    /// the write is accepted, the read completes, nothing is reported. The evidence is
+    /// the CONTENT, which is why it needs a verifying read and why that read has to
+    /// carry the path it took (ADR-2, architecture 5b).
+    ///
+    /// Its scope and pattern are decided by ADR-29 rather than by the scenario: the
+    /// catalogue gives this fault sectorRange and pattern, and the format has neither
+    /// yet. The default is a NAMED, ADDRESS KEYED range, deliberately not the shape the
+    /// probe used - that one keyed off request boundaries, which no report can state.
+    /// </remarks>
+    SilentCorruption = 2,
 }

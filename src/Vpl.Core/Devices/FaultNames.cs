@@ -21,8 +21,11 @@ namespace Vpl.Core.Devices;
 /// </remarks>
 public static class FaultNames
 {
-    /// <summary>The catalogue name of the only fault this version injects.</summary>
+    /// <summary>The catalogue name of the fault that makes the medium refuse writes.</summary>
     public const string WriteError = "write-error";
+
+    /// <summary>The catalogue name of the fault that returns bytes other than the stored ones.</summary>
+    public const string SilentCorruption = "silent-corruption";
 
     /// <summary>Resolves a catalogue name to a fault this version can carry out.</summary>
     /// <returns><c>true</c> when the name is one this version knows how to inject.</returns>
@@ -34,6 +37,12 @@ public static class FaultNames
         if (string.Equals(catalogueName, WriteError, StringComparison.Ordinal))
         {
             kind = FaultKind.WriteError;
+            return true;
+        }
+
+        if (string.Equals(catalogueName, SilentCorruption, StringComparison.Ordinal))
+        {
+            kind = FaultKind.SilentCorruption;
             return true;
         }
 
