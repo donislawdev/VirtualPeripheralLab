@@ -1,0 +1,47 @@
+# A device that quietly returns bytes other than the ones stored on it.
+#
+# This scenario exists to PROVE THE MECHANISM rather than to test an application,
+# and it is the harder of the two proofs in this project. write-error is proven by
+# an operation that FAILS. This fault fails at nothing: the write is accepted, the
+# read completes, and no error is delivered. The only evidence is the CONTENT that
+# comes back, so the tool has to read the device itself and compare.
+#
+# That read bypasses the system cache, because it has to. The same content read
+# from the same device gave zero differing bytes through the file system and eight
+# by a raw sector read - the cache masked a fault injected on our own device. A
+# verifying read that cannot say which route it took is not evidence.
+#
+# Deliberately IDENTICAL in shape to write-error-at-start.yaml - same size, same
+# sector size, same removability, no file system. Two runs that differ in one
+# field can only differ in outcome because of that field, and comparing them is
+# how the two faults are shown not to bleed into each other.
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   NO fileSystem. A formatted device is a mounted volume, and Windows refuses a
+#   raw write into the space a volume covers - measured. The proving write would
+#   then fail for a reason that has nothing to do with the injected fault.
+#
+#   NO 'with' block. The catalogue gives this fault a sectorRange and a pattern,
+#   and the scenario format has neither yet. A step carrying them would be refused,
+#   by design. Which bytes get altered without them is decided by ADR-29: a named
+#   default keyed by device address, reported as an offset and a length so that a
+#   stand in is never mistaken for a scope somebody chose.
+#
+#   start: true. Every other trigger needs something watching the device - bytes
+#   written, a file closed, a process exiting - and none of that exists.
+
+schemaVersion: 1
+
+meta:
+  name: silent-corruption-at-start
+  description: proves the medium can lie about its content without reporting an error
+
+device:
+  sizeBytes: 16777216
+  sectorSize: 512
+  removable: true
+
+timeline:
+  - on: { start: true }
+    apply: silent-corruption
