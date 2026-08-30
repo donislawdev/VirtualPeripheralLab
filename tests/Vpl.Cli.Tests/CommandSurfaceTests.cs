@@ -448,3 +448,80 @@ public sealed class CommandSurfaceTests
         return builder.ToString();
     }
 }
+
+/// <summary>
+/// The run command names WHY nothing on the timeline could run.
+/// </summary>
+/// <remarks>
+/// 🔴 Until this existed the command reported "3 requested, 0 injected" and left the
+/// reader to guess between three very different situations: faults this version does
+/// not know, triggers it cannot watch, or a tool that is simply broken. The exit code
+/// was the same in all three.
+///
+/// Runs the built binary as a process (ADR-15), because a unit level variant leaves
+/// untouched exactly the wiring that carries these sentences to a person.
+/// </remarks>
+public sealed class TimelineRefusalSurfaceTests
+{
+    private const string LibraryScenario = "scenarios/dying-pendrive.yaml";
+
+    [Fact]
+    public void EveryRefusedStepIsNamedWithItsNumber()
+    {
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        // Three steps, each reported against the line the author wrote rather than
+        // against an internal value they have never seen.
+        Assert.Contains("step 1:", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("step 2:", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("step 3:", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStepBlockedThreeWaysReportsAllThreeReasons()
+    {
+        // The first step of the signature scenario trips three separate blockers. One
+        // reason per run would send somebody through three runs to learn what one run
+        // can say - which is why the reasons are a list rather than the first hit.
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        string[] stepOne = result.StandardError
+            .Split('\n')
+            .Where(line => line.Contains("step 1:", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.True(
+            stepOne.Length == 3,
+            $"Expected three reasons for step 1 and got {stepOne.Length}:\n"
+            + string.Join("\n", stepOne));
+    }
+
+    [Fact]
+    public void TheFaultNameIsQuotedAsTheScenarioSpelledIt()
+    {
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        Assert.Contains("'latency'", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("'write-protect'", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheFaultThisVersionKnowsIsNotReportedAsUnknown()
+    {
+        // write-error IS injectable. Its step is refused for the modifier and the
+        // trigger, and saying otherwise would send somebody hunting a typo in a name
+        // that is perfectly correct.
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        Assert.DoesNotContain("inject 'write-error'", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheReasonsGoToTheDiagnosticChannelAndNotTheDataChannel()
+    {
+        // Prose on the data channel would land in whatever is parsing the report.
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        Assert.DoesNotContain("step 1:", result.StandardOutput, StringComparison.Ordinal);
+    }
+}

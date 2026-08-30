@@ -85,9 +85,16 @@ internal static class Program
 
         Console.Error.WriteLine(Messages.Render(Messages.ScenarioAccepted));
 
-        // Nothing that injects a fault exists yet, and nothing that judges a rule
-        // exists yet. Both say so in the product's own words rather than by returning
-        // an empty result that reads like success.
+        // 🔴 SAYING WHY, not only that nothing happened. Until now this command
+        // reported "3 requested, 0 injected" and left the reader to guess whether the
+        // faults were unknown, the triggers unsupported, or the tool simply broken.
+        // Reading the timeline turns that silence into a named reason per step.
+        IReadOnlyList<TimelineStep> timeline = Timeline.Read(document);
+        ReportTimelineRefusals(timeline);
+
+        // Nothing runs a fault yet, and nothing judges a rule yet. Both say so in the
+        // product's own words rather than by returning an empty result that reads like
+        // success.
         var outcome = new RunOutcome
         {
             FaultsRequested = RequestedFaults.Count(document),
@@ -290,6 +297,46 @@ internal static class Program
         Console.Error.WriteLine(Messages.Render(Messages.DeviceCreatedAndReleased));
 
         return (int)ExitCode.Ok;
+    }
+
+    /// <summary>Names, step by step, why nothing on the timeline could run.</summary>
+    /// <remarks>
+    /// Diagnostic channel, never the data channel. The machine report carries counts
+    /// a pipeline can act on; this is the sentence a person needs, and mixing them
+    /// would put prose where a parser is reading (rule 09 section 7).
+    ///
+    /// Every reason for every step, rather than the first problem found. A person
+    /// fixing one blocker per run learns the next one only after rerunning, and the
+    /// signature scenario carries a step that trips three at once.
+    /// </remarks>
+    private static void ReportTimelineRefusals(IReadOnlyList<TimelineStep> timeline)
+    {
+        if (timeline.Count == 0)
+        {
+            return;
+        }
+
+        int refused = timeline.Count(step => !step.IsCarriable);
+        if (refused == 0)
+        {
+            return;
+        }
+
+        Console.Error.WriteLine(Messages.Render(
+            Messages.TimelineStepsRefused, refused, timeline.Count));
+
+        for (int i = 0; i < timeline.Count; i++)
+        {
+            TimelineStep step = timeline[i];
+            foreach (string reason in step.RefusalKeys)
+            {
+                // The step's own number, counted from one, because that is how a person
+                // reads a list in a file. The fault name is quoted as the SCENARIO
+                // spelled it - quoting anything else would send them hunting for a line
+                // they never wrote.
+                Console.Error.WriteLine(Messages.Render(reason, i + 1, step.FaultName ?? "-"));
+            }
+        }
     }
 
     /// <summary>Writes zeroes over the ranges a fresh device has to have cleared.</summary>

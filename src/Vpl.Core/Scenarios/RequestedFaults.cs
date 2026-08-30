@@ -11,6 +11,18 @@ namespace Vpl.Core.Scenarios;
 /// Deliberately not a scenario model. A model would have to decide what a fault
 /// means, which belongs to the slice that can actually inject one. Counting is the
 /// smallest honest thing that makes the run able to report its own emptiness.
+///
+/// 🔴 THIS AND Timeline MEASURE DIFFERENT THINGS, and collapsing them would lose a
+/// measurement rather than remove a duplicate. This counts every "apply" ANYWHERE in
+/// the document, including one sitting outside the timeline where the format has no
+/// such field. Timeline reads only the timeline and judges each step against what the
+/// executor can carry out.
+///
+/// The gap between the two numbers is itself information: more requests than steps
+/// means the file asks for a fault somewhere the format does not put one, and a
+/// reader that only walked the timeline would report that file as asking for nothing.
+/// The project already keeps a pair like this on purpose - one guard reads usage, the
+/// other reads declarations.
 /// </remarks>
 public static class RequestedFaults
 {

@@ -1,5 +1,6 @@
 using Vpl.Adapters.Iscsi;
 using Vpl.Core;
+using Vpl.Core.Scenarios;
 
 namespace Vpl.Cli;
 
@@ -25,6 +26,9 @@ internal static class Messages
 {
     public const string ScenarioProvedNothing = "run.provedNothing";
     public const string ScenarioAccepted = "run.scenarioAccepted";
+
+    /// <summary>Header printed before the per-step refusals.</summary>
+    public const string TimelineStepsRefused = "run.timelineStepsRefused";
     public const string UsageUnknownCommand = "usage.unknownCommand";
     public const string UsageMissingArgument = "usage.missingArgument";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
@@ -97,6 +101,34 @@ internal static class Messages
     {
         [ScenarioProvedNothing] =
             "This run proved nothing. No fault was injected, so no rule could be judged.",
+
+        // Why each timeline step could not run. Separate sentences rather than one
+        // "unsupported", because they send the reader to different places: a wrong
+        // name is a typo, a modifier is a feature that has not arrived, and a trigger
+        // is a whole subsystem that does not exist yet.
+        [TimelineRefusalKeys.FaultNotSupported] =
+            "  step {0}: this version cannot inject '{1}' yet.",
+        [TimelineRefusalKeys.TriggerNotSupported] =
+            "  step {0}: only 'start: true' is understood so far, and this step waits "
+            + "for something else.",
+        [TimelineRefusalKeys.ModifiersNotSupported] =
+            "  step {0}: modifiers change which operations a fault touches, and none "
+            + "are applied yet - running it anyway would break every write instead of "
+            + "the ones asked for.",
+        [TimelineRefusalKeys.ParametersNotSupported] =
+            "  step {0}: fault parameters are not read yet, so they would be silently "
+            + "dropped.",
+        [TimelineRefusalKeys.ClearNotSupported] =
+            "  step {0}: lifting a fault is not implemented, so a cleared fault would "
+            + "stay on.",
+        [TimelineRefusalKeys.StepAppliesNothing] =
+            "  step {0}: names no fault to apply.",
+        [TimelineRefusalKeys.StepIsNotAMapping] =
+            "  step {0}: is not a mapping, so it carries neither a trigger nor an "
+            + "action.",
+        [TimelineStepsRefused] =
+            "Nothing on the timeline can run as written. {0} of {1} steps were "
+            + "refused, each for a named reason:",
         [ScenarioAccepted] =
             "Scenario accepted.",
         [UsageUnknownCommand] =
