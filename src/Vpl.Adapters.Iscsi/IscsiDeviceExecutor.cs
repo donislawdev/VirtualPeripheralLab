@@ -48,6 +48,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     private readonly List<string> _leftovers = [];
     private ISCSIServer? _server;
     private VirtualDisk? _disk;
+    private DeviceAdmission? _admission;
     private string? _serial;
     private string? _targetName;
     private int _driveNumber = -1;
@@ -135,7 +136,18 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         try
         {
             _server = new ISCSIServer();
-            _server.AddTarget(new ISCSITarget(_targetName, target));
+
+            // ONE SESSION PER DEVICE (ADR-28). Not authentication - D30 settled that the
+            // target authenticates nobody, because the library has no CHAP and adding it
+            // would mean forking. This closes the likeliest case instead: the tool logs in
+            // straight away, so for almost the whole life of the device a session already
+            // exists, and a comer who learned the target name from discovery is turned
+            // away. Discovery DOES hand out that name - measured 2026-08-29.
+            var iscsiTarget = new ISCSITarget(_targetName, target);
+            _admission = new DeviceAdmission();
+            iscsiTarget.OnAuthorizationRequest += (_, e) => e.Accept = _admission.Admit(e.ISID);
+            iscsiTarget.OnSessionTermination += (_, e) => _admission.Release(e.ISID);
+            _server.AddTarget(iscsiTarget);
 
             // 🔴 Loopback only. A routable address here would publish a writable block
             // device to the network, which is the one thing this surface may never do.
@@ -307,6 +319,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         _server?.Stop();
         _server = null;
         _disk = null;
+        _admission = null;
         _driveNumber = -1;
     }
 
