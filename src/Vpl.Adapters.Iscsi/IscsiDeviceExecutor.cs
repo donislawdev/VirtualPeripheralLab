@@ -21,11 +21,13 @@ namespace Vpl.Adapters.Iscsi;
 /// Binding is to 127.0.0.1 and NEVER to a routable address. That is a hard condition,
 /// written down in two places, and it is not a default to be overridden.
 ///
-/// WHAT THIS DOES NOT DO: no fault injection, no content. A device it creates has a
-/// partition table and, when the scenario names one, a file system - both added
-/// 2026-08-23. Writing to the device is still not optional, for a reason that took a
-/// probe run to find: a device nobody wrote to appears to Windows as a disk that
-/// already carries a layout.
+/// WHAT IT BUILDS: a device with a partition table, a file system when the scenario
+/// names one, and one injectable fault - write-error. What it does NOT build is
+/// content, and it cannot LIFT a fault once injected.
+///
+/// Writing to the device is not optional, for a reason that took a probe run to find:
+/// a device nobody wrote to appears to Windows as a disk that already carries a
+/// layout.
 ///
 /// Windows only, declared on the type rather than the assembly. The pure half of
 /// this adapter - the bytes a device answers with - is platform neutral and its
