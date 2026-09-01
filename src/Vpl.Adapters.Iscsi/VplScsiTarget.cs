@@ -125,6 +125,17 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     public int RefusedOperations => Volatile.Read(ref _refusedOperations);
 
+    /// <summary>How many operations this device actually served on the medium.</summary>
+    /// <remarks>
+    /// Counted by the disk rather than here, so that an operation this target REFUSED is
+    /// not also counted as served - the refusal returns above without the disk ever
+    /// being asked.
+    /// </remarks>
+    public int ServedOperations => _disk.ServedOperations;
+
+    /// <summary>How many bytes an armed corruption actually changed on the way out.</summary>
+    public long AlteredBytes => _disk.AlteredBytes;
+
     /// <summary>Makes this device start behaving as the given fault describes.</summary>
     /// <returns><c>false</c> when this device cannot carry the fault at all.</returns>
     /// <remarks>

@@ -80,13 +80,31 @@ internal static class ReferenceMatrix
         },
         new()
         {
+            Name = "Vpl.Adapters.Launch",
+            Location = "src/Vpl.Adapters.Launch",
+            MayReference = ["Vpl.Core"],
+            Reason = "The same as the other two adapters, and it exists as a unit of its own "
+                   + "for a reason none of them have: it is the ONLY place allowed to start a "
+                   + "process on the scenario path. ExecutionBoundaryTests refuses that "
+                   + "capability to the core, the scenario reader and the command line, so a "
+                   + "launch has nowhere else to live. Splitting it out is what keeps the "
+                   + "reviewable surface of 'what can run a program' down to one file.",
+        },
+        new()
+        {
             Name = "Vpl.Cli",
             Location = "src/Vpl.Cli",
-            MayReference = ["Vpl.Core", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi"],
-            Reason = "An adapter referencing two other adapters, which looks wrong until the "
+            MayReference =
+                ["Vpl.Core", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch"],
+            Reason = "An adapter referencing three other adapters, which looks wrong until the "
                    + "reason is read: with no application layer the command line IS the "
                    + "composition root, and something has to hand the core its ports. Resolved "
-                   + "2026-08-21 by ADR-17. This row shrinks the day Vpl.Application arrives.",
+                   + "2026-08-21 by ADR-17. This row shrinks the day Vpl.Application arrives.\n"
+                   + "Widened 2026-09-01 by P5a-3, and the edge went in with its own measurement "
+                   + "beside it: referencing the launch adapter does NOT give this project a "
+                   + "reference to System.Diagnostics.Process, checked by ExecutionBoundaryTests "
+                   + "on the same build. Composing a port is not the same as being able to use "
+                   + "what implements it, and that difference is the whole execution boundary.",
         },
         new()
         {
@@ -140,6 +158,18 @@ internal static class ReferenceMatrix
                    + "DERIVED from a core record and the tests assert that derivation. Only the "
                    + "clean half of the adapter is reachable this way - the live half is proved "
                    + "by a run on the measurement machine and by nothing here.",
+        },
+        new()
+        {
+            Name = "Vpl.Adapters.Launch.Tests",
+            Location = "tests/Vpl.Adapters.Launch.Tests",
+            MayReference = ["Vpl.Adapters.Launch", "Vpl.Core"],
+            Reason = "The adapter under test, plus the core because the profile it shapes and "
+                   + "the outcome it returns are both core types and the assertions name them. "
+                   + "This is the one suite in the tree that starts real processes, which is "
+                   + "its job rather than an accident: the shaping half is a pure function and "
+                   + "is asserted directly, and the half that crosses into the operating system "
+                   + "cannot be proved any other way.",
         },
         new()
         {

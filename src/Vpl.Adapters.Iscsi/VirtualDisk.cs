@@ -59,6 +59,26 @@ internal sealed class VirtualDisk : Disk
 
     private long _corruptionLength;
 
+    private int _servedOperations;
+
+    private long _alteredBytes;
+
+    /// <summary>How many read or write operations this disk has actually served.</summary>
+    /// <remarks>
+    /// 🔴 IT IS HOW A RUN KNOWS THE APPLICATION EVER TOUCHED THE DEVICE. Without it,
+    /// "the fault refused nothing" and "the application wrote somewhere else entirely"
+    /// are the same report, and they call for opposite repairs.
+    ///
+    /// Interlocked because the operations arrive on the target's own threads, and read
+    /// through Volatile for the same reason the corruption flag is - the run's thread
+    /// reads this after the application has finished, on a different thread from the one
+    /// that counted.
+    /// </remarks>
+    public int ServedOperations => Volatile.Read(ref _servedOperations);
+
+    /// <summary>How many bytes an armed corruption has actually changed on the way out.</summary>
+    public long AlteredBytes => Volatile.Read(ref _alteredBytes);
+
     /// <summary>
     /// Sets which range of the disk returns altered bytes, or turns that off.
     /// </summary>
@@ -106,13 +126,26 @@ internal sealed class VirtualDisk : Disk
         // ONE comparison against a field already in cache when nothing is armed, which
         // is what keeps this affordable on a path that runs tens of thousands of times
         // while an application copies a single file.
+        // Counted here rather than at the target, so that an operation the fault REFUSED
+        // is not counted as served: a refused write never reaches this method at all.
+        Interlocked.Increment(ref _servedOperations);
+
         if (_corrupting)
         {
             // No error, no sense data, no short read - the request succeeds in every
             // way a caller can observe and the bytes are simply not the ones that were
             // stored. That is the fault as the catalogue describes it, and it is why
             // the only evidence for it is a comparison of content.
-            SectorCorruption.Apply(buffer, offset, _corruptionOffset, _corruptionLength);
+            long altered = SectorCorruption.Apply(
+                buffer, offset, _corruptionOffset, _corruptionLength);
+
+            if (altered > 0)
+            {
+                // Only when something changed, so the counter measures corruption that
+                // was SERVED rather than corruption that was armed. A range nobody reads
+                // alters nothing, and a run has to be able to say so.
+                Interlocked.Add(ref _alteredBytes, altered);
+            }
         }
 
         return buffer;
@@ -123,6 +156,12 @@ internal sealed class VirtualDisk : Disk
         ArgumentNullException.ThrowIfNull(data);
 
         long offset = sectorIndex * BytesPerSector;
+
+        // Counted BEFORE the early return below, and that placement is deliberate. A
+        // device lying about its capacity still SERVES the write - it accepts it and
+        // reports success - so a run against one has to be able to see that the
+        // application was writing, not conclude it never came near the device.
+        Interlocked.Increment(ref _servedOperations);
 
         // Silently dropped past the real end, and silent is correct here. This is the
         // measured behaviour of a device that lies about its capacity: the application

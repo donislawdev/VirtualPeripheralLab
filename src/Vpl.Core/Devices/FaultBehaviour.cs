@@ -38,4 +38,42 @@ public static class FaultBehaviour
     /// error, so the only observable difference is the content that comes back.
     /// </remarks>
     public static bool AltersContentOnRead(FaultKind fault) => fault == FaultKind.SilentCorruption;
+
+    /// <summary>
+    /// Whether an armed fault actually took effect on the traffic a device served.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE THIRD QUESTION, AND IT IS THE ONE THAT DECIDES WHAT A RUN MAY CLAIM. When
+    /// the application under test drives the device instead of us, there is no probe to
+    /// read back - the only evidence is what the fault did to somebody else's operations.
+    /// And the evidence differs per fault by exactly the same split as the two questions
+    /// above: write-error is proven by operations REFUSED, silent-corruption refuses
+    /// nothing at all and is proven by bytes ALTERED.
+    ///
+    /// ⚠️ Asking only about refusals here would be the same defect this type was created
+    /// to fix, one level up: correct for the fault that existed first, silently false for
+    /// the one that arrived second. A run of silent-corruption would report "the fault
+    /// was not injected" no matter how thoroughly it had corrupted the medium.
+    ///
+    /// A fault this version cannot carry answers false rather than throwing. It was never
+    /// armed, so nothing about it took effect, and that is a true answer rather than a
+    /// missing one.
+    /// </remarks>
+    /// <param name="fault">The fault that was armed.</param>
+    /// <param name="refusedOperations">Operations the device refused because of it.</param>
+    /// <param name="alteredBytes">Bytes it changed in what the device returned.</param>
+    public static bool TookEffect(FaultKind fault, int refusedOperations, long alteredBytes)
+    {
+        if (RefusesWrites(fault))
+        {
+            return refusedOperations > 0;
+        }
+
+        if (AltersContentOnRead(fault))
+        {
+            return alteredBytes > 0;
+        }
+
+        return false;
+    }
 }

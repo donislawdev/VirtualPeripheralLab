@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+
+       This suite really does start processes, which no other suite in the tree does
+       on purpose. They are short lived, they are the system's own command processor,
+       and they write nothing outside the test's temporary directory. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vpl.Adapters.Launch\Vpl.Adapters.Launch.csproj" />
+    <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

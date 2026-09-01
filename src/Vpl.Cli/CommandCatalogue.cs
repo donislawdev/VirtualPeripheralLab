@@ -72,7 +72,7 @@ internal static class CommandCatalogue
     [
         new(
             Words: ["run"],
-            ArgumentsHint: "<scenario-file> [--launch-profile <path>]",
+            ArgumentsHint: "<scenario-file> [--launch-profile <path>] [--allow-launch]",
             Run: Program.RunScenario),
 
         new(

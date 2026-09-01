@@ -262,6 +262,18 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// </remarks>
     public int RefusedOperations => _target?.RefusedOperations ?? 0;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// 🔴 READ IT BEFORE RELEASING, like every other number this executor carries. The
+    /// release tears the target down and this then answers zero, which is the same
+    /// answer as "the application never touched the device" - the one reading a report
+    /// must never confuse with the other.
+    /// </remarks>
+    public int ServedOperations => _target?.ServedOperations ?? 0;
+
+    /// <inheritdoc/>
+    public long AlteredBytes => _target?.AlteredBytes ?? 0;
+
     public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
     {
         if (_target is null)

@@ -56,6 +56,10 @@ public sealed class TargetGuardTests
 
         public int RefusedOperations { get; set; }
 
+        public int ServedOperations { get; set; }
+
+        public long AlteredBytes { get; set; }
+
         public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
         {
             ReceivedInjections.Add(target);

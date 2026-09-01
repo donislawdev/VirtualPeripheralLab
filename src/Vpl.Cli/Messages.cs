@@ -1,4 +1,5 @@
 using Vpl.Adapters.Iscsi;
+using Vpl.Adapters.Launch;
 using Vpl.Core;
 using Vpl.Core.Scenarios;
 
@@ -77,8 +78,28 @@ internal static class Messages
     /// <summary>The command carries characters that can rewrite what a terminal shows.</summary>
     public const string LaunchCommandLooksHostile = "launch.commandLooksHostile";
 
-    /// <summary>This version reads and shows a profile and starts nothing.</summary>
-    public const string LaunchNotPerformedByThisVersion = "launch.notPerformedByThisVersion";
+    /// <summary>The question a person is asked before their machine runs a program.</summary>
+    /// <remarks>
+    /// ⚠️ IT REPLACED "this version does not start applications" ON 2026-09-01, and the
+    /// old sentence had to go rather than be left as a harmless leftover. It was true for
+    /// exactly as long as nothing could be started, and a message that outlives its truth
+    /// is worse than a missing one - a person reading it would believe no process was
+    /// created while one was.
+    /// </remarks>
+    public const string LaunchConsentQuestion = "launch.consentQuestion";
+
+    /// <summary>Nobody could be asked and no flag agreed in advance, so nothing ran.</summary>
+    public const string LaunchRefusedNobodyToAsk = "error.launch.refusedNobodyToAsk";
+
+    /// <summary>Somebody was asked and did not say yes.</summary>
+    public const string LaunchDeclined = "launch.declined";
+
+    /// <summary>Said before the application's own output starts arriving.</summary>
+    public const string LaunchStarting = "launch.starting";
+
+    /// <summary>The application finished, and this is ITS exit code rather than ours.</summary>
+    public const string LaunchApplicationEnded = "launch.applicationEnded";
+
     public const string UsageUnknownCommand = "usage.unknownCommand";
     public const string UsageMissingArgument = "usage.missingArgument";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
@@ -107,6 +128,20 @@ internal static class Messages
     public const string DeviceReportsFalseCapacity = "device.reportsFalseCapacity";
 
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
+
+    /// <summary>The device exists and will stay for as long as the application does.</summary>
+    public const string DeviceHeldForApplication = "device.heldForApplication";
+
+    /// <summary>The application finished without ever asking the device for anything.</summary>
+    /// <remarks>
+    /// 🔴 ITS OWN SENTENCE BECAUSE IT IS ITS OWN FINDING. Without it, an application
+    /// pointed at the wrong drive produces the same report as a fault that failed to
+    /// bite, and the person goes looking for a bug in this tool.
+    /// </remarks>
+    public const string DeviceNeverUsedByApplication = "device.neverUsedByApplication";
+
+    /// <summary>A fault was armed and really affected the application's own operations.</summary>
+    public const string FaultReachedTheApplication = "run.faultReachedTheApplication";
 
     /// <summary>
     /// The description key for one exit code. Built from the number rather than
@@ -219,9 +254,52 @@ internal static class Messages
             "🔴 This command carries characters that can change what a terminal shows "
             + "without changing what runs. Compare the three forms above before trusting "
             + "any of them, and treat the byte form as the one that settles it.",
-        [LaunchNotPerformedByThisVersion] =
-            "This version does not start applications. The profile was read and shown so "
-            + "that nothing about it is hidden, and no process was created.",
+        [LaunchConsentQuestion] =
+            "Start it? Answering anything other than yes refuses [y/N] ",
+
+        // 🔴 The sentence names the flag AND says where consent may come from, because
+        // the obvious repair for somebody hitting this in a pipeline is to look for a
+        // setting to put in a file - and a file is the one place this must never read it
+        // from, since a downloaded artifact is a file too (D18, ADR-30).
+        [LaunchRefusedNobodyToAsk] =
+            "Nothing was started. Starting a program needs a person to agree to it, and "
+            + "this session has nobody to ask - a redirected channel is what a pipeline "
+            + "looks like from in here. Pass --allow-launch in the command to agree in "
+            + "advance. Consent is never read from a file, including the profile itself.",
+        [LaunchDeclined] =
+            "Nothing was started. The answer was not a yes, and anything that is not a "
+            + "yes is a no.",
+        [DeviceHeldForApplication] =
+            "The virtual device {0} exists and stays for exactly as long as the "
+            + "application does. It is released when the application ends, however it "
+            + "ends.",
+        [DeviceNeverUsedByApplication] =
+            "The application finished without asking this device for anything at all. "
+            + "Nothing can be concluded about the fault from that: it is not evidence "
+            + "that the injection failed, it means the application was working "
+            + "somewhere else. Check which drive it was pointed at.",
+        [FaultReachedTheApplication] =
+            "The fault reached the application: the device really refused or altered "
+            + "operations it performed. No rule is judged yet, so this run carries "
+            + "evidence rather than a verdict.",
+        [LaunchStarting] =
+            "Starting it now. Everything the application prints appears below, on this "
+            + "channel - its own output never reaches the data channel, which carries "
+            + "the report a pipeline reads.",
+
+        // 🔴 Whose code this is has to be said out loud every time. A reader who takes it
+        // for the tool's own result draws the opposite conclusion from the truth on
+        // exactly the runs that matter: an application that fell over under an injected
+        // fault may be the finding rather than a problem with this run.
+        [LaunchApplicationEnded] =
+            "The application ended with code {0}. That is the application's own code, "
+            + "not this tool's - it is evidence about the program under test, and what "
+            + "this run proved is reported separately below.",
+        [LaunchMessageKeys.CouldNotStart] =
+            "The application could not be started, so this run has nothing to say about "
+            + "how it behaves. The profile itself was understood - what failed was "
+            + "carrying it out, so the program is missing, unreachable, or not something "
+            + "this machine can run.",
 
         [FaultControlReadDisagrees] =
             "This run proved nothing about the fault '{0}'. The verifying read disagreed "

@@ -40,7 +40,18 @@ public static class SectorCorruption
     /// <param name="requestOffset">Where on the device this buffer begins.</param>
     /// <param name="corruptionOffset">Where on the device the armed range begins.</param>
     /// <param name="corruptionLength">How long the armed range is.</param>
-    public static void Apply(
+    /// <returns>
+    /// How many bytes this call actually changed, which is zero for every request that
+    /// misses the range.
+    /// </returns>
+    /// <remarks>
+    /// 🔴 THE COUNT IS RETURNED RATHER THAN DERIVED, and it became necessary the moment
+    /// the application under test started driving the device instead of our own probe.
+    /// The armed range says what WOULD be corrupted, and a range nobody reads corrupts
+    /// nothing - so a run inferring the count from the range would report a fault as
+    /// proven on a device the application never opened.
+    /// </remarks>
+    public static long Apply(
         byte[] buffer, long requestOffset, long corruptionOffset, long corruptionLength)
     {
         ArgumentNullException.ThrowIfNull(buffer);
@@ -52,5 +63,9 @@ public static class SectorCorruption
         {
             buffer[at - requestOffset] ^= 0xFF;
         }
+
+        // Never negative. A request entirely below or above the range gives to < from,
+        // and a subtraction returned raw would report a miss as a negative alteration.
+        return to > from ? to - from : 0;
     }
 }

@@ -21,6 +21,13 @@ namespace Vpl.Structure.Tests;
 /// P5a adds that code path. ADR-30 therefore requires the structural defence to be
 /// replaced by a mechanism in the same slice that removes it, rather than later.
 ///
+/// ✅ THE CODE PATH ARRIVED ON 2026-09-01 AND THIS GUARD DID NOT MOVE, which is the
+/// outcome it was written for and is worth recording where it was predicted. `vpl run`
+/// now starts the application under test, through Vpl.Adapters.Launch behind a port. The
+/// command line references that project and STILL does not reference the assembly that
+/// carries Process - measured on the build that shipped the change, not reasoned about.
+/// Composing a port is not the same as being able to use what implements it.
+///
 /// WHAT IT MEASURES: the assemblies each unit ACTUALLY references, which is what the
 /// compiler recorded. Declaring a reference and never using it does not appear here -
 /// the reference matrix in this same suite reads declarations and answers the other
@@ -31,6 +38,12 @@ namespace Vpl.Structure.Tests;
 /// where it will happen. Keeping the command line clean forces the launcher to arrive
 /// as an adapter behind a port, which is the architecture anyway - so the guard holds
 /// a design decision rather than only a safety one.
+///
+/// ⚠️ WHAT IT DOES NOT CLAIM, now that a launcher exists: it does not say the command
+/// line cannot reach a process start at all. It obviously can, by calling through the
+/// port - that is the feature. It says no unit on the scenario path can start one
+/// ITSELF, which keeps the reviewable surface of "what can run a program" down to the
+/// files this suite names below.
 ///
 /// WHAT IT DOES NOT SEE, named rather than implied: a process started through a
 /// reference this list does not name - reflection into the runtime, a native call
@@ -67,8 +80,21 @@ public sealed class ExecutionBoundaryTests
         "Vpl.Cli",
     ];
 
-    /// <summary>A unit that legitimately starts processes, used as the positive control.</summary>
-    private const string StartsProcessesOnPurpose = "Vpl.Adapters.Iscsi";
+    /// <summary>
+    /// Every unit that legitimately starts processes, used as the positive control.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THIS LIST IS ALSO THE ANSWER TO "WHERE CAN THIS PRODUCT RUN A PROGRAM", and it
+    /// is meant to be read that way rather than as test scaffolding. Two entries, both
+    /// deliberate: the iSCSI adapter calls out to sc.exe and iscsicli to attach a device,
+    /// and the launch adapter starts the application under test. Anything else appearing
+    /// here later is a decision somebody has to make in the open.
+    /// </remarks>
+    private static readonly string[] StartProcessesOnPurpose =
+    [
+        "Vpl.Adapters.Iscsi",
+        "Vpl.Adapters.Launch",
+    ];
 
     [Fact]
     public void NothingOnTheScenarioPathCanStartAProcess()
@@ -96,23 +122,40 @@ public sealed class ExecutionBoundaryTests
     /// </summary>
     /// <remarks>
     /// A guard looking for a reference it can no longer recognise reports every unit as
-    /// clean and looks exactly like a guard that found nothing wrong. So one unit that
-    /// SHOULD carry the reference is checked on every run: the iSCSI adapter calls out
-    /// to sc.exe and iscsicli, so it must show up.
+    /// clean and looks exactly like a guard that found nothing wrong. So the units that
+    /// SHOULD carry the reference are checked on every run: the iSCSI adapter calls out
+    /// to sc.exe and iscsicli, and the launch adapter starts the application under test.
     ///
     /// If this ever goes red, read it as "the detection broke", not as "the adapter got
     /// tidier". The check above is worthless until this one passes.
+    ///
+    /// ⚠️ It also answers a second question, which is why the launch adapter was added
+    /// here on 2026-09-01 rather than left out: a launcher that had quietly stopped
+    /// starting processes - stubbed out, or reduced to a type mention that resolves
+    /// through a facade - would pass every other test in this file while `vpl run`
+    /// launched nothing at all.
     /// </remarks>
     [Fact]
     public void TheGuardCanStillRecogniseAProcessReferenceWhenOneIsThere()
     {
-        Assembly adapter = Built(StartsProcessesOnPurpose);
+        var blind = new List<string>();
+
+        foreach (string project in StartProcessesOnPurpose)
+        {
+            Assembly adapter = Built(project);
+
+            if (!adapter.GetReferencedAssemblies().Any(reference =>
+                    string.Equals(reference.Name, ProcessAssembly, StringComparison.Ordinal)))
+            {
+                blind.Add(project);
+            }
+        }
 
         Assert.True(
-            adapter.GetReferencedAssemblies().Any(reference =>
-                string.Equals(reference.Name, ProcessAssembly, StringComparison.Ordinal)),
-            $"{StartsProcessesOnPurpose} no longer references {ProcessAssembly}, so the check "
-            + "above cannot tell a clean unit from a blind reader.");
+            blind.Count == 0,
+            "These units are supposed to start processes and no longer reference "
+            + $"{ProcessAssembly}, so the check above cannot tell a clean unit from a "
+            + "blind reader: " + string.Join("; ", blind));
     }
 
     /// <summary>The floor. An empty scan has no offenders in it.</summary>
@@ -125,7 +168,7 @@ public sealed class ExecutionBoundaryTests
     [Fact]
     public void TheGuardActuallyLoadedEveryUnitItClaimsToHaveChecked()
     {
-        foreach (string project in OnTheScenarioPath.Append(StartsProcessesOnPurpose))
+        foreach (string project in OnTheScenarioPath.Concat(StartProcessesOnPurpose))
         {
             Assembly built = Built(project);
 

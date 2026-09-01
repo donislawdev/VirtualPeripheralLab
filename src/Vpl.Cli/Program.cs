@@ -1,4 +1,5 @@
 using Vpl.Adapters.Iscsi;
+using Vpl.Adapters.Launch;
 using Vpl.Adapters.Storage;
 using Vpl.Core;
 using Vpl.Core.Devices;
@@ -72,7 +73,14 @@ internal static class Program
     /// <remarks>
     /// Reached through the catalogue rather than called from a branch, so that the
     /// list of commands has exactly one copy.
+    ///
+    /// ⚠️ WINDOWS ONLY SINCE 2026-09-01, and the annotation is honest rather than
+    /// defensive: this command can now create a device, and the executor that does it
+    /// talks to the Windows storage stack. The path that reads a scenario and creates
+    /// nothing would run anywhere, but a method cannot be half annotated and pretending
+    /// otherwise would move the complaint to whoever ran it on the wrong system.
     /// </remarks>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     internal static int RunScenario(string[] remaining)
     {
         CommandOptions options = CommandOptions.From(remaining);
@@ -100,42 +108,102 @@ internal static class Program
 
         Console.Error.WriteLine(Messages.Render(Messages.ScenarioAccepted));
 
-        // 🔴 THE PROFILE IS READ ONLY BECAUSE THE USER NAMED IT, never found. Searching
-        // beside the scenario would let an archive carry one along, and then unpacking
-        // somebody's download would be enough to hand them execution (ADR-31).
-        if (options.LaunchProfilePath is { } profilePath
-            && ShowLaunchProfile(profilePath) is { } profileFailure)
-        {
-            return (int)profileFailure;
-        }
-
         // 🔴 SAYING WHY, not only that nothing happened. Until now this command
         // reported "3 requested, 0 injected" and left the reader to guess whether the
         // faults were unknown, the triggers unsupported, or the tool simply broken.
         // Reading the timeline turns that silence into a named reason per step.
+        //
+        // Read BEFORE anything is started, so that a person watching sees what this run
+        // can and cannot do before their own application takes over the screen.
         IReadOnlyList<TimelineStep> timeline = Timeline.Read(document);
         ReportTimelineRefusals(timeline);
 
-        // Nothing runs a fault yet, and nothing judges a rule yet. Both say so in the
-        // product's own words rather than by returning an empty result that reads like
-        // success.
-        var outcome = new RunOutcome
+        // Nothing judges a rule yet, and that says so in the product's own words rather
+        // than by returning an empty result that reads like success.
+        //
+        // A local function rather than a value, because the number of faults injected is
+        // only known after the application has finished - and the refusal paths below
+        // need the same counters before it ever starts. Two hand written copies of this
+        // shape would drift the first time a field is added.
+        RunOutcome OutcomeOf(int faultsInjected) => new()
         {
             FaultsRequested = RequestedFaults.Count(document),
-            FaultsInjected = 0,
+            FaultsInjected = faultsInjected,
             AssertionsFailed = 0,
             RulesBlocked = VerdictRuleCount,
             RulesPassed = 0,
         };
 
+        // 🔴 THE PROFILE IS READ ONLY BECAUSE THE USER NAMED IT, never found. Searching
+        // beside the scenario would let an archive carry one along, and then unpacking
+        // somebody's download would be enough to hand them execution (ADR-31).
+        LaunchStep launch = LaunchStep.NotRequested;
+        DeviceHold hold = DeviceHold.None;
+
+        if (options.LaunchProfilePath is { } profilePath)
+        {
+            LaunchPlan plan = PrepareLaunch(profilePath, options.LaunchAllowed);
+
+            if (plan.Stop is { } refused)
+            {
+                // 🔴 THE REPORT IS WRITTEN HERE TOO, and until 2026-09-01 it was not.
+                // Every earlier way of stopping happens before the scenario is accepted,
+                // so there is no run to account for. This one happens after: the scenario
+                // was read, the timeline was reported, and then the run declined to start
+                // a program. Leaving the data channel empty would mean the only artifact
+                // a pipeline keeps says nothing about a run that did happen, which is
+                // inviolable rule 1 read one artifact too shallowly.
+                WriteMachineReport(OutcomeOf(0), refused, LaunchStep.StoppedAt(refused), hold);
+                return (int)refused;
+            }
+
+            // 🔴 THE DEVICE IS CREATED ONLY BECAUSE SOMETHING WILL USE IT - ADR-33. Its
+            // life is the application's life, so with no application there is no lifetime
+            // to hold one for, and a run without a profile stays the reading it has always
+            // been: what this scenario would prove, creating nothing.
+            DeviceReadResult read = DeviceSection.Read(document);
+
+            if (read.IsMissing)
+            {
+                Console.Error.WriteLine(Messages.Render(Messages.DeviceSectionMissing));
+                return (int)ExitCode.Config;
+            }
+
+            if (!read.IsAccepted)
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.DeviceFieldNotUnderstood,
+                    read.OffendingField ?? string.Empty,
+                    read.OffendingValue ?? string.Empty));
+                return (int)ExitCode.Config;
+            }
+
+            (hold, launch) = HoldADeviceAndRun(plan.Profile!, read.Properties!, timeline);
+
+            if (launch.Stop is { } stop)
+            {
+                WriteMachineReport(OutcomeOf(hold.FaultTookEffect ? 1 : 0), stop, launch, hold);
+                return (int)stop;
+            }
+        }
+
+        RunOutcome outcome = OutcomeOf(hold.FaultTookEffect ? 1 : 0);
         ExitCode code = ExitCodePrecedence.Resolve(outcome);
 
         // The single sentence names every category of incomplete success, not only the
         // one the exit code carries. A sentence listing just the loudest category is
         // true and still leaves a false impression of how much was examined.
-        Console.Error.WriteLine(Messages.Render(Messages.ScenarioProvedNothing));
+        //
+        // 🔴 TWO SENTENCES SINCE 2026-09-01, because the first one stopped being true for
+        // every run. "No fault was injected" was a safe thing to say while nothing could
+        // inject one - now a run can arm a fault that really bites somebody's application,
+        // and telling that run it proved nothing would be the tool understating its own
+        // evidence.
+        Console.Error.WriteLine(Messages.Render(hold.FaultTookEffect
+            ? Messages.FaultReachedTheApplication
+            : Messages.ScenarioProvedNothing));
 
-        WriteMachineReport(outcome, code);
+        WriteMachineReport(outcome, code, launch, hold);
 
         return (int)code;
     }
@@ -377,28 +445,232 @@ internal static class Program
         return (int)ExitCode.Ok;
     }
 
+    /// <summary>What the run learned about starting the application under test.</summary>
+    /// <remarks>
+    /// Four states rather than a boolean and a number, for the reason architecture 14c
+    /// gives: "was not asked for", "was refused", "could not start" and "ran and ended
+    /// with 3" are four different things a report has to keep apart. A boolean pair would
+    /// let a run that never asked look like a run that asked and got nothing.
+    /// </remarks>
+    private readonly record struct LaunchStep(
+        bool Requested, bool Performed, int? ApplicationExitCode, ExitCode? Stop)
+    {
+        /// <summary>Nobody named a profile, so nothing about launching arises.</summary>
+        public static LaunchStep NotRequested => new(false, false, null, null);
+
+        /// <summary>Asked for, and the run has to end here instead.</summary>
+        public static LaunchStep StoppedAt(ExitCode code) => new(true, false, null, code);
+
+        /// <summary>The application started and ended with its own code.</summary>
+        public static LaunchStep Ran(int applicationExitCode) =>
+            new(true, true, applicationExitCode, null);
+    }
+
+    /// <summary>What the run did with a device while the application was alive.</summary>
+    /// <remarks>
+    /// Every number in here is read BEFORE the release, and that ordering is a measured
+    /// lesson rather than a preference: releasing tears the target down, after which the
+    /// counters answer zero - which is the same answer as "the application never touched
+    /// the device". The one thing a report must never confuse with the other.
+    /// </remarks>
+    private readonly record struct DeviceHold(
+        bool Requested,
+        string DeviceId,
+        bool Created,
+        string? FaultName,
+        bool FaultArmed,
+        bool FaultTookEffect,
+        int RefusedOperations,
+        int ServedOperations,
+        long AlteredBytes,
+        bool Released)
+    {
+        /// <summary>No device was asked for, so none was created and none is owed.</summary>
+        public static DeviceHold None =>
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false);
+    }
+
+    /// <summary>A profile that may be started, or the code to end the run with.</summary>
+    private readonly record struct LaunchPlan(LaunchProfile? Profile, ExitCode? Stop);
+
     /// <summary>
-    /// Reads the launch profile the user named and shows what it would run.
+    /// Creates the device the scenario describes, holds it while the application runs,
+    /// and releases it.
     /// </summary>
     /// <remarks>
-    /// 🔴 SHOWN BEFORE ANYTHING ELSE HAPPENS TO IT, which is the ordering ADR-30 fixed:
-    /// the display exists before the execution, for the same reason masking exists
-    /// before the generator it protects. Building it afterwards would leave a version in
-    /// which a command can be started without having been shown.
+    /// 🔴 THE DEVICE LIVES EXACTLY AS LONG AS THE APPLICATION, which is the whole shape
+    /// of this command and the reason the two are in one function. A device created and
+    /// released around nothing tests nothing, and a device left attached after the
+    /// application has gone is the tool breaking its own first rule with an artifact
+    /// rather than with a sentence.
     ///
-    /// ⚠️ THIS VERSION STARTS NOTHING, and says so rather than implying it. The consent
-    /// gate that will stand between the profile and a process lives in the core already
-    /// and is exercised there - it is deliberately NOT wired here, because a gate that
-    /// refused a launch this version would never perform would be reporting a decision
-    /// nobody faced.
+    /// 🔴 THERE IS NO EARLY RETURN BETWEEN CREATION AND RELEASE, and that is enforced by
+    /// the shape rather than by remembering. Everything that can go wrong after the
+    /// device exists - the layout, the fault, the application - is carried in a value
+    /// and answered after the release, because a return in the middle would leave
+    /// somebody's machine holding an iSCSI session that nothing will come back for.
     ///
-    /// The profile goes through the same intake as a scenario. It is a local file and
-    /// the trust model is one person's own machine, but ADR-30 settled that local is not
-    /// trusted: this tool runs elevated, and any unprivileged process on the machine can
-    /// write a file.
+    /// Consent was settled before this was called. A refused launch therefore costs
+    /// nothing: no device is created, no session is opened, and there is nothing to
+    /// clean up after a person has said no.
     /// </remarks>
-    /// <returns>An exit code when the run must stop, or null when it may carry on.</returns>
-    private static ExitCode? ShowLaunchProfile(string path)
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static (DeviceHold Hold, LaunchStep Launch) HoldADeviceAndRun(
+        LaunchProfile profile, DeviceProperties device, IReadOnlyList<TimelineStep> timeline)
+    {
+        // Refused before anything is started, and it names every missing property at
+        // once rather than one per run.
+        if (device.MissingForCreation.Count > 0)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                AdapterMessageKeys.PropertiesMissingForCreation,
+                string.Join(", ", device.MissingForCreation)));
+            return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Data));
+        }
+
+        var runId = new RunId(Guid.NewGuid());
+        using var executor = new IscsiDeviceExecutor();
+
+        CreateOutcome created = executor.Create(device);
+
+        foreach (string leftover in created.LeftoverMessageKeys)
+        {
+            Console.Error.WriteLine(Messages.Render(leftover));
+        }
+
+        if (!created.Succeeded)
+        {
+            Console.Error.WriteLine(Messages.Render(created.MessageKey ?? string.Empty));
+
+            if (!string.IsNullOrWhiteSpace(executor.InitiatorTranscript))
+            {
+                Console.Error.WriteLine(executor.InitiatorTranscript);
+            }
+
+            return (DeviceHold.None, LaunchStep.StoppedAt(created.ExitCode));
+        }
+
+        // The claim is minted HERE, from what the system reported, and the guard is built
+        // around it. Everything below this line is checked against it.
+        var claim = new DeviceClaim(runId, created.Device);
+        var guarded = new GuardedDeviceExecutor(executor, runId, [claim]);
+
+        WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
+
+        // The first step the timeline can actually carry. Steps that cannot run were
+        // already named one by one, above, with a reason each.
+        TimelineStep? carriable = timeline.FirstOrDefault(step => step.IsCarriable);
+
+        bool armed = false;
+
+        if (cleared.Succeeded && carriable is { } step)
+        {
+            InjectOutcome injected = guarded.InjectFault(created.Device, step.Kind);
+            armed = injected.Armed;
+
+            if (!armed)
+            {
+                Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
+            }
+        }
+
+        // 🔴 THE DEVICE IS NOW ALIVE AND ARMED. From here to the release, nothing returns.
+        LaunchStep launch;
+
+        if (cleared.Succeeded)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.DeviceHeldForApplication, created.Device.Value));
+
+            launch = StartTheApplication(profile);
+        }
+        else
+        {
+            Console.Error.WriteLine(Messages.Render(cleared.MessageKey ?? string.Empty));
+            launch = LaunchStep.StoppedAt(cleared.ExitCode);
+        }
+
+        // 🔴 READ BEFORE THE RELEASE. Afterwards there is no target left to ask and every
+        // one of these answers zero, which reads as an application that never came near
+        // the device.
+        int refused = guarded.RefusedOperations;
+        int served = guarded.ServedOperations;
+        long altered = guarded.AlteredBytes;
+
+        ReleaseOutcome released = guarded.Release(created.Device);
+
+        foreach (string residue in released.ResidueMessageKeys)
+        {
+            Console.Error.WriteLine(Messages.Render(residue));
+        }
+
+        // 🔴 WHICH EVIDENCE COUNTS DEPENDS ON THE FAULT, and asking only about refusals
+        // here would be the defect FaultBehaviour was created to fix, one level up:
+        // silent-corruption refuses nothing by definition, so a run watching refusals
+        // would report the most thorough corruption imaginable as a fault that never
+        // fired. The core answers the question, this only reports the answer.
+        bool tookEffect = armed
+            && carriable is { } fired
+            && FaultBehaviour.TookEffect(fired.Kind, refused, altered);
+
+        var hold = new DeviceHold(
+            Requested: true,
+            created.Device.Value,
+            Created: true,
+            carriable?.FaultName,
+            armed,
+            tookEffect,
+            refused,
+            served,
+            altered,
+            released.Succeeded);
+
+        if (!released.Succeeded)
+        {
+            // A release that did not release ends the run as a failure, and it wins over
+            // whatever the application did. Reporting a successful run here would be the
+            // tool leaving a device on somebody's machine and saying it did not.
+            return (hold, LaunchStep.StoppedAt(released.ExitCode));
+        }
+
+        Console.Error.WriteLine(Messages.Render(Messages.DeviceCreatedAndReleased));
+
+        // Said only when the device really was served nothing. It is the difference
+        // between "the fault did not bite" and "the application never opened this
+        // device", and those two send a person to opposite repairs.
+        if (served == 0)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.DeviceNeverUsedByApplication));
+        }
+
+        return (hold, launch);
+    }
+
+    /// <summary>
+    /// Reads the launch profile the user named, shows it, and asks whether it may run.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THREE STEPS IN ONE FUNCTION AND THE ORDER IS THE POINT: show the command in
+    /// three forms, settle consent, only then start. ADR-30 fixed that ordering for the
+    /// same reason K7 puts masking before the generator it protects, and keeping the
+    /// three in one place is what stops a fourth way of starting something appearing
+    /// beside them later.
+    ///
+    /// ⚠️ THE PROFILE IS ONLY EVER READ BECAUSE THE USER NAMED IT (ADR-31). Nothing here
+    /// looks beside the scenario, and nothing reads consent out of the profile: an
+    /// artifact that could carry its own permission would be consenting on behalf of the
+    /// person it was downloaded by.
+    ///
+    /// The profile goes through the same intake as a scenario. It is a local file and the
+    /// trust model is one person's own machine, but ADR-30 settled that local is not
+    /// trusted: this tool runs elevated, and any unprivileged process can write a file.
+    ///
+    /// 🔴 IT STOPS AT CONSENT AND STARTS NOTHING, and the split is the reason a refusal
+    /// costs nothing. Everything expensive and everything that touches the machine -
+    /// creating a device, opening an iSCSI session, arming a fault - happens after this
+    /// returns, so a person who says no leaves a machine in the state they found it.
+    /// </remarks>
+    private static LaunchPlan PrepareLaunch(string path, bool consentGivenInAdvance)
     {
         ScenarioLoadResult loaded = LaunchProfileFile.Load(path);
 
@@ -408,9 +680,9 @@ internal static class Program
             // saying "scenario file not found" about a launch profile sends the reader
             // to the wrong file, and they would go.
             Console.Error.WriteLine(Messages.Render(Messages.LaunchProfileNotUsable, path));
-            return loaded.Failure == ScenarioLoadFailure.Refused
+            return new LaunchPlan(null, loaded.Failure == ScenarioLoadFailure.Refused
                 ? ExitCode.InputRefused
-                : ExitCode.Config;
+                : ExitCode.Config);
         }
 
         LaunchProfile profile = LaunchProfileReading.From(document);
@@ -418,9 +690,55 @@ internal static class Program
         if (!profile.CanStartAnything)
         {
             Console.Error.WriteLine(Messages.Render(Messages.LaunchProfileIncomplete, path));
-            return ExitCode.Config;
+            return new LaunchPlan(null, ExitCode.Config);
         }
 
+        ShowTheCommand(profile);
+
+        return Agreed(consentGivenInAdvance)
+            ? new LaunchPlan(profile, null)
+            : new LaunchPlan(null, ExitCode.LaunchRefused);
+    }
+
+    /// <summary>Starts the application and waits for it, reporting how it ended.</summary>
+    /// <remarks>
+    /// Called only once the command has been shown and consent settled, and only once
+    /// the device it is meant to exercise exists. Nothing here asks permission - a second
+    /// copy of that decision, in the one place no test can reach without starting a
+    /// program, is exactly how a gate stops being one.
+    /// </remarks>
+    private static LaunchStep StartTheApplication(LaunchProfile profile)
+    {
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchStarting));
+
+        // The launcher writes the application's own output to the DIAGNOSTIC channel.
+        // Letting it inherit ours would put a child process's words in the middle of the
+        // machine report, and the report is what somebody's pipeline parses.
+        IApplicationLauncher launcher = new ProcessLauncher(Console.Error);
+        LaunchOutcome outcome = launcher.StartAndWait(profile);
+
+        if (!outcome.Started || outcome.ApplicationExitCode is not { } applicationCode)
+        {
+            Console.Error.WriteLine(Messages.Render(outcome.MessageKey ?? string.Empty));
+
+            // Evidence after the sentence, never instead of it. "Cannot find the file"
+            // and "access is denied" send a person to two different repairs, and only
+            // the system knows which one happened.
+            if (outcome.Detail.Length > 0)
+            {
+                Console.Error.WriteLine(outcome.Detail);
+            }
+
+            return LaunchStep.StoppedAt(outcome.FailureExitCode);
+        }
+
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchApplicationEnded, applicationCode));
+        return LaunchStep.Ran(applicationCode);
+    }
+
+    /// <summary>Shows the command in three forms before anything is done with it.</summary>
+    private static void ShowTheCommand(LaunchProfile profile)
+    {
         VerbatimDisplay.ThreeForms forms = VerbatimDisplay.Of(profile.CommandForDisplay);
 
         Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandHeading));
@@ -434,10 +752,68 @@ internal static class Program
             // lines. Somebody scanning output is exactly who this is aimed at.
             Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandLooksHostile));
         }
-
-        Console.Error.WriteLine(Messages.Render(Messages.LaunchNotPerformedByThisVersion));
-        return null;
     }
+
+    /// <summary>Whether this run may start the program it has just shown.</summary>
+    /// <remarks>
+    /// The DECISION is in the core and tested there. What is here is the only part that
+    /// belongs to a surface: putting the question to somebody and reading what they typed.
+    ///
+    /// 🔴 THE SWITCH THROWS RATHER THAN FALLING THROUGH. A decision added later and given
+    /// no branch would otherwise take the quietest possible route - the default - and the
+    /// default here would be either starting a program nobody agreed to or refusing one
+    /// somebody did. Both are worse than a crash.
+    /// </remarks>
+    private static bool Agreed(bool consentGivenInAdvance)
+    {
+        LaunchConsent.Decision decision = LaunchConsent.For(
+            profileGiven: true,
+            canAskAPerson: SomebodyCanBeAsked(),
+            consentGivenInAdvance);
+
+        switch (decision)
+        {
+            case LaunchConsent.Decision.AlreadyConsented:
+                return true;
+
+            case LaunchConsent.Decision.AskThePerson:
+                // Write rather than WriteLine: the answer is typed on the same line as
+                // the question, which is what a person expects of a prompt.
+                Console.Error.Write(Messages.Render(Messages.LaunchConsentQuestion));
+
+                if (LaunchAnswer.MeansYes(Console.ReadLine()))
+                {
+                    return true;
+                }
+
+                Console.Error.WriteLine(Messages.Render(Messages.LaunchDeclined));
+                return false;
+
+            case LaunchConsent.Decision.Refused:
+                Console.Error.WriteLine(Messages.Render(Messages.LaunchRefusedNobodyToAsk));
+                return false;
+
+            case LaunchConsent.Decision.NothingToLaunch:
+            default:
+                throw new InvalidOperationException(
+                    $"No branch for launch decision {decision} at the point where a "
+                    + "profile has already been read.");
+        }
+    }
+
+    /// <summary>Whether there is a person here who could answer a question.</summary>
+    /// <remarks>
+    /// 🔴 MEASURED FROM THE CHANNELS, NEVER FROM Environment.UserInteractive. That
+    /// property is true in a redirected pipeline as well, so anything relying on it would
+    /// print a question nobody can see and then read end of input - which LaunchAnswer
+    /// correctly treats as no, but only after having hung a build waiting for it.
+    ///
+    /// Both channels, and the diagnostic one is not a courtesy: a session where the
+    /// question cannot be SEEN is a session where consent cannot be given, even if
+    /// something could still be typed into it.
+    /// </remarks>
+    private static bool SomebodyCanBeAsked() =>
+        !Console.IsInputRedirected && !Console.IsErrorRedirected;
 
     /// <summary>Names, step by step, why nothing on the timeline could run.</summary>
     /// <remarks>
@@ -946,7 +1322,8 @@ internal static class Program
     /// </summary>
     private const int VerdictRuleCount = 9;
 
-    private static void WriteMachineReport(RunOutcome outcome, ExitCode code)
+    private static void WriteMachineReport(
+        RunOutcome outcome, ExitCode code, LaunchStep launch, DeviceHold hold)
     {
         // Hand written rather than serialized. The report format is a public contract
         // with its own schema version, and it does not exist yet - inventing one here
@@ -958,6 +1335,40 @@ internal static class Program
         Console.Out.WriteLine($"  \"rulesPassed\": {outcome.RulesPassed},");
         Console.Out.WriteLine($"  \"assertionsFailed\": {outcome.AssertionsFailed},");
         Console.Out.WriteLine($"  \"rulesBlocked\": {outcome.RulesBlocked},");
+
+        // 🔴 ASKED FOR AND PERFORMED ARE TWO FIELDS BECAUSE THEY ARE TWO CLAIMS, exactly
+        // as with a fault. A run that never asked to start anything and a run whose
+        // launch was refused are the same picture through one boolean, and they call for
+        // opposite responses from whoever reads the report.
+        Console.Out.WriteLine($"  \"launchRequested\": {Lower(launch.Requested)},");
+        Console.Out.WriteLine($"  \"launchPerformed\": {Lower(launch.Performed)},");
+
+        // 🔴 THE APPLICATION'S CODE, NOT OURS, and null when nothing ran. Zero here for
+        // a launch that never happened would read as an application that finished
+        // cleanly, which is the one wrong answer a pipeline acts on without hesitating.
+        Console.Out.WriteLine($"  \"applicationExitCode\": {Number(launch.ApplicationExitCode)},");
+
+        Console.Out.WriteLine($"  \"deviceHeld\": {Lower(hold.Created)},");
+        Console.Out.WriteLine($"  \"deviceId\": {Quoted(hold.Created ? hold.DeviceId : null)},");
+
+        // 🔴 FOUR SEPARATE CLAIMS AND NOT ONE, exactly as on the create path: asked for
+        // is not armed, armed is not proven, and neither of them says whether the
+        // application ever went near the device.
+        Console.Out.WriteLine($"  \"faultRequested\": {Quoted(hold.FaultName)},");
+        Console.Out.WriteLine($"  \"faultArmed\": {Lower(hold.FaultArmed)},");
+        Console.Out.WriteLine($"  \"faultTookEffect\": {Lower(hold.FaultTookEffect)},");
+        Console.Out.WriteLine($"  \"faultRefusedOperations\": {hold.RefusedOperations},");
+        Console.Out.WriteLine($"  \"faultAlteredBytes\": {hold.AlteredBytes},");
+
+        // 🔴 THE NUMBER THAT SEPARATES TWO FINDINGS NOTHING ELSE CAN. Zero refusals on a
+        // device the application never opened is not the same as zero refusals on a
+        // device it wrote to all run, and the repairs point in opposite directions.
+        Console.Out.WriteLine($"  \"deviceServedOperations\": {hold.ServedOperations},");
+
+        // Taken from the outcome, never written as a constant. On the create path this
+        // line once said true unconditionally while the device was still attached.
+        Console.Out.WriteLine($"  \"released\": {Lower(hold.Released)},");
+
         Console.Out.WriteLine($"  \"anythingUnexamined\": {outcome.AnythingUnexamined.ToString().ToLowerInvariant()}");
         Console.Out.WriteLine("}");
     }

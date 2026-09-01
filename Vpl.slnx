@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Vpl.Adapters.Iscsi/Vpl.Adapters.Iscsi.csproj" />
+    <Project Path="src/Vpl.Adapters.Launch/Vpl.Adapters.Launch.csproj" />
     <Project Path="src/Vpl.Adapters.Storage/Vpl.Adapters.Storage.csproj" />
     <Project Path="src/Vpl.Cli/Vpl.Cli.csproj" />
     <Project Path="src/Vpl.Core/Vpl.Core.csproj" />
@@ -8,6 +9,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Vpl.Adapters.Iscsi.Tests/Vpl.Adapters.Iscsi.Tests.csproj" />
+    <Project Path="tests/Vpl.Adapters.Launch.Tests/Vpl.Adapters.Launch.Tests.csproj" />
     <Project Path="tests/Vpl.Adapters.Storage.Tests/Vpl.Adapters.Storage.Tests.csproj" />
     <Project Path="tests/Vpl.Cli.Tests/Vpl.Cli.Tests.csproj" />
     <Project Path="tests/Vpl.Core.Tests/Vpl.Core.Tests.csproj" />

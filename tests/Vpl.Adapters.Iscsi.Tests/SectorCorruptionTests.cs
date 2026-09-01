@@ -93,12 +93,58 @@ public sealed class SectorCorruptionTests
         // away from where the report says it is.
         var buffer = new byte[1024];
 
-        SectorCorruption.Apply(
+        long altered = SectorCorruption.Apply(
             buffer, requestOffset: 0, corruptionOffset: 512, corruptionLength: 1024);
 
         Assert.Equal(0x00, buffer[511]);
         Assert.Equal(0xFF, buffer[512]);
         Assert.Equal(0xFF, buffer[1023]);
+
+        // Half the buffer, counted rather than assumed. The count is what a run reports
+        // as evidence that the corruption was actually SERVED, so it has to follow the
+        // overlap and not the armed length.
+        Assert.Equal(512, altered);
+    }
+
+    /// <summary>
+    /// 🔴 The count answers zero for every request that misses, and never a negative.
+    /// </summary>
+    /// <remarks>
+    /// It became evidence the moment the application under test started driving the
+    /// device instead of our own probe: the armed range says what WOULD be corrupted,
+    /// and a range nobody reads corrupts nothing. A run inferring the number from the
+    /// range would report a fault as proven on a device the application never opened.
+    ///
+    /// Both misses are here on purpose. Ending before the range and starting after it
+    /// take opposite branches of the arithmetic, and the one that ends before is where a
+    /// raw subtraction would hand back a negative number - which any caller adding it up
+    /// would read as corruption undone.
+    /// </remarks>
+    [Fact]
+    public void ARequestThatMissesTheRangeAltersNothingAndSaysSo()
+    {
+        var buffer = new byte[512];
+
+        long endsBefore = SectorCorruption.Apply(
+            buffer, requestOffset: 0, corruptionOffset: 8192, corruptionLength: 512);
+
+        long startsAfter = SectorCorruption.Apply(
+            buffer, requestOffset: 8192, corruptionOffset: 0, corruptionLength: 512);
+
+        Assert.Equal(0, endsBefore);
+        Assert.Equal(0, startsAfter);
+    }
+
+    /// <summary>A request wholly inside the range has every one of its bytes counted.</summary>
+    [Fact]
+    public void ARequestWhollyInsideTheRangeCountsAllOfItsBytes()
+    {
+        var buffer = new byte[512];
+
+        long altered = SectorCorruption.Apply(
+            buffer, requestOffset: 1024, corruptionOffset: 0, corruptionLength: 4096);
+
+        Assert.Equal(buffer.Length, altered);
     }
 
     [Fact]

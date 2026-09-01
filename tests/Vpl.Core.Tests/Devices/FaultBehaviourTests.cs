@@ -73,4 +73,56 @@ public sealed class FaultBehaviourTests
         Assert.False(FaultBehaviour.RefusesWrites(FaultKind.None));
         Assert.False(FaultBehaviour.AltersContentOnRead(FaultKind.None));
     }
+
+    /// <summary>write-error is proven by operations refused and by nothing else.</summary>
+    [Fact]
+    public void WriteErrorIsProvenByRefusedOperations()
+    {
+        Assert.True(FaultBehaviour.TookEffect(FaultKind.WriteError, 1, alteredBytes: 0));
+        Assert.False(FaultBehaviour.TookEffect(FaultKind.WriteError, 0, alteredBytes: 0));
+    }
+
+    /// <summary>silent-corruption is proven by bytes altered and by nothing else.</summary>
+    [Fact]
+    public void SilentCorruptionIsProvenByAlteredBytes()
+    {
+        Assert.True(FaultBehaviour.TookEffect(FaultKind.SilentCorruption, 0, alteredBytes: 512));
+        Assert.False(FaultBehaviour.TookEffect(FaultKind.SilentCorruption, 0, alteredBytes: 0));
+    }
+
+    /// <summary>
+    /// 🔴 EACH FAULT IS JUDGED BY ITS OWN EVIDENCE AND NEVER BY THE OTHER'S.
+    /// </summary>
+    /// <remarks>
+    /// This is the pair that makes the two tests above mean something, and it is the
+    /// exact defect this whole type was created for, one level up. A run asking only
+    /// "did anything get refused" would report the most thorough corruption imaginable
+    /// as a fault that never fired, because silent-corruption refuses nothing by
+    /// definition - and a run asking only "were bytes altered" would call write-error
+    /// dead while the application was being refused on every write.
+    ///
+    /// Both directions are asserted with the OTHER fault's evidence set high, so a
+    /// predicate that had quietly collapsed into "either counter is non zero" fails
+    /// here while passing everything above.
+    /// </remarks>
+    [Fact]
+    public void TheOtherFaultsEvidenceNeverCountsForThisOne()
+    {
+        Assert.False(
+            FaultBehaviour.TookEffect(FaultKind.WriteError, 0, alteredBytes: 4096),
+            "write-error was called proven by altered bytes, which it never produces.");
+
+        Assert.False(
+            FaultBehaviour.TookEffect(FaultKind.SilentCorruption, 7, alteredBytes: 0),
+            "silent-corruption was called proven by refusals, which it never produces.");
+    }
+
+    /// <summary>A fault that was never armed took no effect, whatever the counters say.</summary>
+    /// <remarks>
+    /// Answered rather than thrown. A run whose fault this version cannot carry has to
+    /// end with a true statement about it, and "nothing took effect" is true.
+    /// </remarks>
+    [Fact]
+    public void AFaultThisVersionCannotCarryTookNoEffect() =>
+        Assert.False(FaultBehaviour.TookEffect(FaultKind.None, 9, alteredBytes: 9));
 }

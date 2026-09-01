@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+
+       THE ONLY UNIT ON THE SCENARIO PATH THAT MAY START A PROCESS, and it exists as
+       a separate project for exactly that reason. ExecutionBoundaryTests reads the
+       assemblies each unit actually references and refuses System.Diagnostics.Process
+       in the core, the scenario reader and the command line - so a launch has nowhere
+       to live except behind a port, in a unit of its own that a reviewer can read in
+       one sitting.
+
+       No package reference. Starting a process needs nothing beyond the runtime, and
+       a dependency here would be a dependency inside the execution boundary. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

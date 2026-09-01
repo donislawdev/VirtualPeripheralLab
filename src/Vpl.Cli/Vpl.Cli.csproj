@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
     <ProjectReference Include="..\Vpl.Adapters.Storage\Vpl.Adapters.Storage.csproj" />
     <ProjectReference Include="..\Vpl.Adapters.Iscsi\Vpl.Adapters.Iscsi.csproj" />
+    <ProjectReference Include="..\Vpl.Adapters.Launch\Vpl.Adapters.Launch.csproj" />
   </ItemGroup>
 
 </Project>

@@ -92,6 +92,33 @@ public interface IDeviceExecutor
     /// </remarks>
     int RefusedOperations { get; }
 
+    /// <summary>How many operations the device has actually served on the medium.</summary>
+    /// <remarks>
+    /// 🔴 IT ANSWERS A QUESTION NOTHING ELSE CAN: did the application touch this device at
+    /// all. Without it, "the fault refused nothing" covers two findings that call for
+    /// opposite repairs - a fault that failed to bite, and an application that never went
+    /// near the device because it was pointed somewhere else. Reporting those as one
+    /// sentence would send somebody hunting through our injection code for a mistake in
+    /// their own configuration.
+    ///
+    /// Operations the fault REFUSED are not counted here. They never reached the medium,
+    /// and counting an attempt as service would make the two numbers overlap in a way no
+    /// reader could unpick.
+    /// </remarks>
+    int ServedOperations { get; }
+
+    /// <summary>How many bytes an armed fault has actually altered on the way out.</summary>
+    /// <remarks>
+    /// The evidence for a fault that refuses nothing. silent-corruption succeeds at every
+    /// operation by definition, so a run watching only refusals would report the most
+    /// thorough corruption imaginable as a fault that never fired.
+    ///
+    /// Counted where the alteration happens rather than inferred from the armed range: an
+    /// armed range the application never reads alters nothing, and a run has to be able
+    /// to tell that apart from one where the corruption was served.
+    /// </remarks>
+    long AlteredBytes { get; }
+
     /// <summary>Tears down a device this run created.</summary>
     /// <remarks>
     /// GUARDED, and the reason is not symmetry with writing. Releasing a target we did
