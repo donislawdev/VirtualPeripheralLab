@@ -52,6 +52,25 @@ public sealed record DeviceProperties
     public string? VolumeLabel { get; init; }
 
     /// <summary>
+    /// The drive letter the scenario asked for, or null when it did not mention one.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 NULLABLE ON TOP OF A TYPE THAT ALREADY HAS A "NONE", and the two are not the
+    /// same thing to a reader. Null means the scenario said nothing and the preview
+    /// prints null, exactly as it does for every other unstated property. None means the
+    /// author wrote "none" on purpose. Both end in a device with no letter - what differs
+    /// is what the report can honestly say the scenario asked for.
+    /// </remarks>
+    public RequestedDriveLetter? DriveLetter { get; init; }
+
+    /// <summary>Whether this device is meant to end up with a drive letter.</summary>
+    /// <remarks>
+    /// Absence of the field means none, which is why this reads through a null. The
+    /// decision and its price are recorded at RequestedDriveLetter.
+    /// </remarks>
+    public bool WantsADriveLetter => DriveLetter?.WantsOne == true;
+
+    /// <summary>
     /// Capacity the device REPORTS, when the scenario asks for one different from the
     /// real capacity. Absent means the device reports what it has.
     /// </summary>
@@ -142,9 +161,14 @@ public sealed record DeviceProperties
     /// fixed disk when the whole product is about removable media, or a sector size
     /// that misaligns every write.
     ///
-    /// The file system is deliberately NOT in this list. Nothing in this slice creates
-    /// one, so its absence blocks nothing - and its PRESENCE is reported as ignored
-    /// rather than silently skipped, which is inviolable rule 1.
+    /// The file system is deliberately NOT in this list, and the reason CHANGED on
+    /// 2026-08-23 while the answer stayed the same. It used to be that nothing created
+    /// one. Now creation does, and its absence still blocks nothing because ADR-27
+    /// settled that a scenario saying nothing about a file system gets an unformatted
+    /// device - which is a legal device rather than an incomplete request.
+    ///
+    /// The drive letter is absent from this list for the same reason: saying nothing
+    /// means no letter, and a device with no letter is a device.
     /// </remarks>
     public IReadOnlyList<string> MissingForCreation
     {

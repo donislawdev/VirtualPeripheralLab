@@ -24,6 +24,8 @@ public static class DeviceSection
     private const string FileSystemField = "fileSystem";
     private const string RemovableField = "removable";
     private const string VolumeLabelField = "volumeLabel";
+    private const string DriveLetterField = "driveLetter";
+    private const string MountPathField = "mountPath";
 
     /// <summary>The closed vocabulary from the format contract.</summary>
     private static readonly string[] KnownFileSystems =
@@ -99,6 +101,29 @@ public static class DeviceSection
             removable = parsed;
         }
 
+        RequestedDriveLetter? driveLetter = null;
+        string? driveLetterText = Scalar(device, DriveLetterField);
+        if (driveLetterText is not null)
+        {
+            driveLetter = RequestedDriveLetter.TryParse(driveLetterText);
+            if (driveLetter is null)
+            {
+                return DeviceReadResult.Rejected(DriveLetterField, driveLetterText);
+            }
+        }
+
+        // 🔴 REFUSED RATHER THAN IGNORED, and it is the sibling of the field above in the
+        // format: a mount path is what you ask for INSTEAD of a letter. This version
+        // delivers the letter and not the folder, so a scenario asking for a folder has
+        // to be told - given a letter instead, or given nothing, it would be answered
+        // with a device that is not the one it described.
+        string? mountPath = Scalar(device, MountPathField);
+        if (mountPath is not null)
+        {
+            return DeviceReadResult.NotDeliveredYet(
+                MountPathField, mountPath, DeviceRefusalKeys.MountPathNotDelivered);
+        }
+
         return DeviceReadResult.Accepted(new DeviceProperties
         {
             SizeBytes = sizeBytes,
@@ -107,6 +132,7 @@ public static class DeviceSection
             FileSystem = fileSystem,
             Removable = removable,
             VolumeLabel = Scalar(device, VolumeLabelField),
+            DriveLetter = driveLetter,
         });
     }
 
@@ -147,6 +173,16 @@ public static class DeviceSection
         Find(map, name) is DocumentScalar scalar ? scalar.Value : null;
 }
 
+/// <summary>Translation keys for refusals that are about the tool, not the file.</summary>
+/// <remarks>
+/// Named in the core beside the decision that produces them, in the same shape as the
+/// timeline's refusal keys. The core says WHICH sentence, a surface says what it says.
+/// </remarks>
+public static class DeviceRefusalKeys
+{
+    public const string MountPathNotDelivered = "error.device.mountPathNotDelivered";
+}
+
 /// <summary>What reading the device block produced.</summary>
 /// <remarks>
 /// Three outcomes and not two. A scenario without a device block is not the same
@@ -169,6 +205,18 @@ public sealed record DeviceReadResult
     /// <summary>The value that was refused, kept so the message can quote it.</summary>
     public string? OffendingValue { get; private init; }
 
+    /// <summary>
+    /// Which sentence explains this refusal, or null for the ordinary one.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A REFUSAL CAN MEAN TWO DIFFERENT THINGS AND THEY SEND A READER TO OPPOSITE
+    /// PLACES. "This value is not one I understand" says look at what you wrote. "This
+    /// field is part of the contract and this version does not deliver it" says the
+    /// file is fine and the tool is behind. Answering the second with the first would
+    /// send somebody hunting for a typo in a line they wrote correctly.
+    /// </remarks>
+    public string? RefusalMessageKey { get; private init; }
+
     public bool IsAccepted => Properties is not null;
 
     public static DeviceReadResult Accepted(DeviceProperties properties) =>
@@ -178,4 +226,16 @@ public sealed record DeviceReadResult
 
     public static DeviceReadResult Rejected(string field, string? value) =>
         new() { OffendingField = field, OffendingValue = value };
+
+    /// <summary>
+    /// The field is understood, belongs to the contract, and is not delivered yet.
+    /// </summary>
+    /// <remarks>
+    /// Refused rather than ignored, which is the harder of the two and the right one.
+    /// A scenario asking to mount a device in a folder, quietly given a device with no
+    /// folder, would send its author to look for their own mistake - and every run of
+    /// it would report a success that answered a different question.
+    /// </remarks>
+    public static DeviceReadResult NotDeliveredYet(string field, string? value, string messageKey) =>
+        new() { OffendingField = field, OffendingValue = value, RefusalMessageKey = messageKey };
 }

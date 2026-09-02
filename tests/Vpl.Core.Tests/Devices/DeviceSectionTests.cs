@@ -170,4 +170,113 @@ public sealed class DeviceSectionTests
         // has not seen breaks every future extension of the format.
         Assert.True(result.IsAccepted);
     }
+
+    /// <summary>
+    /// 🔴 A scenario that says nothing about a drive letter asks for none.
+    /// </summary>
+    /// <remarks>
+    /// Decided 2026-09-01 on the same principle as ADR-27: a default here would be this
+    /// tool doing something VISIBLE on somebody else's machine without being asked, and
+    /// a letter appearing is not a quiet act.
+    ///
+    /// The property stays null rather than being filled in with none, because a preview
+    /// that printed "none" for both would stop being able to say what the scenario
+    /// actually asked for.
+    /// </remarks>
+    [Fact]
+    public void OmittedDriveLetter_MeansNoLetterAndIsNotFilledIn()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(DocumentField.Of("sizeBytes", "1000")));
+
+        Assert.Null(result.Properties!.DriveLetter);
+        Assert.False(result.Properties!.WantsADriveLetter);
+    }
+
+    [Theory]
+    [InlineData("auto", DriveLetterKind.Auto)]
+    [InlineData("none", DriveLetterKind.None)]
+    [InlineData("E", DriveLetterKind.Specific)]
+    public void DriveLetterFromTheContract_IsCarriedAsAsked(string written, DriveLetterKind kind)
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1000"),
+            DocumentField.Of("driveLetter", written)));
+
+        Assert.True(result.IsAccepted);
+        Assert.Equal(kind, result.Properties!.DriveLetter!.Value.Kind);
+    }
+
+    /// <summary>An explicit none is a request, and the record can say so.</summary>
+    [Fact]
+    public void ExplicitNone_IsDistinguishableFromSayingNothing()
+    {
+        DeviceReadResult said = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1000"),
+            DocumentField.Of("driveLetter", "none")));
+
+        DeviceReadResult silent = DeviceSection.Read(Scenario(DocumentField.Of("sizeBytes", "1000")));
+
+        // Same device in the end, different accounts of what was asked for.
+        Assert.NotNull(said.Properties!.DriveLetter);
+        Assert.Null(silent.Properties!.DriveLetter);
+        Assert.False(said.Properties!.WantsADriveLetter);
+        Assert.False(silent.Properties!.WantsADriveLetter);
+    }
+
+    [Theory]
+    [InlineData("e")]
+    [InlineData("E:")]
+    [InlineData("EE")]
+    [InlineData("4")]
+    public void DriveLetterOutsideTheContract_IsRefusedRatherThanGuessed(string written)
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1000"),
+            DocumentField.Of("driveLetter", written)));
+
+        Assert.False(result.IsAccepted);
+        Assert.Equal("driveLetter", result.OffendingField);
+        Assert.Equal(written, result.OffendingValue);
+
+        // The ordinary refusal, which tells a person to look at what they wrote.
+        Assert.Null(result.RefusalMessageKey);
+    }
+
+    /// <summary>
+    /// 🔴 A mount path is refused, and refused with a DIFFERENT sentence.
+    /// </summary>
+    /// <remarks>
+    /// It is the sibling of the drive letter in the format - the thing you ask for
+    /// instead of one - and this version does not deliver it. Ignored, it would hand
+    /// back a device that is not the one the scenario described, and every run would
+    /// report success about a different question. Refused with the ordinary "I do not
+    /// understand this value" sentence, it would send its author hunting for a typo in
+    /// a line they wrote correctly.
+    /// </remarks>
+    [Fact]
+    public void MountPath_IsRefusedAsNotDeliveredRatherThanAsNotUnderstood()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1000"),
+            DocumentField.Of("mountPath", "C:\\mount\\here")));
+
+        Assert.False(result.IsAccepted);
+        Assert.Equal("mountPath", result.OffendingField);
+        Assert.Equal(DeviceRefusalKeys.MountPathNotDelivered, result.RefusalMessageKey);
+    }
+
+    [Fact]
+    public void MountPathBesideADriveLetter_IsStillRefused()
+    {
+        // The format offers them as alternatives, so asking for both is asking for two
+        // different devices. Refusing on the undelivered one is enough and says the
+        // more useful of the two things.
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1000"),
+            DocumentField.Of("driveLetter", "E"),
+            DocumentField.Of("mountPath", "C:\\mount\\here")));
+
+        Assert.False(result.IsAccepted);
+        Assert.Equal("mountPath", result.OffendingField);
+    }
 }

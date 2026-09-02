@@ -114,6 +114,25 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return CreateOutcome.Failed(AdapterMessageKeys.PropertiesMissingForCreation, ExitCode.Data);
         }
 
+        // 🔴 THE NAMED LETTER IS CHECKED BEFORE ANYTHING EXISTS, and this is the cheapest
+        // refusal in the whole method. A scenario naming a letter that somebody else's
+        // disk holds would otherwise start a service, log in a session, write a partition
+        // table and format a volume, only to be told at the end that the letter is taken -
+        // leaving a person with a status code and a device to clean up after.
+        //
+        // ⚠️ It lives here rather than in a surface so that every caller gets it. Two
+        // copies of this check, in the two commands that create devices, would drift the
+        // first time a third one arrives.
+        //
+        // It is a check and never a guarantee: the letter can be taken in the moment
+        // between this answer and the assignment, which is why the assignment still
+        // handles "already in use" of its own.
+        if (properties.DriveLetter is { Kind: DriveLetterKind.Specific } named
+            && !WindowsStorage.IsDriveLetterFree(named.Letter))
+        {
+            return CreateOutcome.Failed(AdapterMessageKeys.DriveLetterAlreadyInUse, ExitCode.Data);
+        }
+
         NoteLeftoversFromEarlierRuns();
 
         _serial = SerialPrefix + Guid.NewGuid().ToString("N")[..13].ToUpperInvariant();
@@ -226,6 +245,20 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             }
         }
 
+        // 🔴 AFTER THE FILE SYSTEM AND NEVER BEFORE. A letter is an access path to a
+        // volume, and the volume only exists once something has been formatted onto the
+        // partition. Asking earlier is asking the operating system to mount nothing.
+        if (properties.DriveLetter is { } wanted && wanted.WantsOne
+            && AssignTheDriveLetter(wanted) is { } refusal)
+        {
+            // The device exists and cannot be reached the way the scenario asked. That
+            // is a failure rather than a success with a note: an application pointed at
+            // a letter that never appeared writes somewhere else entirely, and the run
+            // would report evidence about the wrong medium.
+            Dispose();
+            return CreateOutcome.Failed(refusal, ExitCode.Runtime, _leftovers);
+        }
+
         return CreateOutcome.Success(new DeviceId(_serial), _leftovers);
     }
 
@@ -273,6 +306,128 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
     /// <inheritdoc/>
     public long AlteredBytes => _target?.AlteredBytes ?? 0;
+
+    /// <summary>The drive letter this device really got, or null when it has none.</summary>
+    /// <remarks>
+    /// Read from the partition after the assignment rather than remembered from the
+    /// request. With "auto" nobody knows the answer in advance, and with a named letter
+    /// the assignment can have failed - so echoing the request would put the wrong value
+    /// in the one field an application is going to be pointed at.
+    ///
+    /// 🔴 READ IT BEFORE RELEASING, like every other fact this executor carries. The
+    /// release tears the partition down and this then answers null, which is the same
+    /// answer as "no letter was ever assigned".
+    /// </remarks>
+    public char? AssignedDriveLetter =>
+        _driveNumber >= 0 ? WindowsStorage.ReadDriveLetter(_driveNumber) : null;
+
+    /// <summary>
+    /// Gives the device the letter the scenario asked for, or names why it could not.
+    /// </summary>
+    /// <remarks>
+    /// The status codes come from the storage provider and each one is a different
+    /// repair for whoever reads the report: the letter is taken, the letter is not a
+    /// letter, this process may not assign one. Collapsing them into "it failed" would
+    /// hand a person a dead end.
+    ///
+    /// ⚠️ The letter being free was already checked before any of this was created, and
+    /// this is still here: between that answer and this call, any process on the machine
+    /// can take it. The early check buys a cheap refusal and a good message, this one
+    /// buys correctness, and neither replaces the other.
+    /// </remarks>
+    /// <returns>A message key when it failed, or null when the letter was assigned.</returns>
+    private string? AssignTheDriveLetter(RequestedDriveLetter wanted)
+    {
+        char? named = wanted.Kind == DriveLetterKind.Specific ? wanted.Letter : null;
+
+        // 🔴 WINDOWS MAY HAVE GOT THERE FIRST, and this whole branch exists because of a
+        // measurement rather than a design. A device asking for a named letter failed
+        // with status 42012, "cannot assign multiple drive letters to a partition": the
+        // system had already given the fresh volume a letter of its own choosing before
+        // the tool asked for one. A version that only ever ADDS an access path can
+        // therefore never honour a scenario that names a letter.
+        char? already = WindowsStorage.ReadDriveLetter(_driveNumber);
+        DriveLetterBeforeAssignment = already;
+
+        if (already is { } existing)
+        {
+            // "auto" is satisfied by any letter, and one is already there. Taking it away
+            // to put an identical request in its place would be work with no observable
+            // difference and one more way to fail.
+            if (named is null || char.ToUpperInvariant(existing) == char.ToUpperInvariant(named.Value))
+            {
+                return null;
+            }
+
+            // A named letter that differs has to REPLACE what is there. The scenario
+            // named it, and a device answering on a different letter is a device the
+            // application under test will not find.
+            uint? removed = WindowsStorage.RemoveDriveLetter(_driveNumber, existing);
+
+            if (removed != 0)
+            {
+                LastDriveLetterStatus = removed;
+                return AdapterMessageKeys.DriveLetterNotAssigned;
+            }
+        }
+
+        uint? code = WindowsStorage.AssignDriveLetter(_driveNumber, named);
+
+        // 🔴 KEPT WHATEVER IT WAS, and this line exists because of a real measurement.
+        // The first version reported "the storage layer did not say why" for a code the
+        // storage layer HAD given - the sentence was about our own switch not naming it,
+        // and it sent the reader looking for a fault in the wrong place. A number that
+        // can be looked up in the documentation is evidence, and the sentence that says
+        // "no reason given" has to be reserved for when there really is none.
+        LastDriveLetterStatus = code;
+
+        return code switch
+        {
+            0 => null,
+            null => AdapterMessageKeys.DriveLetterPartitionMissing,
+            DriveLetterAlreadyInUse => AdapterMessageKeys.DriveLetterAlreadyInUse,
+            DriveLetterNotValid => AdapterMessageKeys.DriveLetterNotValid,
+            AccessDenied => AdapterMessageKeys.DriveLetterAccessDenied,
+            InvalidParameter => AdapterMessageKeys.DriveLetterNotValid,
+            _ => AdapterMessageKeys.DriveLetterNotAssigned,
+        };
+    }
+
+    /// <summary>
+    /// The status the storage provider last gave for a drive letter, or null when it
+    /// was never asked.
+    /// </summary>
+    /// <remarks>
+    /// Raw evidence, in the same spirit as the initiator transcript: our sentence says
+    /// what happened in words a person can act on, and this says exactly what the system
+    /// answered so that the words can be checked against the documentation.
+    /// </remarks>
+    public uint? LastDriveLetterStatus { get; private set; }
+
+    /// <summary>
+    /// The letter Windows had already given the volume before we asked, or null.
+    /// </summary>
+    /// <remarks>
+    /// Evidence for the one thing this slice measured and did not expect: the system
+    /// assigns a letter to a freshly formatted removable volume on its own, and it does
+    /// it before the tool gets a chance to. A report that only showed the final letter
+    /// would hide whether the tool chose it or merely accepted it.
+    /// </remarks>
+    public char? DriveLetterBeforeAssignment { get; private set; }
+
+    /// <summary>Status codes MSFT_Partition.AddAccessPath answers with.</summary>
+    /// <remarks>
+    /// Named rather than written as numbers at the comparison, because a bare 42002 in a
+    /// switch is a number nobody can check against the documentation without leaving the
+    /// file. Values from the AddAccessPath reference.
+    /// </remarks>
+    private const uint InvalidParameter = 5;
+
+    private const uint AccessDenied = 40001;
+
+    private const uint DriveLetterAlreadyInUse = 42002;
+
+    private const uint DriveLetterNotValid = 42007;
 
     public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
     {
@@ -526,6 +681,21 @@ public static class AdapterMessageKeys
     public const string WriteFailed = "error.device.writeFailed";
     public const string ReadFailed = "error.device.readFailed";
     public const string FileSystemNotCreated = "error.device.fileSystemNotCreated";
+
+    /// <summary>The letter the scenario named is held by something else.</summary>
+    public const string DriveLetterAlreadyInUse = "error.device.driveLetterAlreadyInUse";
+
+    /// <summary>The storage layer does not accept that as a letter at all.</summary>
+    public const string DriveLetterNotValid = "error.device.driveLetterNotValid";
+
+    /// <summary>This process may not assign access paths.</summary>
+    public const string DriveLetterAccessDenied = "error.device.driveLetterAccessDenied";
+
+    /// <summary>The partition to attach a letter to could not be found.</summary>
+    public const string DriveLetterPartitionMissing = "error.device.driveLetterPartitionMissing";
+
+    /// <summary>The assignment failed for a reason the provider did not name.</summary>
+    public const string DriveLetterNotAssigned = "error.device.driveLetterNotAssigned";
     public const string FileSystemDiffers = "device.fileSystemDiffers";
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";

@@ -171,10 +171,7 @@ internal static class Program
 
             if (!read.IsAccepted)
             {
-                Console.Error.WriteLine(Messages.Render(
-                    Messages.DeviceFieldNotUnderstood,
-                    read.OffendingField ?? string.Empty,
-                    read.OffendingValue ?? string.Empty));
+                ReportDeviceRefusal(read);
                 return (int)ExitCode.Config;
             }
 
@@ -238,10 +235,7 @@ internal static class Program
 
         if (!read.IsAccepted)
         {
-            Console.Error.WriteLine(Messages.Render(
-                Messages.DeviceFieldNotUnderstood,
-                read.OffendingField ?? string.Empty,
-                read.OffendingValue ?? string.Empty));
+            ReportDeviceRefusal(read);
             return (int)ExitCode.Config;
         }
 
@@ -336,13 +330,7 @@ internal static class Program
                 created.MessageKey ?? string.Empty,
                 string.Join(", ", device.MissingForCreation)));
 
-            // Evidence after the sentence, never instead of it. A failure that says
-            // only "it did not work" cannot be acted on by the person it happened to.
-            if (!string.IsNullOrWhiteSpace(executor.InitiatorTranscript))
-            {
-                Console.Error.WriteLine(executor.InitiatorTranscript);
-            }
-
+            ReportCreationEvidence(executor);
             return (int)created.ExitCode;
         }
 
@@ -374,9 +362,15 @@ internal static class Program
         // tears the device down, and afterwards there is no volume left to ask.
         string? createdFileSystem = executor.CreatedFileSystem;
 
+        // Read before the release for the same reason as the two above: the release
+        // tears the partition down and the letter goes with it, so afterwards this
+        // answers "no letter" for a device that had one all run.
+        char? assignedLetter = executor.AssignedDriveLetter;
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
-        WriteCreateReport(created, cleared, released, highestSectorWritten, createdFileSystem, proof);
+        WriteCreateReport(
+            created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter, proof);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -483,11 +477,12 @@ internal static class Program
         int RefusedOperations,
         int ServedOperations,
         long AlteredBytes,
+        char? DriveLetter,
         bool Released)
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, false);
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, null, false);
     }
 
     /// <summary>A profile that may be started, or the code to end the run with.</summary>
@@ -541,12 +536,7 @@ internal static class Program
         if (!created.Succeeded)
         {
             Console.Error.WriteLine(Messages.Render(created.MessageKey ?? string.Empty));
-
-            if (!string.IsNullOrWhiteSpace(executor.InitiatorTranscript))
-            {
-                Console.Error.WriteLine(executor.InitiatorTranscript);
-            }
-
+            ReportCreationEvidence(executor);
             return (DeviceHold.None, LaunchStep.StoppedAt(created.ExitCode));
         }
 
@@ -597,6 +587,11 @@ internal static class Program
         int served = guarded.ServedOperations;
         long altered = guarded.AlteredBytes;
 
+        // The letter goes with the partition when the device is released, so this is the
+        // last moment it can be asked for. It is the field the application was pointed
+        // at, which makes it the one a report may least afford to guess.
+        char? driveLetter = executor.AssignedDriveLetter;
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
         foreach (string residue in released.ResidueMessageKeys)
@@ -623,6 +618,7 @@ internal static class Program
             refused,
             served,
             altered,
+            driveLetter,
             released.Succeeded);
 
         if (!released.Succeeded)
@@ -814,6 +810,53 @@ internal static class Program
     /// </remarks>
     private static bool SomebodyCanBeAsked() =>
         !Console.IsInputRedirected && !Console.IsErrorRedirected;
+
+    /// <summary>Prints what the system itself said about a creation that failed.</summary>
+    /// <remarks>
+    /// 🔴 EVIDENCE AFTER THE SENTENCE, NEVER INSTEAD OF IT. A failure that says only "it
+    /// did not work" cannot be acted on by the person it happened to, and the system's
+    /// own words are measured to be misleading on their own - so both are printed, in
+    /// that order.
+    ///
+    /// The drive letter status is a number from the storage provider's documented table.
+    /// It is here because of a measurement: a run reported "the storage layer did not
+    /// say why" for a status the storage layer HAD given, and the sentence was really
+    /// about our own switch not naming it. A number that can be looked up beats a
+    /// sentence that quietly blames the wrong party.
+    /// </remarks>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void ReportCreationEvidence(IscsiDeviceExecutor executor)
+    {
+        if (!string.IsNullOrWhiteSpace(executor.InitiatorTranscript))
+        {
+            Console.Error.WriteLine(executor.InitiatorTranscript);
+        }
+
+        if (executor.LastDriveLetterStatus is { } status)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.DriveLetterStatusWas, status));
+        }
+    }
+
+    /// <summary>Says why a device block was refused, in the words that refusal earns.</summary>
+    /// <remarks>
+    /// 🔴 ONE COPY, AND IT USED TO BE THREE. The same four lines stood in the run, the
+    /// preview and the create path, which is exactly the shape this project has already
+    /// been bitten by: a message improved in one place and left stale in the other two.
+    ///
+    /// A refusal can mean two different things and the key decides which sentence tells
+    /// the truth. "I do not understand this value" sends a person to what they wrote.
+    /// "This field is in the contract and this version does not deliver it" tells them
+    /// their file is fine and the tool is behind - and answering the second with the
+    /// first sends them hunting for a typo in a correct line.
+    /// </remarks>
+    private static void ReportDeviceRefusal(DeviceReadResult read)
+    {
+        Console.Error.WriteLine(Messages.Render(
+            read.RefusalMessageKey ?? Messages.DeviceFieldNotUnderstood,
+            read.OffendingField ?? string.Empty,
+            read.OffendingValue ?? string.Empty));
+    }
 
     /// <summary>Names, step by step, why nothing on the timeline could run.</summary>
     /// <remarks>
@@ -1076,6 +1119,7 @@ internal static class Program
         ReleaseOutcome released,
         long highestSectorWritten,
         string? createdFileSystem,
+        char? assignedDriveLetter,
         FaultProof proof)
     {
         // Hand written for the same reason the other two reports are: the output
@@ -1091,6 +1135,13 @@ internal static class Program
         // report repeating what was asked for would state the wrong thing on exactly
         // the runs where it matters.
         Console.Out.WriteLine($"  \"fileSystem\": {Quoted(createdFileSystem)},");
+
+        // 🔴 READ FROM THE PARTITION, never echoed from the request - the same rule as
+        // the line above and for a sharper reason. With "auto" nobody knows the answer
+        // in advance, and with a named letter the assignment can have failed. This is
+        // the field an application is pointed at, so a value repeated from the request
+        // would be wrong on exactly the runs that matter.
+        Console.Out.WriteLine($"  \"driveLetter\": {Quoted(assignedDriveLetter?.ToString())},");
 
         // Proof the write LANDED rather than proof the call returned. Those are two
         // different claims and this project has already paid for confusing them.
@@ -1256,10 +1307,7 @@ internal static class Program
 
         if (!read.IsAccepted)
         {
-            Console.Error.WriteLine(Messages.Render(
-                Messages.DeviceFieldNotUnderstood,
-                read.OffendingField ?? string.Empty,
-                read.OffendingValue ?? string.Empty));
+            ReportDeviceRefusal(read);
             return new DeviceReadOutcome(null, null, ExitCode.Config);
         }
 
@@ -1288,6 +1336,13 @@ internal static class Program
         // that whether the scenario chose it or not.
         Console.Out.WriteLine($"  \"partitionLayout\": {Quoted(device.PartitionLayout.ToString())},");
         Console.Out.WriteLine($"  \"removable\": {Flag(device.Removable)},");
+
+        // 🔴 THE PLAN, NOT THE FACT, and the preview is the one place where that is the
+        // right answer. "auto" cannot be resolved without creating the device, and this
+        // command creates nothing - so printing a letter here would be inventing the
+        // one value the whole field exists to carry.
+        Console.Out.WriteLine($"  \"driveLetter\": {Quoted(device.DriveLetter?.ToScenarioValue())},");
+
         Console.Out.WriteLine($"  \"volumeLabel\": {Quoted(device.VolumeLabel)},");
         Console.Out.WriteLine($"  \"vendor\": \"{device.Vendor}\",");
         Console.Out.WriteLine($"  \"product\": \"{device.Product}\",");
@@ -1350,6 +1405,10 @@ internal static class Program
 
         Console.Out.WriteLine($"  \"deviceHeld\": {Lower(hold.Created)},");
         Console.Out.WriteLine($"  \"deviceId\": {Quoted(hold.Created ? hold.DeviceId : null)},");
+
+        // Read from the partition rather than from the scenario. A scenario asking for
+        // "auto" has no letter to repeat, and one naming a letter can have been refused.
+        Console.Out.WriteLine($"  \"driveLetter\": {Quoted(hold.DriveLetter?.ToString())},");
 
         // 🔴 FOUR SEPARATE CLAIMS AND NOT ONE, exactly as on the create path: asked for
         // is not armed, armed is not proven, and neither of them says whether the

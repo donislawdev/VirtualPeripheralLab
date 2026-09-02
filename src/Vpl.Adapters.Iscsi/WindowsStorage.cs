@@ -604,6 +604,207 @@ internal static class WindowsStorage
     private const uint FsctlDismountVolume = 0x00090020;
     private const uint GenericWrite = 0x40000000;
 
+    /// <summary>
+    /// Whether a drive letter is free right now, asked before anything is created.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ASKED EARLY SO THE REFUSAL IS CHEAP AND THE MESSAGE IS GOOD. Without it, a
+    /// scenario naming a letter somebody else's disk holds would create a device, log in
+    /// an iSCSI session, format a volume, and only then be told 42002 by the storage
+    /// layer - leaving a person with a status code and a device to clean up.
+    ///
+    /// ⚠️ IT IS NOT A GUARANTEE AND MUST NOT BE READ AS ONE. Between this answer and the
+    /// assignment, any process on the machine can take the letter - a memory card, a
+    /// mapped network drive, another tool. That race is real, it is why the assignment
+    /// still handles "already in use", and neither check replaces the other.
+    ///
+    /// Every letter currently in use appears here, including ones held by an empty card
+    /// reader or a disconnected network drive, because those hold the letter just as
+    /// firmly as a disk with files on it.
+    /// </remarks>
+    public static bool IsDriveLetterFree(char letter)
+    {
+        foreach (DriveInfo drive in DriveInfo.GetDrives())
+        {
+            if (drive.Name.Length > 0
+                && char.ToUpperInvariant(drive.Name[0]) == char.ToUpperInvariant(letter))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gives the partition on a disk a drive letter, either a named one or any free one.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE TWO ARGUMENTS ARE MUTUALLY EXCLUSIVE AND THE DOCUMENTATION SAYS SO - giving
+    /// both produces Invalid Parameter. So this sets exactly one of them and leaves the
+    /// other untouched rather than passing a neutral value, because "not specified" and
+    /// "specified as false" are not obviously the same thing to the provider.
+    ///
+    /// The status codes are the provider's own and they are worth keeping whole rather
+    /// than collapsing into a boolean: 42002 says the letter is taken, 42007 says it is
+    /// not a letter at all, 40001 says this process may not do it. Those are three
+    /// different repairs for the person reading the report.
+    ///
+    /// The query asks for every partition and matches in code, for the same reason
+    /// FormatVolume does: a WQL filter would mean building a query string around a value.
+    /// </remarks>
+    /// <returns>
+    /// The provider's status code, or null when the partition could not be found at all -
+    /// which is a different failure from any code it could have returned.
+    /// </returns>
+    public static uint? AssignDriveLetter(int driveNumber, char? letter)
+    {
+        using ManagementObject? partition = FindPartition(driveNumber);
+        if (partition is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using ManagementBaseObject arguments =
+                partition.GetMethodParameters("AddAccessPath");
+
+            if (letter is { } named)
+            {
+                // "E:" rather than "E:\". The documentation says the trailing backslash
+                // is not required, and the shorter form has one less thing to get wrong.
+                arguments["AccessPath"] = named + ":";
+            }
+            else
+            {
+                arguments["AssignDriveLetter"] = true;
+            }
+
+            using ManagementBaseObject result =
+                partition.InvokeMethod("AddAccessPath", arguments, null);
+
+            // A missing return value is a failure rather than a success. Reading it as
+            // zero would report an assigned letter on every call that answered nothing.
+            return result?["ReturnValue"] as uint? ?? UnknownAssignmentFailure;
+        }
+        catch (ManagementException)
+        {
+            return UnknownAssignmentFailure;
+        }
+    }
+
+    /// <summary>
+    /// A status code of our own, for a failure the provider has no code for.
+    /// </summary>
+    /// <remarks>
+    /// Chosen outside the documented range - the provider uses 0 to 5 and the 40000 and
+    /// 42000 bands - so it can never be mistaken for one of its answers.
+    /// </remarks>
+    public const uint UnknownAssignmentFailure = 99999;
+
+    /// <summary>
+    /// Takes a drive letter away from the partition on a disk.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 IT EXISTS BECAUSE OF A MEASUREMENT, not because the design called for it. On
+    /// 2026-09-01 a scenario asking for a named letter failed with status 42012 - "cannot
+    /// assign multiple drive letters to a partition" - which means Windows had already
+    /// given the volume one of its own choosing before we asked. A tool that only ever
+    /// ADDS an access path cannot honour a scenario naming a letter, because by the time
+    /// it asks, the partition is already spoken for.
+    ///
+    /// ⚠️ 42012 IS NOT IN THE AddAccessPath RETURN TABLE. It is in the storage
+    /// management API's common return codes, one page away. Reading only the method's
+    /// own documented list would have left this as an unexplained number.
+    /// </remarks>
+    /// <returns>The provider's status code, or null when the partition was not found.</returns>
+    public static uint? RemoveDriveLetter(int driveNumber, char letter)
+    {
+        using ManagementObject? partition = FindPartition(driveNumber);
+        if (partition is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using ManagementBaseObject arguments =
+                partition.GetMethodParameters("RemoveAccessPath");
+
+            arguments["AccessPath"] = letter + ":";
+
+            using ManagementBaseObject result =
+                partition.InvokeMethod("RemoveAccessPath", arguments, null);
+
+            return result?["ReturnValue"] as uint? ?? UnknownAssignmentFailure;
+        }
+        catch (ManagementException)
+        {
+            return UnknownAssignmentFailure;
+        }
+    }
+
+    /// <summary>
+    /// The drive letter a disk's partition actually carries, or null when it has none.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 READ BACK RATHER THAN ECHOED, and for the same reason the file system name is:
+    /// with "auto" nobody knows the answer in advance, and with a named letter the
+    /// assignment can have failed. A report repeating what was asked for would state the
+    /// wrong thing on exactly the runs where it matters.
+    ///
+    /// The property is Char16 and is NULL when unassigned. It arrives here as a char, as
+    /// a number, or as nothing at all depending on how the provider marshals it, so all
+    /// three are handled and a zero character counts as no letter.
+    /// </remarks>
+    public static char? ReadDriveLetter(int driveNumber)
+    {
+        using ManagementObject? partition = FindPartition(driveNumber);
+
+        object? value = partition?["DriveLetter"];
+
+        char letter = value switch
+        {
+            char c => c,
+            ushort u => (char)u,
+            _ => '\0',
+        };
+
+        return letter == '\0' ? null : letter;
+    }
+
+    /// <summary>The storage management object for a disk's first partition, or null.</summary>
+    private static ManagementObject? FindPartition(int driveNumber)
+    {
+        try
+        {
+            var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
+            scope.Connect();
+
+            using var searcher = new ManagementObjectSearcher(
+                scope, new ObjectQuery("SELECT * FROM MSFT_Partition"));
+
+            foreach (ManagementBaseObject found in searcher.Get())
+            {
+                var candidate = (ManagementObject)found;
+
+                if (candidate["DiskNumber"] is uint number && number == (uint)driveNumber)
+                {
+                    return candidate;
+                }
+
+                candidate.Dispose();
+            }
+        }
+        catch (ManagementException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
     /// <summary>The storage management object for a volume path, or null.</summary>
     private static ManagementObject? FindVolume(string volumePath)
     {

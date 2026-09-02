@@ -129,6 +129,9 @@ internal static class Messages
 
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
 
+    /// <summary>The raw status the storage provider gave for a drive letter.</summary>
+    public const string DriveLetterStatusWas = "device.driveLetterStatusWas";
+
     /// <summary>The device exists and will stay for as long as the application does.</summary>
     public const string DeviceHeldForApplication = "device.heldForApplication";
 
@@ -465,6 +468,38 @@ internal static class Messages
             "The device was created and the file system was not. The scenario asked for one, "
             + "so the device is not what it describes, and the run ends rather than handing "
             + "back a device that would produce evidence about the wrong thing.",
+        // 🔴 Five sentences for five different repairs. A single "the drive letter could
+        // not be assigned" would be true of all of them and useful for none: taken,
+        // not a letter, not allowed, and nothing to attach it to send a person to four
+        // completely different places.
+        [AdapterMessageKeys.DriveLetterAlreadyInUse] =
+            "The drive letter the scenario asked for is already in use on this machine, "
+            + "so the device was not created. Nothing was taken from whatever holds it. "
+            + "Name a free letter, or ask for 'auto' and let the system choose.",
+        [AdapterMessageKeys.DriveLetterNotValid] =
+            "The storage layer refused that drive letter outright. The scenario format "
+            + "accepts a single letter from A to Z, 'auto' or 'none'.",
+        [AdapterMessageKeys.DriveLetterAccessDenied] =
+            "This process may not assign drive letters. The tool needs administrator "
+            + "rights for that, the same as for creating the device itself.",
+        [AdapterMessageKeys.DriveLetterPartitionMissing] =
+            "There was no partition to attach a drive letter to. The device was created "
+            + "and something went wrong between laying out its partition and mounting it.",
+        [AdapterMessageKeys.DriveLetterNotAssigned] =
+            "The drive letter could not be assigned and the storage layer did not say "
+            + "why. The device was released rather than handed back unreachable.",
+
+        [DriveLetterStatusWas] =
+            "The storage layer answered status {0} when asked for the drive letter. That "
+            + "number is from the AddAccessPath table and can be looked up: 5 means the "
+            + "request itself was malformed, 42002 that the letter is taken, 42007 that "
+            + "it is not a letter, and 40001 that this process may not assign one.",
+
+        [DeviceRefusalKeys.MountPathNotDelivered] =
+            "The scenario asks to mount the device at a path rather than on a drive "
+            + "letter, and this version does not do that yet. Your file is not wrong - "
+            + "the tool is behind it. Ask for a drive letter instead, or 'auto'.",
+
         [AdapterMessageKeys.FileSystemDiffers] =
             "The file system created is not the one the scenario named. FAT12 and FAT16 share "
             + "a single name in the formatting API and the width is chosen by volume size, so "

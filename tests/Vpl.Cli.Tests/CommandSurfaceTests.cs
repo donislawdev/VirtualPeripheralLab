@@ -141,6 +141,109 @@ public sealed class CommandSurfaceTests
         Assert.DoesNotContain("created", result.StandardError, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// 🔴 The preview shows the drive letter PLAN, which for "auto" is the word itself.
+    /// </summary>
+    /// <remarks>
+    /// Nothing here creates a device, so nothing here can know which letter "auto" would
+    /// resolve to. Printing one would be inventing the single value this field exists to
+    /// carry, in the command whose whole promise is that it invents nothing.
+    ///
+    /// This test creates no device: every path below refuses or previews, and the
+    /// scenarios are written into the test's own temporary directory.
+    /// </remarks>
+    [Fact]
+    public void DevicePreview_ShowsTheDriveLetterAsAskedForRatherThanResolvingIt()
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-preview-letter.yaml",
+            ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "  driveLetter: auto"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
+
+            Assert.Equal((int)ExitCode.Ok, result.ExitCode);
+            Assert.Contains("\"driveLetter\": \"auto\"", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void DevicePreview_OnAScenarioSayingNothingAboutALetter_PrintsNullRatherThanNone()
+    {
+        // Saying nothing means no letter, and the preview still prints null - the same
+        // as every other unstated property. A preview printing "none" would stop being
+        // able to say what the scenario actually asked for.
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        Assert.Contains("\"driveLetter\": null", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>A drive letter outside the contract is refused before anything happens.</summary>
+    /// <remarks>
+    /// Lower case is the likeliest of the refused spellings and the one a person will
+    /// hit first, so it is the one asserted here. The full set lives in the core tests,
+    /// where it can be exercised without starting a process at all.
+    /// </remarks>
+    [Fact]
+    public void DevicePreview_OnADriveLetterOutsideTheContract_IsRefusedAndQuotesIt()
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-preview-bad-letter.yaml",
+            ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "  driveLetter: e"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
+
+            Assert.Equal((int)ExitCode.Config, result.ExitCode);
+            Assert.Contains("driveLetter", result.StandardError, StringComparison.Ordinal);
+            Assert.Equal(string.Empty, result.StandardOutput);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// 🔴 A mount path is refused with the sentence that says the TOOL is behind.
+    /// </summary>
+    /// <remarks>
+    /// The distinction is the whole point of the test: answering an undelivered contract
+    /// field with "I do not understand this value" would send its author hunting for a
+    /// typo in a line they wrote correctly. Asserted on the words rather than only on
+    /// the exit code, because both refusals carry the same code.
+    /// </remarks>
+    [Fact]
+    public void DevicePreview_OnAMountPath_SaysTheToolIsBehindRatherThanTheFile()
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-preview-mount.yaml",
+            ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "  mountPath: C:\\somewhere"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
+
+            Assert.Equal((int)ExitCode.Config, result.ExitCode);
+            Assert.Contains("does not do that yet", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("not wrong", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static string WriteTemporaryScenario(string name, string[] lines)
+    {
+        string path = Path.Combine(Path.GetTempPath(), name);
+        File.WriteAllLines(path, lines);
+        return path;
+    }
+
     [Fact]
     public void DevicePreview_OnAScenarioCarryingACommandField_IsRefusedLikeARun()
     {
