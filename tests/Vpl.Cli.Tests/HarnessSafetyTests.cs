@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Xunit;
 
 namespace Vpl.Cli.Tests;
@@ -154,4 +155,63 @@ public sealed class HarnessSafetyTests : IDisposable
         Assert.False(CommandRunner.CouldReachTheMachine(
             ["device", "preview", "scenarios/write-error-at-start.yaml"]));
     }
+
+    /// <summary>
+    /// 🔴 A CHILD THAT FILLS THE ERROR PIPE MUST NOT STOP THE SUITE.
+    /// </summary>
+    /// <remarks>
+    /// The harness read one stream to its end and then the other, which is the deadlock
+    /// the external audit called S-01 and which W1 repaired in the product's own tool
+    /// runner. The audit read src/ and said so; nobody looked here. The probe in the
+    /// parity suite even carried a comment about draining both channels to avoid a hang,
+    /// written above the order that causes one.
+    ///
+    /// 🔴 THE CALL IS RACED AGAINST A CLOCK RATHER THAN SIMPLY MADE. A hang reports
+    /// nothing at all, and a suite that never finishes is worse than one that fails, so
+    /// the broken shape has to come back as a RED test rather than as silence.
+    ///
+    /// The child is the command processor printing text. It creates nothing, touches no
+    /// storage and needs no rights, which is the bar every test in this repository has
+    /// to clear.
+    /// </remarks>
+    [Fact]
+    public async Task AChildFillingTheErrorPipeDoesNotHangTheHarness()
+    {
+        var startInfo = new ProcessStartInfo(
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe");
+        startInfo.ArgumentList.Add("/c");
+        startInfo.ArgumentList.Add(ErrorFloodCommand);
+
+        Task<CommandResult> call = Task.Run(() => CommandRunner.Capture(startInfo));
+
+        Task finished = await Task.WhenAny(
+            call,
+            Task.Delay(Patience, TestContext.Current.CancellationToken));
+
+        Assert.True(
+            ReferenceEquals(finished, call),
+            "The harness did not come back. The two channels are being read one after "
+            + "the other, so a child filling the one read second blocks forever and "
+            + "takes the whole test run with it.");
+
+        // Awaited only after the race proved it finished, so this never blocks either.
+        CommandResult result = await call;
+
+        Assert.True(
+            result.StandardError.Length > PipeBufferBytes,
+            $"Only {result.StandardError.Length} characters came back, which is under the "
+            + $"{PipeBufferBytes} a pipe holds. The pipe never filled, so this proves "
+            + "nothing about a caller that would have blocked.");
+    }
+
+    /// <summary>How long the raced call may take before it counts as a hang.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+
+    /// <summary>A conservative floor for the pipe buffer, in characters.</summary>
+    private const int PipeBufferBytes = 4096;
+
+    /// <summary>Roughly twenty five kilobytes to standard error and nothing to output.</summary>
+    private const string ErrorFloodCommand =
+        "for /L %i in (1,1,600) do @echo "
+        + "0123456789012345678901234567890123456789 1>&2";
 }

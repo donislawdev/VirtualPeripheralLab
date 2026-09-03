@@ -36,6 +36,15 @@ internal static class CommandProbe
     private const string UnusableScenario = "vpl-parity-guard-no-such-scenario.yaml";
 
     /// <summary>
+    /// How long the tool may take to answer before this probe calls it a hang.
+    /// </summary>
+    /// <remarks>
+    /// Not a performance budget. It is the line between slow and never, and only the
+    /// second one would otherwise stop the whole suite without a word.
+    /// </remarks>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// Whether the tool knows this sequence of words as one of its commands.
     /// </summary>
     /// <exception cref="InvalidOperationException">
@@ -75,9 +84,22 @@ internal static class CommandProbe
 
     private static int Run(string[] arguments) => Capture(arguments).ExitCode;
 
-    private static (int ExitCode, string Output) Capture(string[] arguments)
+    private static (int ExitCode, string Output) Capture(string[] arguments) =>
+        CaptureFrom(BuildStartInfo(arguments));
+
+    /// <summary>
+    /// Starts a child, drains both channels and waits, without deadlocking on either.
+    /// </summary>
+    /// <remarks>
+    /// Split out from the caller above so a test can hand it a child that really fills a
+    /// pipe. The defect this shape avoids cannot be shown any other way - no test double
+    /// has a pipe buffer - and the probe's own child is a refusal short enough that the
+    /// hazard would stay latent here until the day somebody widened it.
+    /// </remarks>
+    internal static (int ExitCode, string Output) CaptureFrom(ProcessStartInfo startInfo)
     {
-        ProcessStartInfo startInfo = BuildStartInfo(arguments);
+        ArgumentNullException.ThrowIfNull(startInfo);
+
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
         startInfo.UseShellExecute = false;
@@ -86,13 +108,42 @@ internal static class CommandProbe
         using Process process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("The command line tool could not be started.");
 
-        // Both channels are drained even when only one is wanted. A child filling a
-        // pipe nobody reads would hang instead of exiting.
-        string output = process.StandardOutput.ReadToEnd();
-        process.StandardError.ReadToEnd();
+        // 🔴 BOTH READS ARE STARTED BEFORE EITHER IS WAITED ON. The comment that stood
+        // here said both channels were drained so that a child filling a pipe nobody
+        // reads could not hang - true as far as it went, and the order it was written in
+        // is the deadlock itself. Reading standard output to its end first means a child
+        // that fills the few kilobytes of the error pipe blocks writing, never closes the
+        // stream being read, and both sides wait forever. The product's tool runner was
+        // repaired for this in W1 as S-01; nobody looked here, because the audit read
+        // only src/.
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+
+        if (!process.WaitForExit((int)Patience.TotalMilliseconds))
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It exited between the wait giving up and the kill. Nothing to do.
+            }
+
+            throw new TimeoutException(
+                $"The tool did not answer within {Patience.TotalSeconds} seconds and was "
+                + "killed. A suite that waits forever reports nothing.");
+        }
+
+        // Waits for the redirected streams, which the bounded overload above does not.
         process.WaitForExit();
 
-        return (process.ExitCode, output);
+        // The error channel is read and discarded rather than left unread: this probe
+        // wants only the exit code and standard output, and an undrained pipe is the
+        // hazard the old comment named.
+        _ = error.Result;
+
+        return (process.ExitCode, output.Result);
     }
 
     private static ProcessStartInfo BuildStartInfo(string[] arguments)

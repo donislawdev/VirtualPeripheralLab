@@ -105,9 +105,45 @@ internal static class CommandRunner
         return false;
     }
 
-    private static CommandResult Start(string[] arguments)
+    /// <summary>
+    /// How long a child may take before this harness calls it a hang rather than slow.
+    /// </summary>
+    /// <remarks>
+    /// Generous on purpose, and it is NOT the timeout OBS-38 is about. That one is a
+    /// promise to somebody else's pipeline about somebody else's program, and it needs a
+    /// measurement nobody has taken. This one bounds a child THIS suite starts on the
+    /// machine running the suite, so the only thing it decides is whether a broken build
+    /// fails or hangs forever - and a suite that hangs reports nothing at all.
+    /// </remarks>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
+
+    private static CommandResult Start(string[] arguments) =>
+        Capture(BuildStartInfo(arguments));
+
+    /// <summary>
+    /// Starts a child, drains both its channels and waits for it, without deadlocking.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 BOTH READS ARE STARTED BEFORE EITHER IS WAITED ON, and that is the whole point
+    /// of this method existing separately. Reading one stream to its end and then the
+    /// other is the deadlock the external audit called S-01: the pipe buffer is a few
+    /// kilobytes, so a child writing more than that to the channel being read SECOND
+    /// blocks, never closes the first, and the caller waits for a stream that will never
+    /// end. The product's own tool runner was repaired for exactly this in W1. This
+    /// harness kept the broken shape, and the parity probe next door carried a comment
+    /// saying it drained both channels to avoid a hang - which it did, in the order that
+    /// causes one.
+    ///
+    /// ⚠️ THE PARAMETERLESS WAIT AFTER THE BOUNDED ONE IS NOT REDUNDANT. WaitForExit
+    /// with a timeout returns when the process ends and says nothing about the redirected
+    /// streams having been flushed; the overload without one is what waits for those.
+    /// Dropping it truncates output at random and only under load, which is the worst
+    /// possible way for a test suite to be wrong.
+    /// </remarks>
+    internal static CommandResult Capture(ProcessStartInfo startInfo)
     {
-        ProcessStartInfo startInfo = BuildStartInfo(arguments);
+        ArgumentNullException.ThrowIfNull(startInfo);
+
         startInfo.RedirectStandardOutput = true;
         startInfo.RedirectStandardError = true;
         startInfo.UseShellExecute = false;
@@ -116,11 +152,31 @@ internal static class CommandRunner
         using Process process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("The command line tool could not be started.");
 
-        string output = process.StandardOutput.ReadToEnd();
-        string error = process.StandardError.ReadToEnd();
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+
+        if (!process.WaitForExit((int)Patience.TotalMilliseconds))
+        {
+            try
+            {
+                // With its children, because an orphan holding our pipes would keep the
+                // reads below waiting for a process nobody is watching any more.
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // It exited between the wait giving up and the kill. Nothing to do.
+            }
+
+            throw new TimeoutException(
+                $"The tool did not finish within {Patience.TotalSeconds} seconds and was "
+                + "killed. A test suite that waits forever reports nothing, so this is "
+                + "raised rather than endured.");
+        }
+
         process.WaitForExit();
 
-        return new CommandResult(process.ExitCode, output, error);
+        return new CommandResult(process.ExitCode, output.Result, error.Result);
     }
 
     private static ProcessStartInfo BuildStartInfo(string[] arguments)
