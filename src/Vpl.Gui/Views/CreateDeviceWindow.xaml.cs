@@ -67,13 +67,20 @@ public partial class CreateDeviceWindow : Window
     /// <summary>The device the loaded scenario describes, or null when there is not one.</summary>
     private DeviceProperties? _device;
 
-    /// <summary>Whether the storage layer is being waited on right now.</summary>
+    /// <summary>
+    /// Which wait is happening right now, as a message key, or null when none is.
+    /// </summary>
     /// <remarks>
     /// Read by the close handler as well as by the buttons. A close arriving while a
     /// device is being built would drop the only reference to something about to exist,
     /// so it is refused rather than raced.
+    ///
+    /// ⚠️ THE KEY RATHER THAN A FLAG, because there are two waits and the close handler
+    /// has to name the right one. A boolean made it say "creating the device" to somebody
+    /// who clicked again during the release, which is a sentence about the wrong half of
+    /// the window's life.
     /// </remarks>
-    private bool _working;
+    private string? _workingKey;
 
     /// <summary>Whether the release has already run and had its say.</summary>
     /// <remarks>
@@ -154,7 +161,7 @@ public partial class CreateDeviceWindow : Window
     /// </remarks>
     private async void OnCreate(object sender, RoutedEventArgs e)
     {
-        if (_device is not { } device || _working)
+        if (_device is not { } device || _workingKey is not null)
         {
             return;
         }
@@ -264,10 +271,14 @@ public partial class CreateDeviceWindow : Window
 
         base.OnClosing(e);
 
-        if (_working)
+        if (_workingKey is { } waiting)
         {
             e.Cancel = true;
-            ReleaseResult.Text = Text(UiStrings.CreateWorking);
+
+            // The sentence names the wait that is really happening. Creating and
+            // releasing both hold this window open and they are not interchangeable to
+            // somebody deciding whether to wait.
+            ReleaseResult.Text = Text(waiting);
             ReleaseResult.Visibility = Visibility.Visible;
             return;
         }
@@ -380,7 +391,7 @@ public partial class CreateDeviceWindow : Window
     /// </remarks>
     private void BeginWorking(string statusKey)
     {
-        _working = true;
+        _workingKey = statusKey;
         Status.Text = Text(statusKey);
         CreateButton.IsEnabled = false;
         LoadButton.IsEnabled = false;
@@ -390,7 +401,7 @@ public partial class CreateDeviceWindow : Window
 
     private void EndWorking()
     {
-        _working = false;
+        _workingKey = null;
         LoadButton.IsEnabled = true;
         ScenarioPath.IsEnabled = true;
         Cursor = null;
