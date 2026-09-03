@@ -603,6 +603,40 @@ public sealed class CommandSurfaceTests
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("sizeBytes", result.StandardOutput, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ASizeThatCanNeverWorkEndsWithADifferentCodeFromASizeThatIsNonsense()
+    {
+        // 🔴 THE DISTINCTION IS THE CLAIM, so both halves are asserted together. The table
+        // has said since it existed that 3 means a malformed scenario and 4 means one that
+        // is well formed and cannot be carried out, and until 2026-09-03 this reader
+        // answered 3 to both. Asserting only the new code would pass against a version
+        // that answered 4 to everything.
+        //
+        // Through the built binary, because the exit code a pipeline reads is the whole
+        // point and a unit level check leaves exactly that wiring untouched.
+        string impossible = WriteTemporaryScenario(
+            "vpl-size-impossible.yaml",
+            ["schemaVersion: 1", "device:", "  sizeBytes: 9223372036854775807"]);
+        string nonsense = WriteTemporaryScenario(
+            "vpl-size-nonsense.yaml",
+            ["schemaVersion: 1", "device:", "  sizeBytes: banana"]);
+        try
+        {
+            Assert.Equal(
+                (int)ExitCode.Data,
+                CommandRunner.Run("device", "preview", impossible).ExitCode);
+
+            Assert.Equal(
+                (int)ExitCode.Config,
+                CommandRunner.Run("device", "preview", nonsense).ExitCode);
+        }
+        finally
+        {
+            File.Delete(impossible);
+            File.Delete(nonsense);
+        }
+    }
 }
 
 /// <summary>

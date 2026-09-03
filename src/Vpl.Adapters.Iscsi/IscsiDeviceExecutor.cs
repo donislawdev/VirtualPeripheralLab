@@ -175,7 +175,27 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         _targetName = $"iqn.2026-08.dev.vpl:{_serial.ToLowerInvariant()}";
 
         SectorSizeKind sectorSize = properties.SectorSize!.Value;
-        _disk = new VirtualDisk(properties.SizeBytes!.Value, sectorSize.LogicalBytes());
+
+        // 🔴 THE ONE FAILURE THE READER CANNOT PREDICT - ADR-35. A size beyond what any
+        // machine could back is refused while the scenario is read, before a service is
+        // started. This is the other half: a size that IS backable in principle and is
+        // not backable HERE, because the device lives in memory and this machine has
+        // less of it. Only the machine can answer that, and only at this moment.
+        //
+        // Caught rather than left to escape. An out of memory exception normally means
+        // the process is finished, and this one does not: the allocation that failed is a
+        // single known request whose size came out of somebody's file, nothing else has
+        // been built yet, and the honest answer is a sentence naming the size. Letting it
+        // through would print a stack trace at a person holding a scenario.
+        try
+        {
+            _disk = new VirtualDisk(properties.SizeBytes!.Value, sectorSize.LogicalBytes());
+        }
+        catch (Exception failure) when (failure is OutOfMemoryException or OverflowException)
+        {
+            return CreateOutcome.Failed(
+                AdapterMessageKeys.DeviceTooLargeForThisMachine, ExitCode.Runtime);
+        }
 
         // THE PARTITION TABLE IS WRITTEN BEFORE THE DEVICE IS VISIBLE, and the order
         // is the point rather than tidiness. Windows reads sector zero when the
@@ -386,7 +406,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// refuses. That gap is the point: a run may only report a fault as injected on
     /// the strength of this number, never on the strength of having armed one.
     /// </remarks>
-    public int RefusedOperations => _target?.RefusedOperations ?? 0;
+    public long RefusedOperations => _target?.RefusedOperations ?? 0;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -395,7 +415,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// answer as "the application never touched the device" - the one reading a report
     /// must never confuse with the other.
     /// </remarks>
-    public int ServedOperations => _target?.ServedOperations ?? 0;
+    public long ServedOperations => _target?.ServedOperations ?? 0;
 
     /// <inheritdoc/>
     public long AlteredBytes => _target?.AlteredBytes ?? 0;
@@ -874,6 +894,9 @@ public static class AdapterMessageKeys
     public const string FileSystemDiffers = "device.fileSystemDiffers";
     /// <summary>The system did not adopt the partition layout that was written.</summary>
     public const string LayoutNotAdopted = "device.layoutNotAdopted";
+
+    /// <summary>ADR-35: backable in principle, not backable on this machine.</summary>
+    public const string DeviceTooLargeForThisMachine = "error.device.tooLargeForThisMachine";
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";
     public const string InitiatorServiceLeftRunning = "device.initiatorServiceLeftRunning";

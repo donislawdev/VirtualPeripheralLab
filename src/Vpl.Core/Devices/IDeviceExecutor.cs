@@ -90,7 +90,7 @@ public interface IDeviceExecutor
     /// can be exercised WITHOUT a device. That path had a defect measured on the test
     /// machine, and a defect only reachable on hardware is a defect nothing guards.
     /// </remarks>
-    int RefusedOperations { get; }
+    long RefusedOperations { get; }
 
     /// <summary>How many operations the device has actually served on the medium.</summary>
     /// <remarks>
@@ -105,7 +105,7 @@ public interface IDeviceExecutor
     /// and counting an attempt as service would make the two numbers overlap in a way no
     /// reader could unpick.
     /// </remarks>
-    int ServedOperations { get; }
+    long ServedOperations { get; }
 
     /// <summary>How many bytes an armed fault has actually altered on the way out.</summary>
     /// <remarks>

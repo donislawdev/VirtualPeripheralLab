@@ -554,6 +554,20 @@ internal static class Messages
             + "request itself was malformed, 42002 that the letter is taken, 42007 that "
             + "it is not a letter, and 40001 that this process may not assign one.",
 
+        [DeviceRefusalKeys.SizeBeyondWhatCanBeBacked] =
+            "The value {1} given for '{0}' is larger than any device this tool can put "
+            + "behind a scenario. A device is held in memory as one block, so the ceiling "
+            + "is the largest block the runtime allows, which is 2147483591 bytes. Nothing "
+            + "was created. This is refused while reading the file rather than while "
+            + "building the device, so no service was started and no session was left to "
+            + "clean up.",
+        [DeviceRefusalKeys.SizeIsNotWholeSectors] =
+            "The value {1} given for '{0}' is not a whole number of sectors for the sector "
+            + "size this scenario asks for. A device is addressed in sectors, so the "
+            + "remainder would simply not exist, and the device would be smaller than the "
+            + "file says it is. Nothing was rounded and nothing was created: a scenario "
+            + "that means something other than what it says is worse than one that is "
+            + "refused.",
         [DeviceRefusalKeys.MountPathNotDelivered] =
             "The scenario asks to mount the device at a path rather than on a drive "
             + "letter, and this version does not do that yet. Your file is not wrong - "
@@ -569,6 +583,12 @@ internal static class Messages
             + "works and an injected fault is still valid evidence, because faults go in at "
             + "sector level and never through the partition table. The partitions are simply "
             + "not the ones described. The report carries the layout that was measured.",
+        [AdapterMessageKeys.DeviceTooLargeForThisMachine] =
+            "The device could not be built because this machine could not spare the memory "
+            + "for it. A virtual device is held in memory, so its size is asked of the "
+            + "machine rather than of a disk. The scenario is not wrong: a smaller device, "
+            + "or the same one on a machine with more free memory, would have been built. "
+            + "Nothing was created and nothing was left behind.",
     };
 
     /// <summary>

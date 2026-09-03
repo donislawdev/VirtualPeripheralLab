@@ -175,6 +175,8 @@ public static class UiStrings
             "The file system created is not the one the scenario named.",
         [AdapterMessageKeys.LayoutNotAdopted] =
             "The system did not adopt the partition layout written to this device.",
+        [AdapterMessageKeys.DeviceTooLargeForThisMachine] =
+            "This machine could not spare the memory for a device that size.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "A disk carrying this tool's serial prefix was already attached before this run "
             + "started. It was left alone, not adopted.",
@@ -277,6 +279,8 @@ public static class UiStrings
             "Powstał inny system plików niż ten, który nazwał scenariusz.",
         [AdapterMessageKeys.LayoutNotAdopted] =
             "System nie przyjął układu partycji zapisanego na tym urządzeniu.",
+        [AdapterMessageKeys.DeviceTooLargeForThisMachine] =
+            "Ta maszyna nie ma tyle wolnej pamięci, żeby zbudować urządzenie tej wielkości.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "Dysk z przedrostkiem seryjnym tego narzędzia był podpięty już przed startem "
             + "tego przebiegu. Został zostawiony w spokoju, nie przejęty.",

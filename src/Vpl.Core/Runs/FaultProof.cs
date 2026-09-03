@@ -21,7 +21,7 @@ public readonly record struct FaultProof(
     bool AnyFaultRequested,
     bool Armed,
     bool Provoked,
-    int RefusedOperations,
+    long RefusedOperations,
     int DeliveredErrorCode,
     ReadPath ProofReadPath,
     int DifferingBytes,

@@ -62,7 +62,7 @@ public static class FaultBehaviour
     /// <param name="fault">The fault that was armed.</param>
     /// <param name="refusedOperations">Operations the device refused because of it.</param>
     /// <param name="alteredBytes">Bytes it changed in what the device returned.</param>
-    public static bool TookEffect(FaultKind fault, int refusedOperations, long alteredBytes)
+    public static bool TookEffect(FaultKind fault, long refusedOperations, long alteredBytes)
     {
         if (RefusesWrites(fault))
         {

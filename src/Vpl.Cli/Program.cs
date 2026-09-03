@@ -176,7 +176,7 @@ internal static class Program
             if (!read.IsAccepted)
             {
                 ReportDeviceRefusal(read);
-                return (int)ExitCode.Config;
+                return (int)read.RefusalExitCode;
             }
 
             (hold, launch) = HoldADeviceAndRun(plan.Profile!, read.Properties!, timeline);
@@ -242,7 +242,7 @@ internal static class Program
         if (!read.IsAccepted)
         {
             ReportDeviceRefusal(read);
-            return (int)ExitCode.Config;
+            return (int)read.RefusalExitCode;
         }
 
         DeviceProperties device = read.Properties!;
@@ -490,8 +490,8 @@ internal static class Program
         string? FaultName,
         bool FaultArmed,
         bool FaultTookEffect,
-        int RefusedOperations,
-        int ServedOperations,
+        long RefusedOperations,
+        long ServedOperations,
         long AlteredBytes,
         char? DriveLetter,
         bool Released)
@@ -609,8 +609,8 @@ internal static class Program
         // 🔴 READ BEFORE THE RELEASE. Afterwards there is no target left to ask and every
         // one of these answers zero, which reads as an application that never came near
         // the device.
-        int refused = guarded.RefusedOperations;
-        int served = guarded.ServedOperations;
+        long refused = guarded.RefusedOperations;
+        long served = guarded.ServedOperations;
         long altered = guarded.AlteredBytes;
 
         // The letter goes with the partition when the device is released, so this is the
@@ -1380,7 +1380,7 @@ internal static class Program
         if (!read.IsAccepted)
         {
             ReportDeviceRefusal(read);
-            return new DeviceReadOutcome(null, null, ExitCode.Config);
+            return new DeviceReadOutcome(null, null, read.RefusalExitCode);
         }
 
         return new DeviceReadOutcome(read.Properties!, document, ExitCode.Ok);

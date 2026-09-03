@@ -124,6 +124,52 @@ public static class DeviceSection
                 MountPathField, mountPath, DeviceRefusalKeys.MountPathNotDelivered);
         }
 
+        // 🔴 ADR-35. Checked AFTER parsing rather than during it, because a number that
+        // parses is a different complaint from a number that is too big, and the reader
+        // deserves to be told which. Measured: without this, long.MaxValue passed through
+        // the preview with exit code 0 and was printed as the plan for a device that could
+        // never exist.
+        if (sizeBytes is { } requested && requested > DeviceLimits.LargestBackableDeviceBytes)
+        {
+            return DeviceReadResult.OutOfRange(
+                SizeBytesField, sizeText, DeviceRefusalKeys.SizeBeyondWhatCanBeBacked);
+        }
+
+        // 🔴 ADR-36 and ADR-37. THE ONLY RULE HERE THAT SPANS TWO FIELDS, which is why it
+        // sits at the end instead of beside either of them. A size that is not a whole
+        // number of sectors is silently truncated by the division that turns bytes into
+        // blocks, so a scenario asking for 1000 bytes at 512 gets a device of 512 and a
+        // plan that still says 1000.
+        //
+        // Skipped entirely when no sector size was given. Such a scenario cannot create a
+        // device at all - the sector size is on the list of fields creation requires - and
+        // that absence is already reported on its own. Refusing here as well would answer
+        // one missing field with a complaint about another.
+        //
+        // The LOGICAL size is the one compared against. On a 512e device the addressable
+        // unit is 512 over a 4096 byte medium, so a size that is a multiple of 512 and not
+        // of 4096 is correct and must stay allowed.
+        if (sector is { } kind)
+        {
+            int logical = kind.LogicalBytes();
+
+            if (sizeBytes is { } bytes && bytes % logical != 0)
+            {
+                return DeviceReadResult.OutOfRange(
+                    SizeBytesField, sizeText, DeviceRefusalKeys.SizeIsNotWholeSectors);
+            }
+
+            // ADR-37 asks for a lie of at least one sector as well. There is no separate
+            // check for it and there must not be one: a POSITIVE whole multiple of the
+            // sector size is already at least one sector, so the test would be unreachable
+            // and would read like a guard that guards nothing.
+            if (declared is { } lie && lie % logical != 0)
+            {
+                return DeviceReadResult.OutOfRange(
+                    DeclaredSizeBytesField, declaredText, DeviceRefusalKeys.SizeIsNotWholeSectors);
+            }
+        }
+
         return DeviceReadResult.Accepted(new DeviceProperties
         {
             SizeBytes = sizeBytes,
@@ -181,6 +227,12 @@ public static class DeviceSection
 public static class DeviceRefusalKeys
 {
     public const string MountPathNotDelivered = "error.device.mountPathNotDelivered";
+
+    /// <summary>ADR-35: larger than anything this implementation can back.</summary>
+    public const string SizeBeyondWhatCanBeBacked = "error.device.sizeBeyondWhatCanBeBacked";
+
+    /// <summary>ADR-36 and ADR-37: not a whole number of sectors.</summary>
+    public const string SizeIsNotWholeSectors = "error.device.sizeIsNotWholeSectors";
 }
 
 /// <summary>What reading the device block produced.</summary>
@@ -217,6 +269,20 @@ public sealed record DeviceReadResult
     /// </remarks>
     public string? RefusalMessageKey { get; private init; }
 
+    /// <summary>Which code a refusal ends the run with.</summary>
+    /// <remarks>
+    /// 🔴 THE TABLE ALREADY DREW THIS LINE AND THE CODE DID NOT READ IT. Code 3 means
+    /// the scenario is malformed - bad syntax, a fault name nobody knows. Code 4 means
+    /// the scenario is well formed and cannot be carried out. Until 2026-09-03 every
+    /// refusal from this reader answered 3, which was right for "sizeBytes: banana" and
+    /// wrong for a number that is perfectly good and simply too large.
+    ///
+    /// Defaults to 3 so that the refusals that were already correct stay untouched. Only
+    /// OutOfRange sets 4, and only values that used to be ACCEPTED reach it, so no run
+    /// that worked yesterday changes its answer today.
+    /// </remarks>
+    public ExitCode RefusalExitCode { get; private init; } = ExitCode.Config;
+
     public bool IsAccepted => Properties is not null;
 
     public static DeviceReadResult Accepted(DeviceProperties properties) =>
@@ -238,4 +304,23 @@ public sealed record DeviceReadResult
     /// </remarks>
     public static DeviceReadResult NotDeliveredYet(string field, string? value, string messageKey) =>
         new() { OffendingField = field, OffendingValue = value, RefusalMessageKey = messageKey };
+
+    /// <summary>
+    /// The value is understood, belongs to the contract, and is outside the range this
+    /// version accepts.
+    /// </summary>
+    /// <remarks>
+    /// A third reason, separate from the two above on purpose. "I do not understand this"
+    /// sends a reader to look at what they typed. "The tool does not deliver this yet"
+    /// says the file is fine. This one says the file is readable, the field is real, and
+    /// the NUMBER is the problem - which is a fourth place to look.
+    /// </remarks>
+    public static DeviceReadResult OutOfRange(string field, string? value, string messageKey) =>
+        new()
+        {
+            OffendingField = field,
+            OffendingValue = value,
+            RefusalMessageKey = messageKey,
+            RefusalExitCode = ExitCode.Data,
+        };
 }

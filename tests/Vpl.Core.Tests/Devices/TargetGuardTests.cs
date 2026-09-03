@@ -54,9 +54,9 @@ public sealed class TargetGuardTests
             return ReadOutcome.Success(new byte[length], ReadPath.DeviceDirect);
         }
 
-        public int RefusedOperations { get; set; }
+        public long RefusedOperations { get; set; }
 
-        public int ServedOperations { get; set; }
+        public long ServedOperations { get; set; }
 
         public long AlteredBytes { get; set; }
 

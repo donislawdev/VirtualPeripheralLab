@@ -279,4 +279,105 @@ public sealed class DeviceSectionTests
         Assert.False(result.IsAccepted);
         Assert.Equal("mountPath", result.OffendingField);
     }
+    [Fact]
+    public void ASizeBeyondWhatCanBeBackedIsRefusedWithItsOwnCode()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "9223372036854775807")));
+
+        Assert.False(result.IsAccepted);
+        Assert.Equal("sizeBytes", result.OffendingField);
+        Assert.Equal(DeviceRefusalKeys.SizeBeyondWhatCanBeBacked, result.RefusalMessageKey);
+
+        // 🔴 CODE 4, NOT 3, and the table drew this line long before the code read it.
+        // Three means the scenario is malformed. Four means it is well formed and cannot
+        // be carried out. This number is perfectly good and simply too large.
+        Assert.Equal(ExitCode.Data, result.RefusalExitCode);
+    }
+
+    [Fact]
+    public void TheLargestBackableSizeIsAccepted()
+    {
+        // 🔴 THE CONTROL WITHOUT WHICH THE TEST ABOVE PROVES NOTHING. A guard that refused
+        // every large number would satisfy it just as well. The boundary is inclusive:
+        // this exact value was measured to allocate.
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", DeviceLimits.LargestBackableDeviceBytes.ToString())));
+
+        Assert.True(result.IsAccepted);
+        Assert.Equal(DeviceLimits.LargestBackableDeviceBytes, result.Properties!.SizeBytes);
+    }
+
+    [Fact]
+    public void OneByteBeyondTheLargestBackableSizeIsRefused()
+    {
+        // The pair with the test above turns the limit into an EDGE rather than a
+        // direction. Either one alone is satisfied by a guard in the wrong place.
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", (DeviceLimits.LargestBackableDeviceBytes + 1).ToString())));
+
+        Assert.False(result.IsAccepted);
+        Assert.Equal(DeviceRefusalKeys.SizeBeyondWhatCanBeBacked, result.RefusalMessageKey);
+    }
+
+    [Fact]
+    public void ASizeThatIsNotAWholeNumberOfSectorsIsRefused()
+    {
+        // 1000 bytes at 512 is one sector and 488 bytes that simply do not exist. The
+        // division that turns bytes into blocks drops them without a word, so the device
+        // would be smaller than the file says and nothing would mention it.
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1000"),
+            DocumentField.Of("sectorSize", "512")));
+
+        Assert.False(result.IsAccepted);
+        Assert.Equal("sizeBytes", result.OffendingField);
+        Assert.Equal(DeviceRefusalKeys.SizeIsNotWholeSectors, result.RefusalMessageKey);
+        Assert.Equal(ExitCode.Data, result.RefusalExitCode);
+    }
+
+    [Fact]
+    public void ADeclaredSizeThatIsNotAWholeNumberOfSectorsIsNamedAsItself()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "16777216"),
+            DocumentField.Of("sectorSize", "512"),
+            DocumentField.Of("declaredSizeBytes", "1000")));
+
+        Assert.False(result.IsAccepted);
+
+        // 🔴 The offending field is the LIE, not the size. Naming sizeBytes would send
+        // somebody to a line that is correct, which is the failure mode a rule spanning
+        // two fields invites.
+        Assert.Equal("declaredSizeBytes", result.OffendingField);
+    }
+
+    [Fact]
+    public void ARaggedSizeIsAcceptedWhenNoSectorSizeWasGiven()
+    {
+        // 🔴 THE SECOND CONTROL, and it guards a decision rather than an accident. The
+        // rule spans two fields, so with only one present there is nothing to compare
+        // against. Such a scenario cannot create a device anyway and that absence is
+        // already reported on its own, so refusing here would answer one missing field
+        // with a complaint about another.
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1000")));
+
+        Assert.True(result.IsAccepted);
+    }
+
+    [Fact]
+    public void A512eSizeThatIsNotAMultipleOfThePhysicalSectorIsStillAccepted()
+    {
+        // ADR-36 point 4. On 512e the addressable unit is 512 bytes over a 4096 byte
+        // medium, so 1536 is three whole logical sectors and is correct. Comparing
+        // against the PHYSICAL size instead would ban a device this product offers on
+        // purpose, and the two sizes are a pair the glossary keeps apart deliberately.
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "1536"),
+            DocumentField.Of("sectorSize", "512e")));
+
+        Assert.True(result.IsAccepted);
+    }
+
 }

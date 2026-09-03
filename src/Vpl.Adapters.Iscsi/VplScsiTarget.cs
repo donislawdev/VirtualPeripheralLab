@@ -129,7 +129,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     private volatile FaultKind _activeFault = FaultKind.None;
 
-    private int _refusedOperations;
+    private long _refusedOperations;
 
     /// <summary>How many operations the active fault has actually refused.</summary>
     /// <remarks>
@@ -138,7 +138,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// of having armed it would report an intention as a result, which inviolable
     /// rule 1 forbids.
     /// </remarks>
-    public int RefusedOperations => Volatile.Read(ref _refusedOperations);
+    public long RefusedOperations => Volatile.Read(ref _refusedOperations);
 
     /// <summary>How many operations this device actually served on the medium.</summary>
     /// <remarks>
@@ -146,7 +146,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// not also counted as served - the refusal returns above without the disk ever
     /// being asked.
     /// </remarks>
-    public int ServedOperations => _disk.ServedOperations;
+    public long ServedOperations => _disk.ServedOperations;
 
     /// <summary>How many bytes an armed corruption actually changed on the way out.</summary>
     public long AlteredBytes => _disk.AlteredBytes;

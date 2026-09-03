@@ -78,10 +78,10 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     }
 
     /// <summary>Reported straight through - a count is not an action to refuse.</summary>
-    public int RefusedOperations => _inner.RefusedOperations;
+    public long RefusedOperations => _inner.RefusedOperations;
 
     /// <inheritdoc/>
-    public int ServedOperations => _inner.ServedOperations;
+    public long ServedOperations => _inner.ServedOperations;
 
     /// <inheritdoc/>
     public long AlteredBytes => _inner.AlteredBytes;

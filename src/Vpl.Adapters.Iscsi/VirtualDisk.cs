@@ -68,7 +68,7 @@ internal sealed class VirtualDisk : Disk
 
     private long _corruptionLength;
 
-    private int _servedOperations;
+    private long _servedOperations;
 
     private long _alteredBytes;
 
@@ -83,7 +83,7 @@ internal sealed class VirtualDisk : Disk
     /// reads this after the application has finished, on a different thread from the one
     /// that counted.
     /// </remarks>
-    public int ServedOperations => Volatile.Read(ref _servedOperations);
+    public long ServedOperations => Volatile.Read(ref _servedOperations);
 
     /// <summary>How many bytes an armed corruption has actually changed on the way out.</summary>
     public long AlteredBytes => Volatile.Read(ref _alteredBytes);
