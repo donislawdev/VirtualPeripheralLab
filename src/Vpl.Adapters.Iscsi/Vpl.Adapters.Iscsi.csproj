@@ -41,4 +41,26 @@
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- WHY THE TEST ASSEMBLY SEES THE INTERNALS, and why that is not a widening of
+         this adapter's surface.
+
+         This project is split on purpose: the pure half - byte arithmetic, parsing -
+         is public and unit tested, and the half that opens handles, starts services
+         and runs tools is internal and was proved only by running it. That split is
+         right about the design and wrong about one thing: a defect reachable only by
+         running is a defect nothing guards.
+
+         Measured 2026-09-03: running a Windows tool read its two redirected streams
+         one after the other, which deadlocks the moment a child fills the pipe that
+         is not being read. The caller of that method is sometimes the cleanup path,
+         so the hang left a device attached. No test double has a pipe buffer, so the
+         only test that can fail on that defect is one that starts a real process -
+         and the method that starts it is internal.
+
+         This changes what the TESTS can see and nothing about what the product
+         exposes. The public surface of this assembly is unchanged. -->
+    <InternalsVisibleTo Include="Vpl.Adapters.Iscsi.Tests" />
+  </ItemGroup>
+
 </Project>

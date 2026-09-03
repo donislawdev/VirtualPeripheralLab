@@ -382,6 +382,10 @@ internal static class Messages
         [HelpUsageDeviceCreate] =
             "Create the device, prove it exists, then release it again.",
 
+        [AdapterMessageKeys.ExecutorAlreadyHolds] =
+            "This tool is already holding a device, so it did not create another one. Whatever it "
+            + "holds has to be released first. Nothing was changed on the machine and the device "
+            + "already held is untouched.",
         [AdapterMessageKeys.AdministratorRequired] =
             "Creating a device needs administrator rights, because starting the iSCSI initiator "
             + "service does. Without them Windows reports that the service does not exist, which "

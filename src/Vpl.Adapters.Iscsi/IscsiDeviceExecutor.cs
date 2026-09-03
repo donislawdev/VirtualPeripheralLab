@@ -60,6 +60,26 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     private string? _targetName;
     private int _driveNumber = -1;
 
+    /// <summary>Whether this run got as far as starting the initiator service.</summary>
+    /// <remarks>
+    /// 🔴 THESE THREE FLAGS EXIST SO THAT CLEANING UP UNDOES WHAT THIS RUN DID AND
+    /// NOTHING ELSE. Inviolable rule 2 says a destructive operation touches only what it
+    /// declared, and tearing down from a half finished creation is exactly where that is
+    /// easy to break: the portal address and port are constants, so removing a portal
+    /// this run never added would be reaching for somebody else's leftovers on the
+    /// strength of them looking like ours.
+    ///
+    /// Set on the ATTEMPT rather than on success, and that direction is deliberate. A
+    /// login that reported a failure can still have left a session behind, so a flag
+    /// that only recorded successes would skip the cleanup exactly when it is needed.
+    /// Looking for a session that is not there costs one command and finds nothing.
+    /// </remarks>
+    private bool _serviceStarted;
+
+    private bool _portalAdded;
+
+    private bool _loginAttempted;
+
     /// <summary>How long to wait for Windows to surface a freshly attached device.</summary>
     /// <remarks>
     /// A named limit rather than an unbounded wait. Exceeding it ends as an explicit
@@ -98,6 +118,21 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     public CreateOutcome Create(DeviceProperties properties)
     {
         ArgumentNullException.ThrowIfNull(properties);
+
+        // 🔴 ASKED FIRST OF ALL, BECAUSE THE ANSWER DECIDES WHETHER ANY OF THE REST MAY
+        // RUN AT ALL. Without it a second call overwrote the server, the disk and the
+        // target of the first one, leaving the earlier server running with nothing
+        // holding a reference to it - a device attached that nothing could release.
+        //
+        // ⚠️ IT IS REACHABLE AND WAS NOT THEORETICAL. The create screen keeps one
+        // executor and reuses it, so a failed attempt followed by a second press of the
+        // button went straight down this path. The second attempt then failed with "the
+        // port is already in use", which was true and maximally misleading: the port was
+        // held by the first attempt of the same window.
+        if (_target is not null)
+        {
+            return CreateOutcome.Failed(AdapterMessageKeys.ExecutorAlreadyHolds, ExitCode.Runtime);
+        }
 
         // Asked before anything is attempted. Measured: below this bar the system
         // reports that its own iSCSI service DOES NOT EXIST, so a tool that discovered
@@ -182,23 +217,34 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         }
         catch (Exception exception) when (exception is System.Net.Sockets.SocketException or IOException)
         {
+            // 🔴 TORN DOWN RATHER THAN ABANDONED. This was the one failure path that
+            // cleaned up nothing at all: the server had already been assigned and may
+            // have been partly started, and leaving it there is what turned a single
+            // failed attempt into a port that stayed occupied for the life of the
+            // process - and then explained itself as somebody else's interrupted run.
+            _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(
                 AdapterMessageKeys.PortUnavailable, ExitCode.Runtime, _leftovers);
         }
 
         if (!WindowsStorage.StartInitiatorService(ServiceStartTimeout))
         {
-            Dispose();
+            _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(
                 AdapterMessageKeys.InitiatorServiceUnavailable, ExitCode.NotEvaluable, _leftovers);
         }
+
+        _serviceStarted = true;
 
         // Kept so that a failure can show WHAT WAS TRIED rather than only that it did
         // not work. The first live run reported "no disk appeared" and nothing else,
         // which is true and useless - the initiator had refused two commands and their
         // words went nowhere.
+        _portalAdded = true;
         (int portalCode, string portalOutput) =
             WindowsStorage.Run("iscsicli.exe", "QAddTargetPortal", PortalAddress);
+
+        _loginAttempted = true;
         (int loginCode, string loginOutput) =
             WindowsStorage.Run("iscsicli.exe", "QLoginTarget", _targetName);
 
@@ -209,7 +255,11 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         _driveNumber = WaitForOurDrive(_serial);
         if (_driveNumber < 0)
         {
-            Dispose();
+            // 🔴 THIS PATH RUNS AFTER A SUCCESSFUL LOGIN AND THAT IS WHY IT MATTERS MOST.
+            // The session is live by the time we get here. Stopping our own server and
+            // walking away turned that live session into precisely the phantom disk this
+            // same class detects and reports as somebody else's interrupted run.
+            _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(
                 AdapterMessageKeys.DeviceNeverAppeared, ExitCode.Runtime, _leftovers);
         }
@@ -226,7 +276,10 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
                 // as a failure rather than as a success with a note, because a run
                 // that hands back a device with the wrong file system has produced
                 // evidence about the wrong thing.
-                Dispose();
+                //
+                // The device exists and is visible to the system on this path, so the
+                // teardown has the most to undo of any of them.
+                _leftovers.AddRange(TearDown());
                 return CreateOutcome.Failed(
                     AdapterMessageKeys.FileSystemNotCreated, ExitCode.Runtime, _leftovers);
             }
@@ -255,7 +308,11 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             // is a failure rather than a success with a note: an application pointed at
             // a letter that never appeared writes somewhere else entirely, and the run
             // would report evidence about the wrong medium.
-            Dispose();
+            //
+            // ⚠️ THE AUDIT THAT FOUND THE OTHER FOUR PATHS MISSED THIS ONE, because it
+            // arrived with the drive letter slice after that reading. Counting the paths
+            // is worth doing again whenever one is added, rather than trusting a list.
+            _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(refusal, ExitCode.Runtime, _leftovers);
         }
 
@@ -499,51 +556,17 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return ReleaseOutcome.Failed(AdapterMessageKeys.DeviceNotHeld, ExitCode.UnsafeTarget);
         }
 
-        // 🔴 DISMOUNTING COMES BEFORE LOGGING OUT, and this order was also learned by
-        // getting it wrong. The first run that created a file system successfully then
-        // reported "released": false - Windows had mounted the new volume and held the
-        // device. Creating a file system is what makes the device harder to release,
-        // so the two steps belong in the same place.
-        if (_driveNumber >= 0 && WindowsStorage.FindVolumePath(_driveNumber) is { } mounted)
-        {
-            WindowsStorage.DismountVolume(mounted);
-        }
-
-        // 🔴 LOGGING OUT COMES FIRST OF THE INITIATOR STEPS, and that order was learned
-        // by getting it wrong too.
-        // The first live run removed the portal, stopped the target and reported the
-        // device released - and left the disk and the session exactly where they were.
-        // Removing a portal logs nothing out. Stopping our own server after that just
-        // turns a live session into the phantom disk an interrupted run leaves behind.
-        string? session = _targetName is null ? null : WindowsStorage.FindSessionId(_targetName);
-        if (session is not null)
-        {
-            WindowsStorage.Run("iscsicli.exe", "LogoutTarget", session);
-        }
-
-        WindowsStorage.Run("iscsicli.exe", "RemoveTargetPortal", PortalAddress, PortalPort.ToString(null as IFormatProvider));
-        Dispose();
-
         // 🔴 VERIFIED, NOT DECLARED. The previous version returned success without
         // asking anything, so the machine readable report said the device was released
         // while it was still attached - inviolable rule 1 broken by the very code
-        // written to honour it.
+        // written to honour it. Read before the teardown, which clears it.
         string serial = _serial ?? string.Empty;
-        _serial = null;
-        _targetName = null;
 
-        // 🔴 THE INITIATOR SERVICE IS LEFT RUNNING, ON PURPOSE, AND NAMED FOR IT.
-        // Creating a device starts it, and stopping it again would be the tidy thing
-        // to do on a machine nobody else uses. On a QA machine somebody else's storage
-        // may be attached through the same service by the time this run ends, and
-        // stopping it would disconnect them - the same class of harm inviolable rule
-        // 17 exists to prevent, one layer up. Left running and said out loud beats
-        // tidy and destructive.
-        var residue = new List<string>
-        {
-            AdapterMessageKeys.TargetEntryRemains,
-            AdapterMessageKeys.InitiatorServiceLeftRunning,
-        };
+        // 🔴 THE SAME FOUR STEPS EVERY FAILED CREATION NOW TAKES. Until 2026-09-03 this
+        // body lived here alone and the failure paths made do with Dispose, which stops
+        // our server and undoes nothing on the machine. Two ways of putting a device
+        // down, and only one of them worked.
+        List<string> residue = TearDown();
 
         if (serial.Length > 0 && WindowsStorage.FindDriveBySerial(serial) >= 0)
         {
@@ -558,6 +581,79 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // entry only disappears when the service restarts. The owner's decision is to
         // name that rather than restart a service other people on the machine share.
         return ReleaseOutcome.Success(residue);
+    }
+
+    /// <summary>
+    /// Undoes everything this run actually did to the machine, in the measured order.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ONE BODY FOR RELEASING AND FOR EVERY FAILED CREATION, and having two was the
+    /// defect. Release knew that putting a device down takes four steps in a fixed
+    /// order; the five failure paths inside creation called Dispose, which stops our own
+    /// server and touches nothing else. On the paths that run after a successful login
+    /// that difference is the whole problem: stopping the server without logging out
+    /// converts a live session into a phantom disk.
+    ///
+    /// 🔴 DISMOUNTING COMES BEFORE LOGGING OUT, and this order was learned by getting it
+    /// wrong. The first run that created a file system successfully then reported
+    /// "released": false - Windows had mounted the new volume and held the device.
+    /// Creating a file system is what makes the device harder to release, so the two
+    /// steps belong in the same place.
+    ///
+    /// 🔴 LOGGING OUT COMES FIRST OF THE INITIATOR STEPS, and that order was learned by
+    /// getting it wrong too. The first live run removed the portal, stopped the target
+    /// and reported the device released - and left the disk and the session exactly
+    /// where they were. Removing a portal logs nothing out.
+    ///
+    /// Every step is guarded by whether this run did the thing it undoes, never by
+    /// whether the thing is there. The portal address and port are constants, so a
+    /// teardown that removed a portal on sight would clear away leftovers this run did
+    /// not create - which is inviolable rule 2, not tidiness.
+    /// </remarks>
+    /// <returns>
+    /// What could not be cleaned up and is still on the machine. Empty when this run
+    /// got far enough to leave nothing, which is not the same as having done nothing.
+    /// </returns>
+    private List<string> TearDown()
+    {
+        // 🔴 WHAT IS OWED IS DECIDED BY A TYPE THE TESTS CAN REACH, and only the doing
+        // of it happens here. The decision is the half that was wrong, and it was wrong
+        // in a place no test could see.
+        var owed = new DeviceTeardown(
+            ServiceStarted: _serviceStarted,
+            PortalAdded: _portalAdded,
+            LoginAttempted: _loginAttempted,
+            DeviceAppeared: _driveNumber >= 0);
+
+        if (owed.LooksForAVolume && WindowsStorage.FindVolumePath(_driveNumber) is { } mounted)
+        {
+            WindowsStorage.DismountVolume(mounted);
+        }
+
+        if (owed.LogsOut && _targetName is { } name
+            && WindowsStorage.FindSessionId(name) is { } session)
+        {
+            WindowsStorage.Run("iscsicli.exe", "LogoutTarget", session);
+        }
+
+        if (owed.RemovesThePortal)
+        {
+            WindowsStorage.Run(
+                "iscsicli.exe",
+                "RemoveTargetPortal",
+                PortalAddress,
+                PortalPort.ToString(null as IFormatProvider));
+        }
+
+        Dispose();
+
+        _serial = null;
+        _targetName = null;
+        _serviceStarted = false;
+        _portalAdded = false;
+        _loginAttempted = false;
+
+        return [.. owed.Residue];
     }
 
     public void Dispose()
@@ -671,6 +767,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 /// <summary>Translation keys this adapter emits. Never sentences.</summary>
 public static class AdapterMessageKeys
 {
+    /// <summary>Asked to create a second device on an executor already holding one.</summary>
+    /// <remarks>
+    /// Its own key rather than a general failure, because the repair is different from
+    /// every other one here: nothing is wrong with the scenario or with the machine, and
+    /// the caller has to release what it holds before asking again.
+    /// </remarks>
+    public const string ExecutorAlreadyHolds = "error.device.executorAlreadyHolds";
+
     public const string AdministratorRequired = "error.device.administratorRequired";
     public const string PropertiesMissingForCreation = "error.device.propertiesMissingForCreation";
     public const string InitiatorServiceUnavailable = "error.device.initiatorServiceUnavailable";

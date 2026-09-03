@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Management;
 using System.Runtime.InteropServices;
@@ -319,6 +320,13 @@ internal static class WindowsStorage
     /// staying on one tool rather than adding a dependency. A parse that finds nothing
     /// returns null, and null means the caller reports the session as NOT cleaned up
     /// rather than assuming it was.
+    ///
+    /// 🔴 THE PARSE ITSELF LIVES IN <see cref="InitiatorSessionList"/> AND THAT MOVE HAS
+    /// A REASON. Until 2026-09-03 it matched the printed LABELS, which are translated,
+    /// so it found nothing on any machine whose interface language is not English and
+    /// released devices without ever logging them out. A defect reachable only by running
+    /// the tool in another language is a defect nothing guards, so the part that can be
+    /// wrong now sits where a test can reach it without a machine at all.
     /// </remarks>
     public static string? FindSessionId(string targetName)
     {
@@ -330,34 +338,7 @@ internal static class WindowsStorage
             return null;
         }
 
-        string? candidate = null;
-
-        foreach (string line in output.Split('\n'))
-        {
-            int separator = line.IndexOf(':', StringComparison.Ordinal);
-            if (separator < 0)
-            {
-                continue;
-            }
-
-            string label = line[..separator].Trim();
-            string value = line[(separator + 1)..].Trim();
-
-            if (label.Equals("Session Id", StringComparison.OrdinalIgnoreCase))
-            {
-                // Remembered rather than returned. The session id comes BEFORE the
-                // target name it belongs to, so it is only usable once the name that
-                // follows it has been checked.
-                candidate = value;
-            }
-            else if (label.Equals("Target Name", StringComparison.OrdinalIgnoreCase)
-                     && value.Equals(targetName, StringComparison.OrdinalIgnoreCase))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
+        return InitiatorSessionList.SessionIdFor(output, targetName);
     }
 
     /// <summary>
@@ -839,16 +820,45 @@ internal static class WindowsStorage
         return null;
     }
 
+    /// <summary>How long a Windows tool may take before this run stops waiting for it.</summary>
+    /// <remarks>
+    /// 🔴 THE LIMIT EXISTS BECAUSE THE CALLER IS SOMETIMES THE CLEANUP PATH. Releasing a
+    /// device logs a session out by running one of these tools, so a tool that hangs -
+    /// and the initiator does hang when its service is in a bad state - used to hang the
+    /// release, and a release that never finishes leaves the device attached. An
+    /// unbounded wait inside cleanup is the one place where patience is the failure.
+    ///
+    /// Thirty seconds rather than a measured number, and saying so plainly is better
+    /// than implying a measurement: it matches the attach timeout this adapter already
+    /// uses, and every tool called here answers in well under a second when the machine
+    /// is healthy. It bounds a failure, it does not pace a success.
+    /// </remarks>
+    private static readonly TimeSpan ToolTimeout = TimeSpan.FromSeconds(30);
+
     /// <summary>Runs a Windows tool and returns its exit code and combined output.</summary>
     /// <remarks>
     /// Every argument passed through here is a constant or a value this tool itself
     /// generated - an address of our own loopback, an IQN we composed. NOTHING from a
     /// scenario file reaches a command line, which is what keeps the six input
     /// surfaces away from process creation.
+    ///
+    /// 🔴 BOTH STREAMS ARE READ AT ONCE AND THAT IS NOT TIDINESS. Reading one to the end
+    /// and then the other deadlocks whenever the child fills the pipe buffer of the one
+    /// not being read: it blocks writing, we block reading, and neither ever moves. The
+    /// buffer is a few kilobytes, so one chatty driver warning on standard error is
+    /// enough. Started before the wait, awaited after it, which is the shape that has no
+    /// such window.
+    ///
+    /// A failure to start comes back as a RESULT rather than an exception, because every
+    /// caller already handles a non-zero code and none of them handles being thrown
+    /// through - least of all the cleanup path, where an exception would abandon the
+    /// remaining steps.
     /// </remarks>
     public static (int ExitCode, string Output) Run(string fileName, params string[] arguments)
     {
-        var info = new ProcessStartInfo(fileName)
+        ArgumentNullException.ThrowIfNull(fileName);
+
+        var info = new ProcessStartInfo(ResolveSystemTool(fileName))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -861,15 +871,91 @@ internal static class WindowsStorage
             info.ArgumentList.Add(argument);
         }
 
-        using Process? process = Process.Start(info);
+        Process? process;
+        try
+        {
+            process = Process.Start(info);
+        }
+        catch (Win32Exception exception)
+        {
+            // The tool is not there, or this account may not start it. Both are things
+            // the caller reports; neither is a reason to end the run from here.
+            return (-1, exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return (-1, exception.Message);
+        }
+
         if (process is null)
         {
             return (-1, string.Empty);
         }
 
-        string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        return (process.ExitCode, output);
+        using (process)
+        {
+            Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
+            Task<string> standardError = process.StandardError.ReadToEndAsync();
+
+            if (!process.WaitForExit(ToolTimeout))
+            {
+                // Killed with its children, because the tools called here start helpers
+                // of their own and an orphan holding our pipes would keep the reads
+                // below waiting for a process nobody is watching any more.
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // It exited between the wait giving up and the kill. Nothing to do.
+                }
+                catch (Win32Exception)
+                {
+                    // Access to the process was refused. The run continues and reports
+                    // the timeout, which is the fact the caller needs either way.
+                }
+
+                return (-1, TimedOutMarker);
+            }
+
+            // Only after the process has exited, so neither read can outlive it. Both
+            // tasks are already complete at this point in every normal case.
+            return (process.ExitCode, standardOutput.Result + standardError.Result);
+        }
+    }
+
+    /// <summary>What the combined output says when a tool was stopped for taking too long.</summary>
+    /// <remarks>
+    /// A marker rather than a translated sentence, because this string is EVIDENCE that
+    /// travels into the initiator transcript, not a message shown on its own. The tool's
+    /// own wording for the failure comes from the message catalogue at the surface.
+    /// </remarks>
+    internal const string TimedOutMarker = "(timed out)";
+
+    /// <summary>The full path to a Windows tool, when it can be found where it belongs.</summary>
+    /// <remarks>
+    /// 🔴 A BARE NAME IS RESOLVED THROUGH THE SEARCH PATH, AND THE WORKING DIRECTORY IS
+    /// ON IT. That makes a file dropped next to a scenario a candidate for being run as
+    /// sc.exe, which is a door this tool has no reason to leave open when the real
+    /// location is known.
+    ///
+    /// Falls back to the bare name when the file is not in the system directory rather
+    /// than refusing, and the direction of that choice is deliberate: this method exists
+    /// to close a hole, not to invent a new way for the tool to stop working on a
+    /// machine that lays its system files out unusually.
+    /// </remarks>
+    private static string ResolveSystemTool(string fileName)
+    {
+        string directory = Environment.SystemDirectory;
+
+        if (directory.Length == 0)
+        {
+            return fileName;
+        }
+
+        string full = Path.Combine(directory, fileName);
+        return File.Exists(full) ? full : fileName;
     }
 
     private static SafeFileHandleWrapper Open(string path, uint access) =>
