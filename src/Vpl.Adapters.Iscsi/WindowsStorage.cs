@@ -890,6 +890,100 @@ internal static class WindowsStorage
         return null;
     }
 
+    /// <summary>What the system reports for a disk, or that it could not be asked.</summary>
+    /// <remarks>
+    /// 🔴 DOES NOT REUSE FindPartition, AND THAT IS THE POINT OF THIS METHOD. That helper
+    /// collapses a failed query into null, which its callers correctly read as "no
+    /// partition". Here the difference matters: a device with no partition is a finding
+    /// about the device, while a query that failed is a finding about this tool, and the
+    /// caller has three answers precisely so the two never merge. This is the same
+    /// distinction W5 drew for the volume list.
+    ///
+    /// THE STYLE IS NAMED THE WAY AN OPERATOR SEES IT. The stored value is a number and
+    /// zero is documented as Unknown, but every tool a reader will compare this against
+    /// prints RAW for it. A report using the other word would send somebody looking for
+    /// a difference that is not there. An unrecognised number stays null rather than
+    /// being guessed at.
+    /// </remarks>
+    public static ObservedLayout ReadObservedLayout(int driveNumber)
+    {
+        try
+        {
+            var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
+            scope.Connect();
+
+            string? style = null;
+
+            using (var disks = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM MSFT_Disk")))
+            using (ManagementObjectCollection found = disks.Get())
+            {
+                foreach (ManagementBaseObject disk in found)
+                {
+                    using var candidate = (ManagementObject)disk;
+
+                    if (candidate["Number"] is uint number && number == (uint)driveNumber)
+                    {
+                        style = StyleName(candidate["PartitionStyle"]);
+                        break;
+                    }
+                }
+            }
+
+            using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM MSFT_Partition")))
+            using (ManagementObjectCollection matches = searcher.Get())
+            {
+                foreach (ManagementBaseObject found in matches)
+                {
+                    using var candidate = (ManagementObject)found;
+
+                    if (candidate["DiskNumber"] is uint number && number == (uint)driveNumber)
+                    {
+                        return ObservedLayout.Read(
+                            style, AsLong(candidate["Offset"]), AsLong(candidate["Size"]));
+                    }
+                }
+            }
+
+            // The enumeration ran to its end without a match, which is an answer rather
+            // than a failure: this disk carries no partition the system will admit to.
+            return ObservedLayout.Read(style, null, null);
+        }
+        catch (Exception failure) when (IsManagementFailure(failure))
+        {
+            return ObservedLayout.Unknown;
+        }
+    }
+
+    /// <summary>The partition style under the name every operator tool prints for it.</summary>
+    private static string? StyleName(object? value)
+    {
+        ushort style = value switch
+        {
+            ushort raw => raw,
+            uint raw when raw <= ushort.MaxValue => (ushort)raw,
+            int raw when raw is >= 0 and <= ushort.MaxValue => (ushort)raw,
+            _ => ushort.MaxValue,
+        };
+
+        return style switch
+        {
+            0 => "RAW",
+            1 => "MBR",
+            2 => "GPT",
+            _ => null,
+        };
+    }
+
+    /// <summary>A management value as a signed length, or null when it is not one.</summary>
+    private static long? AsLong(object? value) => value switch
+    {
+        ulong raw when raw <= long.MaxValue => (long)raw,
+        long raw => raw,
+        uint raw => raw,
+        int raw => raw,
+        _ => null,
+    };
+
     /// <summary>The storage management object for a volume path, or null.</summary>
     private static ManagementObject? FindVolume(string volumePath)
     {

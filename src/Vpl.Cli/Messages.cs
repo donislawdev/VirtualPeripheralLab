@@ -549,6 +549,12 @@ internal static class Messages
             "The file system created is not the one the scenario named. FAT12 and FAT16 share "
             + "a single name in the formatting API and the width is chosen by volume size, so "
             + "asking for one can produce the other. The report carries what was really made.",
+
+        [AdapterMessageKeys.LayoutNotAdopted] =
+            "The system did not adopt the partition layout written to this device. The device "
+            + "works and an injected fault is still valid evidence, because faults go in at "
+            + "sector level and never through the partition table. The partitions are simply "
+            + "not the ones described. The report carries the layout that was measured.",
     };
 
     /// <summary>

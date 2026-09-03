@@ -325,6 +325,33 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return CreateOutcome.Failed(refusal, ExitCode.Runtime, _leftovers);
         }
 
+        // 🔴 SAID OUT LOUD RATHER THAN ASSUMED. Everything above can succeed while the
+        // system quietly declines to read the partition table that was written, and for a
+        // fortnight that is exactly what happened on every 4Kn device. Inviolable rule 1
+        // is the reason this is here: a run that produced a device other than the one it
+        // described has to say so.
+        //
+        // A NOTE RATHER THAN A FAILURE, deliberately. The device is usable and the fault
+        // evidence stays valid, because faults are injected at sector level and do not go
+        // through the partition table at all. Turning this into a failure would throw away
+        // sound evidence over a layout the run may not have needed. The report carries the
+        // measured layout either way, so nothing is hidden by the softer treatment.
+        //
+        // 🔴 STORED RATHER THAN RE-READ, unlike its two siblings, and the difference is
+        // deliberate. The note below and the field in the report have to be two views of
+        // ONE measurement. Asking the system twice would let a run print "the layout was
+        // not adopted" next to a layout that matches, and a reader could not tell which
+        // half to believe.
+        ObservedLayout = _driveNumber >= 0
+            ? WindowsStorage.ReadObservedLayout(_driveNumber)
+            : ObservedLayout.Unknown;
+
+        // Null means the system could not be asked, which accuses nobody.
+        if (PartitionTableBytes.LayoutAdopted(properties, ObservedLayout) == false)
+        {
+            _leftovers.Add(AdapterMessageKeys.LayoutNotAdopted);
+        }
+
         return CreateOutcome.Success(new DeviceId(_serial), _leftovers);
     }
 
@@ -386,6 +413,19 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// </remarks>
     public char? AssignedDriveLetter =>
         _driveNumber >= 0 ? WindowsStorage.ReadDriveLetter(_driveNumber) : null;
+
+    /// <summary>What the system reports about this device's layout, read rather than assumed.</summary>
+    /// <remarks>
+    /// 🔴 THE THIRD FACT READ BACK INSTEAD OF ECHOED, and the last of the three to arrive.
+    /// The file system and the drive letter have been read from the system since they
+    /// existed. The layout was not read at all, so a device whose partition table Windows
+    /// would not accept produced a report that looked perfect. Measured 2026-09-03, and
+    /// true of every 4Kn device this tool had ever made.
+    ///
+    /// 🔴 READ IT BEFORE RELEASING, like its two siblings. Afterwards there is no disk
+    /// left to ask and the answer would be "could not be read" on every successful run.
+    /// </remarks>
+    public ObservedLayout ObservedLayout { get; private set; } = ObservedLayout.Unknown;
 
     /// <summary>
     /// Gives the device the letter the scenario asked for, or names why it could not.
@@ -832,6 +872,8 @@ public static class AdapterMessageKeys
     /// <summary>The assignment failed for a reason the provider did not name.</summary>
     public const string DriveLetterNotAssigned = "error.device.driveLetterNotAssigned";
     public const string FileSystemDiffers = "device.fileSystemDiffers";
+    /// <summary>The system did not adopt the partition layout that was written.</summary>
+    public const string LayoutNotAdopted = "device.layoutNotAdopted";
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";
     public const string InitiatorServiceLeftRunning = "device.initiatorServiceLeftRunning";

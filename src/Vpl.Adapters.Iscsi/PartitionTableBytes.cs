@@ -60,7 +60,6 @@ public static class PartitionTableBytes
         ArgumentNullException.ThrowIfNull(properties);
 
         int sectorBytes = properties.SectorSize!.Value.LogicalBytes();
-        long totalSectors = properties.SizeBytes!.Value / sectorBytes;
 
         var record = new byte[sectorBytes];
 
@@ -69,15 +68,12 @@ public static class PartitionTableBytes
         // middle of a test run.
         Write32(record, 0x1B8, diskSignature);
 
-        long firstSector = AlignmentBytes / sectorBytes;
-        long sectorCount = totalSectors - firstSector;
-
         // A device too small to hold the alignment gap plus a partition gets a record
         // with no partitions rather than a nonsensical one. Windows shows it as
         // uninitialised, which is the truth about it.
-        if (sectorCount > 0)
+        if (PartitionDeclaredBy(properties) is { } declared)
         {
-            WriteEntry(record, 0x1BE, firstSector, sectorCount);
+            WriteEntry(record, 0x1BE, declared.FirstSector, declared.SectorCount);
         }
 
         // The signature that makes this a partition table at all. Without it Windows
@@ -114,6 +110,68 @@ public static class PartitionTableBytes
         record[511] = 0xAA;
 
         return record;
+    }
+
+    /// <summary>The partition this record declares, or null when it declares none.</summary>
+    /// <remarks>
+    /// ONE SOURCE FOR THE GEOMETRY. Build writes this partition into the record and the
+    /// adoption check compares the same numbers against what the system reports, so both
+    /// ask here rather than repeating the arithmetic. Two copies would agree until one of
+    /// them was edited, and the one that drifted would be the one nobody was reading.
+    ///
+    /// The byte form travels alongside the sector form because the record is written in
+    /// sectors while the storage stack answers in bytes.
+    /// </remarks>
+    public static DeclaredPartition? PartitionDeclaredBy(DeviceProperties properties)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+
+        int sectorBytes = properties.SectorSize!.Value.LogicalBytes();
+        long totalSectors = properties.SizeBytes!.Value / sectorBytes;
+        long firstSector = AlignmentBytes / sectorBytes;
+        long sectorCount = totalSectors - firstSector;
+
+        if (sectorCount <= 0)
+        {
+            return null;
+        }
+
+        return new DeclaredPartition(
+            firstSector, sectorCount, firstSector * sectorBytes, sectorCount * sectorBytes);
+    }
+
+    /// <summary>Whether the system adopted the layout this record declares.</summary>
+    /// <remarks>
+    /// 🔴 THREE ANSWERS. True, false, and null for "the system could not be asked". The
+    /// third is not a convenience: a failure to read the layout is a statement about this
+    /// tool, and reporting it as false would be a statement about the device.
+    ///
+    /// WHY THE COMPARISON IS ON GEOMETRY RATHER THAN ON THE STYLE. A removable device
+    /// whose table Windows will not read is still reported with a partition style of MBR,
+    /// and with one partition - starting at offset zero and covering the whole medium.
+    /// Measured 2026-09-03, with an arm carrying no boot signature at all reported
+    /// identically to one carrying a misplaced signature. The style alone cannot tell
+    /// those from a device that came up as asked. The offset and the length can.
+    /// </remarks>
+    public static bool? LayoutAdopted(DeviceProperties properties, ObservedLayout observed)
+    {
+        ArgumentNullException.ThrowIfNull(properties);
+
+        if (!observed.Known)
+        {
+            return null;
+        }
+
+        if (PartitionDeclaredBy(properties) is not { } declared)
+        {
+            // Nothing was declared, so the system agreeing that there is nothing IS the
+            // layout being adopted. A partition appearing where none was written is a
+            // disagreement like any other.
+            return observed.PartitionOffset is null && observed.PartitionSize is null;
+        }
+
+        return observed.PartitionOffset == declared.OffsetBytes
+            && observed.PartitionSize == declared.SizeBytes;
     }
 
     /// <summary>Whether a device is big enough to carry a partition at all.</summary>

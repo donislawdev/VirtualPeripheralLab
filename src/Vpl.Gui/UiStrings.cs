@@ -173,6 +173,8 @@ public static class UiStrings
             "The file system could not be created on the new device.",
         [AdapterMessageKeys.FileSystemDiffers] =
             "The file system created is not the one the scenario named.",
+        [AdapterMessageKeys.LayoutNotAdopted] =
+            "The system did not adopt the partition layout written to this device.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "A disk carrying this tool's serial prefix was already attached before this run "
             + "started. It was left alone, not adopted.",
@@ -273,6 +275,8 @@ public static class UiStrings
             "Nie udało się utworzyć systemu plików na nowym urządzeniu.",
         [AdapterMessageKeys.FileSystemDiffers] =
             "Powstał inny system plików niż ten, który nazwał scenariusz.",
+        [AdapterMessageKeys.LayoutNotAdopted] =
+            "System nie przyjął układu partycji zapisanego na tym urządzeniu.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "Dysk z przedrostkiem seryjnym tego narzędzia był podpięty już przed startem "
             + "tego przebiegu. Został zostawiony w spokoju, nie przejęty.",

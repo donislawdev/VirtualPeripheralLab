@@ -368,10 +368,18 @@ internal static class Program
         // answers "no letter" for a device that had one all run.
         char? assignedLetter = executor.AssignedDriveLetter;
 
+        // Not read from the system here, unlike the three above. The executor measured the
+        // layout once, while the device was up, and holds that measurement - so the note it
+        // may have attached and the fields below are two views of the same reading rather
+        // than two readings that could disagree.
+        ObservedLayout observed = executor.ObservedLayout;
+        bool? layoutAdopted = PartitionTableBytes.LayoutAdopted(device, observed);
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
         WriteCreateReport(
-            created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter, proof);
+            created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
+            observed, layoutAdopted, proof);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -1151,6 +1159,8 @@ internal static class Program
         long highestSectorWritten,
         string? createdFileSystem,
         char? assignedDriveLetter,
+        ObservedLayout observed,
+        bool? layoutAdopted,
         FaultProof proof)
     {
         // Hand written for the same reason the other two reports are: the output
@@ -1160,6 +1170,27 @@ internal static class Program
         Console.Out.WriteLine($"  \"deviceId\": {Quoted(created.Device.Value)},");
         Console.Out.WriteLine($"  \"created\": {Lower(created.Succeeded)},");
         Console.Out.WriteLine($"  \"layoutCleared\": {Lower(cleared.Succeeded)},");
+
+        // 🔴 THE LAYOUT AS THE SYSTEM SEES IT, never as it was planned. The plan already
+        // has a home in the preview report, where nothing has been built yet and stating
+        // the intention is the whole job. Here the device exists, so repeating the
+        // intention would be the report agreeing with itself.
+        //
+        // These four fields exist because their absence was measured. For a fortnight the
+        // boot signature sat at the end of sector zero, which is offset 510 on a 512 byte
+        // device and 4094 on a 4Kn one, and Windows reads 510. No 4Kn device carried the
+        // layout that was written, and every report of one looked perfect: created,
+        // cleared, lettered, exit code zero. An invalid table is loud on a fixed disk,
+        // which shows as raw, and silent on a removable one, which is handed back as a
+        // single volume spanning the medium. Removable is what this product is about.
+        //
+        // layoutAdopted has THREE values. Null is not decoration: it means the system
+        // could not be asked, which is a statement about this tool rather than about the
+        // device, and reporting that as false would blame the wrong thing.
+        Console.Out.WriteLine($"  \"observedPartitionStyle\": {Quoted(observed.Style)},");
+        Console.Out.WriteLine($"  \"observedPartitionOffset\": {Number(observed.PartitionOffset)},");
+        Console.Out.WriteLine($"  \"observedPartitionSize\": {Number(observed.PartitionSize)},");
+        Console.Out.WriteLine($"  \"layoutAdopted\": {Flag(layoutAdopted)},");
 
         // 🔴 READ FROM THE VOLUME, never echoed from the request. FAT12 and FAT16 share
         // one name in the format API and the width is chosen by volume size, so a

@@ -200,4 +200,77 @@ public sealed class PartitionTableBytesTests
             | (record[offset + 1] << 8)
             | (record[offset + 2] << 16)
             | (record[offset + 3] << 24));
+    [Fact]
+    public void TheDeclaredPartitionIsTheOneTheRecordWrites()
+    {
+        // 64 MiB at 512 bytes: the alignment gap is 2048 sectors and the partition is the
+        // rest of the device.
+        DeclaredPartition small =
+            PartitionTableBytes.PartitionDeclaredBy(Device(64 * 1024 * 1024, SectorSizeKind.Native512))!.Value;
+
+        Assert.Equal(2048L, small.FirstSector);
+        Assert.Equal(1024L * 1024, small.OffsetBytes);
+        Assert.Equal(63L * 1024 * 1024, small.SizeBytes);
+
+        // The same one mebibyte gap on 4Kn is 256 sectors. The SECTOR figures move with
+        // the sector size and the BYTE figures do not, which is the whole reason both
+        // forms travel together.
+        DeclaredPartition native =
+            PartitionTableBytes.PartitionDeclaredBy(Device(64 * 1024 * 1024, SectorSizeKind.Native4K))!.Value;
+
+        Assert.Equal(256L, native.FirstSector);
+        Assert.Equal(small.OffsetBytes, native.OffsetBytes);
+        Assert.Equal(small.SizeBytes, native.SizeBytes);
+    }
+
+    [Fact]
+    public void ALayoutMatchingWhatWasWrittenIsAdopted()
+    {
+        DeviceProperties device = Device(64 * 1024 * 1024, SectorSizeKind.Native4K);
+        DeclaredPartition declared = PartitionTableBytes.PartitionDeclaredBy(device)!.Value;
+
+        ObservedLayout observed = ObservedLayout.Read("MBR", declared.OffsetBytes, declared.SizeBytes);
+
+        Assert.True(PartitionTableBytes.LayoutAdopted(device, observed));
+    }
+
+    [Fact]
+    public void TheWholeMediumFallbackIsNotAdoptedEvenThoughItStillReportsMbr()
+    {
+        // 🔴 THE SHAPE THAT WAS ACTUALLY MEASURED, and the reason the check compares
+        // geometry rather than the partition style. A removable device whose table Windows
+        // will not read comes back styled MBR, carrying one partition at offset zero that
+        // spans the whole medium. Judging on the style would call this a success, and for
+        // a fortnight every 4Kn device looked exactly like this.
+        DeviceProperties device = Device(16 * 1024 * 1024, SectorSizeKind.Native4K);
+
+        ObservedLayout observed = ObservedLayout.Read("MBR", 0, 16 * 1024 * 1024);
+
+        Assert.False(PartitionTableBytes.LayoutAdopted(device, observed));
+    }
+
+    [Fact]
+    public void ALayoutThatCouldNotBeReadIsNeitherAdoptedNorRefused()
+    {
+        DeviceProperties device = Device(64 * 1024 * 1024, SectorSizeKind.Native512);
+
+        // 🔴 NULL, NOT FALSE. Failing to ask the system is a fact about this tool, while
+        // false is an accusation about the device. A reader cannot recover the difference
+        // once it has been collapsed.
+        Assert.Null(PartitionTableBytes.LayoutAdopted(device, ObservedLayout.Unknown));
+    }
+
+    [Fact]
+    public void ADeviceDeclaringNoPartitionIsAdoptedOnlyWhenNoneAppears()
+    {
+        DeviceProperties tiny = Device(512 * 1024, SectorSizeKind.Native512);
+
+        Assert.Null(PartitionTableBytes.PartitionDeclaredBy(tiny));
+        Assert.True(PartitionTableBytes.LayoutAdopted(tiny, ObservedLayout.Read("RAW", null, null)));
+
+        // A partition nobody asked for is a disagreement like any other. Without this the
+        // check would pass anything at all on a device too small to be partitioned.
+        Assert.False(PartitionTableBytes.LayoutAdopted(tiny, ObservedLayout.Read("MBR", 0, 512 * 1024)));
+    }
+
 }
