@@ -285,7 +285,11 @@ public sealed class LaunchProfileSurfaceTests : IDisposable
         string marker = Path.Combine(this.directory, "it-ran.txt");
         string profile = this.AProfileRunning("/c", "copy", "nul", marker);
 
-        CommandResult result = CommandRunner.Run(
+        // Named rather than plain, because this is the one line in the suite carrying
+        // both halves of the device making pair. What keeps it harmless is the scenario
+        // below it: AScenario names a device that cannot be created, and the exit code
+        // asserted underneath is what proves the run stopped there.
+        CommandResult result = CommandRunner.RunAcceptingThatADeviceCouldBeMade(
             "run", this.AScenario(), "--launch-profile", profile, "--allow-launch");
 
         // Past the gate: the run is now complaining about the DEVICE, which it never
