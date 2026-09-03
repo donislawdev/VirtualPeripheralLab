@@ -67,6 +67,24 @@ public static class UiStrings
     public const string FileSystemNotCreated = "gui.create.fileSystemNotCreated";
     public const string FileSystemDiffers = "gui.create.fileSystemDiffers";
 
+    /// <summary>
+    /// The states creating and releasing pass through, which used to be invisible.
+    /// </summary>
+    /// <remarks>
+    /// Creating a device reaches the storage layer and the waits on that path add up to
+    /// tens of seconds. The window used to spend them frozen, with nothing on screen
+    /// saying why, because the call was made on the interface thread. These are the
+    /// sentences that say what is happening while it happens.
+    /// </remarks>
+    public const string CreateWorking = "gui.create.working";
+    public const string CreateThrew = "gui.create.threw";
+    public const string ReleaseWorking = "gui.create.releaseWorking";
+    public const string ReleaseSucceeded = "gui.create.releaseSucceeded";
+    public const string ReleaseFailed = "gui.create.releaseFailed";
+    public const string ReleaseHasSomethingToRead = "gui.create.releaseHasSomethingToRead";
+    public const string UnhandledFailureTitle = "gui.app.unhandledFailureTitle";
+    public const string UnhandledFailure = "gui.app.unhandledFailure";
+
     // Why loading stopped. One key per case rather than one general apology,
     // because inviolable rule 1 is about saying what actually happened.
     public const string ScenarioNotFound = "gui.scenario.notFound";
@@ -136,6 +154,24 @@ public static class UiStrings
         [FileSystemDiffers] =
             "The file system created is not the one the scenario named. FAT12 and FAT16 share "
             + "one name in the formatting API, so asking for one can produce the other.",
+        [CreateWorking] =
+            "Creating the device. This reaches the storage layer and can take up to a "
+            + "minute. This window stays usable while it happens.",
+        [CreateThrew] =
+            "The storage layer ended with an error rather than an answer, so this window "
+            + "cannot say whether a device exists. What it does know is below.",
+        [ReleaseWorking] = "Releasing the device before this window closes.",
+        [ReleaseSucceeded] = "Device released.",
+        [ReleaseFailed] =
+            "The device was not fully released. It may still be attached to this machine.",
+        [ReleaseHasSomethingToRead] =
+            "This window stayed open because there is something above to read. Close it "
+            + "again to leave.",
+        [UnhandledFailureTitle] = "Virtual Peripheral Lab stopped unexpectedly",
+        [UnhandledFailure] =
+            "The interface stopped with a failure it could not handle. Because a device "
+            + "may have been attached, releasing it was attempted before this message. "
+            + "What that attempt found is listed below.",
 
         [ScenarioNotFound] = "There is no file at that path.",
         [ScenarioUnreadable] = "The file is there and could not be read.",
@@ -243,6 +279,24 @@ public static class UiStrings
         [FileSystemDiffers] =
             "Powstał inny system plików niż ten, który nazwał scenariusz. FAT12 i FAT16 dzielą "
             + "jedną nazwę w API formatowania, więc prośba o jeden może dać drugi.",
+        [CreateWorking] =
+            "Tworzę urządzenie. Ta ścieżka schodzi do warstwy magazynowej i może zająć "
+            + "do minuty. To okno pozostaje w tym czasie używalne.",
+        [CreateThrew] =
+            "Warstwa magazynowa skończyła błędem, a nie odpowiedzią, więc to okno nie umie "
+            + "powiedzieć, czy urządzenie istnieje. To, co wie, stoi niżej.",
+        [ReleaseWorking] = "Zwalniam urządzenie, zanim to okno się zamknie.",
+        [ReleaseSucceeded] = "Urządzenie zwolnione.",
+        [ReleaseFailed] =
+            "Urządzenie nie zostało zwolnione w całości. Może być nadal podpięte do tej maszyny.",
+        [ReleaseHasSomethingToRead] =
+            "To okno zostało otwarte, bo wyżej jest coś do przeczytania. Zamknij je ponownie, "
+            + "żeby wyjść.",
+        [UnhandledFailureTitle] = "Virtual Peripheral Lab zatrzymał się nieoczekiwanie",
+        [UnhandledFailure] =
+            "Interfejs zatrzymał się na błędzie, którego nie umiał obsłużyć. Ponieważ mogło "
+            + "być podpięte urządzenie, przed tym komunikatem podjęto próbę jego zwolnienia. "
+            + "To, co ta próba znalazła, stoi niżej.",
 
         [ScenarioNotFound] = "Pod tą ścieżką nie ma pliku.",
         [ScenarioUnreadable] = "Plik jest na miejscu i nie dało się go odczytać.",

@@ -52,6 +52,26 @@ public partial class App : Application
     /// </remarks>
     protected override void OnStartup(StartupEventArgs e)
     {
+        // 🔴 WIRED BEFORE ANYTHING ELSE, INCLUDING BUILDING A WINDOW. A failure while a
+        // screen is being constructed is exactly as capable of ending this process as one
+        // later on, and until these are attached there is nothing to catch it.
+        DispatcherUnhandledException += (_, failure) =>
+        {
+            ReportAFailureNothingElseCaught(failure.Exception);
+
+            // Handled so that this application, rather than the runtime, decides what
+            // happens next - and what happens next is ending, not carrying on. The state
+            // after an unhandled exception is unknown by definition, and a window that
+            // keeps taking clicks in an unknown state can make a second device.
+            failure.Handled = true;
+            Shutdown(1);
+        };
+
+        // The dispatcher handler only sees the interface thread. Creating a device runs
+        // on another one, so a failure escaping there arrives here instead.
+        AppDomain.CurrentDomain.UnhandledException += (_, failure) =>
+            ReportAFailureNothingElseCaught(failure.ExceptionObject as Exception);
+
         string screen = GalleryScreen;
         string scenario = string.Empty;
 
@@ -80,6 +100,61 @@ public partial class App : Application
             {
                 set(argument[prefix.Length..]);
             }
+        }
+    }
+
+    /// <summary>
+    /// Lets go of any device, then says so, for a failure nothing else caught.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE RELEASE COMES FIRST AND THE MESSAGE SECOND. A real disk attached to
+    /// somebody's machine outlives this process; a message does not. So the device is
+    /// dealt with while there is still a thread to do it on, and what the attempt found
+    /// travels into the sentence a person reads.
+    ///
+    /// 🔴 A SYSTEM DIALOG, WHICH IS NOT THIS APPLICATION'S THEME, and that cost is
+    /// accepted rather than hidden. Three other carriers were considered and each fails
+    /// on this path specifically. The screen is gone or untrustworthy - it is what just
+    /// failed. The diagnostic channel is the defect this replaces: the project builds as
+    /// WinExe and a copy started from the file manager has no console. A log file would
+    /// mean inventing a path and a retention rule, and nobody reads one after a crash
+    /// they can see. A dialog in the wrong colours that a person actually reads beats a
+    /// correctly themed message in a place nobody looks.
+    ///
+    /// ⚠️ EVERYTHING HERE IS GUARDED, because this runs while a failure is already being
+    /// reported. An exception from the reporting path would replace a message about the
+    /// real problem with a crash about the messenger, and the device would still be
+    /// attached.
+    /// </remarks>
+    private static void ReportAFailureNothingElseCaught(Exception? failure)
+    {
+        try
+        {
+            IReadOnlyList<string> release = LastResort.Release();
+
+            var lines = new List<string>
+            {
+                UiStrings.Render(UiStrings.UnhandledFailure, Language),
+                string.Empty,
+                failure?.Message ?? string.Empty,
+            };
+
+            if (release.Count > 0)
+            {
+                lines.Add(string.Empty);
+                lines.AddRange(release);
+            }
+
+            MessageBox.Show(
+                string.Join(Environment.NewLine, lines),
+                UiStrings.Render(UiStrings.UnhandledFailureTitle, Language),
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        catch (Exception)
+        {
+            // Nothing left to try and nowhere left to say so. Swallowed rather than
+            // rethrown, because a rethrow here loses the original failure as well.
         }
     }
 }

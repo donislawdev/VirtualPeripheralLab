@@ -131,5 +131,30 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <!-- WHAT HAPPENED WHEN THE DEVICE WAS RELEASED, and it is a third result area
+             rather than a reuse of the one above on purpose. The creation verdict, what
+             could not be tidied up, and what the release itself did are three different
+             statements, and they only ever appear together at closing time, where a
+             person needs all three.
+
+             NO SPINNER AND NO PROGRESS TRACK, considered and rejected. The complaint
+             this slice answers is a window frozen for tens of seconds with no feedback;
+             the freeze is gone because the work moved off this thread, and the feedback
+             is the status line plus every input going inert. A progress control would
+             mean styling one for the dark theme, which is a measured pitfall area in
+             this library, and this slice must not turn into theme work. Worth revisiting
+             the day something else needs one.
+
+             Cancelling the work is NOT offered, and that is a gap rather than a choice:
+             the device executor takes no cancellation token, so there is nothing an
+             abort button could ask for. Adding one is a change to the port. -->
+        <TextBlock x:Name="ReleaseResult"
+                   AutomationProperties.AutomationId="releaseResult"
+                   MaxWidth="{StaticResource WidthReadingColumn}"
+                   HorizontalAlignment="Left"
+                   TextWrapping="Wrap"
+                   Margin="{StaticResource SpacingSnug}"
+                   Visibility="Collapsed" />
+
     </StackPanel>
 </Window>
