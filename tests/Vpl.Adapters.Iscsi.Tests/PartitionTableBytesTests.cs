@@ -1,4 +1,4 @@
-using Vpl.Adapters.Iscsi;
+﻿using Vpl.Adapters.Iscsi;
 using Vpl.Core.Devices;
 using Xunit;
 
@@ -29,22 +29,48 @@ public sealed class PartitionTableBytesTests
         byte[] fourK = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native4K), 1);
 
         // A fixed 512 byte buffer on a 4Kn device would leave the rest of sector zero
-        // untouched and put the signature in the wrong place.
+        // holding whatever was there before, because the write that carries this record
+        // covers the whole sector. It is the BUFFER that grows, never the offsets of
+        // the fields inside it.
         Assert.Equal(512, native.Length);
         Assert.Equal(4096, fourK.Length);
     }
 
     [Fact]
-    public void TheBootSignatureSitsInTheLastTwoBytes()
+    public void TheBootSignatureSitsAtOffset510WhateverTheSectorSize()
     {
-        foreach (SectorSizeKind kind in new[] { SectorSizeKind.Native512, SectorSizeKind.Native4K })
+        SectorSizeKind[] kinds =
+            [SectorSizeKind.Native512, SectorSizeKind.Emulated512, SectorSizeKind.Native4K];
+
+        foreach (SectorSizeKind kind in kinds)
         {
             byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, kind), 1);
 
             // Without this Windows reads sector zero as data and calls the disk raw.
-            Assert.Equal(0x55, record[^2]);
-            Assert.Equal(0xAA, record[^1]);
+            Assert.Equal(0x55, record[510]);
+            Assert.Equal(0xAA, record[511]);
         }
+    }
+
+    [Fact]
+    public void OnA4KnDeviceTheEndOfTheSectorIsNotTheSignatureSlot()
+    {
+        byte[] record = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native4K), 1);
+
+        // THE TEST THAT WOULD HAVE CAUGHT IT. Its neighbour above passes whether the
+        // signature sits at 510 or at the end of the sector on a 512 byte device,
+        // because there the two are the same place. Only a 4Kn device tells them
+        // apart, and this project got that wrong for a fortnight with a green suite.
+        //
+        // Measured on the machine: with the signature at the end of a 4Kn sector
+        // Windows reported PartitionStyle RAW and no partitions at all, while with it
+        // at 510 the same device carried the partition this record declares, at offset
+        // 1048576 and 15728640 bytes long.
+        Assert.Equal(4096, record.Length);
+        Assert.Equal(0x55, record[510]);
+        Assert.Equal(0xAA, record[511]);
+        Assert.Equal(0, record[4094]);
+        Assert.Equal(0, record[4095]);
     }
 
     [Fact]
@@ -136,8 +162,8 @@ public sealed class PartitionTableBytesTests
 
         // Still a valid, empty partition table rather than a blank sector. Windows
         // shows the disk as uninitialised, which is the truth about it.
-        Assert.Equal(0x55, record[^2]);
-        Assert.Equal(0xAA, record[^1]);
+        Assert.Equal(0x55, record[510]);
+        Assert.Equal(0xAA, record[511]);
     }
 
     [Fact]

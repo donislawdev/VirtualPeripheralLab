@@ -1,4 +1,4 @@
-using Vpl.Core.Devices;
+﻿using Vpl.Core.Devices;
 
 namespace Vpl.Adapters.Iscsi;
 
@@ -45,10 +45,15 @@ public static class PartitionTableBytes
 
     /// <summary>Bytes of a master boot record, always one sector long.</summary>
     /// <remarks>
-    /// The record occupies the first sector whatever its size, so the array is as
-    /// long as one sector rather than a fixed 512 - on a 4Kn device a 512 byte buffer
-    /// would leave the rest of sector zero untouched and the signature in the wrong
-    /// place.
+    /// The BUFFER is as long as one sector rather than a fixed 512, because the write
+    /// carrying it covers sector zero and a short buffer would leave the rest of that
+    /// sector holding whatever was there before.
+    ///
+    /// THE STRUCTURE INSIDE IT IS STILL 512 BYTES. This remark used to add that a 512
+    /// byte buffer would also put the signature in the wrong place, which was the same
+    /// mistake the code made. Disk signature, partition entry and boot signature all
+    /// sit at their classic offsets whatever the sector size, and only the buffer grows
+    /// with it. Measured, see the note at the signature below.
     /// </remarks>
     public static byte[] Build(DeviceProperties properties, uint diskSignature)
     {
@@ -77,8 +82,36 @@ public static class PartitionTableBytes
 
         // The signature that makes this a partition table at all. Without it Windows
         // reads the sector as data and reports the disk as raw.
-        record[sectorBytes - 2] = 0x55;
-        record[sectorBytes - 1] = 0xAA;
+        //
+        // OFFSET 510, NOT THE END OF THE SECTOR. This said "sectorBytes - 2" until it
+        // was measured, and the reasoning behind that was the same mistake twice: the
+        // record is one sector long, so the signature looked like it belonged at the
+        // end of it. Growing the buffer does not move the fields.
+        //
+        // Measured on a 4Kn device, arms differing in one field each. The signature at
+        // 510 gave PartitionStyle MBR and exactly the partition this record declares,
+        // offset 1048576 and size 15728640. The same device with the signature at 4094
+        // gave PartitionStyle RAW and no partitions at all. A 512 byte device, where
+        // the arithmetic already put it at 510, gave the same correct result, which is
+        // what proves the measurement was reading partition tables rather than
+        // something else.
+        //
+        // WHY THIS WENT UNNOTICED, which matters more than the offset itself. An
+        // invalid table has TWO different fallbacks and only one of them looks like a
+        // failure. On a fixed disk Windows reports PartitionStyle RAW and no
+        // partitions, which is loud. On a REMOVABLE one it falls back to treating the
+        // whole medium as a single volume, so the device still appears, still gets a
+        // drive letter and still accepts files - it simply is not the layout this
+        // record declares. Measured before and after: the same removable 4Kn device
+        // reported one partition at offset 0 spanning the whole medium and typed
+        // FAT16 with the signature misplaced, and offset 1048576, 15728640 bytes and
+        // typed IFS with it at 510.
+        //
+        // So on the devices this product is actually about, a wrong table did not
+        // announce itself. It reported a layout nobody had, while the tool went on
+        // calling it SinglePrimaryMbr.
+        record[510] = 0x55;
+        record[511] = 0xAA;
 
         return record;
     }
