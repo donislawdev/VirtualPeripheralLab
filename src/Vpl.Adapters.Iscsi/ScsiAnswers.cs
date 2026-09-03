@@ -113,9 +113,46 @@ public static class ScsiAnswers
     /// ASCII rather than UTF-8, because the field is defined as ASCII and a byte above
     /// 0x7F would be delivered as something else without any error being raised.
     /// </remarks>
+    /// <summary>Most characters a unit serial number page can describe.</summary>
+    /// <remarks>The page carries its length in a single byte, so this is that byte.</remarks>
+    private const int MostCharactersInASerial = 255;
+
+    /// <summary>Highest code point the page's declared encoding can carry.</summary>
+    private const char MostAsciiCharacter = (char)0x7F;
+
     public static byte[] UnitSerialNumber(string serial)
     {
         ArgumentNullException.ThrowIfNull(serial);
+
+        // 🔴 THE INVARIANTS ARE CHECKED HERE RATHER THAN ASSUMED OF THE CALLER. This
+        // class is public and described as the pure, testable half of the adapter, so it
+        // has to keep its own promises. Today the serial is sixteen characters generated
+        // by the tool, which makes both of these defence in depth - and defence in depth
+        // is what a page whose length byte disagrees with its contents needs, because the
+        // device would keep working and simply report a different identity.
+        if (serial.Length > MostCharactersInASerial)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(serial),
+                serial.Length,
+                $"A unit serial number page carries its length in ONE byte, so it cannot "
+                + $"describe more than {MostCharactersInASerial} characters.");
+        }
+
+        foreach (char character in serial)
+        {
+            // Encoding.ASCII replaces anything above 0x7F with a question mark and says
+            // nothing, so a serial containing one would be reported back as a different
+            // serial - and identity is the whole basis of the rule 17 guard.
+            if (character > MostAsciiCharacter)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(serial),
+                    serial,
+                    "The unit serial number page is defined as ASCII, and this carries a "
+                    + "character outside it. Encoding would silently replace it.");
+            }
+        }
 
         byte[] ascii = Encoding.ASCII.GetBytes(serial);
         var page = new byte[4 + ascii.Length];

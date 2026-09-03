@@ -42,8 +42,17 @@ internal sealed class VirtualDisk : Disk
     /// Not a statistic. It is the only way to tell "the initialising write reached the
     /// device" apart from "the call returned without complaining", and the difference
     /// between those two is what a whole probe run was spent discovering.
+    ///
+    /// 🔴 IT IS EVIDENCE, SO IT IS READ AND WRITTEN THE SAME WAY THE OTHER EVIDENCE IS.
+    /// Until 2026-09-03 this was an ordinary property updated with a read, a comparison
+    /// and a write, on the target's threads, with nothing holding those three together -
+    /// sitting directly beside two counters that carry Interlocked and a comment saying
+    /// why. Two writes finishing at once could leave the lower sector recorded, which
+    /// understates the only number that proves a write reached the medium.
     /// </remarks>
-    public long HighestSectorWritten { get; private set; } = -1;
+    public long HighestSectorWritten => Volatile.Read(ref _highestSectorWritten);
+
+    private long _highestSectorWritten = -1;
 
     /// <summary>Whether silent-corruption is armed on this disk.</summary>
     /// <remarks>
@@ -110,10 +119,53 @@ internal sealed class VirtualDisk : Disk
         _corrupting = false;
     }
 
+    /// <summary>
+    /// The largest single transfer this disk will build a buffer for.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A BOUND ON A DEFENCE, NOT A LIMIT ON WHAT A SCENARIO MAY ASK FOR, and the
+    /// difference matters because this project keeps a decision open about thresholds.
+    /// Nothing a user writes reaches this number. It bounds what a STRANGER can make
+    /// this process allocate: the socket is open to any process on the machine at any
+    /// privilege level, the transfer length arrives in the command, and a request for
+    /// two billion sectors used to be an allocation attempt rather than a refusal.
+    ///
+    /// Eight mebibytes because no initiator asks for more in one command - Windows caps
+    /// its own maximum transfer far below it - and because a bound this far above normal
+    /// traffic can be raised without anybody having measured normal traffic wrongly.
+    /// ⚠️ Said plainly: it is a ceiling, not a measurement.
+    /// </remarks>
+    private const int LargestTransferBytes = 8 * 1024 * 1024;
+
     public override byte[] ReadSectors(long sectorIndex, int sectorCount)
     {
-        var buffer = new byte[sectorCount * BytesPerSector];
-        long offset = sectorIndex * BytesPerSector;
+        // 🔴 THE COMMAND CAME OFF A SOCKET AND ITS NUMBERS ARE NOT PROMISES. Until
+        // 2026-09-03 the multiplication below was int by int, so a large enough sector
+        // count came back NEGATIVE and the allocation threw - on one of the library's
+        // own threads, where an unhandled exception ends the process rather than the
+        // request. The whole point of the device is to survive what is thrown at it.
+        if (sectorCount <= 0 || sectorIndex < 0)
+        {
+            return [];
+        }
+
+        long wanted = (long)sectorCount * BytesPerSector;
+        if (wanted > LargestTransferBytes)
+        {
+            return [];
+        }
+
+        var buffer = new byte[wanted];
+        long offset = sectorIndex * (long)BytesPerSector;
+
+        // Overflowing the multiplication above turns a huge address into a negative one,
+        // and a negative offset passes "before the end" and then throws inside the copy.
+        // Checked here rather than by arithmetic that traps, because a refusal is an
+        // answer and a trap is the end of the process.
+        if (offset < 0)
+        {
+            return buffer;
+        }
 
         // Past the real end reads as zeroes rather than throwing. A device that
         // reports more capacity than it has must answer for the sectors it claims.
@@ -155,7 +207,20 @@ internal sealed class VirtualDisk : Disk
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        long offset = sectorIndex * BytesPerSector;
+        // Same reasoning as the read: the address arrives in a command from a socket.
+        // A negative index would pass the "past the end" test below and then throw
+        // inside the copy, on a thread where throwing ends the process.
+        if (sectorIndex < 0)
+        {
+            return;
+        }
+
+        long offset = sectorIndex * (long)BytesPerSector;
+
+        if (offset < 0)
+        {
+            return;
+        }
 
         // Counted BEFORE the early return below, and that placement is deliberate. A
         // device lying about its capacity still SERVES the write - it accepts it and
@@ -174,10 +239,48 @@ internal sealed class VirtualDisk : Disk
         int writable = (int)Math.Min(data.Length, _bytes.Length - offset);
         Array.Copy(data, 0, _bytes, offset, writable);
 
-        long lastSector = sectorIndex + ((writable - 1) / BytesPerSector);
-        if (lastSector > HighestSectorWritten)
+        // 🔴 A WRITE THAT CARRIED NO BYTES DID NOT REACH A SECTOR, and until 2026-09-03
+        // it raised the mark anyway. Integer division rounds towards zero, so with
+        // nothing written the arithmetic below reads (0 - 1) / 512 as 0 and records the
+        // sector the command NAMED rather than one it filled. That number goes into the
+        // machine readable report as proof the write reached the medium, so raising it
+        // for an empty transfer is forging evidence - the exact failure the remarks on
+        // that property warn about.
+        if (writable <= 0)
         {
-            HighestSectorWritten = lastSector;
+            return;
+        }
+
+        RaiseHighestSectorTo(sectorIndex + ((writable - 1) / BytesPerSector));
+    }
+
+    /// <summary>Raises the high water mark, safely against other writers.</summary>
+    /// <remarks>
+    /// 🔴 COMPARE AND SWAP RATHER THAN READ, COMPARE, WRITE. Writes arrive on the
+    /// library's threads, several at a time, and the three separate steps this replaces
+    /// could interleave so that the higher sector was read, then overwritten by a lower
+    /// one that had read the older value. The result understates the mark, which is the
+    /// direction that matters: a run would report that its proving write never reached
+    /// the device it had in fact reached.
+    ///
+    /// The loop gives up as soon as somebody else has already recorded something higher,
+    /// because the mark only ever moves one way.
+    /// </remarks>
+    private void RaiseHighestSectorTo(long sector)
+    {
+        while (true)
+        {
+            long seen = Volatile.Read(ref _highestSectorWritten);
+
+            if (sector <= seen)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _highestSectorWritten, sector, seen) == seen)
+            {
+                return;
+            }
         }
     }
 }

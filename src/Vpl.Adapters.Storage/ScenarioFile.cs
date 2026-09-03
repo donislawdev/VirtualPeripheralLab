@@ -104,7 +104,23 @@ public static class ScenarioFile
         string text;
         try
         {
-            text = File.ReadAllText(path);
+            // 🔴 THE LIMIT IS ENFORCED WHILE READING, NOT ONLY BEFORE IT. The size above
+            // comes from the directory entry, which is the right thing to ask before
+            // opening anything - and it is a promise about a moment that has passed by
+            // the time the bytes are read. Two ways it is wrong:
+            //
+            //   the file GROWS between the two steps, and the whole file is read anyway,
+            //   the path is not a regular file at all - a named pipe, a console device -
+            //   where the directory entry says zero bytes and the read never ends.
+            //
+            // Reading through a stream with a hard stop answers both, because the stop
+            // is on what has actually arrived rather than on what was promised.
+            if (ReadNoMoreThanTheLimit(path) is not { } contents)
+            {
+                return ScenarioLoadResult.Refused(IntakeVerdict.TooLarge, ScenarioIntake.MaxSizeBytes + 1);
+            }
+
+            text = contents;
         }
         catch (IOException)
         {
@@ -133,5 +149,49 @@ public static class ScenarioFile
         // whoever asked for it, because a scenario and a launch profile want opposite
         // answers about the same field names.
         return ScenarioLoadResult.Loaded(document);
+    }
+
+    /// <summary>
+    /// The whole file as text, or null when it carries more than the limit allows.
+    /// </summary>
+    /// <remarks>
+    /// Reads one byte MORE than the limit and refuses the moment that byte arrives, so a
+    /// file of any size at all is bounded by what this method will hold. The alternative -
+    /// asking how big it is and then reading it - trusts an answer given before the read
+    /// began.
+    ///
+    /// The stream is opened for reading and shared for reading and writing, so a scenario
+    /// somebody has open in an editor still loads. Decoding is left to the same defaults
+    /// the previous read used, byte order mark included.
+    /// </remarks>
+    private static string? ReadNoMoreThanTheLimit(string path)
+    {
+        const int ChunkBytes = 64 * 1024;
+
+        using var file = new FileStream(
+            path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, ChunkBytes, FileOptions.SequentialScan);
+
+        using var bounded = new MemoryStream();
+        var chunk = new byte[ChunkBytes];
+
+        while (true)
+        {
+            int read = file.Read(chunk, 0, chunk.Length);
+            if (read <= 0)
+            {
+                break;
+            }
+
+            bounded.Write(chunk, 0, read);
+
+            if (bounded.Length > ScenarioIntake.MaxSizeBytes)
+            {
+                return null;
+            }
+        }
+
+        using var reader = new StreamReader(bounded, detectEncodingFromByteOrderMarks: true);
+        bounded.Position = 0;
+        return reader.ReadToEnd();
     }
 }

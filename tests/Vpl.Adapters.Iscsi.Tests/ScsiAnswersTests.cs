@@ -226,6 +226,49 @@ public sealed class ScsiAnswersTests
 
         return value;
     }
+    /// <summary>
+    /// 🔴 A SERIAL TOO LONG TO DESCRIBE IS REFUSED RATHER THAN DESCRIBED WRONGLY.
+    /// </summary>
+    /// <remarks>
+    /// The page carries its length in one byte, so a longer serial used to produce a
+    /// page whose declared length disagreed with its contents. The device would keep
+    /// working and report a different identity - and identity is what the rule 17 guard
+    /// stands on.
+    /// </remarks>
+    [Fact]
+    public void ASerialLongerThanOneByteCanDescribeIsRefused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ScsiAnswers.UnitSerialNumber(new string('A', 256)));
+    }
+
+    /// <summary>The boundary itself is accepted, so the refusal is not off by one.</summary>
+    [Fact]
+    public void ASerialOfExactlyTheLongestDescribableLengthIsAccepted()
+    {
+        byte[] page = ScsiAnswers.UnitSerialNumber(new string('A', 255));
+
+        Assert.Equal(255, page[3]);
+    }
+
+    /// <summary>
+    /// A character the page cannot carry is refused rather than quietly replaced.
+    /// </summary>
+    /// <remarks>
+    /// The encoding turns anything above the ASCII range into a question mark and says
+    /// nothing about it, so the device would answer with a serial nobody chose.
+    /// Written as a code point rather than a literal character, for the reason this
+    /// project has measured: an escape sequence can be normalised on the way in.
+    /// </remarks>
+    [Fact]
+    public void ASerialCarryingSomethingTheEncodingCannotHoldIsRefused()
+    {
+        string outsideAscii = "VPL" + (char)0x0141;
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => ScsiAnswers.UnitSerialNumber(outsideAscii));
+    }
+
 }
 
 /// <summary>
@@ -273,4 +316,5 @@ public sealed class WriteOpcodeTests
         // verdict rules judge the wrong thing.
         Assert.False(ScsiAnswers.IsWrite(opcode));
     }
+
 }

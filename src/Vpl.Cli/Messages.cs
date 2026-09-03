@@ -78,6 +78,14 @@ internal static class Messages
     /// <summary>The command carries characters that can rewrite what a terminal shows.</summary>
     public const string LaunchCommandLooksHostile = "launch.commandLooksHostile";
 
+    /// <summary>A refused scenario value carries characters that can rewrite the line.</summary>
+    /// <remarks>
+    /// Its own key rather than the launch one, because the two send the reader to
+    /// different places: that one is about a command that is about to run, this one is
+    /// about a file that has already been refused.
+    /// </remarks>
+    public const string ScenarioValueLooksHostile = "scenario.valueLooksHostile";
+
     /// <summary>The question a person is asked before their machine runs a program.</summary>
     /// <remarks>
     /// ⚠️ IT REPLACED "this version does not start applications" ON 2026-09-01, and the
@@ -259,6 +267,11 @@ internal static class Messages
             + "any of them, and treat the byte form as the one that settles it.",
         [LaunchConsentQuestion] =
             "Start it? Answering anything other than yes refuses [y/N] ",
+        [ScenarioValueLooksHostile] =
+            "⚠ That field or value carries characters that can change what a terminal "
+            + "shows without changing what the file says. Spelled out, they read: {0} and "
+            + "{1}. The refusal above is the truth about the file - what it looked like may "
+            + "not have been.",
 
         // 🔴 The sentence names the flag AND says where consent may come from, because
         // the obvious repair for somebody hitting this in a pipeline is to look for a
@@ -410,6 +423,29 @@ internal static class Messages
             + "and is saying so rather than reporting a clean exit.",
         [AdapterMessageKeys.WriteFailed] =
             "Writing to the device failed.",
+        // 🔴 THE VERIFYING READ IS NOT THE APPLICATION'S READ, and this sentence has to
+        // say so. It goes around the system cache on purpose - measured, ADR-2 - so a
+        // person told only "the read failed" would go looking at their own file handles.
+        [AdapterMessageKeys.ReadFailed] =
+            "The verifying read of the device failed, so this run cannot say whether the "
+            + "bytes on the medium are the ones that were written. It reads the device "
+            + "directly rather than through the file system, which needs administrator "
+            + "rights - the same as creating the device.",
+        // The three below are three different repairs and were measured to be reachable
+        // with no sentence at all until 2026-09-03. A person hitting any of them saw the
+        // key in square brackets.
+        [AdapterMessageKeys.FaultNotSupported] =
+            "The scenario asks for a fault this version cannot inject yet. Your file is "
+            + "not wrong - the tool is behind it. Nothing was injected and this run "
+            + "proves nothing about the application.",
+        [AdapterMessageKeys.NoDeviceToFault] =
+            "A fault was asked for before any device existed to inject it into. Nothing "
+            + "was injected. This is the tool getting its own order of work wrong, not "
+            + "anything about the scenario.",
+        [AdapterMessageKeys.FaultHasNowhereToBite] =
+            "This version can inject that fault, and this device is too small to hold the "
+            + "range it would touch, so there was nowhere for it to act. Nothing was "
+            + "injected. A larger device in the scenario gives it somewhere to bite.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "A disk carrying this tool's serial prefix was already attached before this run started. "
             + "An earlier run did not finish cleaning up. It was left alone, not adopted.",
@@ -459,8 +495,13 @@ internal static class Messages
             "The fault could not be injected, so the run proved nothing.",
         ["help.exitCode.20"] =
             "The chosen target is not a virtual device created by this tool.",
+        // Widened to match ADR-30 on 2026-09-03. The old wording named only a repro
+        // file, which was the narrower of the two artifacts this code covers - a local
+        // launch profile carries a command too, and refusing to start it ends here as
+        // well. The meaning of the code never changed, only the wording lagged.
         ["help.exitCode.21"] =
-            "A repro file carries a command, the session is non-interactive and no consent was given.",
+            "Something would start a program, the session is non-interactive and no consent "
+            + "was given. A launch profile and a repro file both reach this.",
         ["help.exitCode.22"] =
             "The input was refused before being read: over an explicit limit, or using a construct "
             + "a scenario may not contain.",
@@ -514,8 +555,39 @@ internal static class Messages
     /// Renders a key. An unknown key is reported as itself rather than silently
     /// swallowed, because a missing translation must be visible rather than blank.
     /// </summary>
-    public static string Render(string key, params object[] arguments) =>
-        English.TryGetValue(key, out string? text)
-            ? (arguments.Length == 0 ? text : string.Format(null, text, arguments))
-            : $"[{key}]";
+    /// <summary>The sentence behind a key, with its placeholders filled in.</summary>
+    /// <remarks>
+    /// 🔴 FORMATTING IS NOT SKIPPED WHEN THERE ARE NO ARGUMENTS, and the shortcut that
+    /// used to skip it was a quiet way to be wrong. A caller that forgot an argument got
+    /// the sentence with "{0}" still in it, printed to a person as if that were the
+    /// message. Going through the formatter every time means a caller that passes too
+    /// many arguments is harmless - extras are ignored - and one that passes too few is
+    /// caught below rather than silently displayed.
+    ///
+    /// ⚠️ A MISMATCH FALLS BACK TO THE RAW SENTENCE RATHER THAN ENDING THE RUN. The
+    /// message layer is reached on failure paths, including the ones that clean a device
+    /// up, and a renderer that throws would abandon the work still to be done for the
+    /// sake of a sentence. The reader then sees the placeholder, which is the same thing
+    /// the old shortcut showed - but now only when something really is inconsistent.
+    ///
+    /// An unknown key comes back in brackets on purpose, so a missing sentence shows
+    /// itself instead of coming back blank. That behaviour is not a guard, and the one
+    /// that measures it is MessageCatalogueTests.
+    /// </remarks>
+    public static string Render(string key, params object[] arguments)
+    {
+        if (!English.TryGetValue(key, out string? text))
+        {
+            return $"[{key}]";
+        }
+
+        try
+        {
+            return string.Format(null, text, arguments);
+        }
+        catch (FormatException)
+        {
+            return text;
+        }
+    }
 }

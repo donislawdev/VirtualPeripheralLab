@@ -103,7 +103,7 @@ public sealed class ExecutionBoundaryTests
 
         foreach (string project in OnTheScenarioPath)
         {
-            Assembly built = Built(project);
+            Assembly built = ProjectGraph.Built(project);
 
             if (built.GetReferencedAssemblies().Any(reference =>
                     string.Equals(reference.Name, ProcessAssembly, StringComparison.Ordinal)))
@@ -142,7 +142,7 @@ public sealed class ExecutionBoundaryTests
 
         foreach (string project in StartProcessesOnPurpose)
         {
-            Assembly adapter = Built(project);
+            Assembly adapter = ProjectGraph.Built(project);
 
             if (!adapter.GetReferencedAssemblies().Any(reference =>
                     string.Equals(reference.Name, ProcessAssembly, StringComparison.Ordinal)))
@@ -170,7 +170,7 @@ public sealed class ExecutionBoundaryTests
     {
         foreach (string project in OnTheScenarioPath.Concat(StartProcessesOnPurpose))
         {
-            Assembly built = Built(project);
+            Assembly built = ProjectGraph.Built(project);
 
             Assert.True(
                 built.GetReferencedAssemblies().Length > 1,
@@ -187,32 +187,5 @@ public sealed class ExecutionBoundaryTests
     /// else and a guard that only works in Debug is a guard that stops working exactly
     /// when somebody runs the full pipeline.
     /// </remarks>
-    private static Assembly Built(string project)
-    {
-        string directory = Path.Combine(ProjectGraph.RepositoryRoot(), "src", project);
-        string fileName = AssemblyNameOf(directory, project) + ".dll";
 
-        string[] found = Directory.Exists(Path.Combine(directory, "bin"))
-            ? Directory.GetFiles(Path.Combine(directory, "bin"), fileName, SearchOption.AllDirectories)
-            : [];
-
-        Assert.True(found.Length > 0, $"No built assembly named {fileName} under {directory}/bin.");
-
-        // Newest wins when both configurations are present. Judging the stale one would
-        // report the state of a build nobody is running.
-        string newest = found.OrderByDescending(File.GetLastWriteTimeUtc).First();
-        return Assembly.LoadFrom(newest);
-    }
-
-    private static string AssemblyNameOf(string directory, string project)
-    {
-        XDocument file = XDocument.Load(Path.Combine(directory, $"{project}.csproj"));
-
-        string? declared = file
-            .Descendants()
-            .FirstOrDefault(element => element.Name.LocalName == "AssemblyName")?
-            .Value;
-
-        return string.IsNullOrWhiteSpace(declared) ? project : declared.Trim();
-    }
 }

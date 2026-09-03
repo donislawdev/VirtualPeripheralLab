@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Xml.Linq;
+using Xunit;
 
 namespace Vpl.Structure.Tests;
 
@@ -128,6 +130,90 @@ internal static class ProjectGraph
             .Where(element => element.Name.LocalName == "ProjectReference")
             .Select(element => NameFromPath((string?)element.Attribute("Include") ?? string.Empty))
             .Where(name => name.Length > 0)];
+    }
+
+    /// <summary>Loads the assembly a source project was actually built into.</summary>
+    /// <remarks>
+    /// 🔴 THE BUILT ARTEFACT RATHER THAN THE SOURCE, and every guard in this suite that
+    /// asks what the code really does depends on that distinction. What a project
+    /// declares and what the compiler recorded are different questions, and this suite
+    /// has one guard for each.
+    ///
+    /// The output is FOUND rather than hard coded, because a Release test pass puts it
+    /// somewhere else and a guard that only works in Debug is a guard that stops working
+    /// exactly when somebody runs the full pipeline.
+    ///
+    /// Lives here rather than in one of the test files because two guards need it, and
+    /// a second copy of a path building helper drifts the first time an output layout
+    /// changes - quietly, because both copies keep compiling.
+    /// </remarks>
+    /// <summary>
+    /// Assemblies already handed out, so that no identity is loaded from two paths.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 LOADING THE SAME IDENTITY FROM A SECOND PATH THROWS, and every product project
+    /// keeps a copy of its dependencies beside its own output. So one guard asking for
+    /// Vpl.Cli pulls in a copy of Vpl.Core, and the next guard asking for Vpl.Core by
+    /// its own path is refused - measured 2026-09-03, when a second guard was added to
+    /// this suite and four tests that had nothing to do with it went red.
+    ///
+    /// ⚠️ THE PRICE IS NAMED RATHER THAN HIDDEN: when a copy is already loaded, that is
+    /// the one read, even if the file under this project's own bin is newer. Every copy
+    /// comes from the same build, so this is only wrong for a tree built in pieces - and
+    /// a guard reading a stale assembly is exactly what the floors in these tests are
+    /// there to notice.
+    /// </remarks>
+    private static readonly Dictionary<string, Assembly> AlreadyLoaded = new(StringComparer.Ordinal);
+
+    public static Assembly Built(string project)
+    {
+        lock (AlreadyLoaded)
+        {
+            if (AlreadyLoaded.TryGetValue(project, out Assembly? handedOut))
+            {
+                return handedOut;
+            }
+
+            string directory = Path.Combine(RepositoryRoot(), "src", project);
+            string name = AssemblyNameOf(directory, project);
+            string fileName = name + ".dll";
+
+            Assembly? inProcess = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(assembly =>
+                    string.Equals(assembly.GetName().Name, name, StringComparison.Ordinal));
+
+            if (inProcess is not null)
+            {
+                AlreadyLoaded[project] = inProcess;
+                return inProcess;
+            }
+
+            string[] found = Directory.Exists(Path.Combine(directory, "bin"))
+                ? Directory.GetFiles(Path.Combine(directory, "bin"), fileName, SearchOption.AllDirectories)
+                : [];
+
+            Assert.True(found.Length > 0, $"No built assembly named {fileName} under {directory}/bin.");
+
+            // Newest wins when both configurations are present. Judging the stale one
+            // would report the state of a build nobody is running.
+            string newest = found.OrderByDescending(File.GetLastWriteTimeUtc).First();
+
+            Assembly loaded = Assembly.LoadFrom(newest);
+            AlreadyLoaded[project] = loaded;
+            return loaded;
+        }
+    }
+
+    private static string AssemblyNameOf(string directory, string project)
+    {
+        XDocument file = XDocument.Load(Path.Combine(directory, $"{project}.csproj"));
+
+        string? declared = file
+            .Descendants()
+            .FirstOrDefault(element => element.Name.LocalName == "AssemblyName")?
+            .Value;
+
+        return string.IsNullOrWhiteSpace(declared) ? project : declared.Trim();
     }
 
     /// <summary>The project name inside a reference or solution path.</summary>

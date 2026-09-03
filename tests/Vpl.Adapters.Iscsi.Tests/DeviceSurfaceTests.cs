@@ -1,0 +1,333 @@
+using ISCSI.Server;
+using SCSI;
+using Vpl.Adapters.Iscsi;
+using Vpl.Core.Devices;
+using Xunit;
+
+namespace Vpl.Adapters.Iscsi.Tests;
+
+/// <summary>
+/// What the device does when the bytes arriving at it make no sense.
+/// </summary>
+/// <remarks>
+/// 🔴 THIS IS INPUT SURFACE W7 AND IT IS THE ONLY ONE THAT WAS NOT VALIDATED. The
+/// remarks above the executor that opens the socket say it plainly: the bytes arrive
+/// from any process on the machine, at any privilege level. Every other input in this
+/// product is inspected before it is believed; the command block was indexed straight
+/// away, and the numbers inside it were multiplied without a glance.
+///
+/// 🔴 EVERY ASSERTION HERE IS ABOUT THE PROCESS SURVIVING, and that is not the same as
+/// the request succeeding. A malformed command deserves a refusal. What it must never
+/// get is an exception on one of the library's own threads, where nothing catches and
+/// the run of somebody testing their own application ends instead.
+///
+/// Reachable at all because the test assembly sees the internals of this adapter -
+/// granted in W1 so that a deadlock could be tested against a real pipe, and worth as
+/// much here. Before that, every one of these was a defect nothing could guard.
+/// </remarks>
+public sealed class DeviceSurfaceTests
+{
+    private const string Serial = "VPLTESTSERIAL01";
+    private const int SectorBytes = 512;
+    private const long DiskBytes = 1024 * 1024;
+
+    private static VirtualDisk NewDisk() => new(DiskBytes, SectorBytes);
+
+    private static VplScsiTarget NewTarget() => new(
+        NewDisk(),
+        new DeviceProperties
+        {
+            SizeBytes = DiskBytes,
+            SectorSize = SectorSizeKind.Native512,
+            Removable = true,
+        },
+        Serial);
+
+    /// <summary>
+    /// 🔴 AN EMPTY COMMAND BLOCK IS ANSWERED, NOT THROWN ON.
+    /// </summary>
+    /// <remarks>
+    /// The first byte was read before anything was checked, so a zero length block
+    /// ended the process. This is the cheapest possible thing for a stranger to send.
+    /// </remarks>
+    [Fact]
+    public void AnEmptyCommandBlockIsRefusedRatherThanThrownOn()
+    {
+        VplScsiTarget target = NewTarget();
+
+        SCSIStatusCodeName status = target.ExecuteCommand([], new LUNStructure(0), [], out byte[] response);
+
+        Assert.Equal(SCSIStatusCodeName.CheckCondition, status);
+        Assert.NotNull(response);
+    }
+
+    /// <summary>
+    /// A command block cut short part way through is answered too.
+    /// </summary>
+    /// <remarks>
+    /// Two of the branches read the second and third bytes to decide what is being
+    /// asked. A block carrying only the operation code reached both.
+    /// </remarks>
+    [Theory]
+    [InlineData(new byte[] { 0x12 })]
+    [InlineData(new byte[] { 0x12, 0x01 })]
+    [InlineData(new byte[] { 0x9E })]
+    [InlineData(new byte[] { 0x25 })]
+    public void ATruncatedCommandBlockDoesNotEndTheProcess(byte[] commandBytes)
+    {
+        VplScsiTarget target = NewTarget();
+
+        // The assertion is that this returns at all. What it returns is the inner
+        // target's business, and pinning that would be a test about the library.
+        Exception? thrown = Record.Exception(
+            () => target.ExecuteCommand(commandBytes, new LUNStructure(0), [], out _));
+
+        Assert.Null(thrown);
+    }
+
+    /// <summary>
+    /// 🔴 A TRANSFER LENGTH BIG ENOUGH TO OVERFLOW THE ARITHMETIC IS REFUSED.
+    /// </summary>
+    /// <remarks>
+    /// The buffer used to be sized by an int by int multiplication, so a large enough
+    /// sector count came back negative and the allocation threw. Anything that survives
+    /// the multiplication and is still absurd would have been an allocation attempt.
+    /// </remarks>
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(int.MaxValue / 2)]
+    [InlineData(1 << 20)]
+    public void AnAbsurdTransferLengthIsRefusedRatherThanAllocated(int sectorCount)
+    {
+        VirtualDisk disk = NewDisk();
+
+        byte[] answer = disk.ReadSectors(0, sectorCount);
+
+        Assert.Empty(answer);
+    }
+
+    /// <summary>A sector count of zero or below asks for nothing and gets nothing.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void ATransferOfNothingComesBackEmpty(int sectorCount)
+    {
+        Assert.Empty(NewDisk().ReadSectors(0, sectorCount));
+    }
+
+    /// <summary>
+    /// An address that overflows when turned into an offset does not reach the copy.
+    /// </summary>
+    /// <remarks>
+    /// A sector index near the top of its range multiplied by the sector size wraps to a
+    /// negative offset, which passes a "before the end" test and then throws inside the
+    /// copy. The device answers zeroes for anything past its real end - a device that
+    /// claims more capacity than it holds has to answer for what it claims - so the
+    /// answer here is a buffer, not a refusal.
+    /// </remarks>
+    [Theory]
+    [InlineData(long.MaxValue)]
+    [InlineData(long.MaxValue / 2)]
+    [InlineData(-1L)]
+    public void AnAddressThatOverflowsIsAnsweredRatherThanThrownOn(long sectorIndex)
+    {
+        VirtualDisk disk = NewDisk();
+
+        Exception? thrown = Record.Exception(() => disk.ReadSectors(sectorIndex, 1));
+
+        Assert.Null(thrown);
+    }
+
+    /// <summary>Writing at an impossible address changes nothing and throws nothing.</summary>
+    [Theory]
+    [InlineData(long.MaxValue)]
+    [InlineData(-1L)]
+    public void WritingAtAnImpossibleAddressIsIgnored(long sectorIndex)
+    {
+        VirtualDisk disk = NewDisk();
+
+        Exception? thrown = Record.Exception(
+            () => disk.WriteSectors(sectorIndex, new byte[SectorBytes]));
+
+        Assert.Null(thrown);
+        Assert.Equal(-1, disk.HighestSectorWritten);
+    }
+
+    /// <summary>
+    /// 🔴 A WRITE THAT CARRIED NOTHING DOES NOT COUNT AS PROOF A SECTOR WAS REACHED.
+    /// </summary>
+    /// <remarks>
+    /// Integer division rounds towards zero, so an empty transfer used to record the
+    /// sector the command NAMED. That number goes into the machine readable report as
+    /// evidence the write reached the medium, so raising it here is forging evidence.
+    /// </remarks>
+    [Fact]
+    public void AWriteCarryingNoBytesDoesNotRaiseTheProofOfWriting()
+    {
+        VirtualDisk disk = NewDisk();
+
+        disk.WriteSectors(3, []);
+
+        Assert.Equal(-1, disk.HighestSectorWritten);
+    }
+
+    /// <summary>
+    /// The negative control: a write that DID carry bytes raises it.
+    /// </summary>
+    /// <remarks>
+    /// Without this, a repair that simply stopped recording anything would pass the test
+    /// above and destroy the only evidence that a write reached the device.
+    /// </remarks>
+    [Fact]
+    public void AWriteCarryingBytesDoesRaiseTheProofOfWriting()
+    {
+        VirtualDisk disk = NewDisk();
+
+        disk.WriteSectors(3, new byte[SectorBytes]);
+
+        Assert.Equal(3, disk.HighestSectorWritten);
+    }
+
+    /// <summary>
+    /// 🔴 THE MARK SURVIVES MANY WRITERS AT ONCE, which is how it really arrives.
+    /// </summary>
+    /// <remarks>
+    /// Writes come in on the library's threads, several at a time. Read, compare and
+    /// write as three separate steps can interleave so that a lower sector overwrites a
+    /// higher one - and the direction matters, because the report would then say the
+    /// proving write never reached a device it had reached.
+    ///
+    /// ⚠️ A RACE IS NOT PROVED BY A TEST PASSING ONCE, and this one does not claim to
+    /// prove it. It exercises the path with real contention so that a version without
+    /// the compare and swap has somewhere to go wrong; the argument for correctness is
+    /// the loop itself.
+    /// </remarks>
+    [Fact]
+    public void ManyWritersAtOnceLeaveTheHighestSectorRecorded()
+    {
+        VirtualDisk disk = NewDisk();
+        int sectors = (int)(DiskBytes / SectorBytes);
+
+        Parallel.For(0, sectors, sector => disk.WriteSectors(sector, new byte[SectorBytes]));
+
+        Assert.Equal(sectors - 1, disk.HighestSectorWritten);
+    }
+
+    /// <summary>
+    /// Operations the device really served are still counted while all of this happens.
+    /// </summary>
+    /// <remarks>
+    /// The floor for this file: a guard that refused everything would pass every test
+    /// above while turning the device into a brick. This says the ordinary path still
+    /// works.
+    /// </remarks>
+    [Fact]
+    public void OrdinaryReadsAndWritesStillWork()
+    {
+        VirtualDisk disk = NewDisk();
+        var payload = new byte[SectorBytes];
+        payload[0] = 0xAB;
+
+        disk.WriteSectors(1, payload);
+        byte[] back = disk.ReadSectors(1, 1);
+
+        Assert.Equal(SectorBytes, back.Length);
+        Assert.Equal(0xAB, back[0]);
+        Assert.Equal(2, disk.ServedOperations);
+    }
+
+    /// <summary>
+    /// 🔴 A SECOND FAULT REPLACES THE FIRST, INCLUDING TAKING THE FIRST ONE OFF.
+    /// </summary>
+    /// <remarks>
+    /// The port promises that arming a fault REPLACES whatever was armed before, so
+    /// moving from silent-corruption to write-error has to stop the corruption. The
+    /// defence is structural - one method taking a range or its absence, with nothing
+    /// to forget - and until 2026-09-03 nothing could ASK whether it worked: this disk
+    /// is internal and the test assembly could not see it.
+    ///
+    /// ⚠️ The registry of mutations carried that as a gap for months, with the reason
+    /// written down. Granting the test assembly the internals in W1 quietly made the
+    /// reason false, which is why the entry was corrected the same day rather than left
+    /// standing as a comfortable explanation.
+    /// </remarks>
+    [Fact]
+    public void TakingTheCorruptionOffMakesTheDiskHonestAgain()
+    {
+        VirtualDisk disk = NewDisk();
+        var payload = new byte[SectorBytes];
+        payload[0] = 0xAB;
+        disk.WriteSectors(0, payload);
+
+        disk.SetCorruption((0, SectorBytes));
+        byte[] whileArmed = disk.ReadSectors(0, 1);
+
+        disk.SetCorruption(null);
+        byte[] afterDisarming = disk.ReadSectors(0, 1);
+
+        Assert.True(
+            disk.AlteredBytes > 0,
+            "The corruption altered nothing while armed, so this test proves nothing "
+            + "about taking it off again.");
+
+        Assert.NotEqual(payload[0], whileArmed[0]);
+        Assert.Equal(payload[0], afterDisarming[0]);
+    }
+
+    /// <summary>
+    /// 🔴 THE IDENTITY ANSWER HANDED OUT ONCE CANNOT SPOIL THE NEXT ONE.
+    /// </summary>
+    /// <remarks>
+    /// Four answers are built once in the constructor because the hot path may not
+    /// allocate. Handing out the cached array itself means trusting the library never to
+    /// trim it to an allocation length or pad it in place - and the failure that would
+    /// cause is the worst kind this product has, because the device keeps working and
+    /// simply reports the wrong identity from then on, for every query.
+    ///
+    /// The test writes into the buffer it was given, which is exactly what a caller
+    /// truncating in place would do, and then asks again.
+    /// </remarks>
+    [Fact]
+    public void ScribblingOnOneIdentityAnswerDoesNotSpoilTheNext()
+    {
+        VplScsiTarget target = NewTarget();
+        byte[] inquiry = [0x12, 0x01, 0x80, 0x00, 0xFF, 0x00];
+
+        target.ExecuteCommand(inquiry, new LUNStructure(0), [], out byte[] first);
+
+        // 🔴 PROVE THE CACHED ANSWER IS THE ONE UNDER TEST. Without this the whole test
+        // passes when the command falls through to the inner target, because two fresh
+        // buffers cannot spoil each other and nothing would have been measured.
+        Assert.Equal(ScsiAnswers.UnitSerialNumber(Serial), first);
+
+        byte[] asItShouldBe = [.. first];
+
+        // What a caller trimming or padding the buffer in place would do.
+        Array.Clear(first);
+
+        target.ExecuteCommand(inquiry, new LUNStructure(0), [], out byte[] second);
+
+        Assert.Equal(asItShouldBe, second);
+        Assert.NotEqual(second, first);
+    }
+
+    /// <summary>
+    /// Attaching the identity twice is refused rather than answered twice over.
+    /// </summary>
+    /// <remarks>
+    /// Every call added another handler with nothing taking one off, so the answers
+    /// would be written twice - harmless while they agree and impossible to reason about
+    /// the moment they do not. Called once today; the method is public and its own
+    /// remarks call it the part that goes wrong.
+    /// </remarks>
+    [Fact]
+    public void AttachingTheIdentityTwiceIsRefused()
+    {
+        VplScsiTarget target = NewTarget();
+
+        target.AttachIdentity();
+
+        Assert.Throws<InvalidOperationException>(target.AttachIdentity);
+    }
+}

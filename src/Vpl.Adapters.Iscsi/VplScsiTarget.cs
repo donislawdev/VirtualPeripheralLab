@@ -28,6 +28,7 @@ internal sealed class VplScsiTarget : SCSITarget
 {
     private readonly VirtualSCSITarget _inner;
     private readonly VirtualDisk _disk;
+    private bool _identityAttached;
     private readonly (long Offset, long Length)? _corruptionRange;
     private readonly byte[] _supportedPages;
     private readonly byte[] _serialPage;
@@ -96,6 +97,20 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     public void AttachIdentity()
     {
+        // Called once today, and this refuses the second call rather than trusting that
+        // it stays that way. Every call used to add ANOTHER handler with nothing taking
+        // one off, so the answers would be written twice - harmless while they agree,
+        // and impossible to reason about the moment they do not. The method is public
+        // and its own remarks call it the part that goes wrong.
+        if (_identityAttached)
+        {
+            throw new InvalidOperationException(
+                "The identity is already attached to this target. Attaching it twice adds "
+                + "a second handler and nothing removes the first.");
+        }
+
+        _identityAttached = true;
+
         _inner.OnStandardInquiry += (_, e) =>
         {
             e.Data.RMB = Removable;
@@ -173,6 +188,22 @@ internal sealed class VplScsiTarget : SCSITarget
     {
         ArgumentNullException.ThrowIfNull(commandBytes);
 
+        // 🔴 THE BYTES ARRIVE FROM ANY PROCESS ON THE MACHINE, AT ANY PRIVILEGE LEVEL.
+        // That sentence is already written above the executor that opens this socket,
+        // and this was the one place in the product reading from that surface without
+        // checking anything. An empty command block indexed the array below and threw
+        // on one of the library's threads, where nothing catches - so a stranger could
+        // end the run of somebody who was testing their own application.
+        //
+        // Answered with a check condition rather than ignored, because a command that
+        // makes no sense is a command that failed, and silence would leave the caller
+        // waiting for an answer that never comes.
+        if (commandBytes.Length < 1)
+        {
+            response = [];
+            return SCSIStatusCodeName.CheckCondition;
+        }
+
         byte operation = commandBytes[0];
 
         // FIRST, and the order is about cost rather than precedence. On a device with
@@ -202,7 +233,21 @@ internal sealed class VplScsiTarget : SCSITarget
             return SCSIStatusCodeName.CheckCondition;
         }
 
-        if (operation == ScsiAnswers.InquiryOpcode)
+        // Each branch below states the length IT needs rather than one check up front
+        // covering the longest of them. A single check would refuse a short command that
+        // the inner target handles perfectly well, which trades one wrong answer for
+        // another.
+        // 🔴 A COPY RATHER THAN THE CACHED ARRAY ITSELF. These four answers are built
+        // once because the hot path may not allocate - and identity queries are not the
+        // hot path. Handing out the array means trusting the library never to trim it to
+        // an allocation length or pad it in place, and the failure that would cause is
+        // the worst kind this product has: the device keeps working and reports the
+        // wrong identity, permanently, for every query after the first.
+        //
+        // ⚠️ Copying is cheaper to be sure of than reading somebody else's code, and it
+        // costs one small allocation on commands Windows sends a handful of times per
+        // session. WRITE and READ do not come through here.
+        if (operation == ScsiAnswers.InquiryOpcode && commandBytes.Length >= 3)
         {
             bool vitalProductData = (commandBytes[1] & 0x01) != 0;
 
@@ -212,29 +257,63 @@ internal sealed class VplScsiTarget : SCSITarget
 
                 if (page == ScsiAnswers.SupportedPagesPage)
                 {
-                    response = _supportedPages;
+                    response = [.. _supportedPages];
                     return SCSIStatusCodeName.Good;
                 }
 
                 if (page == ScsiAnswers.UnitSerialNumberPage)
                 {
-                    response = _serialPage;
+                    response = [.. _serialPage];
                     return SCSIStatusCodeName.Good;
                 }
             }
         }
         else if (operation == ScsiAnswers.ReadCapacity10Opcode)
         {
-            response = _capacity10;
+            response = [.. _capacity10];
             return SCSIStatusCodeName.Good;
         }
         else if (operation == ScsiAnswers.ServiceActionIn16Opcode
+                 && commandBytes.Length >= 2
                  && (commandBytes[1] & 0x1F) == ScsiAnswers.ReadCapacity16ServiceAction)
         {
-            response = _capacity16;
+            response = [.. _capacity16];
             return SCSIStatusCodeName.Good;
         }
 
-        return _inner.ExecuteCommand(commandBytes, lun, data, out response);
+        // 🔴 THE LIBRARY DOES NOT CHECK THE LENGTH EITHER, AND THAT IS MEASURED RATHER
+        // THAN FEARED. On 2026-09-03 a command block carrying only the INQUIRY opcode
+        // reached SCSI.InquiryCommand's constructor and came back as an
+        // IndexOutOfRangeException. Guarding only the bytes THIS class reads would have
+        // left the process exactly as easy to end - the refusal would simply have moved
+        // one frame deeper.
+        //
+        // ⚠️ CATCHING BROADLY HERE IS DELIBERATE AND IS NOT A HABIT TO COPY. This method
+        // runs on the library's own threads, where an escaping exception ends the process
+        // instead of the request, and the bytes reaching it come from any process on the
+        // machine. A refusal is an answer; a dead process is somebody's test run lost.
+        // Everywhere else in this product a narrow catch is the rule.
+        try
+        {
+            return _inner.ExecuteCommand(commandBytes, lun, data, out response);
+        }
+        catch (Exception failure) when (WorthRefusingRatherThanDyingOn(failure))
+        {
+            response = [];
+            return SCSIStatusCodeName.CheckCondition;
+        }
     }
+
+    /// <summary>Whether a failure from the inner target should become a refusal.</summary>
+    /// <remarks>
+    /// Named rather than written inline so that the decision has somewhere to be read,
+    /// and so that a mutation can express turning it off - a filter written into the
+    /// catch clause could only be mutated into something the compiler rejects.
+    ///
+    /// The two left out are the ones where continuing is not a choice anybody has: the
+    /// process is already past saving, and answering a SCSI command on the way down
+    /// would be pretending otherwise.
+    /// </remarks>
+    private static bool WorthRefusingRatherThanDyingOn(Exception failure) =>
+        failure is not OutOfMemoryException and not StackOverflowException;
 }

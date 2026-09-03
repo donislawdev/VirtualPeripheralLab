@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Runtime.Versioning;
 using ISCSI.Server;
@@ -206,9 +207,17 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             // exists, and a comer who learned the target name from discovery is turned
             // away. Discovery DOES hand out that name - measured 2026-08-29.
             var iscsiTarget = new ISCSITarget(_targetName, target);
-            _admission = new DeviceAdmission();
-            iscsiTarget.OnAuthorizationRequest += (_, e) => e.Accept = _admission.Admit(e.ISID);
-            iscsiTarget.OnSessionTermination += (_, e) => _admission.Release(e.ISID);
+
+            // 🔴 THE HANDLERS HOLD THE ADMISSION ITSELF, NEVER THE FIELD. Reading the
+            // field means reading it AT THE MOMENT THE EVENT ARRIVES, and putting the
+            // device down sets that field to null. Logging a session out is a deliberate
+            // step of the teardown, so a session termination event is not merely possible
+            // in that window - it is provoked there. The null it would find ends the
+            // process, because the event runs on one of the library's threads.
+            var admission = new DeviceAdmission();
+            _admission = admission;
+            iscsiTarget.OnAuthorizationRequest += (_, e) => e.Accept = admission.Admit(e.ISID);
+            iscsiTarget.OnSessionTermination += (_, e) => admission.Release(e.ISID);
             _server.AddTarget(iscsiTarget);
 
             // 🔴 Loopback only. A routable address here would publish a writable block
@@ -562,13 +571,18 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // written to honour it. Read before the teardown, which clears it.
         string serial = _serial ?? string.Empty;
 
+        // Read before the teardown clears it, and used only as a hint below: the check
+        // that follows decides whether the run reports the device as still attached, so
+        // it falls back to the full search rather than trusting a number.
+        int wasDriveNumber = _driveNumber;
+
         // 🔴 THE SAME FOUR STEPS EVERY FAILED CREATION NOW TAKES. Until 2026-09-03 this
         // body lived here alone and the failure paths made do with Dispose, which stops
         // our server and undoes nothing on the machine. Two ways of putting a device
         // down, and only one of them worked.
         List<string> residue = TearDown();
 
-        if (serial.Length > 0 && WindowsStorage.FindDriveBySerial(serial) >= 0)
+        if (serial.Length > 0 && WindowsStorage.FindDriveBySerial(serial, wasDriveNumber) >= 0)
         {
             residue.Add(AdapterMessageKeys.DeviceStillAttached);
             return ReleaseOutcome.Failed(
@@ -730,13 +744,25 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// </remarks>
     private bool FormatOurDrive(string fileSystem, string? label)
     {
-        DateTime deadline = DateTime.UtcNow + AttachTimeout;
+        // 🔴 A MONOTONIC CLOCK, NEVER THE WALL CLOCK. Time of day jumps - a machine
+        // syncing at boot is the ordinary case and QA machines reboot often - and a
+        // jump backwards stretches this wait far past its limit while a jump forwards
+        // ends it early. Neither failure looks like a clock problem: one reads as a
+        // hang, the other as a device that never appeared.
+        Stopwatch elapsed = Stopwatch.StartNew();
 
-        while (DateTime.UtcNow < deadline)
+        while (elapsed.Elapsed < AttachTimeout)
         {
-            if (WindowsStorage.FindVolumePath(_driveNumber) is { } volume)
+            if (WindowsStorage.FindVolumePath(_driveNumber, out bool cannotList) is { } volume)
             {
                 return WindowsStorage.FormatVolume(volume, fileSystem, label);
+            }
+
+            // Waiting makes sense while volumes can be listed at all. Once they cannot,
+            // the remaining seconds are pure delay in front of the same answer.
+            if (cannotList)
+            {
+                return false;
             }
 
             Thread.Sleep(500);
@@ -747,9 +773,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
     private static int WaitForOurDrive(string serial)
     {
-        DateTime deadline = DateTime.UtcNow + AttachTimeout;
+        // 🔴 A MONOTONIC CLOCK, NEVER THE WALL CLOCK. Time of day jumps - a machine
+        // syncing at boot is the ordinary case and QA machines reboot often - and a
+        // jump backwards stretches this wait far past its limit while a jump forwards
+        // ends it early. Neither failure looks like a clock problem: one reads as a
+        // hang, the other as a device that never appeared.
+        Stopwatch elapsed = Stopwatch.StartNew();
 
-        while (DateTime.UtcNow < deadline)
+        while (elapsed.Elapsed < AttachTimeout)
         {
             int number = WindowsStorage.FindDriveBySerial(serial);
             if (number >= 0)

@@ -1,3 +1,4 @@
+using Microsoft.Win32.SafeHandles;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Management;
@@ -99,9 +100,34 @@ internal static class WindowsStorage
     /// rather than turned into a guess. A previous run's abandoned device is exactly
     /// the case that produces it.
     /// </remarks>
-    public static int FindDriveBySerial(string serial)
+    public static int FindDriveBySerial(string serial) => FindDriveBySerial(serial, lookHereFirst: -1);
+
+    /// <summary>
+    /// The same search, told where the answer was last time.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 IT OPENS HANDLES ON THE USER'S PHYSICAL DISKS, AND THE COUNT IS THE POINT.
+    /// Sixty four per scan, and the scan runs after a device is put down to check that it
+    /// really went. Asking the number this run already knows turns that scan into one
+    /// open in the ordinary case, and the ordinary case is the one that happens on every
+    /// release.
+    ///
+    /// ⚠️ IT IS A HINT AND NEVER AN ANSWER. A wrong or stale number falls through to the
+    /// full search, because a device that moved is exactly the situation where guessing
+    /// would be worst - and because the answer here decides whether a run reports the
+    /// device as still attached.
+    /// </remarks>
+    public static int FindDriveBySerial(string serial, int lookHereFirst)
     {
         ArgumentNullException.ThrowIfNull(serial);
+
+        if (lookHereFirst >= 0
+            && lookHereFirst <= HighestDriveNumberSearched
+            && TryReadSerial(lookHereFirst) is { } hinted
+            && string.Equals(hinted, serial, StringComparison.Ordinal))
+        {
+            return lookHereFirst;
+        }
 
         for (int number = 0; number <= HighestDriveNumberSearched; number++)
         {
@@ -119,7 +145,7 @@ internal static class WindowsStorage
     /// <summary>Reads one drive's unit serial number, or null when it has none or cannot be opened.</summary>
     public static string? TryReadSerial(int driveNumber)
     {
-        using SafeFileHandleWrapper handle = Open($@"\\.\PhysicalDrive{driveNumber}", GenericRead);
+        using SafeFileHandle handle = Open($@"\\.\PhysicalDrive{driveNumber}", GenericRead);
         if (handle.IsInvalid)
         {
             return null;
@@ -132,7 +158,7 @@ internal static class WindowsStorage
         var descriptor = new byte[1024];
 
         bool ok = DeviceIoControl(
-            handle.Handle,
+            handle,
             IoctlStorageQueryProperty,
             query,
             query.Length,
@@ -212,7 +238,7 @@ internal static class WindowsStorage
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
 
-        using SafeFileHandleWrapper handle = Open(
+        using SafeFileHandle handle = Open(
             $@"\\.\PhysicalDrive{driveNumber}", GenericRead, FileFlagNoBuffering);
 
         if (handle.IsInvalid)
@@ -220,7 +246,7 @@ internal static class WindowsStorage
             throw LastWin32AsIoException("Opening the device for an unbuffered read failed.");
         }
 
-        if (!SetFilePointerEx(handle.Handle, offset, IntPtr.Zero, FileBegin))
+        if (!SetFilePointerEx(handle, offset, IntPtr.Zero, FileBegin))
         {
             throw LastWin32AsIoException("Seeking to the verifying read offset failed.");
         }
@@ -236,7 +262,7 @@ internal static class WindowsStorage
         {
             IntPtr buffer = AlignUp(allocated, UnbufferedAlignment);
 
-            if (!ReadFile(handle.Handle, buffer, (uint)length, out uint read, IntPtr.Zero))
+            if (!ReadFile(handle, buffer, (uint)length, out uint read, IntPtr.Zero))
             {
                 throw LastWin32AsIoException("The unbuffered read failed.");
             }
@@ -290,8 +316,13 @@ internal static class WindowsStorage
     {
         Run("sc.exe", "start", "MSiSCSI");
 
-        DateTime deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        // 🔴 A MONOTONIC CLOCK, NEVER THE WALL CLOCK. Time of day jumps - a machine
+        // syncing at boot is the ordinary case, and QA machines are rebooted often -
+        // and a jump backwards stretches this wait far past its limit while a jump
+        // forwards ends it early. Neither failure looks like a clock problem: one
+        // reads as a hang, the other as a device that never appeared.
+        Stopwatch elapsed = Stopwatch.StartNew();
+        while (elapsed.Elapsed < timeout)
         {
             (int code, string output) = Run("sc.exe", "query", "MSiSCSI");
 
@@ -360,13 +391,37 @@ internal static class WindowsStorage
     /// so a volume belonging to somebody else's disk answers with their number and is
     /// skipped. Nothing here trusts a name, a size or a shape.
     /// </remarks>
-    public static string? FindVolumePath(int driveNumber)
+    public static string? FindVolumePath(int driveNumber) =>
+        FindVolumePath(driveNumber, out _);
+
+    /// <summary>
+    /// The volume path on this drive, and whether looking for it failed outright.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 "NO VOLUME HERE" AND "COULD NOT LOOK" ARE DIFFERENT ANSWERS AND THEY SEND THE
+    /// READER SOMEWHERE DIFFERENT. The loop ends the same way for both, so without the
+    /// second answer a person whose volume enumeration broke is told the file system was
+    /// not created, and goes looking at their scenario.
+    ///
+    /// The caller that waits also needs it: waiting thirty seconds for a volume to appear
+    /// makes sense while volumes can be listed at all, and is pure delay once they cannot.
+    /// </remarks>
+    public static string? FindVolumePath(int driveNumber, out bool enumerationFailed)
     {
-        var name = new StringBuilder(260);
+        enumerationFailed = false;
+
+        // Long enough for the guid form this enumeration returns plus room to spare.
+        // A name that does not fit comes back as ERROR_FILENAME_EXCED_RANGE, which the
+        // check below reports as a failed enumeration rather than as an absent volume.
+        var name = new StringBuilder(VolumeNameCapacity);
         IntPtr search = FindFirstVolumeW(name, name.Capacity);
 
-        if (search == new IntPtr(-1))
+        // 🔴 BOTH INVALID FORMS, NOT ONLY MINUS ONE. The documented failure value is
+        // INVALID_HANDLE_VALUE, and a zero here would have been walked with as if it
+        // were a live enumeration.
+        if (search == new IntPtr(-1) || search == IntPtr.Zero)
         {
+            enumerationFailed = true;
             return null;
         }
 
@@ -381,6 +436,17 @@ internal static class WindowsStorage
                 }
             }
             while (FindNextVolumeW(search, name, name.Capacity));
+
+            // 🔴 RUNNING OUT OF VOLUMES AND FAILING TO LOOK LOOK IDENTICAL FROM HERE, and
+            // they call for opposite repairs. The loop ends the same way for both, so
+            // without this the person is told the file system was not created when what
+            // really happened is that enumerating volumes broke - and they go looking at
+            // their scenario. Anything other than "no more files" is a failure.
+            // ⚠️ REPORTED, NEVER THROWN. This method is called by the teardown, and an
+            // exception from there abandons the steps that follow - which is the exact
+            // defect the teardown was rewritten to remove. A failed enumeration is an
+            // answer the caller can act on; a thrown one is a device left attached.
+            enumerationFailed = Marshal.GetLastWin32Error() != ErrorNoMoreFiles;
         }
         finally
         {
@@ -389,6 +455,12 @@ internal static class WindowsStorage
 
         return null;
     }
+
+    /// <summary>The error that means an enumeration finished normally.</summary>
+    private const int ErrorNoMoreFiles = 18;
+
+    /// <summary>Characters reserved for one volume name.</summary>
+    private const int VolumeNameCapacity = 260;
 
     /// <summary>Whether this volume's storage lives on the given physical drive.</summary>
     /// <remarks>
@@ -400,7 +472,7 @@ internal static class WindowsStorage
     {
         string device = volumePath.TrimEnd('\\');
 
-        using SafeFileHandleWrapper handle = Open(device, 0);
+        using SafeFileHandle handle = Open(device, 0);
         if (handle.IsInvalid)
         {
             return false;
@@ -412,7 +484,7 @@ internal static class WindowsStorage
         var buffer = new byte[ExtentsBufferBytes];
 
         bool ok = DeviceIoControl(
-            handle.Handle, IoctlVolumeGetVolumeDiskExtents,
+            handle, IoctlVolumeGetVolumeDiskExtents,
             null!, 0, buffer, buffer.Length, out _, IntPtr.Zero);
 
         if (!ok)
@@ -498,23 +570,49 @@ internal static class WindowsStorage
 
         using (volume)
         {
-            using ManagementBaseObject arguments = volume.GetMethodParameters("Format");
-            arguments["FileSystem"] = fileSystem;
-            arguments["FileSystemLabel"] = label ?? string.Empty;
+            // 🔴 THE FAILURE HERE USED TO LEAVE THE PROCESS THROUGH THE TOP. Asking the
+            // provider for parameters or invoking a method throws when the management
+            // service is in a bad state, and nothing on the way out caught it: the
+            // exception passed through creating a device, through the command, and into
+            // an entry point with no handler - abandoning a device that already existed
+            // and was already attached. Not creating a file system is a failure the
+            // caller already knows how to report.
+            try
+            {
+                using ManagementBaseObject arguments = volume.GetMethodParameters("Format");
+                arguments["FileSystem"] = fileSystem;
+                arguments["FileSystemLabel"] = label ?? string.Empty;
 
-            // Quick rather than full. A full format writes every sector, which on a
-            // device whose whole purpose is injected faults would be a long run of
-            // exactly the operations under test.
-            arguments["Full"] = false;
-            arguments["Force"] = true;
+                // Quick rather than full. A full format writes every sector, which on a
+                // device whose whole purpose is injected faults would be a long run of
+                // exactly the operations under test.
+                arguments["Full"] = false;
+                arguments["Force"] = true;
 
-            using ManagementBaseObject result = volume.InvokeMethod("Format", arguments, null);
+                using ManagementBaseObject result = volume.InvokeMethod("Format", arguments, null);
 
-            // Zero is success. Anything else is a status code, and treating a missing
-            // value as success would report a formatted device on every failure.
-            return result?["ReturnValue"] is uint code && code == 0;
+                // Zero is success. Anything else is a status code, and treating a missing
+                // value as success would report a formatted device on every failure.
+                return result?["ReturnValue"] is uint code && code == 0;
+            }
+            catch (Exception failure) when (IsManagementFailure(failure))
+            {
+                return false;
+            }
         }
     }
+
+    /// <summary>Whether a failure came from the management service rather than from us.</summary>
+    /// <remarks>
+    /// 🔴 THREE TYPES, NOT ONE, AND THE OTHER TWO ARE THE POINT. Catching only the
+    /// management exception reads as complete and is not: connecting to a scope throws
+    /// an access failure when the account may not, and a COM failure when the service
+    /// itself is unwell. Both used to travel all the way out.
+    ///
+    /// Named rather than repeated in each catch clause, so the three stay one list.
+    /// </remarks>
+    private static bool IsManagementFailure(Exception failure) =>
+        failure is ManagementException or UnauthorizedAccessException or COMException;
 
     /// <summary>
     /// The file system a volume really carries, or null when it has none.
@@ -572,14 +670,14 @@ internal static class WindowsStorage
     {
         string device = volumePath.TrimEnd('\\');
 
-        using SafeFileHandleWrapper handle = Open(device, GenericRead | GenericWrite);
+        using SafeFileHandle handle = Open(device, GenericRead | GenericWrite);
         if (handle.IsInvalid)
         {
             return false;
         }
 
         return DeviceIoControl(
-            handle.Handle, FsctlDismountVolume, null!, 0, null!, 0, out _, IntPtr.Zero);
+            handle, FsctlDismountVolume, null!, 0, null!, 0, out _, IntPtr.Zero);
     }
 
     private const uint FsctlDismountVolume = 0x00090020;
@@ -669,7 +767,7 @@ internal static class WindowsStorage
             // zero would report an assigned letter on every call that answered nothing.
             return result?["ReturnValue"] as uint? ?? UnknownAssignmentFailure;
         }
-        catch (ManagementException)
+        catch (Exception failure) when (IsManagementFailure(failure))
         {
             return UnknownAssignmentFailure;
         }
@@ -720,7 +818,7 @@ internal static class WindowsStorage
 
             return result?["ReturnValue"] as uint? ?? UnknownAssignmentFailure;
         }
-        catch (ManagementException)
+        catch (Exception failure) when (IsManagementFailure(failure))
         {
             return UnknownAssignmentFailure;
         }
@@ -766,7 +864,13 @@ internal static class WindowsStorage
             using var searcher = new ManagementObjectSearcher(
                 scope, new ObjectQuery("SELECT * FROM MSFT_Partition"));
 
-            foreach (ManagementBaseObject found in searcher.Get())
+            // The collection is disposable too and was never released. One leaked
+            // enumeration per lookup, on a path called once per created device and again
+            // per release, is small and is exactly the kind of small that adds up on a
+            // machine somebody leaves a test suite running on.
+            using ManagementObjectCollection matches = searcher.Get();
+
+            foreach (ManagementBaseObject found in matches)
             {
                 var candidate = (ManagementObject)found;
 
@@ -778,7 +882,7 @@ internal static class WindowsStorage
                 candidate.Dispose();
             }
         }
-        catch (ManagementException)
+        catch (Exception failure) when (IsManagementFailure(failure))
         {
             return null;
         }
@@ -797,7 +901,13 @@ internal static class WindowsStorage
             using var searcher = new ManagementObjectSearcher(
                 scope, new ObjectQuery("SELECT * FROM MSFT_Volume"));
 
-            foreach (ManagementBaseObject found in searcher.Get())
+            // The collection is disposable too and was never released. One leaked
+            // enumeration per lookup, on a path called once per created device and again
+            // per release, is small and is exactly the kind of small that adds up on a
+            // machine somebody leaves a test suite running on.
+            using ManagementObjectCollection matches = searcher.Get();
+
+            foreach (ManagementBaseObject found in matches)
             {
                 var candidate = (ManagementObject)found;
                 string? path = candidate["Path"]?.ToString();
@@ -810,7 +920,7 @@ internal static class WindowsStorage
                 candidate.Dispose();
             }
         }
-        catch (ManagementException)
+        catch (Exception failure) when (IsManagementFailure(failure))
         {
             // The management service can be unavailable, and that is a failure to
             // create the file system rather than a crash. The caller reports it.
@@ -958,15 +1068,29 @@ internal static class WindowsStorage
         return File.Exists(full) ? full : fileName;
     }
 
-    private static SafeFileHandleWrapper Open(string path, uint access) =>
+    /// <summary>Opens a device handle, or an invalid one when it cannot be opened.</summary>
+    /// <remarks>
+    /// 🔴 A REAL SAFE HANDLE RATHER THAN A CLASS HOLDING A POINTER, and on this path the
+    /// difference is not academic. These handles are opened on the USER'S PHYSICAL DISKS,
+    /// sixty four of them per scan, and the scan runs every half second for up to thirty
+    /// while a device is waited for. The wrapper this replaces had no critical finaliser,
+    /// no protection against the handle being recycled underneath it, and it threw the
+    /// result of closing away.
+    ///
+    /// A safe handle is closed by the runtime even when nothing disposes it, and it is
+    /// kept alive across the call by the marshaller - so a handle cannot be collected
+    /// while the operating system is still using it, which is a window a plain pointer
+    /// leaves open.
+    /// </remarks>
+    private static SafeFileHandle Open(string path, uint access) =>
         Open(path, access, flags: 0);
 
-    private static SafeFileHandleWrapper Open(string path, uint access, uint flags) =>
-        new(CreateFileW(
-            path, access, FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero));
+    private static SafeFileHandle Open(string path, uint access, uint flags) =>
+        CreateFileW(
+            path, access, FileShareRead | FileShareWrite, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateFileW(
+    private static extern SafeFileHandle CreateFileW(
         string fileName,
         uint desiredAccess,
         uint shareMode,
@@ -978,7 +1102,7 @@ internal static class WindowsStorage
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DeviceIoControl(
-        IntPtr device,
+        SafeFileHandle device,
         uint controlCode,
         byte[] inBuffer,
         int inBufferSize,
@@ -990,7 +1114,7 @@ internal static class WindowsStorage
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFilePointerEx(
-        IntPtr file,
+        SafeFileHandle file,
         long distanceToMove,
         IntPtr newFilePointer,
         uint moveMethod);
@@ -998,30 +1122,11 @@ internal static class WindowsStorage
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ReadFile(
-        IntPtr file,
+        SafeFileHandle file,
         IntPtr buffer,
         uint bytesToRead,
         out uint bytesRead,
         IntPtr overlapped);
 
     private const uint FileBegin = 0;
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(IntPtr handle);
-
-    private sealed class SafeFileHandleWrapper(IntPtr handle) : IDisposable
-    {
-        public IntPtr Handle { get; } = handle;
-
-        public bool IsInvalid => Handle == IntPtr.Zero || Handle == new IntPtr(-1);
-
-        public void Dispose()
-        {
-            if (!IsInvalid)
-            {
-                CloseHandle(Handle);
-            }
-        }
-    }
 }
