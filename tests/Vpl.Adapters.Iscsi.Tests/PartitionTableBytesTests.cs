@@ -27,6 +27,7 @@ public sealed class PartitionTableBytesTests
     {
         byte[] native = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native512), 1);
         byte[] fourK = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Native4K), 1);
+        byte[] emulated = PartitionTableBytes.Build(Device(64 * 1024 * 1024, SectorSizeKind.Emulated512), 1);
 
         // A fixed 512 byte buffer on a 4Kn device would leave the rest of sector zero
         // holding whatever was there before, because the write that carries this record
@@ -34,6 +35,11 @@ public sealed class PartitionTableBytesTests
         // the fields inside it.
         Assert.Equal(512, native.Length);
         Assert.Equal(4096, fourK.Length);
+
+        // The name says whatever the sector size and there are three of them. 512e was
+        // the one missing, which is the only one where the logical size this buffer
+        // follows differs from the physical size it could have followed instead.
+        Assert.Equal(512, emulated.Length);
     }
 
     [Fact]
