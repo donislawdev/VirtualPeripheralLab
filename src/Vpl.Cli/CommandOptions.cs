@@ -1,4 +1,5 @@
 using Vpl.Core;
+using Vpl.Core.Runs;
 
 namespace Vpl.Cli;
 
@@ -49,26 +50,59 @@ internal sealed record CommandOptions
     /// <summary>Set when the options themselves were malformed.</summary>
     /// <remarks>
     /// A returned value rather than an exception, so the caller ends the run with a
-    /// usage code and a sentence instead of a stack trace. An option given without the
-    /// value it needs is the one case that matters here, and silently treating the next
-    /// word as the value would be worse: a mistyped flag would then eat the scenario
-    /// path and the run would report a missing file.
+    /// usage code and a sentence instead of a stack trace.
     /// </remarks>
     public string? MalformedOptionMessageKey { get; init; }
 
+    /// <summary>What the malformed message needs filling in, already safe to print.</summary>
+    /// <remarks>
+    /// Null when the message needs nothing. The value is passed through VerbatimDisplay
+    /// before it gets here, because the word being complained about came off somebody's
+    /// command line and a diagnostic channel is a terminal.
+    /// </remarks>
+    public string? MalformedOptionArgument { get; init; }
+
     /// <summary>Splits what follows a command into options and plain arguments.</summary>
-    public static CommandOptions From(string[] remaining)
+    /// <remarks>
+    /// 🔴 THE ACCEPTED LIST COMES FROM THE COMMAND, not from this type, and that is what
+    /// makes an option belonging to another command an error here. Until 2026-09-03 the
+    /// two device commands did not parse options at all - they read their argument out of
+    /// position zero - so anything else on the line was accepted and silently dropped.
+    ///
+    /// 🔴 A VALUE THAT LOOKS LIKE AN OPTION IS NOT A VALUE. Measured: writing
+    /// "--launch-profile --allow-launch" took the second flag as the profile path and
+    /// ended with "the launch profile at --allow-launch could not be read", naming a file
+    /// the person never mentioned - and, worse, consent was never given while the line
+    /// plainly asked for it. The old comment here named this exact risk for the scenario
+    /// path and then guarded only the end of the array.
+    /// </remarks>
+    public static CommandOptions From(string[] remaining, string[] acceptedOptions, int maximumArguments)
     {
         ArgumentNullException.ThrowIfNull(remaining);
+        ArgumentNullException.ThrowIfNull(acceptedOptions);
 
         var arguments = new List<string>(remaining.Length);
         string? profilePath = null;
         bool allowed = false;
         string? malformed = null;
+        string? malformedArgument = null;
 
         for (int index = 0; index < remaining.Length; index++)
         {
             string word = remaining[index];
+
+            if (!LooksLikeAnOption(word))
+            {
+                arguments.Add(word);
+                continue;
+            }
+
+            if (!acceptedOptions.Contains(word, StringComparer.Ordinal))
+            {
+                malformed = Messages.UsageUnknownOption;
+                malformedArgument = VerbatimDisplay.Of(word).Source;
+                break;
+            }
 
             if (string.Equals(word, AllowLaunchFlag, StringComparison.Ordinal))
             {
@@ -76,22 +110,26 @@ internal sealed record CommandOptions
                 continue;
             }
 
-            if (string.Equals(word, LaunchProfileFlag, StringComparison.Ordinal))
+            if (index + 1 >= remaining.Length || LooksLikeAnOption(remaining[index + 1]))
             {
-                if (index + 1 >= remaining.Length)
-                {
-                    // Named the flag and stopped. Reported rather than ignored: a run
-                    // that quietly forgot the profile would print "nothing to launch"
-                    // and look like a run nobody asked to launch anything.
-                    malformed ??= Messages.LaunchProfilePathMissing;
-                    break;
-                }
-
-                profilePath = remaining[++index];
-                continue;
+                // Named the flag and then named no path, either by stopping or by writing
+                // another option. Reported rather than ignored: a run that quietly forgot
+                // the profile would print "nothing to launch" and look like a run nobody
+                // asked to launch anything.
+                malformed = Messages.LaunchProfilePathMissing;
+                break;
             }
 
-            arguments.Add(word);
+            profilePath = remaining[++index];
+        }
+
+        if (malformed is null && arguments.Count > maximumArguments)
+        {
+            // Extra words that are not options are not silently dropped either. Picking
+            // the first and ignoring the rest is how a line that says one thing gets a run
+            // that does another.
+            malformed = Messages.UsageTooManyArguments;
+            malformedArgument = maximumArguments.ToString();
         }
 
         return new CommandOptions
@@ -100,8 +138,18 @@ internal sealed record CommandOptions
             LaunchProfilePath = profilePath,
             LaunchAllowed = allowed,
             MalformedOptionMessageKey = malformed,
+            MalformedOptionArgument = malformedArgument,
         };
     }
+
+    /// <summary>Whether a word is meant as an option rather than as a value.</summary>
+    /// <remarks>
+    /// Two dashes, and nothing cleverer. A single dash is not used by this tool, and a
+    /// rule based on a list of known flags would still let a MISTYPED flag be swallowed
+    /// as a path, which is the half of the defect that hurts.
+    /// </remarks>
+    private static bool LooksLikeAnOption(string word) =>
+        word.StartsWith("--", StringComparison.Ordinal);
 
     /// <summary>The exit code malformed options earn.</summary>
     public static ExitCode MalformedCode => ExitCode.Usage;

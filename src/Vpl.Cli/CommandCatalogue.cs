@@ -22,7 +22,9 @@ namespace Vpl.Cli;
 internal sealed record CommandEntry(
     string[] Words,
     string ArgumentsHint,
-    Func<string[], int> Run)
+    string[] AcceptedOptions,
+    int MaximumArguments,
+    Func<CommandOptions, int> Run)
 {
     /// <summary>
     /// Translation key for the one line help shows, DERIVED from the words above.
@@ -73,16 +75,26 @@ internal static class CommandCatalogue
         new(
             Words: ["run"],
             ArgumentsHint: "<scenario-file> [--launch-profile <path>] [--allow-launch]",
+            AcceptedOptions: [CommandOptions.LaunchProfileFlag, CommandOptions.AllowLaunchFlag],
+            MaximumArguments: 1,
             Run: Program.RunScenario),
 
+        // 🔴 NO OPTIONS, AND THAT IS STATED RATHER THAN IMPLIED. Until 2026-09-03 these
+        // two read their argument straight out of the array and never looked at anything
+        // else, so an option meant for run was silently accepted here and ignored. An
+        // empty list is what makes the refusal possible.
         new(
             Words: ["device", "preview"],
             ArgumentsHint: "<scenario-file>",
+            AcceptedOptions: [],
+            MaximumArguments: 1,
             Run: Program.PreviewDevice),
 
         new(
             Words: ["device", "create"],
             ArgumentsHint: "<scenario-file>",
+            AcceptedOptions: [],
+            MaximumArguments: 1,
             Run: Program.CreateDevice),
     ];
 

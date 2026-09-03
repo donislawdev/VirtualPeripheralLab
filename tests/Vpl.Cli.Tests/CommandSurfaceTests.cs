@@ -550,6 +550,59 @@ public sealed class CommandSurfaceTests
 
         return builder.ToString();
     }
+
+    [Fact]
+    public void AnOptionThisCommandDoesNotKnowIsRefusedRatherThanIgnored()
+    {
+        // 🔴 MEASURED BEFORE IT WAS FIXED. The device commands read their argument out of
+        // position zero and looked at nothing else, so this line ran a normal preview and
+        // said nothing about the word it had thrown away. Exit code 2 was declared in the
+        // table from the beginning and returned by nothing at all.
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario, "--allow-launch");
+
+        Assert.Equal((int)ExitCode.Usage, result.ExitCode);
+
+        // 🔴 AND NOTHING WAS PRODUCED. A refusal that still printed the report would be
+        // the report a pipeline reads, next to a complaint on the other channel.
+        Assert.True(
+            result.StandardOutput.Length == 0,
+            "A refused command line still wrote to the data channel: " + result.StandardOutput);
+    }
+
+    [Fact]
+    public void AnOptionAnotherCommandAcceptsIsStillUnknownHere()
+    {
+        // Options are not global. --launch-profile belongs to run, and device create
+        // silently accepting it would let somebody believe a profile had been read.
+        // 🔴 Refused before dispatch, so no device is created by this test.
+        CommandResult result = CommandRunner.Run(
+            "device", "create", LibraryScenario, "--launch-profile", "somewhere.yaml");
+
+        Assert.Equal((int)ExitCode.Usage, result.ExitCode);
+    }
+
+    [Fact]
+    public void WordsBeyondTheOneArgumentAreRefusedRatherThanDropped()
+    {
+        // Picking the first and ignoring the rest is how a line that says one thing gets
+        // a run that does another. The extra word here is not an option either, so this
+        // is the plain argument count rather than the option check catching it.
+        CommandResult result = CommandRunner.Run("run", LibraryScenario, "extra-word");
+
+        Assert.Equal((int)ExitCode.Usage, result.ExitCode);
+    }
+
+    [Fact]
+    public void AScenarioPathIsStillAcceptedWhenItIsTheOnlyWord()
+    {
+        // The control that keeps the three refusals above from being satisfied by a
+        // parser that refuses everything. Without it, "always return usage" passes all of
+        // them and this file would say the surface works.
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("sizeBytes", result.StandardOutput, StringComparison.Ordinal);
+    }
 }
 
 /// <summary>

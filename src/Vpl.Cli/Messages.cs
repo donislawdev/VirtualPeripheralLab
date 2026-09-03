@@ -110,6 +110,8 @@ internal static class Messages
 
     public const string UsageUnknownCommand = "usage.unknownCommand";
     public const string UsageMissingArgument = "usage.missingArgument";
+    public const string UsageUnknownOption = "usage.unknownOption";
+    public const string UsageTooManyArguments = "usage.tooManyArguments";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
     public const string ScenarioNotParseable = "error.scenario.notParseable";
     public const string ScenarioKeyNotSupported = "error.scenario.keyNotSupported";
@@ -236,8 +238,20 @@ internal static class Messages
             "The fault '{0}' reached the device. The same write that succeeded before "
             + "the injection was refused after it, with error code {1}.",
         [LaunchProfilePathMissing] =
-            "The option '--launch-profile' needs a path after it. Nothing was read, and "
-            + "the run did not quietly carry on as though no profile had been asked for.",
+            "The option '--launch-profile' needs a path after it, and the next word was "
+            + "another option or there was no next word at all. Nothing was read, and the "
+            + "run did not quietly carry on as though no profile had been asked for. If "
+            + "your path really does begin with two dashes, give it with a directory in "
+            + "front of it.",
+        [UsageUnknownOption] =
+            "This command does not know the option {0}. Nothing was run. Options are not "
+            + "shared between commands: one that another command accepts is still unknown "
+            + "here, and being ignored quietly is how a run ends up doing something other "
+            + "than what the line asked for.",
+        [UsageTooManyArguments] =
+            "This command takes {0} argument and was given more. Nothing was run. The "
+            + "extra words were not options it knows either, so rather than picking one "
+            + "and ignoring the rest it is refusing the line.",
         [LaunchProfileNotUsable] =
             "The launch profile at {0} could not be read, so nothing about starting an "
             + "application is known. A profile is a local file that belongs to you - it "

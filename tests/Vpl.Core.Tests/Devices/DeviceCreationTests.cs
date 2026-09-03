@@ -89,34 +89,6 @@ public sealed class DeviceCreationTests
     }
 
     [Fact]
-    public void RangesToClear_CoversBothEndsOfTheDevice()
-    {
-        // The master boot record and the primary table at the front, the backup table
-        // at the back. Measured: without a write the device shows as an MBR disk with
-        // a partition already on it.
-        const long Size = 64L * 1024 * 1024;
-
-        IReadOnlyList<(long Offset, long Length)> ranges = DeviceLayout.RangesToClear(Size);
-
-        Assert.Equal(2, ranges.Count);
-        Assert.Equal(0, ranges[0].Offset);
-        Assert.Equal(Size - DeviceLayout.ClearedBytesAtEachEnd, ranges[1].Offset);
-    }
-
-    [Fact]
-    public void RangesToClear_OnASmallDeviceClearsItWholeRatherThanOverlapping()
-    {
-        // Two overlapping ranges would write the middle twice, and on a device with an
-        // injected write fault that is two chances to fail where the scenario asked
-        // for one.
-        IReadOnlyList<(long Offset, long Length)> ranges = DeviceLayout.RangesToClear(512 * 1024);
-
-        (long offset, long length) = Assert.Single(ranges);
-        Assert.Equal(0, offset);
-        Assert.Equal(512 * 1024, length);
-    }
-
-    [Fact]
     public void RangesToClearAfterPartitioning_LeavesTheFrontAlone()
     {
         // 🔴 The front carries the partition table this slice writes. Clearing it
@@ -182,30 +154,6 @@ public sealed class DeviceCreationTests
         // On a device this small the partition table occupies the only end there is,
         // so anything cleared would be the record itself.
         Assert.Empty(DeviceLayout.RangesToClearAfterPartitioning(512 * 1024, false));
-    }
-
-    [Fact]
-    public void RangesToClear_NeverProducesRangesPastTheEndOfTheDevice()
-    {
-        // The arithmetic that would fail here writes past the device on every size
-        // between one and two mebibytes, and a virtual device answers that write
-        // without complaining.
-        foreach (long size in new long[] { 1, 4096, 1024 * 1024, (1024 * 1024) + 1, 3 * 1024 * 1024 })
-        {
-            foreach ((long offset, long length) in DeviceLayout.RangesToClear(size))
-            {
-                Assert.True(offset >= 0, $"Negative offset for a device of {size} bytes.");
-                Assert.True(
-                    offset + length <= size,
-                    $"A range runs {offset + length - size} bytes past the end of a {size} byte device.");
-            }
-        }
-    }
-
-    [Fact]
-    public void RangesToClear_OnNothingClearsNothing()
-    {
-        Assert.Empty(DeviceLayout.RangesToClear(0));
     }
 
     [Fact]

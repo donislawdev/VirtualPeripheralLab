@@ -147,6 +147,25 @@ public sealed class LaunchProfileSurfaceTests : IDisposable
     }
 
     [Fact]
+    public void TheFlagFollowedByAnotherOptionEndsTheRunRatherThanEatingIt()
+    {
+        // 🔴 THE HALF THE NEIGHBOUR ABOVE DID NOT COVER, and it was measured before it
+        // was fixed. Guarding only the end of the line let "--launch-profile
+        // --allow-launch" take the second flag as a path: the run ended saying it could
+        // not read a profile at "--allow-launch", naming a file nobody mentioned, and
+        // consent was never given even though the line plainly asked for it.
+        //
+        // 🔴 NO DEVICE IS CREATED ON THIS PATH and that is load bearing rather than
+        // incidental. Options are refused before dispatch, so the run stops before the
+        // command that would build one. A suite that creates devices has already cost
+        // this project eight real ones on somebody's own machine.
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", "--allow-launch");
+
+        Assert.Equal((int)ExitCode.Usage, result.ExitCode);
+    }
+
+    [Fact]
     public void AProfileThatIsNotThereIsNamedRatherThanPassedOver()
     {
         CommandResult result = CommandRunner.Run(

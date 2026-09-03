@@ -41,33 +41,13 @@ public static class DeviceLayout
     /// </remarks>
     public const long ClearedBytesAtEachEnd = 1024 * 1024;
 
-    /// <summary>
-    /// Byte ranges a freshly created device must have written over, in order.
-    /// </summary>
-    /// <remarks>
-    /// Returns ONE range covering everything when the device is too small to have two
-    /// distinct ends. Two overlapping ranges would write the middle twice, and on a
-    /// device with an injected write fault that is two chances to fail where the
-    /// scenario asked for one.
-    /// </remarks>
-    public static IReadOnlyList<(long Offset, long Length)> RangesToClear(long sizeBytes)
-    {
-        if (sizeBytes <= 0)
-        {
-            return [];
-        }
-
-        if (sizeBytes <= ClearedBytesAtEachEnd * 2)
-        {
-            return [(0, sizeBytes)];
-        }
-
-        return
-        [
-            (0, ClearedBytesAtEachEnd),
-            (sizeBytes - ClearedBytesAtEachEnd, ClearedBytesAtEachEnd),
-        ];
-    }
+    // RangesToClear USED TO SIT HERE and was removed 2026-09-03. It cleared both ends
+    // of a device, which is what creation did before it started writing a real partition
+    // table. Once RangesToClearAfterPartitioning arrived, nothing in the product called
+    // it again - its only callers were its own four tests, which kept a dead method
+    // looking covered and made the suite report coverage of behaviour the tool no longer
+    // had. Deleted rather than left with a note on it, because a method nobody calls
+    // cannot be wrong in a way anybody notices.
 
     /// <summary>
     /// The ranges to clear on a device that is given a partition table instead.

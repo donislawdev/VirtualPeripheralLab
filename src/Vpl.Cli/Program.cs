@@ -55,7 +55,23 @@ internal static class Program
 
         string[] remaining = args[command.Words.Length..];
 
-        if (remaining.Length < 1)
+        // 🔴 PARSED HERE FOR EVERY COMMAND, not inside the one command that has options.
+        // Until 2026-09-03 the two device commands read their argument out of position
+        // zero and never looked at the rest of the line, so an option meant for run was
+        // accepted and dropped without a word. Doing this once, before dispatch, is what
+        // makes "this command knows no options" a real answer rather than an absence.
+        CommandOptions options = CommandOptions.From(
+            remaining, command.AcceptedOptions, command.MaximumArguments);
+
+        if (options.MalformedOptionMessageKey is { } malformed)
+        {
+            Console.Error.WriteLine(options.MalformedOptionArgument is { } detail
+                ? Messages.Render(malformed, detail)
+                : Messages.Render(malformed));
+            return (int)CommandOptions.MalformedCode;
+        }
+
+        if (options.Arguments.Length == 0)
         {
             // The command was recognised and its argument is missing, which is a
             // different mistake from typing a command that does not exist. Saying so
@@ -65,7 +81,7 @@ internal static class Program
             return (int)ExitCode.Usage;
         }
 
-        return command.Run(remaining);
+        return command.Run(options);
     }
 
     /// <summary>
@@ -82,22 +98,9 @@ internal static class Program
     /// otherwise would move the complaint to whoever ran it on the wrong system.
     /// </remarks>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    internal static int RunScenario(string[] remaining)
+    internal static int RunScenario(CommandOptions options)
     {
-        CommandOptions options = CommandOptions.From(remaining);
-
-        if (options.MalformedOptionMessageKey is { } malformed)
-        {
-            Console.Error.WriteLine(Messages.Render(malformed));
-            return (int)CommandOptions.MalformedCode;
-        }
-
-        if (options.Arguments.Length == 0)
-        {
-            Console.Error.WriteLine(Messages.Render(
-                Messages.UsageMissingArgument, CommandCatalogue.UsageOf(["run"])));
-            return (int)ExitCode.Usage;
-        }
+        ArgumentNullException.ThrowIfNull(options);
 
         string path = options.Arguments[0];
 
@@ -215,9 +218,11 @@ internal static class Program
     /// the unflushed-write-cache fault behaves. That is one dependency and not two
     /// switches, and the plan has to say so before the run rather than after it.
     /// </remarks>
-    internal static int PreviewDevice(string[] remaining)
+    internal static int PreviewDevice(CommandOptions options)
     {
-        string path = remaining[0];
+        ArgumentNullException.ThrowIfNull(options);
+
+        string path = options.Arguments[0];
 
         // The same one path every command takes, including the shape guard - a preview
         // that skipped it would read a scenario the run would refuse.
@@ -295,9 +300,11 @@ internal static class Program
     /// scenario run to hand it to.
     /// </remarks>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    internal static int CreateDevice(string[] remaining)
+    internal static int CreateDevice(CommandOptions options)
     {
-        DeviceReadOutcome read = ReadDeviceFromScenario(remaining[0]);
+        ArgumentNullException.ThrowIfNull(options);
+
+        DeviceReadOutcome read = ReadDeviceFromScenario(options.Arguments[0]);
         if (read.Properties is null)
         {
             return (int)read.ExitCode;
