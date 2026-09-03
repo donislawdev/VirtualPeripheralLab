@@ -115,6 +115,23 @@ public sealed class IntakeRefusalTests : IDisposable
         CommandResult result = CommandRunner.Run("run", path);
 
         Assert.Equal((int)ExitCode.InputRefused, result.ExitCode);
+
+        // 🔴 THE SIZE AND NOT ONLY THE CODE, and the reason is measured rather than
+        // tidy. TWO guards refuse this file with the same exit code: the one that reads
+        // the directory entry and refuses before opening anything, and the hard stop
+        // that gives up part way through the stream. The mutation registry showed on
+        // 2026-09-03 that disabling the first left this test green, so the test was
+        // pinning neither.
+        //
+        // They answer differently in the one place a person looks: the early one names
+        // the file's real length, the late one can only say the limit plus one, because
+        // by then it has stopped counting. Asserting the real length is what says WHICH
+        // guard replied - and the early one is the only one whose sentence, "refused
+        // before reading it", is true.
+        Assert.Contains(
+            $"{new FileInfo(path).Length}",
+            result.StandardError,
+            StringComparison.Ordinal);
     }
 
     /// <summary>Every command takes the same path, not only the one that runs.</summary>
