@@ -269,4 +269,104 @@
         </Setter>
     </Style>
 
+    <!-- The text box carries a template for the SAME MEASURED REASON the button does,
+         and it went without one until now only because nothing had ever disabled it.
+
+         The stock template answers IsEnabled=False with a trigger that swaps the
+         background for a system brush, and a Setter on the control cannot outrank a
+         trigger inside the template it is handed to. That is exactly how a disabled
+         button came out WHITE beside two dark siblings on 2026-08-18.
+
+         W6 created the first state in this product where a text box is disabled: while
+         a device is being built, every input goes inert. So the control that had never
+         needed the repair suddenly had the same defect available to it, in the same
+         place, for the same reason - and no screen had shown it yet.
+
+         Keyed by TYPE rather than by name, so the gallery sample and the real input are
+         the same thing by construction. Consistency has to come from the default: a
+         style that must be remembered will one day not be, on exactly the one screen
+         nobody checks. -->
+    <Style TargetType="TextBox">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StrokeSubtle}" />
+        <Setter Property="BorderThickness" Value="{StaticResource StrokeHairline}" />
+        <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource AccentBase}" />
+        <Setter Property="Padding" Value="{StaticResource SpacingTight}" />
+        <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Shell"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            Padding="{TemplateBinding Padding}">
+                        <!-- Named PART_ContentHost because the control finds its own
+                             editing surface by that name and by nothing else. A template
+                             without it builds, shows the border, and silently refuses to
+                             take a single keystroke. -->
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      Focusable="False"
+                                      HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollBarVisibility="Hidden" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
+                            <Setter Property="Foreground" Value="{StaticResource TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ================================================================
+         NAMED TEXT ROLES - the two shapes of prose this product writes in
+         blocks rather than in labels.
+
+         Keyed rather than defaulted because they must NOT govern every
+         TextBlock: a caption or a plan field is not held to a reading
+         column and must not be.
+
+         WHY THEY EXIST AT ALL. Both appear on a device screen and on the
+         gallery, and the gallery is the screen whose entire job is to make
+         drift visible. A second declaration of the look there would be the
+         one place drift could hide, since a catalogue that has quietly
+         stopped matching the thing it catalogues still looks correct. One
+         declaration, two screens, nothing to keep in step.
+
+         BasedOn is explicit and load bearing. Setting Style by name turns
+         OFF the type keyed default, so without this the blocks would lose
+         their colour, their size and their wrapping all at once - and the
+         loss looks like a design choice rather than like a mistake. The
+         reference resolves to the style above because a StaticResource is
+         answered by what is already defined in this dictionary.
+         ================================================================ -->
+    <Style x:Key="TextReadingBlock" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="MaxWidth" Value="{StaticResource WidthReadingColumn}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="{StaticResource SpacingSnug}" />
+    </Style>
+
+    <!-- What a run could not tidy up. Blocked rather than failed, because residue is
+         not a verdict about the device - the device may be perfectly fine and the
+         leftover a portal entry nothing can remove until a service restarts. -->
+    <Style x:Key="TextResidueLine" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="{StaticResource VerdictBlocked}" />
+        <Setter Property="MaxWidth" Value="{StaticResource WidthReadingColumn}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="{StaticResource SpacingStackTight}" />
+    </Style>
+
 </ResourceDictionary>
