@@ -21,7 +21,18 @@ namespace Vpl.Gui;
 /// </remarks>
 public static class UiStrings
 {
+    /// <summary>The product's own name, which every title ends with.</summary>
     public const string WindowTitle = "gui.window.title";
+
+    /// <summary>
+    /// How a screen name and the product name make a title bar.
+    /// </summary>
+    /// <remarks>
+    /// A key rather than punctuation in the code, because the order of the two halves is
+    /// a translation decision. It is also the first sentence in this catalogue to take an
+    /// argument at all, which is what made the missing formatting in Render reachable.
+    /// </remarks>
+    public const string WindowTitleFormat = "gui.window.titleFormat";
     public const string GalleryHeading = "gui.gallery.heading";
     public const string GalleryExplanation = "gui.gallery.explanation";
     public const string ActionPreview = "gui.action.preview";
@@ -106,6 +117,7 @@ public static class UiStrings
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
         [WindowTitle] = "Virtual Peripheral Lab",
+        [WindowTitleFormat] = "{0} - {1}",
         [GalleryHeading] = "Control gallery",
         [GalleryExplanation] =
             "Every control in every state, on one screen. Drift becomes visible here "
@@ -235,6 +247,7 @@ public static class UiStrings
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
     {
         [WindowTitle] = "Virtual Peripheral Lab",
+        [WindowTitleFormat] = "{0} - {1}",
         [GalleryHeading] = "Galeria kontrolek",
         [GalleryExplanation] =
             "Każda kontrolka w każdym stanie, na jednym ekranie. Rozjazd widać tutaj, "
@@ -376,11 +389,63 @@ public static class UiStrings
     /// Renders a key. An unknown key is reported as itself rather than silently
     /// swallowed, because a missing translation must be visible rather than blank.
     /// </summary>
-    public static string Render(string key, string culture = "en")
+    /// <remarks>
+    /// 🔴 IT FORMATS, ALWAYS, AND IT DID NOT UNTIL 2026-09-05. The command line half of
+    /// this catalogue had the same hole and the audit named it S-15: a sentence carrying
+    /// a placeholder came back with the placeholder still in it, because the rendering
+    /// path never called Format. W3 repaired that side and left this one, for the honest
+    /// reason that no interface sentence took an argument yet.
+    ///
+    /// ⚠️ THAT IS EXACTLY THE SHAPE OF A LATENT DEFECT: harmless while nobody uses the
+    /// feature, and waiting for the first person who does. The window title became the
+    /// first, so the repair travels with it rather than after it.
+    ///
+    /// A sentence whose braces are not a placeholder throws rather than formatting, and
+    /// the raw text is the right answer there - it is what the catalogue says, and a
+    /// crash over punctuation would be worse than the literal brace.
+    /// </remarks>
+    public static string Render(string key, string culture = "en", params object[] arguments)
     {
         IReadOnlyDictionary<string, string> table =
             Languages.TryGetValue(culture, out var found) ? found : English;
 
-        return table.TryGetValue(key, out string? text) ? text : $"[{key}]";
+        if (!table.TryGetValue(key, out string? text))
+        {
+            return $"[{key}]";
+        }
+
+        try
+        {
+            // Null provider on purpose. The whole solution builds with invariant
+            // globalization, so asking for a culture here would throw - the same reason
+            // the language is a plain string rather than a CultureInfo.
+            return string.Format(null, text, arguments);
+        }
+        catch (FormatException)
+        {
+            return text;
+        }
     }
+
+    /// <summary>
+    /// The title bar for one screen, naming which screen it is.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 EVERY WINDOW USED TO CARRY THE SAME TITLE, and that was not a cosmetic
+    /// shortcoming. The screenshot tool prints the captured window's title AS PROOF OF
+    /// WHICH WINDOW IT CAUGHT, and a proof that reads the same for all three proves
+    /// nothing. Measured on 2026-08-23: a run photographed the gallery while asking for
+    /// the preview screen and reported full success - handle, title and size all correct.
+    /// The only thing that differed was the window's SIZE, which nobody checks.
+    ///
+    /// DERIVED FROM THE HEADING RATHER THAN WRITTEN OUT THREE TIMES. Three separate
+    /// title keys would be three more sentences able to drift from the screens they name,
+    /// and two of them could quietly become identical again - which is the very fault
+    /// this repairs. Composed here, a title cannot disagree with the screen it belongs to.
+    ///
+    /// The separator is part of the catalogue rather than punctuation in the code,
+    /// because a translation may want the two halves the other way round.
+    /// </remarks>
+    public static string WindowTitleFor(string headingKey, string culture) =>
+        Render(WindowTitleFormat, culture, Render(headingKey, culture), Render(WindowTitle, culture));
 }

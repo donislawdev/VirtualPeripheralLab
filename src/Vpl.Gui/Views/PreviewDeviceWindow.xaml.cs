@@ -38,7 +38,10 @@ public partial class PreviewDeviceWindow : Window
     {
         InitializeComponent();
 
-        Title = Text(UiStrings.WindowTitle);
+        // The title names THIS screen - see UiStrings.WindowTitleFor for why that is a
+        // repair rather than a nicety. This is the screen a run once photographed the
+        // gallery instead of, and reported success.
+        Title = UiStrings.WindowTitleFor(UiStrings.PreviewHeading, _culture);
         Heading.Text = Text(UiStrings.PreviewHeading);
         Explanation.Text = Text(UiStrings.PreviewExplanation);
         ScenarioLabel.Text = Text(UiStrings.ScenarioFileLabel);

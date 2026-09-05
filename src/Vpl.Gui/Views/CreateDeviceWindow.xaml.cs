@@ -107,7 +107,9 @@ public partial class CreateDeviceWindow : Window
     {
         InitializeComponent();
 
-        Title = Text(UiStrings.WindowTitle);
+        // The title names THIS screen - see UiStrings.WindowTitleFor for why that is a
+        // repair rather than a nicety.
+        Title = UiStrings.WindowTitleFor(UiStrings.CreateHeading, _culture);
         VirtualBadge.Text = Text(UiStrings.VirtualDeviceBadge);
         Heading.Text = Text(UiStrings.CreateHeading);
         Explanation.Text = Text(UiStrings.CreateExplanation);

@@ -43,7 +43,9 @@ public partial class GalleryWindow : Window
         // wanting the tool in another language is an ordinary case.
         string culture = App.Language;
 
-        Title = Text(UiStrings.WindowTitle);
+        // The title names THIS screen. The screenshot tool prints it as proof of which
+        // window it caught, and until 2026-09-05 all three answered the same thing.
+        Title = UiStrings.WindowTitleFor(UiStrings.GalleryHeading, culture);
         Heading.Text = Text(UiStrings.GalleryHeading);
         Explanation.Text = Text(UiStrings.GalleryExplanation);
 
