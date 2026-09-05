@@ -6,6 +6,7 @@ using Vpl.Core;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
+using Vpl.Core.Verdicts;
 
 namespace Vpl.Cli;
 
@@ -122,20 +123,49 @@ internal static class Program
         IReadOnlyList<TimelineStep> timeline = Timeline.Read(document);
         ReportTimelineRefusals(timeline);
 
-        // Nothing judges a rule yet, and that says so in the product's own words rather
-        // than by returning an empty result that reads like success.
-        //
+        // 🔴 THE RULES THE SCENARIO RAISED, READ BEFORE ANY DEVICE EXISTS. A name that
+        // is not in the catalogue ends the run here rather than being skipped: rule
+        // names are a closed vocabulary, so a scenario asking to assert
+        // "data-integrety" would otherwise run with no assertion at all and report
+        // success for a check nobody made.
+        AssertionsReading assertions = RequestedAssertions.Read(document);
+
+        if (assertions.AnythingUnknown)
+        {
+            ReportUnknownAssertions(assertions);
+            return (int)ExitCode.Config;
+        }
+
+        // ⚠️ SAID, NOT REFUSED. Raising a soft rule is the user's call - D5 puts the
+        // consequence axis in their hands - but soft rules treated as hard are the
+        // source of the avalanche acceptance criterion 7 exists to prevent, so the tool
+        // says so rather than letting it happen quietly.
+        foreach (string soft in assertions.SoftRulesRaised)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.SoftRuleRaisedToAssertion, soft));
+        }
+
+        // Every rule in the catalogue gets a verdict, including the ones with nothing to
+        // say. Judging is a pure function over recorded evidence - architecture 5 - so
+        // this is the only place the run touches it.
+        IReadOnlyList<Verdict> VerdictsFor(FaultProof proof) =>
+            VerdictJudgement.Judge(proof, assertions.Raised);
+
         // A local function rather than a value, because the number of faults injected is
         // only known after the application has finished - and the refusal paths below
         // need the same counters before it ever starts. Two hand written copies of this
         // shape would drift the first time a field is added.
-        RunOutcome OutcomeOf(int faultsInjected) => new()
+        RunOutcome OutcomeOf(int faultsInjected, IReadOnlyList<Verdict> verdicts) => new()
         {
             FaultsRequested = RequestedFaults.Count(document),
             FaultsInjected = faultsInjected,
-            AssertionsFailed = 0,
-            RulesBlocked = VerdictRuleCount,
-            RulesPassed = 0,
+
+            // Counted from the verdicts rather than stated, so the numbers and the list
+            // cannot disagree. Before ADR-39 this line said "9 blocked" as a constant,
+            // which was true, unattributable and impossible to act on.
+            AssertionsFailed = verdicts.Count(verdict => verdict.BrokeAnAssertion),
+            RulesBlocked = verdicts.Count(verdict => verdict.Status == VerdictStatus.Blocked),
+            RulesPassed = verdicts.Count(verdict => verdict.Status == VerdictStatus.Passed),
         };
 
         // 🔴 THE PROFILE IS READ ONLY BECAUSE THE USER NAMED IT, never found. Searching
@@ -157,7 +187,9 @@ internal static class Program
                 // a program. Leaving the data channel empty would mean the only artifact
                 // a pipeline keeps says nothing about a run that did happen, which is
                 // inviolable rule 1 read one artifact too shallowly.
-                WriteMachineReport(OutcomeOf(0), refused, LaunchStep.StoppedAt(refused), hold);
+                IReadOnlyList<Verdict> refusedVerdicts = VerdictsFor(FaultProof.NothingAsked());
+                WriteMachineReport(
+                    OutcomeOf(0, refusedVerdicts), refused, LaunchStep.StoppedAt(refused), hold, refusedVerdicts);
                 return (int)refused;
             }
 
@@ -183,12 +215,15 @@ internal static class Program
 
             if (launch.Stop is { } stop)
             {
-                WriteMachineReport(OutcomeOf(hold.FaultTookEffect ? 1 : 0), stop, launch, hold);
+                IReadOnlyList<Verdict> stoppedVerdicts = VerdictsFor(hold.Proof);
+                WriteMachineReport(
+                    OutcomeOf(hold.FaultTookEffect ? 1 : 0, stoppedVerdicts), stop, launch, hold, stoppedVerdicts);
                 return (int)stop;
             }
         }
 
-        RunOutcome outcome = OutcomeOf(hold.FaultTookEffect ? 1 : 0);
+        IReadOnlyList<Verdict> verdicts = VerdictsFor(hold.Proof);
+        RunOutcome outcome = OutcomeOf(hold.FaultTookEffect ? 1 : 0, verdicts);
         ExitCode code = ExitCodePrecedence.Resolve(outcome);
 
         // The single sentence names every category of incomplete success, not only the
@@ -204,7 +239,9 @@ internal static class Program
             ? Messages.FaultReachedTheApplication
             : Messages.ScenarioProvedNothing));
 
-        WriteMachineReport(outcome, code, launch, hold);
+        ReportBlockedRules(verdicts);
+
+        WriteMachineReport(outcome, code, launch, hold, verdicts);
 
         return (int)code;
     }
@@ -494,11 +531,23 @@ internal static class Program
         long ServedOperations,
         long AlteredBytes,
         char? DriveLetter,
-        bool Released)
+        bool Released,
+
+        /// <summary>
+        /// What this run can show about the fault, in the shape judging reads.
+        /// </summary>
+        /// <remarks>
+        /// Carried whole rather than unpacked into the fields above, because the
+        /// verdict rules ask it questions the report does not - above all HOW the
+        /// medium was read, which architecture 5b makes the thing that decides between
+        /// a verdict and a refusal to give one.
+        /// </remarks>
+        FaultProof Proof)
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, null, false);
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, null, false,
+                FaultProof.NothingAsked());
     }
 
     /// <summary>A profile that may be started, or the code to end the run with.</summary>
@@ -645,7 +694,26 @@ internal static class Program
             served,
             altered,
             driveLetter,
-            released.Succeeded);
+            released.Succeeded,
+
+            // 🔴 THE ROUTE IS Missing, AND THAT IS THE HONEST ANSWER RATHER THAN A
+            // PLACEHOLDER. This command arms a fault, hands the device to somebody
+            // else's application and reads counters afterwards - it never reads the
+            // medium back. data-integrity therefore reports blocked with "no verifying
+            // read", which is exactly what happened. Writing NotNeeded here would claim
+            // no read was owed, and for a rule that judges whatever the medium holds
+            // one always is.
+            new FaultProof(
+                carriable?.FaultName,
+                AnyFaultRequested: carriable is not null,
+                armed,
+                tookEffect,
+                refused,
+                DeliveredErrorCode: 0,
+                ReadPath.Missing,
+                DifferingBytes: 0,
+                ProofOffset: 0,
+                ProofLength: 0));
 
         if (!released.Succeeded)
         {
@@ -914,6 +982,52 @@ internal static class Program
     /// fixing one blocker per run learns the next one only after rerunning, and the
     /// signature scenario carries a step that trips three at once.
     /// </remarks>
+    /// <summary>
+    /// Names every rule the scenario tried to raise that this catalogue does not have.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ THE NEAREST VALID NAME, NOT THE LIST OF NINE. A typo is the commonest cause,
+    /// and handing somebody the whole vocabulary makes them do the comparing. Where no
+    /// name is close enough the tool says so rather than offering a guess - a wrong hint
+    /// sends a person looking for a slip they never made.
+    /// </remarks>
+    private static void ReportUnknownAssertions(AssertionsReading assertions)
+    {
+        foreach (UnknownRuleName unknown in assertions.Unknown)
+        {
+            Console.Error.WriteLine(unknown.Nearest is { } nearest
+                ? Messages.Render(Messages.UnknownRuleWithSuggestion, unknown.Typed, nearest)
+                : Messages.Render(Messages.UnknownRule, unknown.Typed));
+        }
+    }
+
+    /// <summary>
+    /// Says which rules could not be judged, one line each, with the reason.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ON THE DIAGNOSTIC CHANNEL AND BY NAME. The exit code carries one category and
+    /// ADR-14 requires the summary to name the rest, or a run with one broken assertion
+    /// and six unjudgeable rules reads as fully examined. The machine report carries the
+    /// same finding in a form a pipeline can filter.
+    ///
+    /// Rules with nothing to judge are NOT listed. They are the ordinary case on every
+    /// run - most of the catalogue has nothing to say about one injected fault - and
+    /// printing them would bury the ones that matter.
+    /// </remarks>
+    private static void ReportBlockedRules(IReadOnlyList<Verdict> verdicts)
+    {
+        foreach (Verdict verdict in verdicts)
+        {
+            if (verdict.Status == VerdictStatus.Blocked)
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.RuleCouldNotBeJudged,
+                    verdict.RuleName,
+                    Messages.Render(verdict.ReasonKey)));
+            }
+        }
+    }
+
     private static void ReportTimelineRefusals(IReadOnlyList<TimelineStep> timeline)
     {
         if (timeline.Count == 0)
@@ -1525,7 +1639,11 @@ internal static class Program
     private const int VerdictRuleCount = 9;
 
     private static void WriteMachineReport(
-        RunOutcome outcome, ExitCode code, LaunchStep launch, DeviceHold hold)
+        RunOutcome outcome,
+        ExitCode code,
+        LaunchStep launch,
+        DeviceHold hold,
+        IReadOnlyList<Verdict> verdicts)
     {
         // Hand written rather than serialized. The report format is a public contract
         // with its own schema version, and it does not exist yet - inventing one here
@@ -1575,7 +1693,65 @@ internal static class Program
         // line once said true unconditionally while the device was still attached.
         Console.Out.WriteLine($"  \"released\": {Lower(hold.Released)},");
 
-        Console.Out.WriteLine($"  \"anythingUnexamined\": {Lower(outcome.AnythingUnexamined)}");
+        Console.Out.WriteLine($"  \"anythingUnexamined\": {Lower(outcome.AnythingUnexamined)},");
+
+        WriteVerdicts(verdicts);
+
         Console.Out.WriteLine("}");
     }
+
+    /// <summary>
+    /// Every rule of the catalogue, with what it concluded and why.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 EVERY RULE, INCLUDING THE ONES WITH NOTHING TO SAY. A report listing only the
+    /// interesting rules lets the reader assume the rest passed, and ADR-14 requires the
+    /// summary to name every category of incomplete success even when the exit code
+    /// carries one. The counters above are the same information collapsed; this is where
+    /// it can be acted on.
+    ///
+    /// The reason travels as a KEY as well as a sentence. A pipeline filtering on
+    /// "blocked because no threshold was measured" must not have to match on prose that
+    /// changes whenever somebody improves the wording.
+    /// </remarks>
+    private static void WriteVerdicts(IReadOnlyList<Verdict> verdicts)
+    {
+        Console.Out.WriteLine("  \"verdicts\": [");
+
+        for (int index = 0; index < verdicts.Count; index++)
+        {
+            Verdict verdict = verdicts[index];
+            string comma = index == verdicts.Count - 1 ? string.Empty : ",";
+
+            Console.Out.WriteLine("    {");
+            Console.Out.WriteLine($"      \"rule\": {Quoted(verdict.RuleName)},");
+            Console.Out.WriteLine($"      \"status\": {Quoted(StatusName(verdict.Status))},");
+            Console.Out.WriteLine($"      \"assertion\": {Lower(verdict.RaisedToAssertion)},");
+            Console.Out.WriteLine($"      \"reason\": {Quoted(verdict.ReasonKey)},");
+            Console.Out.WriteLine($"      \"evidence\": {{{Evidence(verdict)}}}");
+            Console.Out.WriteLine($"    }}{comma}");
+        }
+
+        Console.Out.WriteLine("  ]");
+    }
+
+    /// <summary>
+    /// The status as the glossary spells it, never as the enum happens to.
+    /// </summary>
+    /// <remarks>
+    /// Written out rather than taken from ToString, because these four words are a
+    /// public vocabulary that travels in other people's pipelines. A rename of the enum
+    /// would otherwise change the contract without anybody deciding to.
+    /// </remarks>
+    private static string StatusName(VerdictStatus status) => status switch
+    {
+        VerdictStatus.NotApplicable => "notApplicable",
+        VerdictStatus.Passed => "passed",
+        VerdictStatus.Failed => "failed",
+        VerdictStatus.Blocked => "blocked",
+        _ => "blocked",
+    };
+
+    private static string Evidence(Verdict verdict) =>
+        string.Join(", ", verdict.Evidence.Select(fact => $"{Quoted(fact.Name)}: {Quoted(fact.Value)}"));
 }

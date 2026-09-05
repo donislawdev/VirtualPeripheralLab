@@ -3,6 +3,8 @@ using Vpl.Adapters.Launch;
 using Vpl.Core;
 using Vpl.Core.Scenarios;
 
+using Vpl.Core.Verdicts;
+
 namespace Vpl.Cli;
 
 /// <summary>
@@ -26,6 +28,16 @@ namespace Vpl.Cli;
 internal static class Messages
 {
     public const string ScenarioProvedNothing = "run.provedNothing";
+
+    // ----- verdicts -------------------------------------------------------
+    //
+    // 🔴 THE REASON KEYS ARE THE CATALOGUE'S, NOT THIS FILE'S. They are declared in the
+    // core beside the rules that produce them, so the interface and the command line
+    // render the same finding in their own words without either owning the vocabulary.
+    public const string SoftRuleRaisedToAssertion = "verdict.softRuleRaised";
+    public const string UnknownRule = "verdict.unknownRule";
+    public const string UnknownRuleWithSuggestion = "verdict.unknownRuleWithSuggestion";
+    public const string RuleCouldNotBeJudged = "verdict.ruleCouldNotBeJudged";
     public const string ScenarioAccepted = "run.scenarioAccepted";
 
     /// <summary>Header printed before the per-step refusals.</summary>
@@ -197,8 +209,66 @@ internal static class Messages
 
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
+        // 🔴 THE SECOND HALF OF THIS SENTENCE STOPPED BEING TRUE ON 2026-09-05 AND WAS
+        // REWRITTEN RATHER THAN LEFT. It said "so no rule could be judged", which was
+        // exact while nothing judged anything. Now every rule reports, and most of them
+        // report that they had nothing to judge - which is a different statement and a
+        // healthier one. Leaving the old wording would have made the tool understate
+        // what it now does, in the one sentence a person reads first.
         [ScenarioProvedNothing] =
-            "This run proved nothing. No fault was injected, so no rule could be judged.",
+            "This run proved nothing. No fault reached the device, so no rule had anything "
+            + "to judge. Every rule's verdict is in the report.",
+
+        // ⚠️ A WARNING RATHER THAN A REFUSAL. Raising a soft rule is the user's call -
+        // D5 puts the consequence axis in their hands - but the catalogue asks the tool
+        // to say something, because soft rules treated as hard produce the avalanche
+        // acceptance criterion 7 exists to prevent.
+        [SoftRuleRaisedToAssertion] =
+            "Rule '{0}' is a soft rule and this scenario raised it to a hard assertion. "
+            + "Soft rules describe behaviour that is sometimes correct, so expect it to "
+            + "fail on applications that are doing nothing wrong.",
+
+        [UnknownRule] =
+            "There is no verdict rule called '{0}', and no name in the catalogue is close "
+            + "enough to suggest one.",
+
+        [UnknownRuleWithSuggestion] =
+            "There is no verdict rule called '{0}'. The nearest one is '{1}'.",
+
+        [RuleCouldNotBeJudged] =
+            "Rule '{0}' could not be judged: {1}",
+
+        // The reason keys the core emits. One sentence each rather than one general
+        // apology, because they send the reader to different places: a future release,
+        // an open question of ours, or a read that never happened.
+        [VerdictReasons.NoFeedingFault] =
+            "no fault feeding this rule was injected.",
+
+        [VerdictReasons.ThresholdNotMeasured] =
+            "the threshold it needs has not been measured yet, so judging it would mean "
+            + "picking a number out of the air. A threshold set too low produces false "
+            + "alarms, and false alarms teach people to ignore true ones.",
+
+        [VerdictReasons.NoInterfaceObservation] =
+            "this version cannot watch the windows of the application under test, so it "
+            + "cannot tell whether anything was shown to a person.",
+
+        [VerdictReasons.NoInputOutputMonitor] =
+            "this version watches sectors rather than files, so it cannot attribute what "
+            + "it sees to a file or to a process.",
+
+        [VerdictReasons.NoVerifyingRead] =
+            "nothing read the medium back, so there is nothing to compare against.",
+
+        [VerdictReasons.ReadMayHaveBeenCached] =
+            "the medium was read by a route the system cache may have answered, and such "
+            + "a read looks exactly like a clean device whether or not it is one.",
+
+        [VerdictReasons.MediumMatchesWhatWasWritten] =
+            "the medium returned the bytes that were written to it.",
+
+        [VerdictReasons.MediumDiffersFromWhatWasWritten] =
+            "the medium returned bytes other than the ones written to it.",
 
         // Why each timeline step could not run. Separate sentences rather than one
         // "unsupported", because they send the reader to different places: a wrong
