@@ -30,8 +30,19 @@ public sealed class ExitCodePrecedenceTests
             FaultsRequested = requested,
             FaultsInjected = injected,
             AssertionsFailed = assertionsFailed,
+
+            // A broken assertion is a broken rule, so the wider count can never be
+            // the smaller one. Written as the maximum rather than as a parameter,
+            // because no assertion here turns on the difference.
+            RulesFailed = assertionsFailed,
             RulesBlocked = blocked,
             RulesPassed = passed,
+
+            // Not a parameter, because no assertion here turns on it: the exit code
+            // is decided by faults missing, assertions broken and rules blocked, and
+            // a rule with nothing to judge is none of those. Stated so the record
+            // stays complete rather than defaulted somewhere out of sight.
+            RulesNotApplicable = 0,
             SecurityRefusal = security,
             ToolFailure = tool,
         };

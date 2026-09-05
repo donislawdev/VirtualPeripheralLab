@@ -164,8 +164,11 @@ internal static class Program
             // cannot disagree. Before ADR-39 this line said "9 blocked" as a constant,
             // which was true, unattributable and impossible to act on.
             AssertionsFailed = verdicts.Count(verdict => verdict.BrokeAnAssertion),
+            RulesFailed = verdicts.Count(verdict => verdict.Status == VerdictStatus.Failed),
             RulesBlocked = verdicts.Count(verdict => verdict.Status == VerdictStatus.Blocked),
             RulesPassed = verdicts.Count(verdict => verdict.Status == VerdictStatus.Passed),
+            RulesNotApplicable = verdicts.Count(
+                verdict => verdict.Status == VerdictStatus.NotApplicable),
         };
 
         // 🔴 THE PROFILE IS READ ONLY BECAUSE THE USER NAMED IT, never found. Searching
@@ -1653,8 +1656,17 @@ internal static class Program
         Console.Out.WriteLine($"  \"faultsRequested\": {outcome.FaultsRequested},");
         Console.Out.WriteLine($"  \"faultsInjected\": {outcome.FaultsInjected},");
         Console.Out.WriteLine($"  \"rulesPassed\": {outcome.RulesPassed},");
+        // Every rule that broke, and then the subset somebody raised. A pipeline
+        // reading only the second one sees a green run with warnings in it, which is
+        // what D5 intends - but the first number has to be there to be seen at all.
+        Console.Out.WriteLine($"  \"rulesFailed\": {outcome.RulesFailed},");
         Console.Out.WriteLine($"  \"assertionsFailed\": {outcome.AssertionsFailed},");
         Console.Out.WriteLine($"  \"rulesBlocked\": {outcome.RulesBlocked},");
+
+        // The fourth counter, so the four together account for every rule in the
+        // catalogue. Without it a reader adding them up finds a gap with no name,
+        // which is worse than a number they can act on - OBS-10.
+        Console.Out.WriteLine($"  \"rulesNotApplicable\": {outcome.RulesNotApplicable},");
 
         // 🔴 ASKED FOR AND PERFORMED ARE TWO FIELDS BECAUSE THEY ARE TWO CLAIMS, exactly
         // as with a fault. A run that never asked to start anything and a run whose
