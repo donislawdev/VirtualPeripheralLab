@@ -1,4 +1,5 @@
 using System.Windows;
+using Vpl.Adapters.Iscsi;
 
 namespace Vpl.Gui.Views;
 
@@ -68,6 +69,28 @@ public partial class GalleryWindow : Window
         VerdictBlockedLabel.Text = "blocked";
         VerdictNotApplicableMark.Text = "-";
         VerdictNotApplicableLabel.Text = "notApplicable";
+
+        // THE STATES W6 ADDED, SHOWN WITH THE PRODUCT'S OWN SENTENCES rather than with
+        // wording invented for display. Reusing the real keys is what stops this screen
+        // from becoming a second copy: reword a message and the catalogue follows,
+        // because there is only ever one place the words live.
+        InputsCaption.Text = Text(UiStrings.CaptionInputs);
+        InputNormal.Text = Text(UiStrings.SampleScenarioPath);
+        InputDisabled.Text = Text(UiStrings.SampleScenarioPath);
+
+        StatesCaption.Text = Text(UiStrings.CaptionStates);
+        StateWorking.Text = Text(UiStrings.CreateWorking);
+        StateSucceeded.Text = Text(UiStrings.CreateSucceeded);
+        StateFailed.Text = Text(UiStrings.CreateThrew);
+
+        // The two things a run is documented as being unable to tidy up, which is what
+        // makes them the honest sample: these are the sentences a person really meets.
+        ResidueCaption.Text = Text(UiStrings.CaptionResidue);
+        StateResidue.ItemsSource = new[]
+        {
+            Text(AdapterMessageKeys.TargetEntryRemains),
+            Text(AdapterMessageKeys.InitiatorServiceLeftRunning),
+        };
 
         LongestCaption.Text = Text(UiStrings.CaptionLongest);
         LongestSample.Text = Text(UiStrings.SampleLongest);

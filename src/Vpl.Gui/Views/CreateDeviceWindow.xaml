@@ -58,23 +58,20 @@
 
         <TextBlock
             x:Name="Explanation"
-            Foreground="{StaticResource TextSecondary}"
-            MaxWidth="{StaticResource WidthReadingColumn}"
-            HorizontalAlignment="Left"
-            TextWrapping="Wrap"
-            Margin="{StaticResource SpacingSnug}" />
+            Style="{StaticResource TextReadingBlock}"
+            Foreground="{StaticResource TextSecondary}" />
 
         <TextBlock x:Name="ScenarioLabel" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
+            <!-- The chrome moved into a type keyed style in the dictionary, where the
+                 button's already was. It used to be stated here because our implicit
+                 styles covered Button and TextBlock only - and stating it here could
+                 never reach the DISABLED look, which a trigger inside the stock template
+                 owns. W6 made this input go inert while a device is built, so that look
+                 stopped being hypothetical. -->
             <TextBox x:Name="ScenarioPath"
                      AutomationProperties.AutomationId="scenarioPath"
-                     Background="{StaticResource SurfaceRaised}"
-                     Foreground="{StaticResource TextPrimary}"
-                     BorderBrush="{StaticResource StrokeSubtle}"
-                     BorderThickness="{StaticResource StrokeHairline}"
-                     CaretBrush="{StaticResource TextPrimary}"
-                     Padding="{StaticResource SpacingTight}"
                      Width="{StaticResource WidthReadingColumn}"
                      Margin="{StaticResource SpacingInlineSnug}" />
             <Button x:Name="LoadButton"
@@ -85,10 +82,7 @@
 
         <TextBlock x:Name="Status"
                    AutomationProperties.AutomationId="status"
-                   MaxWidth="{StaticResource WidthReadingColumn}"
-                   HorizontalAlignment="Left"
-                   TextWrapping="Wrap"
-                   Margin="{StaticResource SpacingSnug}" />
+                   Style="{StaticResource TextReadingBlock}" />
 
         <views:DevicePlanView x:Name="Plan" Margin="{StaticResource SpacingNone}" />
 
@@ -104,10 +98,7 @@
 
         <TextBlock x:Name="CreateResult"
                    AutomationProperties.AutomationId="createResult"
-                   MaxWidth="{StaticResource WidthReadingColumn}"
-                   HorizontalAlignment="Left"
-                   TextWrapping="Wrap"
-                   Margin="{StaticResource SpacingSnug}"
+                   Style="{StaticResource TextReadingBlock}"
                    Visibility="Collapsed" />
 
         <!-- WHAT THE RUN COULD NOT TIDY UP. The executor reports these rather than
@@ -122,11 +113,7 @@
                          rather than a catch, written down here so the next person does
                          not go looking for the sentence they supposedly hard coded. -->
                     <TextBlock Text="{Binding Path=.}"
-                               Foreground="{StaticResource VerdictBlocked}"
-                               MaxWidth="{StaticResource WidthReadingColumn}"
-                               HorizontalAlignment="Left"
-                               TextWrapping="Wrap"
-                               Margin="{StaticResource SpacingStackTight}" />
+                               Style="{StaticResource TextResidueLine}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -150,10 +137,7 @@
              abort button could ask for. Adding one is a change to the port. -->
         <TextBlock x:Name="ReleaseResult"
                    AutomationProperties.AutomationId="releaseResult"
-                   MaxWidth="{StaticResource WidthReadingColumn}"
-                   HorizontalAlignment="Left"
-                   TextWrapping="Wrap"
-                   Margin="{StaticResource SpacingSnug}"
+                   Style="{StaticResource TextReadingBlock}"
                    Visibility="Collapsed" />
 
     </StackPanel>

@@ -104,6 +104,67 @@
             </StackPanel>
         </StackPanel>
 
+        <!-- THE TWO STATES SECTION 3 NAMES THAT THIS SCREEN WENT WITHOUT UNTIL NOW:
+             with an error, and in progress. Both arrived with W6, which gave the create
+             screen a wait it announces and a failure it writes on itself, and neither
+             could be photographed there: they sit behind a button whose press builds a
+             real device, so no screenshot tool reaches them on ANY machine.
+
+             This is where they belong anyway. Section 8 sends a new control to this
+             screen in all its states, and a catalogue missing two of the eight states
+             its own rule lists was a hole shaped exactly like that slice.
+
+             🔴 NOT ONE OF THESE IS A LOOKALIKE, and that is the whole design of this
+             section. The inputs are stock TextBoxes wearing the dictionary's type keyed
+             style, so they ARE the control the device screens use. The sentences are the
+             product's own message keys rather than samples written for display, so
+             rewording one moves this screen with it. The residue lines run through an
+             ItemsControl with the same item style as the real list. A catalogue that
+             quietly stopped matching the thing it catalogues would still look correct,
+             which makes a copy here worse than a copy anywhere else.
+
+             WHAT A STILL PICTURE STILL CANNOT HOLD, said rather than glossed over: the
+             wait cursor. It is part of the in progress state and it belongs to the
+             pointer, which no window ever draws. -->
+        <TextBlock x:Name="InputsCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <TextBox x:Name="InputNormal"
+                 AutomationProperties.AutomationId="inputNormal"
+                 Width="{StaticResource WidthReadingColumn}"
+                 HorizontalAlignment="Left"
+                 Margin="{StaticResource SpacingSnug}" />
+        <TextBox x:Name="InputDisabled"
+                 AutomationProperties.AutomationId="inputDisabled"
+                 Width="{StaticResource WidthReadingColumn}"
+                 HorizontalAlignment="Left"
+                 IsEnabled="False"
+                 Margin="{StaticResource SpacingSnug}" />
+
+        <!-- IN PROGRESS, THEN THE TWO ENDINGS. Success and failure are deliberately
+             shown one under the other: they share their typography exactly, and the
+             only thing telling them apart is the sentence. That is compliant - section 9
+             asks that meaning never hang on colour ALONE, and here it hangs on the words,
+             which every reader and every textual surface carries. Seeing the two
+             together is how somebody decides whether that is enough for this screen. -->
+        <TextBlock x:Name="StatesCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <TextBlock x:Name="StateWorking" Style="{StaticResource TextReadingBlock}" />
+        <TextBlock x:Name="StateSucceeded" Style="{StaticResource TextReadingBlock}" />
+        <TextBlock x:Name="StateFailed" Style="{StaticResource TextReadingBlock}" />
+
+        <TextBlock x:Name="ResidueCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <ItemsControl x:Name="StateResidue" Margin="{StaticResource SpacingSnug}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <!-- Path=. rather than a bare Binding, for the reason written down
+                         on the create screen: the text guard reads the bare form as a
+                         literal and reddens on a sentence nobody hard coded. -->
+                    <TextBlock Text="{Binding Path=.}" Style="{StaticResource TextResidueLine}" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
         <!-- THE LONGEST TRANSLATION the project allows. A control that comes apart on a longer
              string is the commonest visual fault there is, and it is never visible on a screen
              in the author's own language.

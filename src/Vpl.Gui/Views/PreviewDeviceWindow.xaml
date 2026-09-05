@@ -38,28 +38,21 @@
 
         <TextBlock
             x:Name="Explanation"
-            Foreground="{StaticResource TextSecondary}"
-            MaxWidth="{StaticResource WidthReadingColumn}"
-            HorizontalAlignment="Left"
-            TextWrapping="Wrap"
-            Margin="{StaticResource SpacingSnug}" />
+            Style="{StaticResource TextReadingBlock}"
+            Foreground="{StaticResource TextSecondary}" />
 
         <!-- THE INPUT. A path typed in, because the command takes a path. -->
         <TextBlock x:Name="ScenarioLabel" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <!-- Background and foreground are stated because our implicit styles cover
-                 Button and TextBlock only. An unstyled TextBox comes out light on a dark
-                 surface, which is the same class of fault OBS-14 caught on a disabled
-                 button - invisible to every green test and obvious on one screenshot. -->
+            <!-- The chrome used to be stated here, because our implicit styles covered
+                 Button and TextBlock only and an unstyled TextBox comes out light on a
+                 dark surface - the same class of fault OBS-14 caught on a disabled
+                 button. It now lives in a type keyed style, which reaches one thing
+                 stating it here never could: the DISABLED look, owned by a trigger
+                 inside the stock template. -->
             <TextBox x:Name="ScenarioPath"
                      AutomationProperties.AutomationId="scenarioPath"
-                     Background="{StaticResource SurfaceRaised}"
-                     Foreground="{StaticResource TextPrimary}"
-                     BorderBrush="{StaticResource StrokeSubtle}"
-                     BorderThickness="{StaticResource StrokeHairline}"
-                     CaretBrush="{StaticResource TextPrimary}"
-                     Padding="{StaticResource SpacingTight}"
                      Width="{StaticResource WidthReadingColumn}"
                      Margin="{StaticResource SpacingInlineSnug}" />
             <Button x:Name="LoadButton"
@@ -72,10 +65,7 @@
              refusal says which one it was rather than apologising in general. -->
         <TextBlock x:Name="Status"
                    AutomationProperties.AutomationId="status"
-                   MaxWidth="{StaticResource WidthReadingColumn}"
-                   HorizontalAlignment="Left"
-                   TextWrapping="Wrap"
-                   Margin="{StaticResource SpacingSnug}" />
+                   Style="{StaticResource TextReadingBlock}" />
 
         <views:DevicePlanView x:Name="Plan" Margin="{StaticResource SpacingNone}" />
 

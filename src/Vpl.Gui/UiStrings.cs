@@ -31,6 +31,10 @@ public static class UiStrings
     public const string CaptionType = "gui.caption.type";
     public const string CaptionVerdicts = "gui.caption.verdicts";
     public const string CaptionLongest = "gui.caption.longest";
+    public const string CaptionInputs = "gui.caption.inputs";
+    public const string CaptionStates = "gui.caption.states";
+    public const string CaptionResidue = "gui.caption.residue";
+    public const string SampleScenarioPath = "gui.sample.scenarioPath";
     public const string SampleDisplay = "gui.sample.display";
     public const string SampleTitle = "gui.sample.title";
     public const string SampleBody = "gui.sample.body";
@@ -113,6 +117,10 @@ public static class UiStrings
         [CaptionType] = "Typography: every step of the closed scale",
         [CaptionVerdicts] = "Verdicts: shape and label, never colour alone",
         [CaptionLongest] = "The longest translation this project allows",
+        [CaptionInputs] = "Inputs: normal, disabled",
+        [CaptionStates] = "In progress, then the two endings a run can have",
+        [CaptionResidue] = "What a run could not tidy up",
+        [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
         [SampleDisplay] = "Display",
         [SampleTitle] = "Title",
         [SampleBody] = "Body text, the step everything else is measured against.",
@@ -238,6 +246,12 @@ public static class UiStrings
         [CaptionType] = "Typografia: każdy stopień zamkniętej skali",
         [CaptionVerdicts] = "Werdykty: kształt i etykieta, nigdy sam kolor",
         [CaptionLongest] = "Najdłuższe tłumaczenie, jakie ten projekt dopuszcza",
+        [CaptionInputs] = "Pola tekstowe: zwykłe, wyłączone",
+        [CaptionStates] = "Praca w toku, a potem dwa zakończenia, jakie przebieg może mieć",
+        [CaptionResidue] = "Czego przebieg nie umiał posprzątać",
+        // A path is not prose and is not translated, exactly as fault names and
+        // scenario field names are not: it is a value a person types into a file.
+        [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
         [SampleDisplay] = "Nagłówek",
         [SampleTitle] = "Tytuł",
         [SampleBody] = "Tekst zwykły, stopień, względem którego mierzy się resztę.",
