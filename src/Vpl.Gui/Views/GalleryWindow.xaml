@@ -38,15 +38,38 @@
             FontWeight="{StaticResource TypeWeightStrong}"
             Margin="{StaticResource SpacingSnug}" />
 
+        <!-- WRAPPED AND BOUNDED, because until 2026-09-05 this line ran off the right
+             edge of the window and was cut mid-word. SizeToContent sizes the window to
+             its content, and a TextBlock that never wraps has no width it will settle
+             on - so the longest line in the gallery decided how wide the window was,
+             and everything longer than that was clipped. Measured: the last columns of
+             the screenshot carried ClearType fringes, which is a letter cut in half.
+             OBS-46. -->
         <TextBlock
             x:Name="Explanation"
             Foreground="{StaticResource TextSecondary}"
+            TextWrapping="Wrap"
+            MaxWidth="{StaticResource WidthReadingColumn}"
+            HorizontalAlignment="Left"
             Margin="{StaticResource SpacingSnug}" />
 
         <!-- BUTTONS in every state a still picture can hold. -->
         <TextBlock x:Name="ButtonsCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
+        <!-- A WrapPanel rather than a horizontal StackPanel, and the overlong button is
+             bounded. A StackPanel lays its children out in one row however wide that
+             row becomes, so the fourth button pushed the row past the window and the
+             window clipped it - the sample meant to show an over-long caption was the
+             one thing nobody could see whole.
+
+             THE BOUND IS ON THE ROW AND ON THAT ONE BUTTON, NEVER ON THE STYLE. W6
+             closed on the samples and the real controls being the same thing by
+             construction, so a Setter here would make the gallery lie about the
+             product. This is the gallery deciding how much room it has, which is what
+             a real screen does too. OBS-46. -->
+        <WrapPanel MaxWidth="{StaticResource WidthReadingColumn}"
+                   HorizontalAlignment="Left"
+                   Margin="{StaticResource SpacingSnug}">
             <Button x:Name="ButtonNormal" AutomationProperties.AutomationId="buttonNormal"
                     Margin="{StaticResource SpacingInlineSnug}" />
             <Button x:Name="ButtonDisabled" AutomationProperties.AutomationId="buttonDisabled"
@@ -54,8 +77,9 @@
             <Button x:Name="ButtonEmpty" AutomationProperties.AutomationId="buttonEmpty"
                     Margin="{StaticResource SpacingInlineSnug}" />
             <Button x:Name="ButtonOverlong" AutomationProperties.AutomationId="buttonOverlong"
+                    MaxWidth="{StaticResource WidthReadingColumn}"
                     Margin="{StaticResource SpacingInlineSnug}" />
-        </StackPanel>
+        </WrapPanel>
 
         <!-- TEXT at every step of the closed typography scale. -->
         <TextBlock x:Name="TypeCaption" FontSize="{StaticResource TypeCaptionSize}"
