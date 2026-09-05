@@ -42,11 +42,18 @@
 
          Colour alone never carries the meaning: every verdict on screen also gets a
          shape and a label. Part of the audience does not separate these hues, and a
-         purely textual surface carries no colour at all. -->
+         purely textual surface carries no colour at all.
+
+         THESE FOUR ARE CHOSEN AGAINST THE WORST SURFACE, NOT THE ONE THEY SIT ON
+         TODAY. Verdicts are read as words, so WCAG 1.4.3 applies, and the raised
+         surface is darker to read against than the base one. Two of them were below
+         the threshold until 2026-09-05 and nothing was watching - see ADR-40. What
+         watches now is TextContrastTests, so a value moved here without checking
+         turns a test red rather than quietly costing somebody the label. -->
     <Color x:Key="VerdictPassedColor">#4FB477</Color>
-    <Color x:Key="VerdictFailedColor">#E0574B</Color>
+    <Color x:Key="VerdictFailedColor">#E57369</Color>
     <Color x:Key="VerdictBlockedColor">#E0A54B</Color>
-    <Color x:Key="VerdictNotApplicableColor">#7E7E7E</Color>
+    <Color x:Key="VerdictNotApplicableColor">#909090</Color>
 
     <SolidColorBrush x:Key="SurfaceSunken" Color="{StaticResource SurfaceSunkenColor}" />
     <SolidColorBrush x:Key="SurfaceBase" Color="{StaticResource SurfaceBaseColor}" />
