@@ -102,10 +102,19 @@ public sealed class DeviceScreenTests
     /// somebody who happens to open that screen in that state.
     ///
     /// WHAT THIS DOES NOT COVER, said rather than left to be discovered: the executor's
-    /// own keys. AdapterMessageKeys lives in Vpl.Adapters.Iscsi, which this suite does
-    /// not reference - the matrix allows it Vpl.Gui and nothing else. All eleven have
-    /// entries today, put there by hand, and a twelfth added later would reach the
-    /// screen as a bracketed key with nothing reddening.
+    /// own keys. AdapterMessageKeys is declared in Vpl.Adapters.Iscsi, so it is not among
+    /// the constants this test reflects over.
+    ///
+    /// ✅ THAT GAP IS COVERED SINCE 2026-09-05, by AdapterMessageTests, which reads those
+    /// keys from the adapter's source. This paragraph used to end by predicting that a
+    /// twelfth key would reach the screen bracketed with nothing reddening. It was right:
+    /// by the time anything watched, the executor declared 25 keys and TEN had no sentence
+    /// in either language.
+    ///
+    /// ⚠️ It also said this suite "does not reference" the adapter, and that was too
+    /// strong. Vpl.Gui references it and project references are transitive, so naming the
+    /// type here compiles - measured 2026-09-05 by building it. What holds is narrower:
+    /// the suite does not DECLARE that reference, which is what the matrix judges.
     /// </remarks>
     [Fact]
     public void EveryKeyTheInterfaceNamesHasASentenceInEveryLanguage()

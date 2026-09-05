@@ -242,6 +242,33 @@ public static class UiStrings
         [AdapterMessageKeys.TargetEntryRemains] =
             "The target entry stays in the initiator's list until the iSCSI service restarts. "
             + "This tool will not restart a service other people share.",
+        [AdapterMessageKeys.ExecutorAlreadyHolds] =
+            "This run already holds a device. Release it before asking for another.",
+        [AdapterMessageKeys.ReadFailed] = "Reading back from the device failed.",
+
+        // The drive letter family. Five keys rather than one, because the repair differs
+        // every time: a letter in use is the scenario's problem, an invalid one is a typing
+        // mistake, and access denied is the machine's.
+        [AdapterMessageKeys.DriveLetterAlreadyInUse] =
+            "The drive letter the scenario named is already taken. Nothing was created.",
+        [AdapterMessageKeys.DriveLetterNotValid] =
+            "Windows does not accept that as a drive letter.",
+        [AdapterMessageKeys.DriveLetterAccessDenied] =
+            "This run may not assign drive letters. That needs administrator rights.",
+        [AdapterMessageKeys.DriveLetterPartitionMissing] =
+            "There is no partition to attach a drive letter to.",
+        [AdapterMessageKeys.DriveLetterNotAssigned] =
+            "The drive letter could not be assigned and the storage layer did not say why.",
+
+        // The fault family. All three say the run proved nothing, and they say it
+        // differently on purpose - rule 1 forbids a run that did less than it promised
+        // from being quiet about which of these happened.
+        [AdapterMessageKeys.FaultNotSupported] =
+            "This version cannot inject the fault the scenario asked for. Nothing was injected.",
+        [AdapterMessageKeys.NoDeviceToFault] =
+            "A fault was asked for before any device existed, so there was nothing to act on.",
+        [AdapterMessageKeys.FaultHasNowhereToBite] =
+            "This device is too small to hold the range the fault would touch.",
     };
 
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
@@ -371,6 +398,25 @@ public static class UiStrings
         [AdapterMessageKeys.TargetEntryRemains] =
             "Wpis celu zostaje na liście inicjatora, dopóki usługa iSCSI się nie zrestartuje. "
             + "To narzędzie nie restartuje usługi współdzielonej z innymi.",
+        [AdapterMessageKeys.ExecutorAlreadyHolds] =
+            "Ten przebieg trzyma już urządzenie. Zwolnij je, zanim poprosisz o kolejne.",
+        [AdapterMessageKeys.ReadFailed] = "Odczyt z urządzenia nie powiódł się.",
+        [AdapterMessageKeys.DriveLetterAlreadyInUse] =
+            "Litera dysku, którą nazwał scenariusz, jest już zajęta. Nic nie powstało.",
+        [AdapterMessageKeys.DriveLetterNotValid] =
+            "Windows nie przyjmuje tego jako litery dysku.",
+        [AdapterMessageKeys.DriveLetterAccessDenied] =
+            "Ten przebieg nie może przypisywać liter dysku. Wymaga to praw administratora.",
+        [AdapterMessageKeys.DriveLetterPartitionMissing] =
+            "Nie ma partycji, do której dałoby się przypiąć literę dysku.",
+        [AdapterMessageKeys.DriveLetterNotAssigned] =
+            "Nie udało się przypisać litery dysku, a warstwa magazynu nie podała powodu.",
+        [AdapterMessageKeys.FaultNotSupported] =
+            "Ta wersja nie umie wstrzyknąć awarii, o którą prosi scenariusz. Nic nie zostało wstrzyknięte.",
+        [AdapterMessageKeys.NoDeviceToFault] =
+            "Awaria została zamówiona, zanim powstało jakiekolwiek urządzenie, więc nie było na czym jej wykonać.",
+        [AdapterMessageKeys.FaultHasNowhereToBite] =
+            "To urządzenie jest za małe, żeby pomieścić zakres, którego dotknęłaby awaria.",
     };
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>
