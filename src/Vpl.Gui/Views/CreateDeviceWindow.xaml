@@ -107,12 +107,13 @@
         <ItemsControl x:Name="LeftoverMessages" Margin="{StaticResource SpacingSnug}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <!-- Path=. rather than a bare {Binding}, which means the same thing.
-                         The text guard's pattern requires a space after Binding, so the
-                         bare form is read as a literal and reddens it - a false alarm
-                         rather than a catch, written down here so the next person does
-                         not go looking for the sentence they supposedly hard coded. -->
-                    <TextBlock Text="{Binding Path=.}"
+                    <!-- Bound to the item itself, written the short way. Until
+                         2026-09-05 this said Path=. and carried a paragraph explaining
+                         that the text guard read the short form as hard coded text -
+                         a false alarm rather than a catch. OBS-29 predicted the real
+                         cost of leaving it: the workaround looks like ordinary markup,
+                         so the next person copies it. Somebody did, into the gallery. -->
+                    <TextBlock Text="{Binding}"
                                Style="{StaticResource TextResidueLine}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>

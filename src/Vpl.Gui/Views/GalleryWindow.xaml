@@ -157,10 +157,7 @@
         <ItemsControl x:Name="StateResidue" Margin="{StaticResource SpacingSnug}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <!-- Path=. rather than a bare Binding, for the reason written down
-                         on the create screen: the text guard reads the bare form as a
-                         literal and reddens on a sentence nobody hard coded. -->
-                    <TextBlock Text="{Binding Path=.}" Style="{StaticResource TextResidueLine}" />
+                    <TextBlock Text="{Binding}" Style="{StaticResource TextResidueLine}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

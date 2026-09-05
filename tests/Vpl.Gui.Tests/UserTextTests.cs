@@ -25,7 +25,13 @@ public sealed class UserTextTests
     private static readonly string[] TextProperties = ["Text", "Content", "Title", "ToolTip", "Header"];
 
     private static readonly Regex NamedReference =
-        new(@"^\{\s*(Static|Dynamic)Resource\s|^\{\s*TemplateBinding\s|^\{\s*Binding\s|^\{\s*x:Static\s",
+        // THE CLOSING BRACE MATTERS AS MUCH AS THE SPACE, AND ITS ABSENCE COST A
+        // WORKAROUND TWICE. Requiring whitespace after the keyword meant a binding
+        // written without a path - the form that binds to the item itself - read as
+        // hard coded text. OBS-29 recorded the real cost: the workaround looks like
+        // ordinary markup, so the next person copies it without knowing they are
+        // stepping around a guard. That is exactly what happened on 2026-09-05.
+        new(@"^\{\s*(Static|Dynamic)Resource[\s}]|^\{\s*TemplateBinding[\s}]|^\{\s*Binding[\s}]|^\{\s*x:Static[\s}]",
             RegexOptions.Compiled);
 
     [Fact]
@@ -54,7 +60,12 @@ public sealed class UserTextTests
             }
         }
 
-        Assert.Empty(offences);
+        // NOT Assert.Empty. It prints the collection elided, so somebody hunting a
+        // sentence they never wrote gets neither the file nor the line - measured,
+        // and recorded as OBS-29.
+        Assert.True(
+            offences.Count == 0,
+            "A view carries something it should not: " + string.Join("; ", offences));
     }
 
     [Fact]

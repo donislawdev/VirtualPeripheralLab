@@ -43,8 +43,16 @@ public sealed class LiteralAppearanceTests
     /// <summary>
     /// A value is fine when it points at a named value rather than spelling one out.
     /// </summary>
+    /// <remarks>
+    /// THE CLOSING BRACE MATTERS AS MUCH AS THE SPACE, AND ITS ABSENCE COST A WORKAROUND
+    /// TWICE. Requiring whitespace after the keyword meant a binding written without a
+    /// path - the form that binds to the item itself - read as hard coded text. OBS-29
+    /// recorded the real cost: the workaround looks like ordinary markup, so the next
+    /// person copies it without knowing they are stepping around a guard. That is exactly
+    /// what happened on 2026-09-05, in a template copied from the one that carried it.
+    /// </remarks>
     private static readonly Regex NamedReference =
-        new(@"^\{\s*(Static|Dynamic)Resource\s|^\{\s*TemplateBinding\s|^\{\s*Binding\s|^\{\s*ThemeResource\s",
+        new(@"^\{\s*(Static|Dynamic)Resource[\s}]|^\{\s*TemplateBinding[\s}]|^\{\s*Binding[\s}]|^\{\s*ThemeResource[\s}]",
             RegexOptions.Compiled);
 
     [Fact]
@@ -73,7 +81,11 @@ public sealed class LiteralAppearanceTests
             }
         }
 
-        Assert.Empty(offences);
+        // NOT Assert.Empty. It prints the collection elided, so somebody hunting a
+        // value they never wrote gets neither the file nor the line - OBS-29.
+        Assert.True(
+            offences.Count == 0,
+            "A view carries something it should not: " + string.Join("; ", offences));
     }
 
     /// <summary>
@@ -126,7 +138,11 @@ public sealed class LiteralAppearanceTests
             }
         }
 
-        Assert.Empty(offences);
+        // NOT Assert.Empty. It prints the collection elided, so somebody hunting a
+        // value they never wrote gets neither the file nor the line - OBS-29.
+        Assert.True(
+            offences.Count == 0,
+            "A view carries something it should not: " + string.Join("; ", offences));
     }
 
     [Fact]
