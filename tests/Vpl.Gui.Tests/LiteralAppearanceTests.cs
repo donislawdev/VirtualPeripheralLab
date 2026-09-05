@@ -152,8 +152,9 @@ public sealed class LiteralAppearanceTests
     /// </summary>
     private static HashSet<string> OurDictionaryKeys()
     {
-        string path = Path.Combine(
-            ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml");
+        // One reading of where the dictionary lives. Two spellings of the same path
+        // is two things to keep in step, and this file now needs it twice.
+        string path = DictionaryPath();
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
         if (!File.Exists(path))
@@ -168,6 +169,89 @@ public sealed class LiteralAppearanceTests
 
         return keys;
     }
+
+    /// <summary>
+    /// Every style this dictionary chains onto has to be one of ours.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE HOLE THIS CLOSES WAS KNOWN AND DEFERRED FOR A GOOD REASON THAT STOPPED
+    /// BEING TRUE. The guard above scans VIEWS, and the dictionary is deliberately out
+    /// of its reach - it is the one place a design value may be a number. BasedOn lives
+    /// exactly there, so a style chaining onto a library style was invisible to
+    /// everything. OBS-18 recorded it and deferred it because the dictionary carried no
+    /// BasedOn at all, and a guard watching zero cases is a guard that proves nothing.
+    ///
+    /// ⚠️ THE TRIGGER FIRED SIDEWAYS. The entry named it "the first library control used
+    /// in the interface", and no library control has been used. What actually happened
+    /// on 2026-09-05 is that W6 added two BasedOn references for a reason of its own -
+    /// naming a style turns OFF the type keyed default, so the text roles would silently
+    /// have lost their colour, size and wrapping. A change made for one thing invalidated
+    /// the recorded reason for deferring another, quietly, and the entry would have gone
+    /// on looking sensible while no longer being true.
+    ///
+    /// WHY THE MEASUREMENT MATTERS HERE: counted on a neighbouring project's views, 45
+    /// of 125 resource names came from outside their own dictionaries, and ten of those
+    /// were library names of the Default*Style shape - which is the BasedOn case exactly.
+    /// That is second tier evidence under rule 16, measured by us on somebody else's
+    /// code, and it is why this is worth a guard rather than a comment.
+    /// </remarks>
+    [Fact]
+    public void EveryStyleTheDictionaryChainsOntoIsOurs()
+    {
+        HashSet<string> ours = OurDictionaryKeys();
+        var offences = new List<string>();
+        int found = 0;
+
+        string[] lines = File.ReadAllLines(DictionaryPath());
+        for (int number = 0; number < lines.Length; number++)
+        {
+            foreach (Match match in ChainedStyle.Matches(lines[number]))
+            {
+                found++;
+                string named = match.Groups[1].Value.Trim();
+
+                // A type keyed reference is how a style chains onto the default for a
+                // type. Ours are unprefixed, because our own defaults are keyed by the
+                // plain framework type. A PREFIXED one - ui:Button and its like - reaches
+                // into a library, which is the case this guard exists for.
+                if (TypeKeyed.Match(named) is { Success: true } typed)
+                {
+                    string typeName = typed.Groups[1].Value;
+                    if (typeName.Contains(':', StringComparison.Ordinal))
+                    {
+                        offences.Add($"Appearance.xaml:{number + 1} chains onto the library type {typeName}");
+                    }
+
+                    continue;
+                }
+
+                if (!ours.Contains(named))
+                {
+                    offences.Add($"Appearance.xaml:{number + 1} chains onto {named}, which is not ours");
+                }
+            }
+        }
+
+        Assert.True(
+            offences.Count == 0,
+            "A style chains onto something outside our own scale: " + string.Join("; ", offences));
+
+        // 🔴 THE FLOOR THAT COULD NOT BE WRITTEN UNTIL NOW, and the reason OBS-18 was
+        // deferred rather than half done. A scan finding no BasedOn at all passes for the
+        // wrong reason and looks exactly like a scan that works. This assertion is what
+        // makes the guard say whether it looked at anything.
+        Assert.True(found > 0, "The dictionary carries no BasedOn at all, so this guard checked nothing.");
+    }
+
+    private static readonly Regex ChainedStyle =
+        new(@"BasedOn\s*=\s*""\{\s*(?:Static|Dynamic)Resource\s+(\{[^}]*\}|[A-Za-z0-9_.]+)",
+            RegexOptions.Compiled);
+
+    private static readonly Regex TypeKeyed =
+        new(@"^\{\s*x:Type\s+([^}\s]+)\s*\}$", RegexOptions.Compiled);
+
+    private static string DictionaryPath() =>
+        Path.Combine(ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml");
 
     [Fact]
     public void TheGuardActuallyReadsSomething()
