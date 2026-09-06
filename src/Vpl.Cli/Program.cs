@@ -1639,9 +1639,21 @@ internal static class Program
         Console.Out.WriteLine($"  \"driveLetter\": {Quoted(device.DriveLetter?.ToScenarioValue())},");
 
         Console.Out.WriteLine($"  \"volumeLabel\": {Quoted(device.VolumeLabel)},");
-        Console.Out.WriteLine($"  \"vendor\": \"{device.Vendor}\",");
-        Console.Out.WriteLine($"  \"product\": \"{device.Product}\",");
-        Console.Out.WriteLine($"  \"revision\": \"{device.Revision}\",");
+        // 🔴 THROUGH THE ESCAPER LIKE EVERY OTHER TEXT FIELD, since 2026-09-06. These
+        // three wrapped their value in quotation marks by hand and skipped Quoted
+        // entirely - the one thing this report was measured to get catastrophically
+        // wrong on a neighbouring field. A scenario carrying a hostile volumeLabel once
+        // produced a report that parsed cleanly and carried EIGHTEEN fields instead of
+        // sixteen, two of them written by the input file.
+        //
+        // ⚠️ NOTHING COULD REACH THEM YET, and that is why it survived: vendor, product
+        // and revision are init properties with constant defaults and no scenario path
+        // assigns them, so no test could redden. That changes the day device identity
+        // enters the scenario format, which is a v1 module - so the hole would have gone
+        // live in the slice that had every reason to look elsewhere. OBS-50.
+        Console.Out.WriteLine($"  \"vendor\": {Quoted(device.Vendor)},");
+        Console.Out.WriteLine($"  \"product\": {Quoted(device.Product)},");
+        Console.Out.WriteLine($"  \"revision\": {Quoted(device.Revision)},");
         Console.Out.WriteLine($"  \"writeCachingDisabled\": {Flag(device.WriteCachingDisabled)},");
         Console.Out.WriteLine($"  \"reportsFalseCapacity\": {Lower(device.ReportsFalseCapacity)},");
         Console.Out.WriteLine($"  \"unspecified\": [{string.Join(", ", device.UnspecifiedProperties.Select(Quoted))}]");
