@@ -38,13 +38,20 @@
             FontWeight="{StaticResource TypeWeightStrong}"
             Margin="{StaticResource SpacingSnug}" />
 
-        <!-- WRAPPED AND BOUNDED, because until 2026-09-05 this line ran off the right
-             edge of the window and was cut mid-word. SizeToContent sizes the window to
-             its content, and a TextBlock that never wraps has no width it will settle
-             on - so the longest line in the gallery decided how wide the window was,
-             and everything longer than that was clipped. Measured: the last columns of
-             the screenshot carried ClearType fringes, which is a letter cut in half.
-             OBS-46. -->
+        <!-- WRAPPED AND BOUNDED, so that prose on this screen sits in the same reading
+             column as everything else on it. SizeToContent sizes the window to its
+             content, and a TextBlock that never wraps has no width it will settle on,
+             so without this one unwrapped sentence would decide how wide the whole
+             window is.
+
+             ⚠️ THE REASON WRITTEN HERE UNTIL 2026-09-06 WAS FALSE, and it is corrected
+             rather than quietly replaced. It claimed this line ran off the right edge
+             and was cut mid-word, measured off a screenshot. The screenshot was the
+             one lying: the tool photographed the window in a rectangle two thirds its
+             real size and cropped the rest away, which looks exactly like a window
+             clipping its own content. See OBS-46, refuted by measurement, and OBS-47
+             for the instrument fault. The wrapping stays because it is right on its
+             own terms, not because of what that screenshot appeared to show. -->
         <TextBlock
             x:Name="Explanation"
             Foreground="{StaticResource TextSecondary}"
@@ -56,17 +63,28 @@
         <!-- BUTTONS in every state a still picture can hold. -->
         <TextBlock x:Name="ButtonsCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <!-- A WrapPanel rather than a horizontal StackPanel, and the overlong button is
-             bounded. A StackPanel lays its children out in one row however wide that
-             row becomes, so the fourth button pushed the row past the window and the
-             window clipped it - the sample meant to show an over-long caption was the
-             one thing nobody could see whole.
+        <!-- A WrapPanel rather than a horizontal StackPanel, bounded to the same reading
+             column the rest of this screen stands in. A StackPanel lays its children out
+             in one row however wide that row becomes, so with the overlong sample in it
+             the row measures 603 units against a column of 560 - it would be the one
+             thing on the screen reaching past the edge every other element respects.
 
-             THE BOUND IS ON THE ROW AND ON THAT ONE BUTTON, NEVER ON THE STYLE. W6
-             closed on the samples and the real controls being the same thing by
-             construction, so a Setter here would make the gallery lie about the
-             product. This is the gallery deciding how much room it has, which is what
-             a real screen does too. OBS-46. -->
+             🔴 THE BOUND IS ON THE ROW AND NOWHERE ELSE. Not on a sample, and not on the
+             style. W6 closed on the samples and the real controls being the same thing
+             by construction, so anything narrowing a sample makes the gallery lie about
+             the product. A row deciding how much room it has is what a real screen does
+             too, and it is the gallery speaking about itself rather than about a button.
+
+             ⚠️ A MaxWidth SAT ON THE OVERLONG BUTTON ITSELF FROM 2026-09-05 TO
+             2026-09-06 and is gone. Measured before removing it: the button is 384.7
+             units in English and 426.7 in Polish, the longest translation this project
+             allows, against a bound of 560 - so it constrained nothing, and removing it
+             changed zero pixels out of 1652550. That is the worst shape a bound can
+             have. It read as deliberate, did nothing, and would have started narrowing
+             the sample only once a caption grew long enough to matter, which is the one
+             moment this sample exists for. The reason it was added - that the window
+             clipped the row - came from a screenshot cropped by the tool that took it.
+             See OBS-46, refuted by measurement, and OBS-47. -->
         <WrapPanel MaxWidth="{StaticResource WidthReadingColumn}"
                    HorizontalAlignment="Left"
                    Margin="{StaticResource SpacingSnug}">
@@ -77,7 +95,6 @@
             <Button x:Name="ButtonEmpty" AutomationProperties.AutomationId="buttonEmpty"
                     Margin="{StaticResource SpacingInlineSnug}" />
             <Button x:Name="ButtonOverlong" AutomationProperties.AutomationId="buttonOverlong"
-                    MaxWidth="{StaticResource WidthReadingColumn}"
                     Margin="{StaticResource SpacingInlineSnug}" />
         </WrapPanel>
 
