@@ -905,6 +905,121 @@ internal static class WindowsStorage
     /// a difference that is not there. An unrecognised number stays null rather than
     /// being guessed at.
     /// </remarks>
+    /// <summary>Turns the system's read only attribute on or off for one disk.</summary>
+    /// <remarks>
+    /// 🔴 THIS IS THE HALF OF write-protect THAT ACTUALLY BITES, and the split is
+    /// measured rather than designed. The write protect bit the target sets in its
+    /// MODE SENSE answer makes the medium SAY it is protected, and Get-Disk believes
+    /// it - but writes keep landing, because a mounted volume decided whether it was
+    /// read only when it mounted and never asks again. Measured on 2026-09-06: twenty
+    /// one writes reached the medium across two runs with that bit set, surviving a
+    /// UNIT ATTENTION, a forced rescan, an offline and online cycle, and a drive letter
+    /// removed and re added. This attribute refuses on the first attempt.
+    ///
+    /// SetAttributes rather than the Set-Disk cmdlet, and that is not a stylistic
+    /// choice. The cmdlet was measured first, and "a cmdlet works" is a different claim
+    /// from "the method this code calls works" - so the method and its parameter name
+    /// were read out of Get-CimClass and measured on their own arm. Return value 0,
+    /// read back True, an application write refused with ERROR_WRITE_PROTECT 19, and
+    /// reversible.
+    ///
+    /// Reached ONLY through the guarded executor, like the raw write above, and for the
+    /// same reason: it checks nothing itself so that the one guard stays the one guard.
+    /// </remarks>
+    /// <returns><c>true</c> when the system accepted the change.</returns>
+    public static bool SetDiskReadOnly(int driveNumber, bool readOnly)
+    {
+        try
+        {
+            var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
+            scope.Connect();
+
+            using ManagementObject? disk = FindDisk(scope, driveNumber);
+            if (disk is null)
+            {
+                return false;
+            }
+
+            using ManagementBaseObject arguments = disk.GetMethodParameters("SetAttributes");
+            arguments["IsReadOnly"] = readOnly;
+
+            using ManagementBaseObject result = disk.InvokeMethod("SetAttributes", arguments, null);
+
+            // Zero is success for this family of methods, the same convention the format
+            // and access path calls already read. Anything else is reported as a refusal
+            // rather than swallowed - a fault the system declined to apply must not be
+            // described as armed.
+            return result["ReturnValue"] is uint status && status == 0;
+        }
+        catch (Exception failure) when (IsManagementFailure(failure))
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Asks the system whether it now holds this disk as read only.</summary>
+    /// <remarks>
+    /// 🔴 A SECOND QUESTION, NOT A RESTATEMENT OF THE FIRST. SetDiskReadOnly returns
+    /// what the call answered; this returns what the system believes afterwards, and a
+    /// report may only rest on the second. The difference is the one this project
+    /// already paid for on hardware, where a release reported success without asking
+    /// and left a disk attached.
+    ///
+    /// Null when the disk cannot be found or the storage service cannot be reached,
+    /// which is deliberately not false. "I could not ask" and "the answer is no" call
+    /// for different sentences, and collapsing them would let an unreachable service
+    /// read as a fault that failed to arm.
+    /// </remarks>
+    public static bool? ReadDiskIsReadOnly(int driveNumber)
+    {
+        try
+        {
+            var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
+            scope.Connect();
+
+            using ManagementObject? disk = FindDisk(scope, driveNumber);
+            if (disk is null)
+            {
+                return null;
+            }
+
+            return disk["IsReadOnly"] as bool?;
+        }
+        catch (Exception failure) when (IsManagementFailure(failure))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The storage object for one disk number, or null when there is none.</summary>
+    /// <remarks>
+    /// Shared by the two methods above so that they cannot come to disagree about which
+    /// disk they mean. Reaching the end of the enumeration without a match is an answer,
+    /// and it is told apart from a failure to enumerate by the caller's catch rather
+    /// than by a value that means both.
+    /// </remarks>
+    private static ManagementObject? FindDisk(ManagementScope scope, int driveNumber)
+    {
+        using var searcher = new ManagementObjectSearcher(
+            scope, new ObjectQuery("SELECT * FROM MSFT_Disk"));
+
+        using ManagementObjectCollection found = searcher.Get();
+
+        foreach (ManagementBaseObject disk in found)
+        {
+            var candidate = (ManagementObject)disk;
+
+            if (candidate["Number"] is uint number && number == (uint)driveNumber)
+            {
+                return candidate;
+            }
+
+            candidate.Dispose();
+        }
+
+        return null;
+    }
+
     public static ObservedLayout ReadObservedLayout(int driveNumber)
     {
         try

@@ -269,6 +269,8 @@ public static class UiStrings
             "A fault was asked for before any device existed, so there was nothing to act on.",
         [AdapterMessageKeys.FaultHasNowhereToBite] =
             "This device is too small to hold the range the fault would touch.",
+        [AdapterMessageKeys.MediumCouldNotBeProtected] =
+            "Windows would not hold this device as read only, so write-protect is not armed.",
     };
 
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
@@ -417,6 +419,8 @@ public static class UiStrings
             "Awaria została zamówiona, zanim powstało jakiekolwiek urządzenie, więc nie było na czym jej wykonać.",
         [AdapterMessageKeys.FaultHasNowhereToBite] =
             "To urządzenie jest za małe, żeby pomieścić zakres, którego dotknęłaby awaria.",
+        [AdapterMessageKeys.MediumCouldNotBeProtected] =
+            "Windows nie przyjął tego urządzenia jako tylko do odczytu, więc write-protect nie została uzbrojona.",
     };
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>

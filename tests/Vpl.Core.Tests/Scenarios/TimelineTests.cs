@@ -227,6 +227,12 @@ public sealed class TimelineTests
         // Three steps, mirroring the signature scenario. A reader that stopped at the
         // first problem would leave two thirds of the file unexamined and the report
         // would understate how much has to change.
+        //
+        // ⚠️ THE THIRD STEP FLIPPED TO CARRIABLE ON 2026-09-06, when write-protect became
+        // injectable, and the mirror is kept rather than the fault swapped for one that
+        // is still refused. What this test guards is that every step is READ, and a
+        // fixture tracking the real scenario keeps saying something true about the
+        // product as the gap closes. latency is what is left.
         DocumentMap document = WithTimeline(
             Step(StartTrigger(), DocumentField.Of("apply", "latency")),
             Step(StartTrigger(), DocumentField.Of("apply", "write-error")),
@@ -237,6 +243,10 @@ public sealed class TimelineTests
         Assert.Equal(3, steps.Count);
         Assert.False(steps[0].IsCarriable);
         Assert.True(steps[1].IsCarriable);
-        Assert.False(steps[2].IsCarriable);
+        Assert.True(steps[2].IsCarriable);
+
+        // The refusal that remains names the fault the scenario spelled, so a reader
+        // sees which of the three is still out of reach rather than a bare count.
+        Assert.Equal("latency", steps[0].FaultName);
     }
 }

@@ -60,6 +60,8 @@ public sealed class TargetGuardTests
 
         public long AlteredBytes { get; set; }
 
+        public bool MediumReportedProtected { get; set; }
+
         public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
         {
             ReceivedInjections.Add(target);

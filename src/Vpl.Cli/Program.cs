@@ -422,11 +422,16 @@ internal static class Program
         ObservedLayout observed = executor.ObservedLayout;
         bool? layoutAdopted = PartitionTableBytes.LayoutAdopted(device, observed);
 
+        // Read before the release like the three above, and for the sharpest version of
+        // the same reason: a released device is no longer a disk anything can be asked
+        // about, so this would answer false for a medium that was protected all run.
+        bool mediumProtected = guarded.MediumReportedProtected;
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
         WriteCreateReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
-            observed, layoutAdopted, proof);
+            observed, layoutAdopted, proof, mediumProtected);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -533,6 +538,18 @@ internal static class Program
         long RefusedOperations,
         long ServedOperations,
         long AlteredBytes,
+
+        /// <summary>Whether the system says the medium this run held is read only.</summary>
+        /// <remarks>
+        /// 🔴 IT IS THE EVIDENCE FOR write-protect AND NOTHING ELSE CARRIES IT. That
+        /// fault refuses nothing at the device and alters nothing, because Windows turns
+        /// a write to a read only disk away before any command is sent - so a report
+        /// showing faultTookEffect true beside three counters at zero would be asserting
+        /// something with nothing behind it, which is the silence inviolable rule 1
+        /// forbids.
+        /// </remarks>
+        bool MediumReportedProtected,
+
         char? DriveLetter,
         bool Released,
 
@@ -549,7 +566,7 @@ internal static class Program
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, null, false,
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, null, false,
                 FaultProof.NothingAsked());
     }
 
@@ -665,6 +682,11 @@ internal static class Program
         long served = guarded.ServedOperations;
         long altered = guarded.AlteredBytes;
 
+        // The one piece of evidence that is a STATE rather than a count. Read here with
+        // the others so that all four come from the same moment - a medium asked about
+        // after the release answers as though nothing had been armed.
+        bool mediumProtected = guarded.MediumReportedProtected;
+
         // The letter goes with the partition when the device is released, so this is the
         // last moment it can be asked for. It is the field the application was pointed
         // at, which makes it the one a report may least afford to guess.
@@ -684,7 +706,7 @@ internal static class Program
         // fired. The core answers the question, this only reports the answer.
         bool tookEffect = armed
             && carriable is { } fired
-            && FaultBehaviour.TookEffect(fired.Kind, refused, altered);
+            && FaultBehaviour.TookEffect(fired.Kind, refused, altered, mediumProtected);
 
         var hold = new DeviceHold(
             Requested: true,
@@ -696,6 +718,7 @@ internal static class Program
             refused,
             served,
             altered,
+            mediumProtected,
             driveLetter,
             released.Succeeded,
 
@@ -1285,7 +1308,13 @@ internal static class Program
         char? assignedDriveLetter,
         ObservedLayout observed,
         bool? layoutAdopted,
-        FaultProof proof)
+        FaultProof proof,
+
+        // Passed rather than folded into the proof above, and the choice is deliberate.
+        // FaultProof is read by the verdict engine, and widening a type the rules consume
+        // in order to print one line would hand them a field nothing asks them to judge.
+        // This is evidence the REPORT carries, so the report is what receives it.
+        bool mediumReportedProtected)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -1349,6 +1378,15 @@ internal static class Program
         Console.Out.WriteLine($"  \"faultRequested\": {Quoted(proof.FaultName)},");
         Console.Out.WriteLine($"  \"faultArmed\": {Lower(proof.Armed)},");
         Console.Out.WriteLine($"  \"faultRefusedOperations\": {proof.RefusedOperations},");
+
+        // 🔴 THE FIELD THAT KEEPS THE ONE ABOVE FROM READING AS A CONTRADICTION. A
+        // write-protect run that was PROVEN prints zero refusals, and it is not a
+        // mistake: Windows turns the write away before any command reaches the device,
+        // so the target has nothing to count. Measured on the test machine 2026-09-06 -
+        // faultArmed true, faultRefusedOperations 0, faultDeliveredErrorCode 19. Without
+        // this line a reader has the zero and nothing to read it against.
+        Console.Out.WriteLine(
+            $"  \"mediumReportedProtected\": {Lower(mediumReportedProtected)},");
 
         // The code the system ACTUALLY delivered. Asking for a specific one was removed
         // from the scenario format because the storage stack collapses sense data, but
@@ -1695,6 +1733,15 @@ internal static class Program
         Console.Out.WriteLine($"  \"faultTookEffect\": {Lower(hold.FaultTookEffect)},");
         Console.Out.WriteLine($"  \"faultRefusedOperations\": {hold.RefusedOperations},");
         Console.Out.WriteLine($"  \"faultAlteredBytes\": {hold.AlteredBytes},");
+
+        // 🔴 THE EVIDENCE FOR THE FAULT THAT MOVES NEITHER COUNTER ABOVE. write-protect
+        // is turned away by Windows before a command is sent, so a report without this
+        // line would show faultTookEffect true with three zeroes under it and nothing to
+        // read it against. False here beside a fault named write-protect says the arming
+        // did not take, which is a different finding from an application that never
+        // wrote - and read BACK from the system rather than remembered from the request.
+        Console.Out.WriteLine(
+            $"  \"mediumReportedProtected\": {Lower(hold.MediumReportedProtected)},");
 
         // 🔴 THE NUMBER THAT SEPARATES TWO FINDINGS NOTHING ELSE CAN. Zero refusals on a
         // device the application never opened is not the same as zero refusals on a

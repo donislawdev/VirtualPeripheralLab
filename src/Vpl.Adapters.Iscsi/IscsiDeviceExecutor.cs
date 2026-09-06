@@ -570,7 +570,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // would leave the run reporting "no fault injected" while looking exactly like
         // a run where the application simply never wrote anything - two very different
         // findings collapsed into one sentence.
-        if (fault is not (FaultKind.WriteError or FaultKind.SilentCorruption))
+        if (fault is not (FaultKind.WriteError or FaultKind.SilentCorruption or FaultKind.WriteProtect))
         {
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
         }
@@ -583,8 +583,68 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultHasNowhereToBite);
         }
 
+        // 🔴 THE SECOND HALF OF write-protect, AND WITHOUT IT THE FAULT IS A LABEL. The
+        // target now answers MODE SENSE with the write protect bit, which makes the
+        // medium say it is protected and makes any volume mounted afterwards come up
+        // read only. It refuses nothing to a volume ALREADY mounted, and this run
+        // mounted one before it armed anything - measured on 2026-09-06, twenty one
+        // writes reached the medium across two runs with that bit set, surviving a UNIT
+        // ATTENTION, a rescan, an offline and online cycle, and a drive letter removed
+        // and re added. Catalogue section 3f.
+        if (FaultBehaviour.ReportsMediumProtected(fault))
+        {
+            return ProtectTheMedium();
+        }
+
         return InjectOutcome.Success();
     }
+
+    /// <summary>
+    /// Makes the system hold this run's medium as read only, and checks that it did.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 SET, THEN ASK BACK. The call answering zero says the request was accepted, and
+    /// a report resting on that would be describing the tool's own intention - the shape
+    /// of defect this project already paid for on hardware, where a release said it had
+    /// succeeded without checking and left a disk attached.
+    ///
+    /// A refusal here leaves the fault UNARMED as far as the caller is concerned, even
+    /// though the target is already answering MODE SENSE with the bit set. That is the
+    /// honest direction: the half that bites did not happen, so nothing may claim the
+    /// medium is protected. The bit costs nothing while the device is held and goes away
+    /// with it.
+    /// </remarks>
+    private InjectOutcome ProtectTheMedium()
+    {
+        if (_driveNumber < 0)
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
+        }
+
+        if (!WindowsStorage.SetDiskReadOnly(_driveNumber, true))
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
+        }
+
+        // Null means the question could not be asked at all, which is not the same as an
+        // answer of no - and neither one earns a claim that the medium is protected.
+        _mediumReportedProtected = WindowsStorage.ReadDiskIsReadOnly(_driveNumber) == true;
+
+        return _mediumReportedProtected
+            ? InjectOutcome.Success()
+            : InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Read back from the system at arming time rather than asked for again here, and
+    /// the reason is the same one that puts the other three counters behind properties:
+    /// this is consulted after the device has been released, when there is nothing left
+    /// to ask and every question answers as though the run had done nothing.
+    /// </remarks>
+    public bool MediumReportedProtected => _mediumReportedProtected;
+
+    private bool _mediumReportedProtected;
 
     /// <summary>Reads bytes back from the device, bypassing the system cache.</summary>
     /// <remarks>
@@ -920,4 +980,18 @@ public static class AdapterMessageKeys
     /// One message for both would be true and useless.
     /// </remarks>
     public const string FaultHasNowhereToBite = "error.device.faultHasNowhereToBite";
+
+    /// <summary>The system would not hold the medium as read only, so the fault is not armed.</summary>
+    /// <remarks>
+    /// 🔴 REPORTED RATHER THAN ASSUMED, and the whole point of the key is that arming
+    /// write-protect is the one injection with a step that can fail on its own. Setting
+    /// the disk attribute talks to the storage service, which can refuse or be
+    /// unreachable - and a run that went on to say the fault was armed would be
+    /// describing the request rather than the result.
+    ///
+    /// Its own key rather than reusing the one about having nowhere to bite: that one
+    /// says the device is too small for the fault, this one says the system declined.
+    /// They send a reader to opposite places.
+    /// </remarks>
+    public const string MediumCouldNotBeProtected = "error.device.mediumCouldNotBeProtected";
 }

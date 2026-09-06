@@ -318,3 +318,138 @@ public sealed class WriteOpcodeTests
     }
 
 }
+
+/// <summary>
+/// The one bit that makes a medium answer that it is write protected.
+/// </summary>
+/// <remarks>
+/// 🔴 THE BIT IS IN A DIFFERENT PLACE IN EACH COMMAND WIDTH, and getting that wrong is
+/// a fault with no symptom worth noticing: the answer still parses, the device still
+/// works, and it simply never says it is protected. Windows was measured to send only
+/// the six byte form, so an error in the ten byte one would sit unfound until an
+/// initiator that uses it turned up - which is exactly when nobody would be looking.
+///
+/// Byte arithmetic with no Windows in it, so these run at a desk. The half of
+/// write-protect that actually refuses an application is the disk attribute, and that
+/// needs a real device - it is named in the mutation registry as uncovered rather than
+/// left to look covered by these.
+/// </remarks>
+public sealed class WriteProtectAnswerTests
+{
+    [Theory]
+    [InlineData(ScsiAnswers.ModeSense6Opcode)]
+    [InlineData(ScsiAnswers.ModeSense10Opcode)]
+    public void BothModeSenseWidthsAreRecognised(byte opcode) =>
+        Assert.True(ScsiAnswers.IsModeSense(opcode));
+
+    [Theory]
+    [InlineData(ScsiAnswers.InquiryOpcode)]
+    [InlineData(ScsiAnswers.Write10Opcode)]
+    [InlineData(ScsiAnswers.ReadCapacity10Opcode)]
+    [InlineData((byte)0x28)]
+    public void OtherCommandsAreNotModeSense(byte opcode) =>
+        Assert.False(ScsiAnswers.IsModeSense(opcode));
+
+    /// <summary>The short header carries the flag in its third byte.</summary>
+    /// <remarks>
+    /// The header measured coming back from the library was 17 00 10 08, and after the
+    /// flag 17 00 90 08 - so this fixture is the shape a real answer had rather than one
+    /// invented for the test.
+    /// </remarks>
+    [Fact]
+    public void ModeSenseSixCarriesTheFlagInTheDeviceSpecificByte()
+    {
+        byte[] answer = [0x17, 0x00, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00];
+
+        ScsiAnswers.MarkWriteProtected(answer, ScsiAnswers.ModeSense6Opcode);
+
+        Assert.Equal(0x90, answer[2]);
+    }
+
+    /// <summary>The long header has a two byte length, so the flag moves along one.</summary>
+    [Fact]
+    public void ModeSenseTenCarriesTheFlagOneByteFurtherAlong()
+    {
+        byte[] answer = [0x00, 0x17, 0x00, 0x10, 0x08, 0x00, 0x00, 0x00];
+
+        ScsiAnswers.MarkWriteProtected(answer, ScsiAnswers.ModeSense10Opcode);
+
+        Assert.Equal(0x90, answer[3]);
+    }
+
+    /// <summary>
+    /// 🔴 NOTHING BUT THE FLAG BYTE MOVES, and this is the assertion that matters most.
+    /// </summary>
+    /// <remarks>
+    /// The answer being edited carries the block descriptor and whichever mode pages the
+    /// initiator asked for. A version of this that rebuilt the header, or wrote at a
+    /// fixed offset regardless of width, would corrupt the sector size or the block
+    /// count the initiator is reading out of the same reply - and the device would keep
+    /// working while reporting a geometry nobody chose.
+    /// </remarks>
+    [Fact]
+    public void EveryOtherByteOfTheAnswerIsLeftAlone()
+    {
+        byte[] original = [0x2B, 0x00, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03];
+        byte[] answer = [.. original];
+
+        ScsiAnswers.MarkWriteProtected(answer, ScsiAnswers.ModeSense6Opcode);
+
+        var moved = new List<int>();
+        for (int i = 0; i < original.Length; i++)
+        {
+            if (original[i] != answer[i])
+            {
+                moved.Add(i);
+            }
+        }
+
+        Assert.True(
+            moved.Count == 1 && moved[0] == 2,
+            "Bytes changed at offsets " + string.Join(", ", moved)
+            + " - only the device specific parameter at offset 2 may move.");
+    }
+
+    /// <summary>Setting the flag twice says the same thing, never a different one.</summary>
+    /// <remarks>
+    /// The bit is ORed in rather than the byte assigned, because the rest of that byte
+    /// carries other flags the inner target set. An assignment would clear them, and the
+    /// difference is invisible on an answer whose other bits happen to be zero - which
+    /// the measured one was.
+    /// </remarks>
+    [Fact]
+    public void TheFlagIsAddedToTheByteRatherThanReplacingIt()
+    {
+        byte[] answer = [0x2B, 0x00, 0x17, 0x08];
+
+        ScsiAnswers.MarkWriteProtected(answer, ScsiAnswers.ModeSense6Opcode);
+
+        Assert.Equal(0x97, answer[2]);
+    }
+
+    /// <summary>An answer too short to hold a header is left as it is.</summary>
+    /// <remarks>
+    /// Growing it here would invent bytes an initiator then reads as a mode header. The
+    /// branch is unreachable against the measured library, whose answers were 24, 32 and
+    /// 44 bytes, and it exists so that a malformed reply cannot become an index out of
+    /// range on a thread where throwing ends the process.
+    /// </remarks>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void AnAnswerTooShortForAHeaderIsNotGrown(int length)
+    {
+        byte[] answer = new byte[length];
+
+        ScsiAnswers.MarkWriteProtected(answer, ScsiAnswers.ModeSense6Opcode);
+
+        Assert.Equal(length, answer.Length);
+        Assert.DoesNotContain(answer, b => b != 0);
+    }
+
+    /// <summary>A missing answer is not a crash.</summary>
+    [Fact]
+    public void ANullAnswerIsRefusedRatherThanThrown() =>
+        ScsiAnswers.MarkWriteProtected(null, ScsiAnswers.ModeSense6Opcode);
+}

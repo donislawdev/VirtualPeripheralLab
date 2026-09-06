@@ -86,6 +86,9 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     /// <inheritdoc/>
     public long AlteredBytes => _inner.AlteredBytes;
 
+    /// <inheritdoc />
+    public bool MediumReportedProtected => _inner.MediumReportedProtected;
+
     public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
     {
         TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);

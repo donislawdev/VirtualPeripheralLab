@@ -530,6 +530,11 @@ internal static class Messages
             "This version can inject that fault, and this device is too small to hold the "
             + "range it would touch, so there was nowhere for it to act. Nothing was "
             + "injected. A larger device in the scenario gives it somewhere to bite.",
+        [AdapterMessageKeys.MediumCouldNotBeProtected] =
+            "Windows would not hold this device as read only, so write-protect is not "
+            + "armed and this run proves nothing about the application. The device itself "
+            + "now answers that it is protected, which is why the disk may look read only "
+            + "while writes still go through.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "A disk carrying this tool's serial prefix was already attached before this run started. "
             + "An earlier run did not finish cleaning up. It was left alone, not adopted.",

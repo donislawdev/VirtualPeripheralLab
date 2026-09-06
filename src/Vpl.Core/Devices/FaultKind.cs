@@ -47,4 +47,32 @@ public enum FaultKind
     /// probe used - that one keyed off request boundaries, which no report can state.
     /// </remarks>
     SilentCorruption = 2,
+
+    /// <summary>
+    /// The medium reports itself write protected and refuses to take bytes.
+    /// Catalogue name: write-protect.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE ONLY FAULT HERE THAT NEEDS TWO MECHANISMS, and the reason is measured
+    /// rather than architectural. Setting the write protect bit in the MODE SENSE
+    /// answer makes the medium SAY it is protected - Get-Disk agrees, and a volume
+    /// mounted afterwards comes up read only. It refuses nothing on its own: measured
+    /// on 2026-09-06, fourteen writes reached the medium in one run and seven in
+    /// another while that bit was set, including after a UNIT ATTENTION and a forced
+    /// rescan. A run arms its fault AFTER the volume is mounted, so the bit alone
+    /// would leave a report describing an injection that never bit.
+    ///
+    /// What bites is the disk's read only attribute, which the executor sets in the
+    /// same breath. Measured: writes through the file system and raw writes to the
+    /// device both come back ERROR_WRITE_PROTECT 19, and the target's own counter does
+    /// not move, so the refusal is real rather than a buffered lie. Catalogue section
+    /// 3f carries the table and both negative controls.
+    ///
+    /// ⚠️ THE ERROR CODE IS NOT THE ONE THE OTHER REFUSING FAULT DELIVERS, and that is
+    /// the whole point of having this fault as well as write-error. Sense data sent per
+    /// write collapses into ERROR_IO_DEVICE 1117 whatever it says - measured on four
+    /// variants. Here the write never reaches the device at all, so the application
+    /// sees the code that actually describes what happened to it.
+    /// </remarks>
+    WriteProtect = 3,
 }

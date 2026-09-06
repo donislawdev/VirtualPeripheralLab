@@ -69,6 +69,78 @@ public static class ScsiAnswers
     public static bool IsWrite(byte opcode) =>
         opcode is Write6Opcode or Write10Opcode or Write12Opcode or Write16Opcode;
 
+    /// <summary>SCSI opcode for MODE SENSE(6).</summary>
+    public const byte ModeSense6Opcode = 0x1A;
+
+    /// <summary>SCSI opcode for MODE SENSE(10).</summary>
+    public const byte ModeSense10Opcode = 0x5A;
+
+    /// <summary>Whether an opcode asks the device to describe its own mode.</summary>
+    /// <remarks>
+    /// ⚠️ ONLY THE SIX BYTE FORM WAS OBSERVED. Measured on 2026-09-06 by logging every
+    /// opcode a Windows initiator sent across a full attach, format and write: 0x1A
+    /// arrived three times, 0x5A never. The ten byte form is here because the command
+    /// exists and another initiator may use it, and saying so is cheaper than a device
+    /// that answers one form honestly and the other not at all.
+    ///
+    /// On the hot path in the same sense IsWrite is - it is asked once per operation
+    /// while a fault is armed - so it stays a comparison over a byte.
+    /// </remarks>
+    public static bool IsModeSense(byte opcode) =>
+        opcode is ModeSense6Opcode or ModeSense10Opcode;
+
+    /// <summary>
+    /// Where the write protect flag sits in a mode parameter header, by command width.
+    /// </summary>
+    /// <remarks>
+    /// The device specific parameter byte, whose top bit is WP for a direct access
+    /// block device. MODE SENSE(6) puts it third in a four byte header, after the mode
+    /// data length and the medium type. MODE SENSE(10) has a two byte length, so
+    /// everything shifts by one and the same byte is fourth in an eight byte header.
+    /// </remarks>
+    private const int WriteProtectByteInShortHeader = 2;
+
+    private const int WriteProtectByteInLongHeader = 3;
+
+    /// <summary>Top bit of the device specific parameter: the medium is write protected.</summary>
+    private const byte WriteProtectBit = 0x80;
+
+    /// <summary>
+    /// Sets the write protect flag in a mode parameter header the device is returning.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ONE BIT IS SET IN SOMEBODY ELSE'S ANSWER RATHER THAN A HEADER BEING BUILT
+    /// HERE. The inner target composed a reply carrying the block descriptor and
+    /// whichever mode pages the initiator asked for, and rebuilding that in order to
+    /// change a flag would mean copying its work so as to edit it - with the answer
+    /// drifting out of step the first time the library changed what it returns.
+    ///
+    /// ⚠️ A SHORT ANSWER IS LEFT ALONE RATHER THAN GROWN. A response too small to hold
+    /// the header is one the device did not really answer, and padding it here would
+    /// invent bytes an initiator would then read as a mode header. Measured answers
+    /// were 24, 32 and 44 bytes, so this is the unreachable branch that stops a
+    /// malformed reply from becoming a crash on a library thread.
+    ///
+    /// Takes the response by reference and returns nothing: the caller hands over the
+    /// array it is about to send, and a copy returned here would be a second answer
+    /// somebody could forget to use.
+    /// </remarks>
+    /// <param name="response">The mode parameter data the device is about to return.</param>
+    /// <param name="opcode">Which MODE SENSE was asked, since the header widths differ.</param>
+    public static void MarkWriteProtected(byte[]? response, byte opcode)
+    {
+        int flagByte = opcode == ModeSense10Opcode
+            ? WriteProtectByteInLongHeader
+            : WriteProtectByteInShortHeader;
+
+        if (response is null || response.Length <= flagByte)
+        {
+            return;
+        }
+
+        response[flagByte] |= WriteProtectBit;
+    }
+
     /// <summary>VPD page listing the pages this device supports.</summary>
     public const byte SupportedPagesPage = 0x00;
 

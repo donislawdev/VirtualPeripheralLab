@@ -4,7 +4,7 @@ using Xunit;
 namespace Vpl.Core.Tests.Devices;
 
 /// <summary>
-/// Which operations each injectable fault actually touches.
+/// Which operations each injectable fault actually touches, and what proves it fired.
 /// </summary>
 /// <remarks>
 /// 🔴 THIS FILE IS A DEFECT MOVED WITHIN REACH, not a new feature described. The test
@@ -16,13 +16,29 @@ namespace Vpl.Core.Tests.Devices;
 /// It was reachable only with a device attached, so nothing could redden for it. These
 /// assertions exist because the question moved into the core, where they can be asked
 /// at a desk.
+///
+/// 🔴 THE SAME DEFECT HAS NOW ARRIVED THREE TIMES, EACH WITH THE NEXT FAULT, and that
+/// is the reason this file grows rather than being tidied. write-protect refuses writes
+/// the way write-error does, so a predicate reading "does this fault refuse" would judge
+/// it by refusals - and Windows turns a write to a read only disk away before any
+/// command leaves the machine, so that counter stays at zero however hard an application
+/// pushes. Measured 2026-09-06: twelve writes before arming and twelve after.
 /// </remarks>
 public sealed class FaultBehaviourTests
 {
+    /// <summary>Both refusing faults refuse, and the faults that do not, do not.</summary>
+    /// <remarks>
+    /// ⚠️ THIS TEST USED TO BE CALLED "only write-error refuses writes" AND THAT NAME
+    /// STOPPED BEING TRUE. write-protect refuses at the device as well: the mounted
+    /// volume is what normally turns a write away, but the socket is open to any process
+    /// on the machine, and an initiator ignoring the MODE SENSE answer must get nowhere
+    /// rather than through. The name is corrected rather than the assertion loosened.
+    /// </remarks>
     [Fact]
-    public void OnlyWriteErrorRefusesWrites()
+    public void TheTwoRefusingFaultsRefuseAndTheOthersDoNot()
     {
         Assert.True(FaultBehaviour.RefusesWrites(FaultKind.WriteError));
+        Assert.True(FaultBehaviour.RefusesWrites(FaultKind.WriteProtect));
         Assert.False(FaultBehaviour.RefusesWrites(FaultKind.SilentCorruption));
         Assert.False(FaultBehaviour.RefusesWrites(FaultKind.None));
     }
@@ -32,7 +48,26 @@ public sealed class FaultBehaviourTests
     {
         Assert.True(FaultBehaviour.AltersContentOnRead(FaultKind.SilentCorruption));
         Assert.False(FaultBehaviour.AltersContentOnRead(FaultKind.WriteError));
+        Assert.False(FaultBehaviour.AltersContentOnRead(FaultKind.WriteProtect));
         Assert.False(FaultBehaviour.AltersContentOnRead(FaultKind.None));
+    }
+
+    /// <summary>Only write-protect makes the medium answer that it is read only.</summary>
+    /// <remarks>
+    /// 🔴 SEPARATE FROM REFUSING, BECAUSE MEASUREMENT SAYS THEY ARE SEPARATE. The bit in
+    /// the MODE SENSE answer stops nothing on its own - twenty one writes reached the
+    /// medium across two runs while it was set - and the disk attribute that does stop
+    /// them is not a SCSI answer at all. A version of this predicate that agreed with
+    /// RefusesWrites would put write-error on a device claiming to be write protected,
+    /// which is a device lying about itself.
+    /// </remarks>
+    [Fact]
+    public void OnlyWriteProtectReportsTheMediumProtected()
+    {
+        Assert.True(FaultBehaviour.ReportsMediumProtected(FaultKind.WriteProtect));
+        Assert.False(FaultBehaviour.ReportsMediumProtected(FaultKind.WriteError));
+        Assert.False(FaultBehaviour.ReportsMediumProtected(FaultKind.SilentCorruption));
+        Assert.False(FaultBehaviour.ReportsMediumProtected(FaultKind.None));
     }
 
     /// <summary>
@@ -50,7 +85,7 @@ public sealed class FaultBehaviourTests
         Assert.False(FaultBehaviour.RefusesWrites(FaultKind.SilentCorruption));
     }
 
-    /// <summary>No fault does both, and a device with none does neither.</summary>
+    /// <summary>No fault refuses and alters at once, and a device with none does neither.</summary>
     /// <remarks>
     /// Pins the shape rather than the two answers above. A predicate widened to "any
     /// fault at all" passes both of the first two tests for write-error and fails here
@@ -60,6 +95,7 @@ public sealed class FaultBehaviourTests
     [InlineData(FaultKind.None)]
     [InlineData(FaultKind.WriteError)]
     [InlineData(FaultKind.SilentCorruption)]
+    [InlineData(FaultKind.WriteProtect)]
     public void NoFaultBothRefusesWritesAndAltersContent(FaultKind fault)
     {
         Assert.False(
@@ -72,49 +108,105 @@ public sealed class FaultBehaviourTests
     {
         Assert.False(FaultBehaviour.RefusesWrites(FaultKind.None));
         Assert.False(FaultBehaviour.AltersContentOnRead(FaultKind.None));
+        Assert.False(FaultBehaviour.ReportsMediumProtected(FaultKind.None));
     }
 
     /// <summary>write-error is proven by operations refused and by nothing else.</summary>
     [Fact]
     public void WriteErrorIsProvenByRefusedOperations()
     {
-        Assert.True(FaultBehaviour.TookEffect(FaultKind.WriteError, 1, alteredBytes: 0));
-        Assert.False(FaultBehaviour.TookEffect(FaultKind.WriteError, 0, alteredBytes: 0));
+        Assert.True(FaultBehaviour.TookEffect(
+            FaultKind.WriteError, 1, alteredBytes: 0, mediumReportedProtected: false));
+
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.WriteError, 0, alteredBytes: 0, mediumReportedProtected: false));
     }
 
     /// <summary>silent-corruption is proven by bytes altered and by nothing else.</summary>
     [Fact]
     public void SilentCorruptionIsProvenByAlteredBytes()
     {
-        Assert.True(FaultBehaviour.TookEffect(FaultKind.SilentCorruption, 0, alteredBytes: 512));
-        Assert.False(FaultBehaviour.TookEffect(FaultKind.SilentCorruption, 0, alteredBytes: 0));
+        Assert.True(FaultBehaviour.TookEffect(
+            FaultKind.SilentCorruption, 0, alteredBytes: 512, mediumReportedProtected: false));
+
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.SilentCorruption, 0, alteredBytes: 0, mediumReportedProtected: false));
+    }
+
+    /// <summary>write-protect is proven by the medium being held read only.</summary>
+    /// <remarks>
+    /// Its shape in the catalogue is a PERIOD rather than an event, so it is in effect by
+    /// being true rather than by somebody bumping into it. The report carries
+    /// servedOperations beside this flag, which is how a reader tells "protected and
+    /// nobody wrote" apart from "protected and a write was turned away".
+    /// </remarks>
+    [Fact]
+    public void WriteProtectIsProvenByTheMediumBeingProtected()
+    {
+        Assert.True(FaultBehaviour.TookEffect(
+            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: true));
+
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: false));
     }
 
     /// <summary>
-    /// 🔴 EACH FAULT IS JUDGED BY ITS OWN EVIDENCE AND NEVER BY THE OTHER'S.
+    /// 🔴 THE THIRD ARRIVAL OF THE DEFECT THIS TYPE EXISTS FOR, PINNED ON ITS OWN.
     /// </summary>
     /// <remarks>
-    /// This is the pair that makes the two tests above mean something, and it is the
-    /// exact defect this whole type was created for, one level up. A run asking only
-    /// "did anything get refused" would report the most thorough corruption imaginable
-    /// as a fault that never fired, because silent-corruption refuses nothing by
-    /// definition - and a run asking only "were bytes altered" would call write-error
-    /// dead while the application was being refused on every write.
+    /// write-protect refuses writes at the device, so the obvious branch judges it by
+    /// refusals - and that branch is wrong for a measured reason rather than a
+    /// theoretical one. Windows turns a write to a read only disk away before the
+    /// command is sent, so the target's counter never moves: measured 2026-09-06,
+    /// twelve writes before arming and twelve after, on both the file system route and
+    /// the raw device route.
     ///
-    /// Both directions are asserted with the OTHER fault's evidence set high, so a
-    /// predicate that had quietly collapsed into "either counter is non zero" fails
-    /// here while passing everything above.
+    /// The assertion is deliberately extreme. A hundred refusals with the medium NOT
+    /// held protected must still read as a fault that did not take effect, because the
+    /// half that bites is the disk attribute and refusals say nothing about it.
+    /// </remarks>
+    [Fact]
+    public void WriteProtectIsNotProvenByRefusedOperations()
+    {
+        Assert.False(
+            FaultBehaviour.TookEffect(
+                FaultKind.WriteProtect, 100, alteredBytes: 0, mediumReportedProtected: false),
+            "write-protect was called proven by refusals, and the counter it would read "
+            + "stays at zero in every measured run because Windows refuses first.");
+    }
+
+    /// <summary>
+    /// 🔴 EACH FAULT IS JUDGED BY ITS OWN EVIDENCE AND NEVER BY ANOTHER'S.
+    /// </summary>
+    /// <remarks>
+    /// This is the set that makes the tests above mean something, and it is the exact
+    /// defect this whole type was created for, one level up. A run asking only "did
+    /// anything get refused" would report the most thorough corruption imaginable as a
+    /// fault that never fired, because silent-corruption refuses nothing by definition -
+    /// and a run asking only "were bytes altered" would call write-error dead while the
+    /// application was being refused on every write.
+    ///
+    /// Every direction is asserted with the OTHER faults' evidence set high, so a
+    /// predicate that had quietly collapsed into "any of these is non zero" fails here
+    /// while passing everything above.
     /// </remarks>
     [Fact]
     public void TheOtherFaultsEvidenceNeverCountsForThisOne()
     {
         Assert.False(
-            FaultBehaviour.TookEffect(FaultKind.WriteError, 0, alteredBytes: 4096),
-            "write-error was called proven by altered bytes, which it never produces.");
+            FaultBehaviour.TookEffect(
+                FaultKind.WriteError, 0, alteredBytes: 4096, mediumReportedProtected: true),
+            "write-error was called proven by evidence it never produces.");
 
         Assert.False(
-            FaultBehaviour.TookEffect(FaultKind.SilentCorruption, 7, alteredBytes: 0),
-            "silent-corruption was called proven by refusals, which it never produces.");
+            FaultBehaviour.TookEffect(
+                FaultKind.SilentCorruption, 7, alteredBytes: 0, mediumReportedProtected: true),
+            "silent-corruption was called proven by evidence it never produces.");
+
+        Assert.False(
+            FaultBehaviour.TookEffect(
+                FaultKind.WriteProtect, 7, alteredBytes: 4096, mediumReportedProtected: false),
+            "write-protect was called proven by evidence it never produces.");
     }
 
     /// <summary>A fault that was never armed took no effect, whatever the counters say.</summary>
@@ -124,5 +216,23 @@ public sealed class FaultBehaviourTests
     /// </remarks>
     [Fact]
     public void AFaultThisVersionCannotCarryTookNoEffect() =>
-        Assert.False(FaultBehaviour.TookEffect(FaultKind.None, 9, alteredBytes: 9));
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.None, 9, alteredBytes: 9, mediumReportedProtected: true));
+
+    /// <summary>The code a protected medium delivers is the measured one.</summary>
+    /// <remarks>
+    /// 🔴 PINNED BECAUSE IT IS THE WHOLE REASON write-protect EXISTS BESIDE write-error.
+    /// Sense data sent per write collapses into ERROR_IO_DEVICE 1117 whatever it says -
+    /// measured on four variants - so if this fault delivered the same code the two
+    /// would be indistinguishable at the application and one of them would be pointless.
+    /// Measured 2026-09-06 on both write routes: ERROR_WRITE_PROTECT 19.
+    /// </remarks>
+    [Fact]
+    public void AProtectedMediumDeliversTheCodeThatDescribesIt() =>
+        Assert.True(
+            FaultBehaviour.MediumProtectedErrorCode == 19,
+            "ERROR_WRITE_PROTECT is 19, and it was measured rather than looked up. The "
+            + "value here is "
+            + FaultBehaviour.MediumProtectedErrorCode
+            + ", which no longer matches what the system delivers.");
 }

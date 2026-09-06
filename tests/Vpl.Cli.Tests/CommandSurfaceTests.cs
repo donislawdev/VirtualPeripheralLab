@@ -686,24 +686,42 @@ public sealed class TimelineRefusalSurfaceTests
             + string.Join("\n", stepOne));
     }
 
+    /// <summary>
+    /// A fault this version cannot inject is named back in the scenario's own spelling.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ THIS TEST NAMED TWO FAULTS UNTIL 2026-09-06 AND NOW NAMES ONE, because
+    /// write-protect became injectable and moved to the assertion below. The property
+    /// under test did not change: what a person reads back has to be the string they
+    /// typed, so that a real typo is findable and a correct name is not doubted.
+    ///
+    /// latency is what remains, and it is deliberately not replaced with a made up name.
+    /// The signature scenario is the fixture, so this assertion keeps pointing at the
+    /// real gap rather than at an invented one.
+    /// </remarks>
     [Fact]
     public void TheFaultNameIsQuotedAsTheScenarioSpelledIt()
     {
         CommandResult result = CommandRunner.Run("run", LibraryScenario);
 
         Assert.Contains("'latency'", result.StandardError, StringComparison.Ordinal);
-        Assert.Contains("'write-protect'", result.StandardError, StringComparison.Ordinal);
     }
 
     [Fact]
     public void TheFaultThisVersionKnowsIsNotReportedAsUnknown()
     {
-        // write-error IS injectable. Its step is refused for the modifier and the
-        // trigger, and saying otherwise would send somebody hunting a typo in a name
-        // that is perfectly correct.
+        // write-error and write-protect ARE injectable. Their steps are refused for the
+        // modifier and the trigger, and saying otherwise would send somebody hunting a
+        // typo in a name that is perfectly correct.
+        //
+        // 🔴 BOTH ARE LISTED RATHER THAN ONE, and the second was added on the day
+        // write-protect became injectable. A fault crossing from "cannot inject" to "can"
+        // has to be added HERE in the same edit it is removed from the assertion above,
+        // otherwise nothing notices when a later change quietly pushes it back.
         CommandResult result = CommandRunner.Run("run", LibraryScenario);
 
         Assert.DoesNotContain("inject 'write-error'", result.StandardError, StringComparison.Ordinal);
+        Assert.DoesNotContain("inject 'write-protect'", result.StandardError, StringComparison.Ordinal);
     }
 
     [Fact]

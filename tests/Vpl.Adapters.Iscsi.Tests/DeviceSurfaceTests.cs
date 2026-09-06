@@ -330,4 +330,107 @@ public sealed class DeviceSurfaceTests
 
         Assert.Throws<InvalidOperationException>(target.AttachIdentity);
     }
+
+    /// <summary>MODE SENSE(6) as Windows sends it, asking for all pages.</summary>
+    private static byte[] ModeSenseSix() => [0x1A, 0x00, 0x3F, 0x00, 0xFF, 0x00];
+
+    /// <summary>The device specific parameter byte of a six byte mode header.</summary>
+    private const int WriteProtectByte = 2;
+
+    private const byte WriteProtectBit = 0x80;
+
+    /// <summary>A protected medium says so when asked, and only then.</summary>
+    /// <remarks>
+    /// 🔴 THE NEGATIVE ARMS ARE THE POINT. A device answering that it is write protected
+    /// while carrying write-error, or while carrying nothing at all, is a device lying
+    /// about itself - and Windows believes that answer, so Get-Disk would report a read
+    /// only medium on a run that never asked for one.
+    ///
+    /// Measured against a real initiator on 2026-09-06: the six byte form is the one
+    /// Windows sends, the library answers it with 24, 32 and 44 byte replies, and the
+    /// byte carrying this flag came back as 0x10 before the change and 0x90 after.
+    /// </remarks>
+    [Theory]
+    [InlineData(FaultKind.WriteProtect, true)]
+    [InlineData(FaultKind.WriteError, false)]
+    [InlineData(FaultKind.None, false)]
+    public void OnlyAProtectedMediumAnswersThatItIsProtected(FaultKind fault, bool expected)
+    {
+        VplScsiTarget target = NewTarget();
+        target.Arm(fault);
+
+        target.ExecuteCommand(ModeSenseSix(), new LUNStructure(0), [], out byte[] response);
+
+        Assert.True(
+            response.Length > WriteProtectByte,
+            "The mode header came back too short to carry the flag at all, so this test "
+            + "would pass for the wrong reason. Length was " + response.Length + ".");
+
+        bool answered = (response[WriteProtectByte] & WriteProtectBit) != 0;
+
+        Assert.True(
+            answered == expected,
+            $"With {fault} armed the medium answered protected={answered}, expected "
+            + $"{expected}. Header byte was 0x{response[WriteProtectByte]:X2}.");
+    }
+
+    /// <summary>
+    /// 🔴 THE TWO REFUSING FAULTS DO NOT SAY THE SAME THING ABOUT THEMSELVES.
+    /// </summary>
+    /// <remarks>
+    /// Both turn a write away, and both were measured to reach an application through a
+    /// file system as ERROR_IO_DEVICE 1117 - the storage stack collapses sense data.
+    /// They are still told apart here, because the sense data is what the device says
+    /// about itself and a protected medium reporting a medium error would be describing
+    /// a fault it does not have to anything that reads the bytes rather than the code.
+    ///
+    /// The assertion compares the two answers rather than pinning either one's bytes. A
+    /// fixture spelling out a sense block would be a copy of the library's own layout,
+    /// and it would pass while both faults sent the same wrong thing.
+    /// </remarks>
+    [Fact]
+    public void TheTwoRefusingFaultsSendDifferentSenseData()
+    {
+        byte[] write = [0x2A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00];
+
+        VplScsiTarget onError = NewTarget();
+        onError.Arm(FaultKind.WriteError);
+        SCSIStatusCodeName errorStatus =
+            onError.ExecuteCommand(write, new LUNStructure(0), new byte[SectorBytes], out byte[] errorSense);
+
+        VplScsiTarget onProtect = NewTarget();
+        onProtect.Arm(FaultKind.WriteProtect);
+        SCSIStatusCodeName protectStatus =
+            onProtect.ExecuteCommand(write, new LUNStructure(0), new byte[SectorBytes], out byte[] protectSense);
+
+        Assert.Equal(SCSIStatusCodeName.CheckCondition, errorStatus);
+        Assert.Equal(SCSIStatusCodeName.CheckCondition, protectStatus);
+
+        Assert.True(
+            !errorSense.SequenceEqual(protectSense),
+            "write-error and write-protect returned identical sense data, so the device "
+            + "describes itself the same way whichever fault it carries.");
+    }
+
+    /// <summary>Both refusing faults refuse, and a device carrying neither does not.</summary>
+    /// <remarks>
+    /// The positive half of the pair above. Without it, sense data that differed while
+    /// neither fault actually refused anything would still pass.
+    /// </remarks>
+    [Theory]
+    [InlineData(FaultKind.WriteProtect, SCSIStatusCodeName.CheckCondition)]
+    [InlineData(FaultKind.WriteError, SCSIStatusCodeName.CheckCondition)]
+    [InlineData(FaultKind.SilentCorruption, SCSIStatusCodeName.Good)]
+    public void OnlyTheRefusingFaultsTurnAWriteAway(FaultKind fault, SCSIStatusCodeName expected)
+    {
+        byte[] write = [0x2A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00];
+
+        VplScsiTarget target = NewTarget();
+        target.Arm(fault);
+
+        SCSIStatusCodeName status =
+            target.ExecuteCommand(write, new LUNStructure(0), new byte[SectorBytes], out _);
+
+        Assert.Equal(expected, status);
+    }
 }

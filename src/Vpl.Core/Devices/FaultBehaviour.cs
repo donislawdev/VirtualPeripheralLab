@@ -29,7 +29,43 @@ public static class FaultBehaviour
     /// as the device going away - one that stopped answering identity queries would be
     /// abrupt-disconnect wearing the wrong name.
     /// </remarks>
-    public static bool RefusesWrites(FaultKind fault) => fault == FaultKind.WriteError;
+    public static bool RefusesWrites(FaultKind fault) =>
+        fault is FaultKind.WriteError or FaultKind.WriteProtect;
+
+    /// <summary>Whether this fault makes the medium report itself as read only.</summary>
+    /// <remarks>
+    /// 🔴 SEPARATE FROM REFUSING, because measurement says they are separate things.
+    /// The write protect bit in a MODE SENSE answer is the medium ANSWERING a question:
+    /// Get-Disk agrees with it and a volume mounted afterwards comes up read only, but
+    /// it stops nothing on its own - twenty one writes reached the medium across two
+    /// runs while it was set, including after a UNIT ATTENTION and a forced rescan.
+    ///
+    /// So the fault needs both halves and they do different jobs. This one makes the
+    /// device tell the truth about itself, which is what the catalogue means by a
+    /// medium switched read only by its controller. Refusing, above, is what makes an
+    /// initiator that ignores the answer get nowhere - and the socket is open to any
+    /// process on the machine, so somebody ignoring it is a real case rather than a
+    /// hypothetical one.
+    ///
+    /// ⚠️ NEITHER HALF REACHES AN ALREADY MOUNTED VOLUME. That is the disk's read only
+    /// attribute, which the executor sets in the same breath, and it is the half that
+    /// actually delivers ERROR_WRITE_PROTECT to an application. Catalogue section 3f.
+    /// </remarks>
+    public static bool ReportsMediumProtected(FaultKind fault) => fault == FaultKind.WriteProtect;
+
+    /// <summary>The code the system delivers when a write meets a protected medium.</summary>
+    /// <remarks>
+    /// ERROR_WRITE_PROTECT. Named here rather than written as a bare 19 at the
+    /// comparison, because a number in a condition is something nobody can check
+    /// against the documentation without leaving the file.
+    ///
+    /// Measured on 2026-09-06 on both routes a write can take: through the file system
+    /// and raw to the device. It is deliberately NOT the code the other refusing fault
+    /// delivers - sense data sent per write collapses into ERROR_IO_DEVICE 1117
+    /// whatever it says, measured on four variants, and telling those two faults apart
+    /// at the application is the whole reason this one exists as well.
+    /// </remarks>
+    public const int MediumProtectedErrorCode = 19;
 
     /// <summary>Whether this fault returns bytes other than the ones stored.</summary>
     /// <remarks>
@@ -62,18 +98,44 @@ public static class FaultBehaviour
     /// <param name="fault">The fault that was armed.</param>
     /// <param name="refusedOperations">Operations the device refused because of it.</param>
     /// <param name="alteredBytes">Bytes it changed in what the device returned.</param>
-    public static bool TookEffect(FaultKind fault, long refusedOperations, long alteredBytes)
-    {
-        if (RefusesWrites(fault))
+    /// <param name="mediumReportedProtected">
+    /// Whether the system confirmed, when asked back, that the medium is read only.
+    /// </param>
+    public static bool TookEffect(
+        FaultKind fault,
+        long refusedOperations,
+        long alteredBytes,
+        bool mediumReportedProtected) => fault switch
         {
-            return refusedOperations > 0;
-        }
+            FaultKind.WriteError => refusedOperations > 0,
+            FaultKind.SilentCorruption => alteredBytes > 0,
 
-        if (AltersContentOnRead(fault))
-        {
-            return alteredBytes > 0;
-        }
+            // 🔴 NOT refusedOperations, AND THAT IS THE THIRD TIME THIS TYPE HAS HAD TO
+            // SAY SO. Windows refuses a write to a read only disk before the command is
+            // ever sent, so the target's counter stays at zero however hard an
+            // application pushes - measured, twelve writes before arming and twelve
+            // after. A branch asking about refusals here would report the most
+            // thoroughly protected medium as a fault that never fired.
+            //
+            // ⚠️ THE HONEST WEAKNESS, WRITTEN DOWN RATHER THAN GLOSSED OVER. The other
+            // two faults are proven by somebody BUMPING INTO them; this one is proven by
+            // the medium BEING protected. Its shape in the catalogue is a period rather
+            // than an event, so being true for the whole run is what it means for it to
+            // be in effect - but it does follow that a run where the application never
+            // wrote still says the fault took effect. The report carries
+            // servedOperations beside this, which is how a reader tells those apart, and
+            // the verdict rules judge the application rather than this flag.
+            //
+            // The variant rejected: requiring a refused write here as well. It would
+            // make the flag stronger and make it unreachable in the launch path, where
+            // the tool performs no writes of its own - a fault that can never report
+            // taking effect is worse than one that reports a state.
+            FaultKind.WriteProtect => mediumReportedProtected,
 
-        return false;
-    }
+            // A fault this version cannot carry answers false rather than throwing, and
+            // so does one added to the enum without a branch here. False means nothing
+            // took effect, which is the under claiming direction and the safe one -
+            // arming refuses an unknown fault long before this is reached.
+            _ => false,
+        };
 }

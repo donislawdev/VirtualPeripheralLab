@@ -1,0 +1,54 @@
+# A medium that reports itself write protected, from the moment it appears.
+#
+# This scenario exists to PROVE THE MECHANISM rather than to test an application. It
+# asks for one fault, with the one trigger this version understands, and nothing else -
+# so a run that fails says something about the tool instead of about a feature that has
+# not arrived yet.
+#
+# WHY THIS IS NOT write-error UNDER ANOTHER NAME, since both refuse a write. The two
+# were measured to deliver different codes to the application, and that difference is
+# the whole reason for having both. Sense data sent per write collapses into
+# ERROR_IO_DEVICE 1117 whatever it says - four variants measured, all the same. A
+# protected medium is refused earlier, by Windows, and the application gets
+# ERROR_WRITE_PROTECT 19: the code that actually describes what happened to it. An
+# application branching on one and not the other takes a different path for each, which
+# is exactly the difference a QA team is looking for.
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   NO fileSystem. A formatted device is a mounted volume, and Windows refuses a raw
+#   write into the space a volume covers - measured. The proving write would then fail
+#   for a reason that has nothing to do with the injected fault, and the evidence would
+#   be worthless. Leaving it unformatted keeps the end of the device writable, so the
+#   same write can be made twice: once before the fault and once after.
+#
+#   start: true. Every other trigger needs something watching the device - bytes
+#   written, a file closed, a process exiting - and none of that exists. A scenario
+#   asking for one would be refused, by design.
+#
+#   removable: true. This fault is what an SD card's lock switch does, so a scenario
+#   proving it on a fixed disk would be proving it somewhere the fault does not come
+#   from. The chosen mechanism is the only measured one that delivers a removable
+#   medium at all.
+#
+# WHAT THIS SCENARIO CANNOT SHOW, said rather than left to be discovered. A medium
+# protected before it is mounted comes up as a read only volume, and one protected
+# after it is mounted does not - the volume decided when it mounted and never asks
+# again. Both were measured. This run arms the fault after the device is up, which is
+# the harder of the two, and the tool sets the disk's read only attribute so that the
+# refusal is real either way. Catalogue section 3f carries the table.
+
+schemaVersion: 1
+
+meta:
+  name: write-protect-at-start
+  description: proves a protected medium refuses a write, nothing more
+
+device:
+  sizeBytes: 16777216
+  sectorSize: 512
+  removable: true
+
+timeline:
+  - on: { start: true }
+    apply: write-protect

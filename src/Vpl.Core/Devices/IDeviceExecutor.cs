@@ -119,6 +119,26 @@ public interface IDeviceExecutor
     /// </remarks>
     long AlteredBytes { get; }
 
+    /// <summary>
+    /// Whether the system, asked back, says the medium this run holds is read only.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE EVIDENCE FOR THE ONE FAULT THAT REFUSES NOTHING AND ALTERS NOTHING. A
+    /// write meeting a protected medium is turned away by Windows before any command
+    /// leaves the machine, so neither counter above moves however hard an application
+    /// pushes - measured, twelve writes before arming and twelve after.
+    ///
+    /// 🔴 READ BACK, NEVER REMEMBERED. Arming sets an attribute and gets a return code,
+    /// and a report resting on that would be describing the tool's own intention - the
+    /// exact shape of defect this project already paid for once, where a release said
+    /// it had succeeded without asking. This asks the system what it now believes,
+    /// which is a different question from what we told it.
+    ///
+    /// False when nothing was armed, and false is the honest answer there: an ordinary
+    /// medium is not protected. An executor holding no device answers false too.
+    /// </remarks>
+    bool MediumReportedProtected { get; }
+
     /// <summary>Tears down a device this run created.</summary>
     /// <remarks>
     /// GUARDED, and the reason is not symmetry with writing. Releasing a target we did

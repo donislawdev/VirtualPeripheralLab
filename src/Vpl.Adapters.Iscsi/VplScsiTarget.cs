@@ -225,12 +225,56 @@ internal sealed class VplScsiTarget : SCSITarget
         {
             Interlocked.Increment(ref _refusedOperations);
 
-            // MEDIUM ERROR / WRITE FAULT. Measured to reach the application as
-            // ERROR_IO_DEVICE 1117 - the storage stack collapses sense data into one
-            // code, which is why the scenario format no longer offers to choose it
-            // (ADR-12). The tool reports the code that ARRIVED instead.
-            response = SenseDataParameter.GetMediumErrorWriteFaultSenseData().GetBytes();
+            // 🔴 THE SENSE DATA NAMES THE FAULT, and until write-protect arrived there
+            // was only one thing it could say. Both codes were measured to reach an
+            // application through a file system as ERROR_IO_DEVICE 1117 - the storage
+            // stack collapses sense data into one code, which is why the scenario format
+            // no longer offers to choose it (ADR-12), and the tool reports the code that
+            // ARRIVED instead. They are still told apart here, because the sense data is
+            // what the device says about itself and a protected medium claiming a medium
+            // error would be lying to anything that reads it.
+            //
+            // ⚠️ FOR write-protect THIS BRANCH IS THE BACKSTOP, NOT THE MECHANISM.
+            // Windows turns a write to a read only disk away before it reaches us, so in
+            // an ordinary run this never fires for it - measured, the counter did not
+            // move under either write route. It fires for an initiator that ignores the
+            // MODE SENSE answer, and the socket is open to any process on the machine,
+            // so that is a real case rather than a hypothetical one.
+            response = FaultBehaviour.ReportsMediumProtected(_activeFault)
+                ? SenseDataParameter.GetDataProtectSenseData().GetBytes()
+                : SenseDataParameter.GetMediumErrorWriteFaultSenseData().GetBytes();
+
             return SCSIStatusCodeName.CheckCondition;
+        }
+
+        // 🔴 THE MEDIUM ANSWERING FOR ITSELF, which is a different job from refusing
+        // above. Measured on 2026-09-06: this bit alone stops nothing - twenty one
+        // writes reached the medium across two runs while it was set - but it is what
+        // makes Get-Disk report the medium read only and what makes a volume mounted
+        // afterwards come up read only. Without it the disk would say it is writable
+        // while the tool claims a write protected medium, which is a device lying about
+        // itself in the one product whose whole job is being honest about devices.
+        //
+        // The inner target composes the answer and one bit of it is overwritten, rather
+        // than the whole answer being built here. It carries the block descriptor and
+        // the mode pages Windows asked for, and rebuilding those to change a flag would
+        // be copying somebody else's work in order to edit it.
+        //
+        // ⚠️ MODE SENSE(6) IS THE ONE WINDOWS SENDS. The ten byte form is handled too
+        // because the command exists and an initiator may use it, not because it was
+        // observed - measured, only 0x1A arrived. Its header is longer, so the flag sits
+        // one byte further along.
+        if (FaultBehaviour.ReportsMediumProtected(_activeFault)
+            && ScsiAnswers.IsModeSense(operation))
+        {
+            SCSIStatusCodeName answered = _inner.ExecuteCommand(commandBytes, lun, data, out response);
+
+            if (answered == SCSIStatusCodeName.Good)
+            {
+                ScsiAnswers.MarkWriteProtected(response, operation);
+            }
+
+            return answered;
         }
 
         // Each branch below states the length IT needs rather than one check up front

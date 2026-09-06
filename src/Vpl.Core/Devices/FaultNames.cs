@@ -27,6 +27,9 @@ public static class FaultNames
     /// <summary>The catalogue name of the fault that returns bytes other than the stored ones.</summary>
     public const string SilentCorruption = "silent-corruption";
 
+    /// <summary>The catalogue name of the fault that makes the medium report itself read only.</summary>
+    public const string WriteProtect = "write-protect";
+
     /// <summary>Resolves a catalogue name to a fault this version can carry out.</summary>
     /// <returns><c>true</c> when the name is one this version knows how to inject.</returns>
     public static bool TryResolve(string? catalogueName, out FaultKind kind)
@@ -43,6 +46,12 @@ public static class FaultNames
         if (string.Equals(catalogueName, SilentCorruption, StringComparison.Ordinal))
         {
             kind = FaultKind.SilentCorruption;
+            return true;
+        }
+
+        if (string.Equals(catalogueName, WriteProtect, StringComparison.Ordinal))
+        {
+            kind = FaultKind.WriteProtect;
             return true;
         }
 
