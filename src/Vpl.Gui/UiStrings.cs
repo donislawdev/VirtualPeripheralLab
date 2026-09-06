@@ -239,6 +239,10 @@ public static class UiStrings
         [AdapterMessageKeys.InitiatorServiceLeftRunning] =
             "The iSCSI initiator service was started for this run and is left running. "
             + "Stopping it would disconnect other storage attached through it.",
+        [AdapterMessageKeys.MediumLeftProtected] =
+            "The read only attribute could not be taken back off this run's disk. Windows "
+            + "remembers it, so every device created afterwards will come up read only "
+            + "until it is cleared.",
         [AdapterMessageKeys.TargetEntryRemains] =
             "The target entry stays in the initiator's list until the iSCSI service restarts. "
             + "This tool will not restart a service other people share.",
@@ -397,6 +401,10 @@ public static class UiStrings
         [AdapterMessageKeys.InitiatorServiceLeftRunning] =
             "Usługa inicjatora iSCSI została uruchomiona na potrzeby tego przebiegu i zostaje "
             + "uruchomiona. Zatrzymanie odcięłoby inny magazyn podpięty przez nią.",
+        [AdapterMessageKeys.MediumLeftProtected] =
+            "Nie udało się zdjąć atrybutu tylko do odczytu z dysku tego przebiegu. Windows "
+            + "go pamięta, więc każde utworzone później urządzenie wstanie jako tylko do "
+            + "odczytu, dopóki atrybut nie zostanie wyczyszczony.",
         [AdapterMessageKeys.TargetEntryRemains] =
             "Wpis celu zostaje na liście inicjatora, dopóki usługa iSCSI się nie zrestartuje. "
             + "To narzędzie nie restartuje usługi współdzielonej z innymi.",

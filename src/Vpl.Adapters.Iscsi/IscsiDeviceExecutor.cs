@@ -759,6 +759,44 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             LoginAttempted: _loginAttempted,
             DeviceAppeared: _driveNumber >= 0);
 
+        var residue = new List<string>(3);
+
+        // 🔴 FIRST OF EVERYTHING, because it needs the disk in the state it is in and
+        // because leaving it undone is the one failure here that outlives the machine's
+        // next reboot. Windows remembers this attribute against a registry key built from
+        // the vendor and product strings, which are constants, so a disk left read only
+        // hands that state to EVERY device this product creates afterwards. Measured as
+        // the cause of OBS-49.
+        //
+        // 🔴 DISARMING COMES FIRST, and it is not tidiness. A device on its way out must
+        // stop claiming a fault: while write-protect is armed the target still sets the
+        // write protect bit in its MODE SENSE answer, so the medium keeps telling Windows
+        // it is protected no matter what this run does to the disk's own attribute.
+        // Arm(None) is the port's own contract - a second fault replaces the first - used
+        // for its identity rather than for a new mechanism.
+        //
+        // 🔴 THE RESIDUE IS KEYED ON THE CLEARING CALL, NOT ON READING THE DISK BACK, and
+        // that is the opposite of what the arming path does. The reason is measured, on
+        // 2026-09-06, and the first version of this code got it wrong. Get-Disk's
+        // IsReadOnly answers "is this disk read only", which is the attribute OR the
+        // medium's own claim - two different things the glossary already separates. Two
+        // arms of the same build: a write-protect run reported THREE residues while the
+        // registry attribute had in fact gone back to zero, and a write-error run on the
+        // same code reported two. The read back was measuring the medium and blaming the
+        // attribute, so the tool sent a person to edit their registry for nothing.
+        //
+        // A false alarm here is not a harmless surplus. This sentence tells somebody
+        // their machine is broken for every future run.
+        if (owed.ClearsTheReadOnlyAttribute)
+        {
+            _target?.Arm(FaultKind.None);
+
+            if (!WindowsStorage.SetDiskReadOnly(_driveNumber, false))
+            {
+                residue.Add(AdapterMessageKeys.MediumLeftProtected);
+            }
+        }
+
         if (owed.LooksForAVolume && WindowsStorage.FindVolumePath(_driveNumber) is { } mounted)
         {
             WindowsStorage.DismountVolume(mounted);
@@ -787,7 +825,12 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         _portalAdded = false;
         _loginAttempted = false;
 
-        return [.. owed.Residue];
+        // The attribute we could not take off is listed FIRST, ahead of the two leftovers
+        // this tool has always been unable to clean. Those two are expected and bounded -
+        // they go away when the initiator service restarts. This one does not go away at
+        // all, and it breaks the next run rather than this one.
+        residue.AddRange(owed.Residue);
+        return residue;
     }
 
     public void Dispose()
@@ -960,6 +1003,16 @@ public static class AdapterMessageKeys
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";
     public const string InitiatorServiceLeftRunning = "device.initiatorServiceLeftRunning";
+
+    /// <summary>The disk stayed read only, which breaks every device created afterwards.</summary>
+    /// <remarks>
+    /// 🔴 THE ONLY RESIDUE HERE THAT OUTLIVES THE MACHINE'S NEXT REBOOT. The other two
+    /// go away when the initiator service restarts. This one is remembered by Windows
+    /// against a registry key built from the vendor and product strings, which are
+    /// constants, so it is handed to every device this product creates from then on.
+    /// Measured as the cause of OBS-49.
+    /// </remarks>
+    public const string MediumLeftProtected = "device.mediumLeftProtected";
 
     /// <summary>The scenario asked for a fault this version cannot inject.</summary>
     /// <remarks>

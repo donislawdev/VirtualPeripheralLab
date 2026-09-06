@@ -75,12 +75,57 @@ public sealed class DeviceTeardownTests
     /// rather than around it, because a path that skips cleanup is a path that can be
     /// wrong about whether it needed it.
     /// </remarks>
+    /// <summary>
+    /// 🔴 A DEVICE THAT APPEARED OWES THE READ ONLY ATTRIBUTE BACK, WHETHER OR NOT THIS
+    /// RUN SET IT.
+    /// </summary>
+    /// <remarks>
+    /// This is the widening that repairs OBS-49 and it has to be asserted as a widening,
+    /// not as a detail. Windows remembers this attribute against a registry key built
+    /// from the vendor and product names, and those are constants - so one run that left
+    /// it set hands it to every device the product creates afterwards. Measured on the
+    /// test machine: one key at Attributes=2 while seven other disk instances sat at 0,
+    /// and every later run failed its clearing write with ERROR_WRITE_PROTECT until that
+    /// value was set back to zero.
+    ///
+    /// 🔴 THE FAULT FLAG IS DELIBERATELY NOT PART OF THE QUESTION. A run that inherited
+    /// the attribute never armed anything, so a teardown asking "did I arm write-protect"
+    /// would clean only after the one run that did not need it and never after the ones
+    /// that did. The poisoning would be permanent by construction.
+    /// </remarks>
+    [Fact]
+    public void ADeviceThatAppearedOwesTheReadOnlyAttributeBackEvenWithNoFaultArmed()
+    {
+        var owed = new DeviceTeardown(
+            ServiceStarted: true, PortalAdded: true, LoginAttempted: true, DeviceAppeared: true);
+
+        Assert.True(
+            owed.ClearsTheReadOnlyAttribute,
+            "A run whose device appeared does not owe the read only attribute back. It may "
+            + "have inherited the attribute rather than set it, and a teardown that cleans "
+            + "only after itself leaves the machine poisoned for every later run.");
+    }
+
+    /// <summary>
+    /// 🔴 THE NEGATIVE CONTROL. No disk means no attribute to take off, and asking the
+    /// machine anyway would be reaching for a drive number this run never had.
+    /// </summary>
+    [Fact]
+    public void ARunWhoseDeviceNeverAppearedOwesNoAttributeBack()
+    {
+        var owed = new DeviceTeardown(
+            ServiceStarted: true, PortalAdded: true, LoginAttempted: true, DeviceAppeared: false);
+
+        Assert.False(owed.ClearsTheReadOnlyAttribute);
+    }
+
     [Fact]
     public void ARunThatTouchedNothingOwesNothingAndAdmitsToNothing()
     {
         Assert.False(DeviceTeardown.Nothing.LogsOut);
         Assert.False(DeviceTeardown.Nothing.RemovesThePortal);
         Assert.False(DeviceTeardown.Nothing.LooksForAVolume);
+        Assert.False(DeviceTeardown.Nothing.ClearsTheReadOnlyAttribute);
 
         Assert.True(
             DeviceTeardown.Nothing.Residue.Count == 0,

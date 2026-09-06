@@ -55,6 +55,40 @@ public readonly record struct DeviceTeardown(
     /// </remarks>
     public bool LooksForAVolume => DeviceAppeared;
 
+    /// <summary>
+    /// Whether the disk's read only attribute has to be taken back off before release.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THIS EXISTS BECAUSE ITS ABSENCE POISONED THE MEASUREMENT MACHINE FOR A WEEK,
+    /// and the chain was measured end to end on 2026-09-06 as the cause of OBS-49.
+    /// Arming write-protect sets this attribute through MSFT_Disk.SetAttributes, nothing
+    /// ever took it off, and WINDOWS REMEMBERS IT - keyed by the device instance path,
+    /// which is built from the vendor and product strings. Those are compile time
+    /// constants, so every device this product will ever create lands on one registry
+    /// key and inherits whatever the last one left there. Measured:
+    /// Enum\SCSI\Disk&amp;Ven_VPL&amp;Prod_VirtualDevice\...\Partmgr carried Attributes=2
+    /// while all seven other disk instances on that machine carried 0.
+    ///
+    /// The effect was a run that passed once and then made every later run fail, whatever
+    /// its scenario and whatever the code version - because the state was on the machine
+    /// rather than in the tree. Proven by intervention: clearing that one value turned a
+    /// run that had failed five times into exit code 0 with the fault proven.
+    ///
+    /// 🔴 OWED WHENEVER THE DEVICE APPEARED, NOT ONLY WHEN THIS RUN ARMED THE FAULT, and
+    /// that is a deliberate widening of this type's own doctrine. Two reasons, both
+    /// measured rather than argued. The run cannot know from its own state whether its
+    /// disk came up read only, because it may have INHERITED the attribute from the
+    /// shared key - which is the same reason LooksForAVolume asks about a volume it did
+    /// not necessarily create. And a poisoning that only the poisoner clears is
+    /// self perpetuating: once the key is dirty, later runs never arm, so they would
+    /// never clean, and the machine would stay broken forever.
+    ///
+    /// This does not reach past what the run owns. The disk is a device this run created
+    /// and holds a claim on, so putting it back the way it was found is inside inviolable
+    /// rule 2 rather than an exception to it.
+    /// </remarks>
+    public bool ClearsTheReadOnlyAttribute => DeviceAppeared;
+
     /// <summary>Whether the initiator has to be told to log the session out.</summary>
     /// <remarks>
     /// 🔴 THIS IS THE ONE THE FAILURE PATHS USED TO SKIP, AND SKIPPING IT IS WHAT LEFT

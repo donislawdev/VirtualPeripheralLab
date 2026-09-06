@@ -576,6 +576,14 @@ internal static class Messages
             "The iSCSI initiator service was started for this run and is left running. Stopping "
             + "it again would disconnect any other storage attached through it on this machine, "
             + "so it is left alone and reported instead.",
+        [AdapterMessageKeys.MediumLeftProtected] =
+            "This run could not take the read only attribute back off its own disk, and that "
+            + "outlasts the run. Windows remembers the attribute against a key built from the "
+            + "device's vendor and product names, which never change, so EVERY device this tool "
+            + "creates from now on will come up read only and no fault will be provable on this "
+            + "machine. Clearing it needs the attribute set back to zero for the device instance "
+            + "under Enum\\SCSI in the registry, or a disk of ours attached and set writable "
+            + "again. Nothing else this run left behind has that reach.",
         [AdapterMessageKeys.TargetEntryRemains] =
             "The target entry stays in the initiator's list until the iSCSI service restarts. "
             + "Removing the portal does not remove it and this tool will not restart a service "
