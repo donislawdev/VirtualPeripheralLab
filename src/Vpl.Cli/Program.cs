@@ -427,11 +427,19 @@ internal static class Program
         // about, so this would answer false for a medium that was protected all run.
         bool mediumProtected = guarded.MediumReportedProtected;
 
+        // Read before the release for the same reason, and it is the counter the field
+        // above cannot do without. The glossary entry for mediumReportedProtected names
+        // this as the neighbour that separates its two cases, and until now that
+        // neighbour existed on the run report only - so on the one report where the
+        // protection is proven, the number telling a protected medium apart from an
+        // untouched one was missing.
+        long servedOperations = guarded.ServedOperations;
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
         WriteCreateReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
-            observed, layoutAdopted, proof, mediumProtected);
+            observed, layoutAdopted, proof, mediumProtected, servedOperations);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -440,7 +448,18 @@ internal static class Program
 
         if (!cleared.Succeeded)
         {
+            // The specific reason first, because it is the one that can name a guard
+            // refusal rather than an input output failure.
             Console.Error.WriteLine(Messages.Render(cleared.MessageKey ?? string.Empty));
+
+            // 🔴 THEN THE NUMBER, WHICH WAS MEASURED AND THROWN AWAY UNTIL 2026-09-06.
+            // WriteOutcome has carried the delivered code since it was written and the
+            // report printed layoutCleared: false and nothing else, so a run that failed
+            // here said THAT it failed and never WHY. Diagnosing OBS-49 cost six failed
+            // runs of two minutes each for want of this line.
+            Console.Error.WriteLine(Messages.Render(
+                Messages.LayoutClearFailed, cleared.DeliveredErrorCode));
+
             return (int)cleared.ExitCode;
         }
 
@@ -1135,7 +1154,19 @@ internal static class Program
         var ranges = DeviceLayout.RangesToClearAfterPartitioning(
             properties.SizeBytes!.Value, properties.WillCarryAFileSystem);
 
-        if (!provingWriteSucceeded || ranges.Count == 0)
+        // 🔴 TWO CAUSES, TWO SENTENCES, SPLIT 2026-09-06 BY OBS-49. Until then both arms
+        // printed one message that explained the second cause only. A run that stopped
+        // because the clearing write had failed was told its device has a file system -
+        // and the scenario written to prove faults deliberately has none, so the reader
+        // was sent to look at the one thing that was certainly not the problem. The
+        // sentence was true and it was about the wrong run.
+        if (!provingWriteSucceeded)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.FaultNeedsAProvenWritableRange));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        if (ranges.Count == 0)
         {
             Console.Error.WriteLine(Messages.Render(Messages.FaultCannotBeProvenHere));
             return FaultProof.AskedAndFailed(carriable.FaultName);
@@ -1213,7 +1244,11 @@ internal static class Program
                 properties.SizeBytes!.Value,
                 properties.SectorSize!.Value.LogicalBytes()) is not { } where)
         {
-            Console.Error.WriteLine(Messages.Render(Messages.FaultCannotBeProvenHere));
+            // 🔴 A THIRD CAUSE, AND IT WAS WEARING THE SAME SENTENCE AS THE OTHER TWO
+            // until 2026-09-06. This arm is reached by a device too small to hold one
+            // whole sector, which has nothing to do with a file system covering the
+            // medium - and that was the only cause the shared sentence named.
+            Console.Error.WriteLine(Messages.Render(Messages.FaultHasNoWholeSectorToAlter));
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
@@ -1314,7 +1349,13 @@ internal static class Program
         // FaultProof is read by the verdict engine, and widening a type the rules consume
         // in order to print one line would hand them a field nothing asks them to judge.
         // This is evidence the REPORT carries, so the report is what receives it.
-        bool mediumReportedProtected)
+        bool mediumReportedProtected,
+
+        // Passed for the same reason as the line above, and it travels WITH it on
+        // purpose: the two are only readable together. Protection with no operations
+        // served says the medium was never asked, and protection with operations served
+        // says it was asked and held.
+        long servedOperations)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -1323,6 +1364,24 @@ internal static class Program
         Console.Out.WriteLine($"  \"deviceId\": {Quoted(created.Device.Value)},");
         Console.Out.WriteLine($"  \"created\": {Lower(created.Succeeded)},");
         Console.Out.WriteLine($"  \"layoutCleared\": {Lower(cleared.Succeeded)},");
+
+        // 🔴 THE FIELD THAT TURNS THE LINE ABOVE FROM A VERDICT INTO A FINDING, added
+        // 2026-09-06 by OBS-49. The clearing write is what every proof on this path
+        // rests on, and until now its failure was reported as a bare false. The code was
+        // computed by the executor, carried on WriteOutcome, and dropped here.
+        //
+        // ⚠️ ZERO IS NOT "NO ERROR" ON A FAILED CLEAR, and the two cases are worth
+        // telling apart. A cleared layout reports zero because nothing was delivered. A
+        // clear that failed reports zero only when this tool's own guard refused the
+        // write before it reached the system, so the reason belongs to us rather than to
+        // Windows. Read it next to layoutCleared, never on its own.
+        //
+        // 🔴 NOT THE SAME FIELD AS faultDeliveredErrorCode five lines down, and the
+        // difference is the whole point of carrying both. That one is EVIDENCE: a
+        // non-zero there means the injected fault reached the device and the experiment
+        // worked. This one is the opposite polarity: a non-zero here means the
+        // experiment was never set up and the run proves nothing.
+        Console.Out.WriteLine($"  \"layoutClearErrorCode\": {cleared.DeliveredErrorCode},");
 
         // 🔴 THE LAYOUT AS THE SYSTEM SEES IT, never as it was planned. The plan already
         // has a home in the preview report, where nothing has been built yet and stating
@@ -1387,6 +1446,15 @@ internal static class Program
         // this line a reader has the zero and nothing to read it against.
         Console.Out.WriteLine(
             $"  \"mediumReportedProtected\": {Lower(mediumReportedProtected)},");
+
+        // 🔴 THE NEIGHBOUR THE LINE ABOVE CANNOT BE READ WITHOUT, and it was missing from
+        // THIS report while standing on the run report all along. The glossary entry for
+        // mediumReportedProtected names this field as the one separating its two cases -
+        // a medium held read only that nothing ever wrote to, and one that was written to
+        // and held - and the repairs for those two point in opposite directions. Placed
+        // beside it here in the same order as on the run path, so that one habit of
+        // reading serves both reports.
+        Console.Out.WriteLine($"  \"deviceServedOperations\": {servedOperations},");
 
         // The code the system ACTUALLY delivered. Asking for a specific one was removed
         // from the scenario format because the storage stack collapses sense data, but

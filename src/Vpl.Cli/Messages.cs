@@ -44,7 +44,23 @@ internal static class Messages
     public const string TimelineStepsRefused = "run.timelineStepsRefused";
 
     /// <summary>This device has no writable range to demonstrate the fault in.</summary>
+    /// <remarks>
+    /// 🔴 ONE CAUSE ONLY, SINCE 2026-09-06. This key used to be printed on three
+    /// different arms and described the third, so two of them handed the reader a true
+    /// sentence about a cause that was not theirs. OBS-49 measured what that costs: the
+    /// scenario that proves faults carries no file system, and this sentence sent the
+    /// diagnosis at one. Its two siblings below are the other two arms.
+    /// </remarks>
     public const string FaultCannotBeProvenHere = "device.faultCannotBeProvenHere";
+
+    /// <summary>The write the proof rests on did not succeed, so no address is known good.</summary>
+    public const string FaultNeedsAProvenWritableRange = "device.faultNeedsAProvenWritableRange";
+
+    /// <summary>The device is too small to hold one whole sector to corrupt.</summary>
+    public const string FaultHasNoWholeSectorToAlter = "device.faultHasNoWholeSectorToAlter";
+
+    /// <summary>The layout could not be cleared, with the code the system delivered.</summary>
+    public const string LayoutClearFailed = "device.layoutClearFailed";
 
     /// <summary>The fault was armed and the device accepted a write anyway.</summary>
     public const string FaultArmedButNotProvoked = "device.faultArmedButNotProvoked";
@@ -301,6 +317,24 @@ internal static class Messages
             "The fault was not injected: this device has no range that can be written "
             + "twice, so nothing here could show the fault taking effect. A device with "
             + "a file system has none - the volume covers it and raw writes are refused.",
+        [FaultNeedsAProvenWritableRange] =
+            "The fault was not injected: the write that had to succeed before it did "
+            + "not, so this run has no address it knows to be writable. Proving a fault "
+            + "means writing once, injecting, and writing again to the same place - "
+            + "without the first write, a refusal afterwards would prove nothing, "
+            + "because a device that never came up properly refuses writes too. Read "
+            + "layoutCleared and layoutClearErrorCode in the report: the reason this run "
+            + "stopped is there, and it is not the fault and not the medium.",
+        [FaultHasNoWholeSectorToAlter] =
+            "The fault was not injected: this device is smaller than one whole sector, "
+            + "so there is no sector to alter and no offset a report could name. This is "
+            + "a size that cannot carry the proof, not a fault that failed.",
+        [LayoutClearFailed] =
+            "The layout was not cleared, so nothing on this device could be written "
+            + "twice and no fault could be proven. The system delivered error code {0} "
+            + "for that write, and the report carries it as layoutClearErrorCode. A zero "
+            + "there means the write never reached the system at all, so the reason is "
+            + "this tool's own refusal named above rather than anything Windows said.",
         [FaultArmedButNotProvoked] =
             "The fault '{0}' was armed and the device accepted a write anyway. This run "
             + "proved nothing: the injection did not reach the medium.",
