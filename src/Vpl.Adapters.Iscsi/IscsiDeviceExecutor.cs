@@ -587,7 +587,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // target now answers MODE SENSE with the write protect bit, which makes the
         // medium say it is protected and makes any volume mounted afterwards come up
         // read only. It refuses nothing to a volume ALREADY mounted, and this run
-        // mounted one before it armed anything - measured on 2026-09-06, twenty one
+        // mounted one before it armed anything - measured on 2026-09-06, twenty nine
         // writes reached the medium across two runs with that bit set, surviving a UNIT
         // ATTENTION, a rescan, an offline and online cycle, and a drive letter removed
         // and re added. Catalogue section 3f.

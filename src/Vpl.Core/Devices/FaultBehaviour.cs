@@ -37,7 +37,7 @@ public static class FaultBehaviour
     /// 🔴 SEPARATE FROM REFUSING, because measurement says they are separate things.
     /// The write protect bit in a MODE SENSE answer is the medium ANSWERING a question:
     /// Get-Disk agrees with it and a volume mounted afterwards comes up read only, but
-    /// it stops nothing on its own - twenty one writes reached the medium across two
+    /// it stops nothing on its own - twenty nine writes reached the medium across two
     /// runs while it was set, including after a UNIT ATTENTION and a forced rescan.
     ///
     /// So the fault needs both halves and they do different jobs. This one makes the

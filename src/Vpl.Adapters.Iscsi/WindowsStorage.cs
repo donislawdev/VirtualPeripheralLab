@@ -912,7 +912,7 @@ internal static class WindowsStorage
     /// MODE SENSE answer makes the medium SAY it is protected, and Get-Disk believes
     /// it - but writes keep landing, because a mounted volume decided whether it was
     /// read only when it mounted and never asks again. Measured on 2026-09-06: twenty
-    /// one writes reached the medium across two runs with that bit set, surviving a
+    /// nine writes reached the medium across two runs with that bit set, surviving a
     /// UNIT ATTENTION, a forced rescan, an offline and online cycle, and a drive letter
     /// removed and re added. This attribute refuses on the first attempt.
     ///

@@ -57,7 +57,7 @@ public enum FaultKind
     /// rather than architectural. Setting the write protect bit in the MODE SENSE
     /// answer makes the medium SAY it is protected - Get-Disk agrees, and a volume
     /// mounted afterwards comes up read only. It refuses nothing on its own: measured
-    /// on 2026-09-06, fourteen writes reached the medium in one run and seven in
+    /// on 2026-09-06, fifteen writes reached the medium in one run and fourteen in
     /// another while that bit was set, including after a UNIT ATTENTION and a forced
     /// rescan. A run arms its fault AFTER the volume is mounted, so the bit alone
     /// would leave a report describing an injection that never bit.

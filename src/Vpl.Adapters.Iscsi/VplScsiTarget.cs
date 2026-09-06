@@ -248,7 +248,7 @@ internal sealed class VplScsiTarget : SCSITarget
         }
 
         // 🔴 THE MEDIUM ANSWERING FOR ITSELF, which is a different job from refusing
-        // above. Measured on 2026-09-06: this bit alone stops nothing - twenty one
+        // above. Measured on 2026-09-06: this bit alone stops nothing - twenty nine
         // writes reached the medium across two runs while it was set - but it is what
         // makes Get-Disk report the medium read only and what makes a volume mounted
         // afterwards come up read only. Without it the disk would say it is writable

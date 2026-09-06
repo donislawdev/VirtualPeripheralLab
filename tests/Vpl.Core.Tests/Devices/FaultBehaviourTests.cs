@@ -55,7 +55,7 @@ public sealed class FaultBehaviourTests
     /// <summary>Only write-protect makes the medium answer that it is read only.</summary>
     /// <remarks>
     /// 🔴 SEPARATE FROM REFUSING, BECAUSE MEASUREMENT SAYS THEY ARE SEPARATE. The bit in
-    /// the MODE SENSE answer stops nothing on its own - twenty one writes reached the
+    /// the MODE SENSE answer stops nothing on its own - twenty nine writes reached the
     /// medium across two runs while it was set - and the disk attribute that does stop
     /// them is not a SCSI answer at all. A version of this predicate that agreed with
     /// RefusesWrites would put write-error on a device claiming to be write protected,
