@@ -109,13 +109,28 @@ public sealed class CommandSurfaceTests
     [Fact]
     public void DevicePreview_NamesWhatTheScenarioLeftUnsaidInsteadOfInventingIt()
     {
-        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+        // 🔴 THE SCENARIO IS WRITTEN HERE, AND IT USED TO BE BORROWED FROM THE LIBRARY.
+        // Until 2026-09-07 this read the shipped preset, which stated no sectorSize -
+        // and that hole was a defect, not a fixture: the preset could not create a
+        // device at all, measured on the machine. A test needing an incomplete scenario
+        // has to write one, or it quietly argues for leaving the library incomplete.
+        string path = WriteTemporaryScenario(
+            "vpl-preview-unsaid.yaml",
+            ["schemaVersion: 1", "device:", "  sizeBytes: 67108864", "  fileSystem: exFAT", "  removable: true"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
 
-        // The library scenario states no sectorSize. The preview must say so rather
-        // than print a plausible number - the format contract does not make the field
-        // mandatory, so any default here would be invented contract.
-        Assert.Contains("\"sectorSize\": null", result.StandardOutput, StringComparison.Ordinal);
-        Assert.Contains("\"unspecified\": [\"sectorSize\"]", result.StandardOutput, StringComparison.Ordinal);
+            // The preview must say the field is unstated rather than print a plausible
+            // number - the format contract does not make it mandatory, so any default
+            // here would be invented contract.
+            Assert.Contains("\"sectorSize\": null", result.StandardOutput, StringComparison.Ordinal);
+            Assert.Contains("\"unspecified\": [\"sectorSize\"]", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

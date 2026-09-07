@@ -44,16 +44,45 @@ public sealed class DeviceScreenTests
     }
 
     [Fact]
-    public void TheLibraryScenarioProducesAPlanAndSaysCreationIsBlocked()
+    public void TheLibraryScenarioProducesAPlanAndSaysCreationIsReady()
     {
-        // The project's own scenario states no sectorSize, so it previews fine and
-        // cannot be created. That is the difference ADR-16 and ADR-20 hold apart, and
-        // this is the screen showing it before anything is attempted rather than after.
+        // 🔴 THIS TEST SAID "BLOCKED" UNTIL 2026-09-07, AND IT WAS ASSERTING A DEFECT.
+        // The shipped preset stated no sectorSize, so it could not create a device at
+        // all - measured on the machine, where `vpl run --launch-profile` ended with
+        // exit 4 and built nothing. The screen was reporting that faithfully and this
+        // test was holding it in place, defect and all, with the word in its own name.
+        //
+        // ⚠️ THE FIXTURE WAS THE MISTAKE, NOT THE ASSERTION. A test needing "a scenario
+        // that leaves something unsaid" borrowed a shipped file that happened to have a
+        // hole, which put a countdown on itself: the day the library was completed, the
+        // test either reddened or, worse, argued against completing it. The blocked path
+        // is now held by the test below, on a scenario this suite writes itself.
         DeviceScreenOutcome outcome = DeviceScreenModel.Read(LibraryScenario);
 
         Assert.True(outcome.HasPlan, $"The library scenario did not produce a plan: {outcome.StatusKey}");
-        Assert.Equal(UiStrings.CreateBlocked, outcome.StatusKey);
-        Assert.Contains("sectorSize", outcome.Properties!.MissingForCreation);
+        Assert.Equal(UiStrings.CreateReady, outcome.StatusKey);
+        Assert.Empty(outcome.Properties!.MissingForCreation);
+    }
+
+    [Fact]
+    public void AScenarioLeavingAPropertyUnsaidSaysCreationIsBlockedAndNamesIt()
+    {
+        // The other half of the pair above, and the reason both exist: a screen that
+        // always said "ready" would pass that one, and a screen that always said
+        // "blocked" would pass this one. Neither passes both.
+        string path = WriteScenarioWithoutSectorSize("vpl-gui-unsaid-sector.yaml");
+        try
+        {
+            DeviceScreenOutcome outcome = DeviceScreenModel.Read(path);
+
+            Assert.True(outcome.HasPlan, $"The scenario did not produce a plan: {outcome.StatusKey}");
+            Assert.Equal(UiStrings.CreateBlocked, outcome.StatusKey);
+            Assert.Contains("sectorSize", outcome.Properties!.MissingForCreation);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
@@ -81,14 +110,34 @@ public sealed class DeviceScreenTests
     [Fact]
     public void AnUnstatedPropertyIsShownAsAbsentRatherThanAsBlankOrAGuess()
     {
-        DeviceScreenOutcome outcome = DeviceScreenModel.Read(LibraryScenario);
-        IReadOnlyList<DevicePlanRow> rows = DeviceScreenModel.PlanRows(outcome.Properties!);
+        // Written here rather than borrowed from the library, because the library is
+        // meant to state everything and did not only by accident - see the pair above.
+        string path = WriteScenarioWithoutSectorSize("vpl-gui-absent-sector.yaml");
+        try
+        {
+            DeviceScreenOutcome outcome = DeviceScreenModel.Read(path);
+            IReadOnlyList<DevicePlanRow> rows = DeviceScreenModel.PlanRows(outcome.Properties!);
 
-        DevicePlanRow sector = rows.Single(row => row.Field == "sectorSize");
+            DevicePlanRow sector = rows.Single(row => row.Field == "sectorSize");
 
-        // A blank cell reads as a value of nothing. The preview's job is to show what
-        // the scenario SAYS, and this one says nothing about sector size - ADR-16.
-        Assert.Equal(DeviceScreenModel.Absent, sector.Value);
+            // A blank cell reads as a value of nothing. The preview's job is to show what
+            // the scenario SAYS, and this one says nothing about sector size - ADR-16.
+            Assert.Equal(DeviceScreenModel.Absent, sector.Value);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>A scenario that previews cleanly and cannot be created.</summary>
+    private static string WriteScenarioWithoutSectorSize(string name)
+    {
+        string path = Path.Combine(Path.GetTempPath(), name);
+        File.WriteAllLines(
+            path,
+            ["schemaVersion: 1", "device:", "  sizeBytes: 67108864", "  fileSystem: exFAT", "  removable: true"]);
+        return path;
     }
 
     /// <summary>

@@ -24,6 +24,7 @@ meta:
 
 device:
   sizeBytes: 67108864
+  sectorSize: 512
   fileSystem: exFAT
   removable: true
   driveLetter: auto
