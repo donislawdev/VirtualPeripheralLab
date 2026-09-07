@@ -1,6 +1,7 @@
 using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
 using Vpl.Core;
+using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 
 using Vpl.Core.Verdicts;
@@ -62,11 +63,12 @@ internal static class Messages
     /// <summary>The layout could not be cleared, with the code the system delivered.</summary>
     public const string LayoutClearFailed = "device.layoutClearFailed";
 
-    /// <summary>The fault was armed and the device accepted a write anyway.</summary>
-    public const string FaultArmedButNotProvoked = "device.faultArmedButNotProvoked";
-
-    /// <summary>The fault was armed and the device refused the write, as asked.</summary>
-    public const string FaultProven = "device.faultProven";
+    // 🔴 THE SIX SENTENCES A PROOF CAN EARN ARE KEYED FROM ProofNarrationKeys IN THE CORE,
+    // not from constants here, and the move was paid for on the measurement machine. The
+    // CHOICE between them is the part that was wrong, and while it sat beside this
+    // catalogue it was only reachable after a real device had been created - so nothing
+    // could redden when a third shape of evidence made a two way condition answer the
+    // wrong half. Same arrangement as the timeline's refusal keys.
 
     /// <summary>The verifying read disagreed with the write BEFORE anything was injected.</summary>
     /// <remarks>
@@ -75,12 +77,6 @@ internal static class Messages
     /// bite" would blame the device for a reading we already know we cannot trust.
     /// </remarks>
     public const string FaultControlReadDisagrees = "device.faultControlReadDisagrees";
-
-    /// <summary>The fault was armed and the device returned exactly what was written.</summary>
-    public const string FaultArmedButContentUnchanged = "device.faultArmedButContentUnchanged";
-
-    /// <summary>The fault was armed and the device returned bytes other than the stored ones.</summary>
-    public const string FaultProvenByContent = "device.faultProvenByContent";
 
     /// <summary>The launch profile flag was given with nothing after it.</summary>
     public const string LaunchProfilePathMissing = "error.launch.profilePathMissing";
@@ -357,12 +353,21 @@ internal static class Messages
             + "for that write, and the report carries it as layoutClearErrorCode. A zero "
             + "there means the write never reached the system at all, so the reason is "
             + "this tool's own refusal named above rather than anything Windows said.",
-        [FaultArmedButNotProvoked] =
+        [ProofNarrationKeys.ArmedButNotProvoked] =
             "The fault '{0}' was armed and the device accepted a write anyway. This run "
             + "proved nothing: the injection did not reach the medium.",
-        [FaultProven] =
+        [ProofNarrationKeys.ProvenByRefusal] =
             "The fault '{0}' reached the device. The same write that succeeded before "
             + "the injection was refused after it, with error code {1}.",
+        [ProofNarrationKeys.ArmedButNothingWasDelayed] =
+            "The fault '{0}' was armed and the device served every operation without "
+            + "waiting. This run proved nothing: the injection did not reach the medium.",
+        [ProofNarrationKeys.ProvenByDelay] =
+            "The fault '{0}' reached the device. It held {5} operations back before "
+            + "serving them, and every one of them then succeeded with no error and with "
+            + "the bytes intact - being late is the whole of what this fault does. The "
+            + "count is reported rather than the time spent, because the same scenario "
+            + "has to prove the same thing on a slower machine.",
         [LaunchProfilePathMissing] =
             "The option '--launch-profile' needs a path after it, and the next word was "
             + "another option or there was no next word at all. Nothing was read, and the "
@@ -462,12 +467,12 @@ internal static class Messages
             + "with what had just been written, BEFORE anything was injected - so what "
             + "failed here is the instrument, not the device. The result is not "
             + "evaluable rather than negative.",
-        [FaultArmedButContentUnchanged] =
+        [ProofNarrationKeys.ArmedButContentUnchanged] =
             "The fault '{0}' was armed and the device returned exactly the bytes that "
             + "were written. This run proved nothing: the injection did not reach the "
             + "medium.",
-        [FaultProvenByContent] =
-            "The fault '{0}' reached the device. The same {1} bytes read back intact "
+        [ProofNarrationKeys.ProvenByContent] =
+            "The fault '{0}' reached the device. The same {4} bytes read back intact "
             + "before the injection came back with {2} of them different afterwards, at "
             + "offset {3}, and the device reported no error at all. The read bypassed "
             + "the system cache - through it the corruption would have been invisible.",

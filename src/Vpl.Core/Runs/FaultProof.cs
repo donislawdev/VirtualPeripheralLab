@@ -26,7 +26,31 @@ public readonly record struct FaultProof(
     ReadPath ProofReadPath,
     int DifferingBytes,
     long ProofOffset,
-    long ProofLength)
+    long ProofLength,
+
+    /// <summary>What kind of evidence this proof rests on.</summary>
+    /// <remarks>
+    /// 🔴 ADDED 2026-09-07 BECAUSE A RUN ON THE MEASUREMENT MACHINE PRINTED A FALSE
+    /// SENTENCE, and the shape of the mistake is worth more than the fix. The sentence a
+    /// proven fault gets was chosen by asking RestsOnReading - a question that separated
+    /// the two faults that existed and stopped separating anything when a third arrived.
+    /// A proven latency run therefore read: "the same write that succeeded before the
+    /// injection was refused after it, with error code 0". Nothing was refused. The write
+    /// succeeded, late, which is the entire point of that fault.
+    ///
+    /// ⚠️ THE OLD QUESTION WAS NOT WRONG, IT WAS EXHAUSTED - and that is the failure mode
+    /// to watch for. A two way split reads as a decision for as long as there are two
+    /// cases; the third case does not make it fail, it makes it answer the wrong half.
+    /// Nothing reddened, because this sentence is only reachable with a real device.
+    ///
+    /// Still a property of the PROOF rather than the fault's name. The reason the
+    /// original comment gave holds: a switch on names here would be a second list of
+    /// faults to keep in step with the first.
+    /// </remarks>
+    ProofEvidence Evidence = ProofEvidence.None,
+
+    /// <summary>Operations the device held back, when that is what proves the fault.</summary>
+    long DelayedOperations = 0)
 {
     /// <summary>Whether this fault's proof rests on reading the device back.</summary>
     /// <remarks>
@@ -103,8 +127,31 @@ public readonly record struct FaultProof(
             // length of the corruption". A proof that knows bytes differed and not
             // where would have to be measured again to be reported.
             offset,
-            written.Length);
+            written.Length,
+            ProofEvidence.Content);
     }
+
+    /// <summary>Which shape of evidence a fault leaves behind when it is armed.</summary>
+    /// <remarks>
+    /// 🔴 ONE SWITCH IN ONE PLACE, WHICH IS THE THING THE OTHER COMMENT WARNS ABOUT ONLY
+    /// WHEN IT IS COPIED. The proving paths do not need this: each of them CHOSE its
+    /// instrument, so each states its own shape. The launch path cannot - it arms a
+    /// fault, hands the device to somebody else's application and reads counters
+    /// afterwards, so nothing there ever picked an instrument.
+    ///
+    /// Two faults share a shape, which is why this maps onto three values rather than
+    /// growing with the fault set.
+    /// </remarks>
+    public static ProofEvidence EvidenceFor(FaultKind fault) => fault switch
+    {
+        FaultKind.WriteError or FaultKind.WriteProtect => ProofEvidence.Refusal,
+        FaultKind.SilentCorruption => ProofEvidence.Content,
+        FaultKind.Latency => ProofEvidence.Delay,
+
+        // A fault with no branch answers None rather than guessing, and None earns the
+        // sentence that names no instrument. Under claiming, which is the safe side.
+        _ => ProofEvidence.None,
+    };
 
     /// <summary>The proof of a fault whose evidence is TIME rather than an outcome.</summary>
     /// <remarks>
@@ -136,7 +183,9 @@ public readonly record struct FaultProof(
             ReadPath.NotNeeded,
             DifferingBytes: 0,
             ProofOffset: 0,
-            ProofLength: 0);
+            ProofLength: 0,
+            ProofEvidence.Delay,
+            delayedOperations);
 
     /// <summary>How far two buffers differ, counting a length mismatch as difference.</summary>
     /// <remarks>
@@ -188,4 +237,28 @@ public readonly record struct FaultProof(
         : ProofReadPath is ReadPath.Missing or ReadPath.SystemBuffered ? ExitCode.NotEvaluable
         : Provoked ? ExitCode.Ok
         : ExitCode.FaultNotInjected;
+}
+
+/// <summary>What a proof rests on, which decides the sentence a person reads.</summary>
+/// <remarks>
+/// 🔴 THREE SHAPES, NOT THREE FAULTS, AND THE DIFFERENCE MATTERS. Two faults can share
+/// a shape - write-error and write-protect are both proven by an operation that comes
+/// back refused - so this stays smaller than the fault set and does not have to grow
+/// with it. What it must never do is collapse: a run whose evidence is a wait cannot be
+/// described with the sentence written for a run whose evidence is a refusal, and that
+/// is exactly what happened before this type existed.
+/// </remarks>
+public enum ProofEvidence
+{
+    /// <summary>Nothing was asked, or nothing got far enough to leave evidence.</summary>
+    None = 0,
+
+    /// <summary>An operation the device refused. The error code is the finding.</summary>
+    Refusal = 1,
+
+    /// <summary>Bytes that came back other than the ones written. The content is the finding.</summary>
+    Content = 2,
+
+    /// <summary>Operations the device held back. Every one of them succeeded, late.</summary>
+    Delay = 3,
 }

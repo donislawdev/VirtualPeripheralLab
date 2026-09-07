@@ -489,40 +489,45 @@ internal static class Program
         ExitCode faultVerdict = proof.Verdict;
         if (faultVerdict != ExitCode.Ok)
         {
-            // Two instruments, two sentences. Saying "the device accepted a write
-            // anyway" about silent-corruption would be true of every run of it,
-            // including the ones where it worked - the fault accepts every write by
-            // definition, and the whole finding is in the content.
-            if (proof.Armed && proof.RestsOnReading)
-            {
-                Console.Error.WriteLine(Messages.Render(
-                    Messages.FaultArmedButContentUnchanged, proof.FaultName ?? "-"));
-            }
-            else if (proof.Armed)
-            {
-                Console.Error.WriteLine(Messages.Render(
-                    Messages.FaultArmedButNotProvoked, proof.FaultName ?? "-"));
-            }
-
+            NarrateTheProof(proof);
             return (int)faultVerdict;
         }
 
-        if (proof.Provoked && proof.RestsOnReading)
+        NarrateTheProof(proof);
+        return (int)ExitCode.Ok;
+    }
+
+    /// <summary>Says what this proof showed, in the words its shape of evidence earns.</summary>
+    /// <remarks>
+    /// 🔴 THE CHOICE ITSELF LIVES IN THE CORE, and this only renders it. It used to be
+    /// two conditions here, and on 2026-09-07 a run on the measurement machine printed
+    /// about a proven latency that "the same write that succeeded before the injection
+    /// was refused after it, with error code 0" - nothing was refused. The condition
+    /// asked whether the proof rested on reading the medium back, which separated the two
+    /// faults that existed and answered the wrong half for the third.
+    ///
+    /// A sentence reachable only after a real device exists is a sentence nothing guards,
+    /// so the decision moved somewhere a test can ask it without one.
+    ///
+    /// Every argument for every shape is passed, because rendering ignores the ones a
+    /// given sentence does not name. The alternative is a switch here, which is the copy
+    /// of the decision this method exists to remove.
+    /// </remarks>
+    private static void NarrateTheProof(FaultProof proof)
+    {
+        if (ProofNarrationKeys.KeyFor(proof) is not { } key)
         {
-            Console.Error.WriteLine(Messages.Render(
-                Messages.FaultProvenByContent,
-                proof.FaultName ?? "-",
-                proof.ProofLength,
-                proof.DifferingBytes,
-                proof.ProofOffset));
-        }
-        else if (proof.Provoked)
-        {
-            Console.Error.WriteLine(Messages.Render(
-                Messages.FaultProven, proof.FaultName ?? "-", proof.DeliveredErrorCode));
+            return;
         }
 
-        return (int)ExitCode.Ok;
+        Console.Error.WriteLine(Messages.Render(
+            key,
+            proof.FaultName ?? "-",
+            proof.DeliveredErrorCode,
+            proof.DifferingBytes,
+            proof.ProofOffset,
+            proof.ProofLength,
+            proof.DelayedOperations));
     }
 
     /// <summary>What the run learned about starting the application under test.</summary>
@@ -781,7 +786,14 @@ internal static class Program
                 ReadPath.Missing,
                 DifferingBytes: 0,
                 ProofOffset: 0,
-                ProofLength: 0));
+                ProofLength: 0,
+
+                // 🔴 THE ONE PLACE THAT HAS TO ASK, because this path never chose an
+                // instrument. It arms a fault, hands the device to somebody else's
+                // application and reads counters afterwards - so the shape of the
+                // evidence follows from the fault rather than from what we did.
+                carriable is { } fired2 ? FaultProof.EvidenceFor(fired2.Kind) : ProofEvidence.None,
+                delayed));
 
         if (!released.Succeeded)
         {
@@ -1309,7 +1321,8 @@ internal static class Program
             ReadPath.NotNeeded,
             DifferingBytes: 0,
             range.Offset,
-            range.Length);
+            range.Length,
+            ProofEvidence.Refusal);
     }
 
     /// <summary>
@@ -1385,7 +1398,8 @@ internal static class Program
                 ReadPath.Missing,
                 DifferingBytes: 0,
                 where.Offset,
-                where.Length);
+                where.Length,
+                ProofEvidence.Content);
         }
 
         InjectOutcome injected = guarded.InjectFault(target, carriable.Kind, carriable.Parameters);
@@ -1412,7 +1426,8 @@ internal static class Program
                 ReadPath.Missing,
                 DifferingBytes: 0,
                 where.Offset,
-                where.Length);
+                where.Length,
+                ProofEvidence.Content);
         }
 
         return FaultProof.FromContentComparison(
