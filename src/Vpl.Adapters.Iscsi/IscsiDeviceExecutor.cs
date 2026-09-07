@@ -558,8 +558,16 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
     private const uint DriveLetterNotValid = 42007;
 
-    public InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters)
+    /// <inheritdoc />
+    public long MediumBytesWritten => _target?.MediumBytesWritten ?? 0;
+
+    /// <inheritdoc />
+    public IReadOnlyList<long> FaultFiredAtBytes => _target?.FiredAtBytes ?? [];
+
+    public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)
     {
+        ArgumentNullException.ThrowIfNull(schedule);
+
         if (_target is null)
         {
             // Nothing to arm. Reported rather than treated as a harmless no-op, because
@@ -568,23 +576,55 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return InjectOutcome.NotSupported(AdapterMessageKeys.NoDeviceToFault);
         }
 
+        if (schedule.IsEmpty)
+        {
+            // A device with nothing scheduled is a legitimate request - the walking
+            // skeleton has relied on it since E4 - and saying so beats arming None and
+            // calling it success.
+            return InjectOutcome.Success();
+        }
+
         // 🔴 REFUSING WHAT WE CANNOT DELIVER IS THE POINT OF THIS BRANCH. The catalogue
-        // names 27 faults and this executor carries out two. A fault silently ignored
+        // names 27 faults and this executor carries out four. A fault silently ignored
         // would leave the run reporting "no fault injected" while looking exactly like
         // a run where the application simply never wrote anything - two very different
         // findings collapsed into one sentence.
-        if (fault is not (FaultKind.WriteError or FaultKind.SilentCorruption
-            or FaultKind.WriteProtect or FaultKind.Latency))
+        //
+        // ⚠️ EVERY ENTRY, NOT THE FIRST. A schedule half checked would arm cleanly and
+        // then meet an impossible entry mid-run, on the hot path, with the application
+        // already writing and nobody left to tell.
+        foreach (FaultScheduleEntry entry in schedule.Entries)
         {
-            return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
+            if (entry.Kind is not (FaultKind.WriteError or FaultKind.SilentCorruption
+                or FaultKind.WriteProtect or FaultKind.Latency))
+            {
+                return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
+            }
+
+            // 🔴 write-protect NEEDS A SYSTEM CALL AND MAY THEREFORE ONLY START ARMED -
+            // ADR-49. The reader refuses this already, with a sentence naming the missing
+            // half; this is the structural backstop, because a schedule can also be built
+            // by a caller inside the product and the hot path has no way to make a system
+            // call when the threshold arrives.
+            if (entry.Kind == FaultKind.WriteProtect && entry.ThresholdBytes != 0)
+            {
+                return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
+            }
         }
 
         // Arming reports back rather than being assumed to work. silent-corruption acts
         // on a range, and a device with no whole sector has none - arming it silently
         // would leave the run claiming a fault that could never fire.
-        if (!_target.Arm(fault, parameters))
+        if (!_target.LoadSchedule(schedule))
         {
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultHasNowhereToBite);
+        }
+
+        // Only a schedule that starts armed owes the system call now. One waiting for a
+        // threshold owes nothing yet, and write-protect cannot be among those.
+        if (!schedule.StartsArmed || !FaultBehaviour.ReportsMediumProtected(schedule.Entries[0].Kind))
+        {
+            return InjectOutcome.Success();
         }
 
         // 🔴 THE SECOND HALF OF write-protect, AND WITHOUT IT THE FAULT IS A LABEL. The
@@ -595,12 +635,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // writes reached the medium across two runs with that bit set, surviving a UNIT
         // ATTENTION, a rescan, an offline and online cycle, and a drive letter removed
         // and re added. Catalogue section 3f.
-        if (FaultBehaviour.ReportsMediumProtected(fault))
-        {
-            return ProtectTheMedium();
-        }
-
-        return InjectOutcome.Success();
+        return ProtectTheMedium();
     }
 
     /// <summary>
@@ -787,7 +822,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // that the decision has somewhere a test can reach it without a device attached.
         if (owed.DisarmsTheFault)
         {
-            _target?.Arm(FaultKind.None, FaultParameters.None);
+            _target?.Disarm();
         }
 
         // 🔴 FIRST OF WHAT TOUCHES THE DISK, because it needs the disk in the state it is

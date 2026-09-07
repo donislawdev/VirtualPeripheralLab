@@ -1,0 +1,33 @@
+# The first scenario whose fault waits for the application to do something.
+#
+# Every scenario before this one armed at start, because `start: true` was the only
+# trigger the tool understood. Here the medium behaves perfectly until it has taken
+# a megabyte, and only then starts refusing writes - which is what a pendrive on its
+# way out actually does, and what the signature preset is built out of.
+#
+# 🔴 THE THRESHOLD COUNTS BYTES THE MEDIUM ACCEPTED, NOT BYTES THE APPLICATION WROTE.
+# Measured on exFAT: the medium takes 17408 bytes more than the application asked for,
+# per file, whatever the file's size. For a threshold this size the difference is under
+# two percent, but it is there, and the report says at how many bytes the switch really
+# happened rather than at how many it was asked to.
+#
+# Run it against an application that writes more than a megabyte, or nothing fires and
+# the report says so with the byte count it reached.
+
+schemaVersion: 1
+
+meta:
+  name: write-error-after-1mb
+  description: >
+    A medium that accepts a megabyte and then stops taking bytes, so that an
+    application is interrupted mid-work rather than failing on its first write.
+
+device:
+  sizeBytes: 67108864
+  fileSystem: exFAT
+  removable: true
+  driveLetter: auto
+
+timeline:
+  - on: { bytesWritten: 1000000 }
+    apply: write-error

@@ -23,6 +23,10 @@ public sealed class TimelineTests
     private static DocumentField StartTrigger() =>
         new("on", DocumentMap.Of(DocumentField.Of("start", "true")));
 
+    private static DocumentField BytesWrittenTrigger(long thresholdBytes) =>
+        new("on", DocumentMap.Of(DocumentField.Of(
+            "bytesWritten", thresholdBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+
     [Fact]
     public void AFaultThisVersionInjectsAtStartIsCarriable()
     {
@@ -38,29 +42,80 @@ public sealed class TimelineTests
     }
 
     /// <summary>
-    /// The step the signature scenario actually carries, and it trips three blockers
-    /// at once. Reporting one of them would send somebody through three runs to learn
-    /// what one run can say.
+    /// A step blocked more than one way names every reason at once, not the first found.
     /// </summary>
+    /// <remarks>
+    /// ⚠️ THIS TEST WAS PINNED TO THE SIGNATURE SCENARIO UNTIL 2026-09-07 AND DECAYED
+    /// TWICE IN TWO DAYS. Its step tripped an unsupported fault, an unreadable parameter
+    /// block and an unsupported trigger; delivering latency took two of those away and
+    /// delivering the bytesWritten trigger took the third. Each time the test went red
+    /// for a change that was correct, which is the cheap failure - the expensive one is
+    /// that between those slices it was silently asserting less than its name claims.
+    ///
+    /// 🔴 THE FIXTURE IS NOW BUILT FROM BLOCKERS NO SLICE CAN EVER REMOVE, and that is a
+    /// stricter bar than the one applied last time. A made up FAULT name is permanent -
+    /// the vocabulary is closed (D20) - and so is a made up TRIGGER name, for the same
+    /// reason. The previous rebuild kept only the first of those and paired it with
+    /// `bytesWritten`, which was already on the roadmap; two durable blockers are worth
+    /// more than three where one is a feature waiting to land.
+    ///
+    /// Two is enough to prove the property. "Every reason" versus "the first one found"
+    /// is decided at two, not at three.
+    /// </remarks>
     [Fact]
-    public void TheSignatureScenarioStepNamesEveryBlockerAtOnce()
+    public void AStepBlockedSeveralWaysNamesEveryReasonAtOnce()
     {
         DocumentMap document = WithTimeline(
             Step(
-                new DocumentField("on", DocumentMap.Of(DocumentField.Of("bytesWritten", "4000000"))),
-                DocumentField.Of("apply", "write-error"),
-                new DocumentField("modifiers", DocumentMap.Of(
-                    new DocumentField("frequency", DocumentMap.Of(DocumentField.Of("oneIn", "5")))))));
+                new DocumentField("on", DocumentMap.Of(
+                    DocumentField.Of("not-a-real-trigger-and-never-will-be", "true"))),
+                DocumentField.Of("apply", "not-a-real-fault-and-never-will-be")));
 
         TimelineStep only = Assert.Single(Timeline.Read(document));
 
         Assert.False(only.IsCarriable);
-        Assert.Contains(TimelineRefusalKeys.ModifiersNotSupported, only.RefusalKeys);
-        Assert.Contains(TimelineRefusalKeys.TriggerNotSupported, only.RefusalKeys);
 
-        // The fault itself is one we know, so THAT must not be among the complaints -
-        // otherwise the message would send somebody hunting a typo they did not make.
-        Assert.DoesNotContain(TimelineRefusalKeys.FaultNotSupported, only.RefusalKeys);
+        // 🔴 AN EQUALITY, NOT A CONTAINS. Two Contains assertions pass just as happily on
+        // a step that reported five reasons, three of them invented - and this method is
+        // the one place that would notice.
+        Assert.True(
+            only.RefusalKeys.Count == 2,
+            "Expected exactly two reasons, got: " + string.Join(", ", only.RefusalKeys));
+        Assert.Contains(TimelineRefusalKeys.FaultNotSupported, only.RefusalKeys);
+        Assert.Contains(TimelineRefusalKeys.TriggerNotSupported, only.RefusalKeys);
+    }
+
+    /// <summary>
+    /// The signature scenario's first step, which this version can now carry out whole.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A PROGRESS MARKER, AND DELIBERATELY A TEST RATHER THAN A SENTENCE IN A DOCUMENT.
+    /// It replaces the assertion above, which used to track the same step and could not
+    /// do both jobs at once: a fixture that measures a durable property must not move,
+    /// and a fixture that measures progress must. Keeping them apart is what stops the
+    /// property test from weakening every time a feature lands.
+    ///
+    /// The step asks for latency after a million bytes, with a delay. All three parts are
+    /// understood as of 2026-09-07, so it is carriable - and if any of them regresses,
+    /// this goes red naming which.
+    /// </remarks>
+    [Fact]
+    public void TheSignatureScenariosFirstStepIsNowCarriable()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                new DocumentField("on", DocumentMap.Of(DocumentField.Of("bytesWritten", "1000000"))),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", "250")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.True(
+            only.IsCarriable,
+            "Refused for: " + string.Join(", ", only.RefusalKeys));
+        Assert.Equal(FaultKind.Latency, only.Kind);
+        Assert.Equal(250, only.Parameters.DelayMs);
+        Assert.Equal(1000000, only.Trigger!.Value.ThresholdBytes);
     }
 
     [Fact]
@@ -106,12 +161,18 @@ public sealed class TimelineTests
         Assert.Equal(FaultKind.SilentCorruption, only.Kind);
     }
 
+    /// <remarks>
+    /// ⚠️ `bytesWritten` LEFT THIS LIST ON 2026-09-07 and its own tests are below. The
+    /// rest stay because they ask about things the device executor cannot see at all -
+    /// bytes read are not counted, a wall clock is refused by D24, and a process is
+    /// something the monitor would have to watch. **They are not one feature away.**
+    /// </remarks>
     [Theory]
-    [InlineData("bytesWritten", "1000")]
     [InlineData("bytesRead", "1000")]
     [InlineData("afterMs", "500")]
     [InlineData("processExited", "true")]
-    public void EveryTriggerBesidesStartIsRefused(string trigger, string value)
+    [InlineData("fileClosed", "DCIM/**")]
+    public void EveryTriggerBesidesStartAndBytesWrittenIsRefused(string trigger, string value)
     {
         DocumentMap document = WithTimeline(
             Step(
@@ -121,6 +182,264 @@ public sealed class TimelineTests
         TimelineStep only = Assert.Single(Timeline.Read(document));
 
         Assert.Contains(TimelineRefusalKeys.TriggerNotSupported, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void ABytesWrittenTriggerIsCarriedWithItsThreshold()
+    {
+        DocumentMap document = WithTimeline(
+            Step(BytesWrittenTrigger(4000000), DocumentField.Of("apply", "write-error")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.True(
+            only.IsCarriable,
+            "Refused for: " + string.Join(", ", only.RefusalKeys));
+        Assert.Equal(4000000, only.Trigger!.Value.ThresholdBytes);
+        Assert.False(only.Trigger!.Value.IsAtStart);
+    }
+
+    /// <summary>
+    /// Zero is refused, because `start: true` already means it.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 NOT A PEDANTRY - IT KEEPS ONE MEANING TO ONE SPELLING. A device that has
+    /// accepted no bytes has already passed a threshold of zero, so the two would be the
+    /// same instruction written twice, and every report quoting the step back would have
+    /// to pick one of them. The type downstream relies on this: a threshold of zero
+    /// inside FaultTrigger can only have come from `start`.
+    /// </remarks>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("-4000000")]
+    public void AThresholdThatIsNotPositiveIsRefused(string threshold)
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                new DocumentField("on", DocumentMap.Of(DocumentField.Of("bytesWritten", threshold))),
+                DocumentField.Of("apply", "write-error")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.Contains(TimelineRefusalKeys.ThresholdOutOfRange, only.RefusalKeys);
+    }
+
+    [Theory]
+    [InlineData("banana")]
+    [InlineData("4.5")]
+    [InlineData("1e6")]
+    [InlineData("99999999999999999999999")]
+    public void AThresholdThatIsNotAWholeNumberOfBytesIsRefused(string threshold)
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                new DocumentField("on", DocumentMap.Of(DocumentField.Of("bytesWritten", threshold))),
+                DocumentField.Of("apply", "write-error")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.Contains(TimelineRefusalKeys.ThresholdIsNotAWholeNumber, only.RefusalKeys);
+    }
+
+    /// <summary>
+    /// A trigger naming two conditions is refused rather than having one of them picked.
+    /// </summary>
+    /// <remarks>
+    /// The format says nowhere whether two keys mean "and" or "or", so honouring either
+    /// would run an experiment the file does not describe. Same reasoning that keeps the
+    /// `with` block closed per fault (ADR-45).
+    /// </remarks>
+    [Fact]
+    public void ATriggerNamingTwoConditionsIsRefused()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                new DocumentField("on", DocumentMap.Of(
+                    DocumentField.Of("start", "true"),
+                    DocumentField.Of("bytesWritten", "1000"))),
+                DocumentField.Of("apply", "write-error")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.Contains(TimelineRefusalKeys.TriggerNotSupported, only.RefusalKeys);
+    }
+
+    /// <summary>
+    /// A timeline whose thresholds do not advance is refused, and the LATER step is named.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE ONLY REFUSAL IN THIS READER THAT NEEDS A NEIGHBOUR. bytesWritten counts from
+    /// the beginning of the run, not from the previous step, so a step that fires no later
+    /// than its predecessor is already due when that predecessor arrives - it replaces it
+    /// instantly and the earlier fault is never the device's state.
+    ///
+    /// ⚠️ SORTING WAS REJECTED. It would run the file in an order nobody wrote and report
+    /// success, which is the failure this project names most often.
+    /// </remarks>
+    [Theory]
+    [InlineData(1000, 1000)]
+    [InlineData(4000, 1000)]
+    public void AThresholdThatDoesNotAdvanceRefusesTheLaterStep(long first, long second)
+    {
+        DocumentMap document = WithTimeline(
+            Step(BytesWrittenTrigger(first), DocumentField.Of("apply", "write-error")),
+            Step(BytesWrittenTrigger(second), DocumentField.Of("apply", "silent-corruption")));
+
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+
+        Assert.True(
+            steps[0].IsCarriable,
+            "The FIRST step is not the problem and must not be blamed: "
+            + string.Join(", ", steps[0].RefusalKeys));
+        Assert.Contains(TimelineRefusalKeys.TriggerDoesNotAdvance, steps[1].RefusalKeys);
+    }
+
+    [Fact]
+    public void TwoStepsAtStartAreRefusedBecauseTheFirstCouldNeverBeTheState()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "write-error")),
+            Step(StartTrigger(), DocumentField.Of("apply", "silent-corruption")));
+
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+
+        Assert.True(steps[0].IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.TriggerDoesNotAdvance, steps[1].RefusalKeys);
+    }
+
+    /// <summary>
+    /// A step refused for one reason still says when it wanted to fire.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 LOAD BEARING FOR THE NEIGHBOUR CHECK ABOVE. If a refused step dropped its
+    /// trigger, the step after it would be compared against a threshold further back and
+    /// told about a problem that is not in the file. The asymmetry with Parameters, which
+    /// a refused step deliberately does NOT carry, is written on the property itself.
+    /// </remarks>
+    [Fact]
+    public void ARefusedStepStillCarriesWhenItMeantToFire()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                BytesWrittenTrigger(4000),
+                DocumentField.Of("apply", "not-a-real-fault-and-never-will-be")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Equal(4000, only.Trigger!.Value.ThresholdBytes);
+    }
+
+    /// <summary>
+    /// write-protect with a trigger other than `start` is refused, and for that reason.
+    /// </summary>
+    /// <remarks>
+    /// ADR-49. Temporary and named as such: the fault has two halves and the second is a
+    /// system call that cannot run where triggers are evaluated. Arming only the half that
+    /// fits was MEASURED to bite - ten writes refused mid-stream on 2026-09-07 - which is
+    /// exactly why refusing is the right answer rather than an easy one: half of a fault
+    /// under its full name produces a result that looks correct.
+    /// </remarks>
+    [Fact]
+    public void WriteProtectWithABytesWrittenTriggerIsRefusedForThatReason()
+    {
+        DocumentMap document = WithTimeline(
+            Step(BytesWrittenTrigger(8000000), DocumentField.Of("apply", "write-protect")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.Contains(TimelineRefusalKeys.WriteProtectNeedsStartTrigger, only.RefusalKeys);
+
+        // The fault is one this version knows, so a reader must not be sent hunting a typo.
+        Assert.DoesNotContain(TimelineRefusalKeys.FaultNotSupported, only.RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.TriggerNotSupported, only.RefusalKeys);
+    }
+
+    /// <summary>The negative control for the refusal above.</summary>
+    /// <remarks>
+    /// Without this the refusal could be widened to every write-protect step and nothing
+    /// would notice - the fault would simply stop working, in the one direction that
+    /// looks like caution.
+    /// </remarks>
+    [Fact]
+    public void WriteProtectAtStartStaysCarriable()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "write-protect")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.True(
+            only.IsCarriable,
+            "Refused for: " + string.Join(", ", only.RefusalKeys));
+    }
+
+    [Fact]
+    public void TheScheduleCarriesEveryCarriableStepInOrder()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "write-error")),
+            Step(BytesWrittenTrigger(1000), DocumentField.Of("apply", "silent-corruption")),
+            Step(
+                BytesWrittenTrigger(2000),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", "250")))));
+
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document));
+
+        Assert.Equal(3, schedule.Entries.Count);
+        Assert.True(schedule.StartsArmed);
+
+        Assert.Equal(0, schedule.Entries[0].ThresholdBytes);
+        Assert.Equal(FaultKind.WriteError, schedule.Entries[0].Kind);
+
+        Assert.Equal(1000, schedule.Entries[1].ThresholdBytes);
+        Assert.Equal(FaultKind.SilentCorruption, schedule.Entries[1].Kind);
+
+        Assert.Equal(2000, schedule.Entries[2].ThresholdBytes);
+        Assert.Equal(FaultKind.Latency, schedule.Entries[2].Kind);
+        Assert.Equal(250, schedule.Entries[2].Parameters.DelayMs);
+    }
+
+    /// <summary>
+    /// Steps this version cannot run never reach the executor.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE ASSERTION IS ABOUT WHAT IS ABSENT, WHICH IS THE ONLY THING WORTH CHECKING
+    /// HERE. Handing the executor a list it has to filter would make it decide something,
+    /// and ADR-48 rests on it deciding nothing. A test counting only the entries that ARE
+    /// there would pass on a schedule carrying a refused step alongside them.
+    /// </remarks>
+    [Fact]
+    public void TheScheduleDropsRefusedStepsRatherThanHandingThemOn()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "write-error")),
+            Step(
+                BytesWrittenTrigger(1000),
+                DocumentField.Of("apply", "not-a-real-fault-and-never-will-be")),
+            Step(BytesWrittenTrigger(2000), DocumentField.Of("apply", "silent-corruption")));
+
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document));
+
+        Assert.True(
+            schedule.Entries.Count == 2,
+            "Expected the refused step to be absent, got thresholds: "
+            + string.Join(", ", schedule.Entries.Select(e => e.ThresholdBytes)));
+        Assert.DoesNotContain(schedule.Entries, e => e.ThresholdBytes == 1000);
+    }
+
+    [Fact]
+    public void ATimelineWithNothingCarriableProducesAnEmptySchedule()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "not-a-real-fault-and-never-will-be")));
+
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document));
+
+        Assert.True(schedule.IsEmpty);
+        Assert.False(schedule.StartsArmed);
     }
 
     [Fact]
@@ -506,17 +825,26 @@ public sealed class TimelineTests
         // because latency could not be injected at all; it is refused now because the
         // fault takes a delay and this step names none. Same colour, different fact - so
         // the reason is asserted below rather than left to the flag.
+        // ⚠️ THE THREE STEPS STOPPED BEING ALL-AT-START ON 2026-09-07, because a timeline
+        // whose thresholds do not advance is now refused: three steps at zero would each
+        // replace the one before it without any of them having been the device's state.
+        // The property under test is unchanged - every step is READ - and the fixture now
+        // exercises the trigger as well, which is the shape a real scenario has.
         DocumentMap document = WithTimeline(
             Step(StartTrigger(), DocumentField.Of("apply", "latency")),
-            Step(StartTrigger(), DocumentField.Of("apply", "write-error")),
-            Step(StartTrigger(), DocumentField.Of("apply", "write-protect")));
+            Step(BytesWrittenTrigger(1000), DocumentField.Of("apply", "write-error")),
+            Step(BytesWrittenTrigger(2000), DocumentField.Of("apply", "silent-corruption")));
 
         IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
 
         Assert.Equal(3, steps.Count);
         Assert.False(steps[0].IsCarriable);
-        Assert.True(steps[1].IsCarriable);
-        Assert.True(steps[2].IsCarriable);
+        Assert.True(
+            steps[1].IsCarriable,
+            "Step 2 refused for: " + string.Join(", ", steps[1].RefusalKeys));
+        Assert.True(
+            steps[2].IsCarriable,
+            "Step 3 refused for: " + string.Join(", ", steps[2].RefusalKeys));
 
         // The refusal that remains names the fault the scenario spelled, so a reader
         // sees which of the three is still out of reach rather than a bare count.

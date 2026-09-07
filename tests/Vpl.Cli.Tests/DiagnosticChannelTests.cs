@@ -28,12 +28,20 @@ public sealed class DiagnosticChannelTests
     /// because a repair that stripped braces would pass an absence check while still
     /// telling nobody how many steps were refused.
     /// </remarks>
+    /// <remarks>
+    /// ⚠️ THE ASSERTION WAS "3 of 3 steps were refused" UNTIL 2026-09-07 AND DECAYED WHEN
+    /// THE PRESET'S FIRST STEP BECAME CARRIABLE. The property has nothing to do with how
+    /// many steps are refused - it is that the NUMBERS ARRIVE AT ALL - so it is now
+    /// matched as digits. A sentence still carrying "{0} of {1}" fails this, which is the
+    /// regression it was written for, and the count may change with every slice without
+    /// touching it.
+    /// </remarks>
     [Fact]
     public void ASentenceWithPlaceholdersReachesThePersonWithItsNumbersInIt()
     {
         CommandResult result = CommandRunner.Run("run", LibraryScenario);
 
-        Assert.Contains("3 of 3 steps were refused", result.StandardError, StringComparison.Ordinal);
+        Assert.Matches(@"\d+ of \d+ timeline steps", result.StandardError);
     }
 
     /// <summary>

@@ -86,8 +86,46 @@ public interface IDeviceExecutor
     ///
     /// A fault that takes no parameters is passed FaultParameters.None. Three of the
     /// four in this version do.
+    ///
+    /// 🔴 A SCHEDULE RATHER THAN ONE FAULT SINCE 2026-09-07 - ADR-48. The executor is
+    /// handed every switch it will ever make, as data, before the device serves anything;
+    /// it compares a byte counter against the next threshold and moves to the next
+    /// prepared state. It still decides nothing - the choosing happened in the core, and
+    /// by the time a schedule reaches here there is no name, no trigger and no scenario
+    /// left in it.
+    ///
+    /// A single fault armed at start is a schedule of one entry at threshold zero, so the
+    /// old shape did not disappear, it became the simplest case of this one. Keeping both
+    /// would have meant two ways to arm the same device and two places to get the ordering
+    /// of the fields wrong.
+    ///
+    /// ⚠️ THE WHOLE SCHEDULE IS ACCEPTED OR REFUSED, NEVER PART OF IT. A fault with
+    /// nowhere to bite has to be reported to a person, and the moment a threshold is
+    /// crossed is on the hot path with the application already running - so every entry is
+    /// checked here, before anybody is handed the device.
     /// </remarks>
-    InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters);
+    InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule);
+
+    /// <summary>How many bytes this device has accepted and written.</summary>
+    /// <remarks>
+    /// 🔴 THE QUANTITY A bytesWritten TRIGGER COUNTS, and it is not what the application
+    /// wrote - ADR-47. Refused writes are excluded, because a refused write did not write.
+    /// It is on the port rather than on one adapter for the same reason the operation
+    /// counters are: a run reporting why a step did not fire must be able to say where the
+    /// counter stood, and that has to be testable without a device.
+    /// </remarks>
+    long MediumBytesWritten { get; }
+
+    /// <summary>
+    /// The byte count at which each scheduled switch happened, or -1 where it has not.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 WHAT HAPPENED, NOT WHAT WAS ASKED FOR. A switch lands past its threshold by at
+    /// least the payload of the command that crossed it - measured at 11 to 18 KB - because
+    /// a command is known to have crossed only once it has been served. Reporting the
+    /// requested threshold would describe an intention.
+    /// </remarks>
+    IReadOnlyList<long> FaultFiredAtBytes { get; }
 
     /// <summary>How many operations the injected fault has actually refused.</summary>
     /// <remarks>

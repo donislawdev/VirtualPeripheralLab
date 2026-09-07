@@ -92,7 +92,13 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     /// <inheritdoc />
     public long DelayedOperations => _inner.DelayedOperations;
 
-    public InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters)
+    /// <inheritdoc />
+    public long MediumBytesWritten => _inner.MediumBytesWritten;
+
+    /// <inheritdoc />
+    public IReadOnlyList<long> FaultFiredAtBytes => _inner.FaultFiredAtBytes;
+
+    public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)
     {
         TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
 
@@ -102,10 +108,15 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
             // on somebody else's disk; a fault that got through would make that disk
             // START REFUSING THEIR WRITES, and keep doing it after this run ends. The
             // refusal happens before delegating, so nothing below this line runs.
+            //
+            // ⚠️ A SCHEDULE MAKES THIS WORSE, NOT MILDER, WHICH IS WHY THE CHECK DID NOT
+            // MOVE WHEN THE SHAPE CHANGED. One fault reaching somebody else's disk refuses
+            // their writes; a schedule reaching it keeps changing what it does to them as
+            // they work.
             return InjectOutcome.RefusedByGuard(decision);
         }
 
-        return _inner.InjectFault(target, fault, parameters);
+        return _inner.ArmSchedule(target, schedule);
     }
 
     public ReleaseOutcome Release(DeviceId target)

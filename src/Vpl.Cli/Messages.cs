@@ -54,6 +54,10 @@ internal static class Messages
     /// </remarks>
     public const string FaultCannotBeProvenHere = "device.faultCannotBeProvenHere";
 
+    /// <summary>The step waits for a byte count this command's own writes never reach.</summary>
+    public const string FaultWaitsForAThresholdThisCommandCannotReach =
+        "device.faultWaitsForAThresholdThisCommandCannotReach";
+
     /// <summary>The write the proof rests on did not succeed, so no address is known good.</summary>
     public const string FaultNeedsAProvenWritableRange = "device.faultNeedsAProvenWritableRange";
 
@@ -289,8 +293,28 @@ internal static class Messages
         [TimelineRefusalKeys.FaultNotSupported] =
             "  step {0}: this version cannot inject '{1}' yet.",
         [TimelineRefusalKeys.TriggerNotSupported] =
-            "  step {0}: only 'start: true' is understood so far, and this step waits "
-            + "for something else.",
+            "  step {0}: only 'start: true' and 'bytesWritten: <number>' are understood "
+            + "so far, and this step waits for something else.",
+        [TimelineRefusalKeys.ThresholdIsNotAWholeNumber] =
+            "  step {0}: 'bytesWritten' is not a whole number of bytes.",
+        [TimelineRefusalKeys.ThresholdOutOfRange] =
+            "  step {0}: 'bytesWritten' has to be greater than zero. A device that has "
+            + "accepted no bytes has already reached zero, which is what 'start: true' "
+            + "says - and one meaning needs one spelling.",
+        [TimelineRefusalKeys.TriggerDoesNotAdvance] =
+            "  step {0}: fires no later than the step before it. 'bytesWritten' counts "
+            + "from the beginning of the run, not from the previous step, so this one "
+            + "would already be due when the earlier one arrives and would replace it "
+            + "without ever having been the device's state.",
+        // 🔴 SAYS WHAT IS MISSING AND NOT MERELY THAT SOMETHING IS. This refusal is
+        // temporary (ADR-49) and a reader who is told only "not supported" will assume
+        // the fault itself is unavailable - it is not, and with 'start: true' it works.
+        [TimelineRefusalKeys.WriteProtectNeedsStartTrigger] =
+            "  step {0}: '{1}' can only be armed with 'start: true' for now. It needs the "
+            + "disk held read only by the system as well as the medium saying so, and "
+            + "that is a system call which cannot run where triggers are evaluated. "
+            + "Arming only the half that fits would refuse writes under a name that "
+            + "promises both.",
         [TimelineRefusalKeys.ModifiersNotSupported] =
             "  step {0}: modifiers change which operations a fault touches, and none "
             + "are applied yet - running it anyway would break every write instead of "
@@ -328,9 +352,29 @@ internal static class Messages
         [TimelineRefusalKeys.StepIsNotAMapping] =
             "  step {0}: is not a mapping, so it carries neither a trigger nor an "
             + "action.",
+        // 🔴 THE OPENING CLAUSE USED TO SAY "Nothing on the timeline can run as written"
+        // AND THAT BECAME A LIE ON 2026-09-07, silently, in a run that reported success.
+        // It was true while a refused step meant the whole timeline was out of reach;
+        // delivering the bytesWritten trigger made the signature preset's first step
+        // carriable while two others were not, and the sentence went on claiming nothing
+        // could run. Found by READING the prose of a run, not by a test - the same way
+        // OBS-52 was found, one slice earlier, in the same file.
+        //
+        // ⚠️ THE REPAIR IS NOT A SECOND SENTENCE BEHIND A CONDITION. A branch reading
+        // "all refused" against "some refused" is a two valued split, and this project has
+        // now measured twice that such a split keeps answering with the wrong half once a
+        // third case appears. The numbers already say which situation it is, so the
+        // sentence states the count and claims nothing beyond it.
         [TimelineStepsRefused] =
-            "Nothing on the timeline can run as written. {0} of {1} steps were "
-            + "refused, each for a named reason:",
+            "{0} of {1} timeline steps cannot run as written, each for a named reason:",
+        // 🔴 NAMES WHERE THE STEP WOULD FIRE, NOT ONLY THAT IT DID NOT. A reader told
+        // "cannot be proven here" and nothing else will go looking for a broken fault.
+        // Nothing is broken: this command proves faults with a few kilobytes of its own
+        // writes, and a threshold in megabytes is simply out of its reach.
+        [FaultWaitsForAThresholdThisCommandCannotReach] =
+            "'{0}' waits for a byte count this command will never reach - it proves faults "
+            + "with a few kilobytes of its own writes. Run it under an application with "
+            + "'vpl run --launch-profile', or change the step to 'on: {{ start: true }}'.",
         [FaultCannotBeProvenHere] =
             "The fault was not injected: this device has no range that can be written "
             + "twice, so nothing here could show the fault taking effect. A device with "

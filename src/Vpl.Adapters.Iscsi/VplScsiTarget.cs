@@ -147,6 +147,44 @@ internal sealed class VplScsiTarget : SCSITarget
 
     private long _delayedOperations;
 
+    /// <summary>How many bytes this device has accepted and written.</summary>
+    /// <remarks>
+    /// 🔴 BYTES ACCEPTED, NEVER BYTES ASKED FOR - ADR-47. A refused write did not write,
+    /// so it does not count, and the consequence is named rather than discovered: under a
+    /// fault that refuses every write this counter STOPS, and a later step keyed to it
+    /// never fires. That is the device telling the truth about itself, and the report says
+    /// where the counter stood when a step did not fire.
+    ///
+    /// ⚠️ IT IS NOT WHAT THE APPLICATION WROTE, and the difference is measured. On exFAT
+    /// the medium takes 17408 bytes more than the application asked for, per file,
+    /// whatever the file's size - so a 4 KiB file costs 5.25 times itself and a 4 MiB file
+    /// 1.004 times. Catalogue section 3h.1.
+    /// </remarks>
+    private long _mediumBytesWritten;
+
+    /// <summary>The switches still to perform, and where we are in them.</summary>
+    /// <remarks>
+    /// 🔴 DATA HANDED DOWN BY THE CORE, NEVER A DECISION MADE HERE - ADR-48. The array is
+    /// written once, before the device serves anything, and read from the library's
+    /// threads afterwards. The index only ever moves forward, which is why FaultSchedule
+    /// refuses thresholds that do not strictly increase.
+    /// </remarks>
+    private FaultScheduleEntry[] _schedule = [];
+
+    private long[] _firedAtBytes = [];
+
+    private int _nextEntry;
+
+    /// <summary>The byte count at which the next switch happens.</summary>
+    /// <remarks>
+    /// 🔴 A CACHED COPY OF _schedule[_nextEntry].ThresholdBytes, AND IT EXISTS FOR THE HOT
+    /// PATH ALONE. Every accepted write has to ask "is it time yet", which on a device
+    /// with nothing left to do must cost one comparison against a field already in cache -
+    /// not an array bounds check and an indexed load. MaxValue means "never again", so the
+    /// common case of an exhausted or empty schedule takes the same single compare.
+    /// </remarks>
+    private long _nextThreshold = long.MaxValue;
+
     /// <summary>How many operations the active fault has actually refused.</summary>
     /// <remarks>
     /// 🔴 THIS IS THE EVIDENCE, and arming is not. A run may only claim a fault was
@@ -166,6 +204,26 @@ internal sealed class VplScsiTarget : SCSITarget
 
     /// <summary>How many bytes an armed corruption actually changed on the way out.</summary>
     public long AlteredBytes => _disk.AlteredBytes;
+
+    /// <summary>How many bytes this device has accepted and written.</summary>
+    public long MediumBytesWritten => Volatile.Read(ref _mediumBytesWritten);
+
+    /// <summary>
+    /// The byte count at which each scheduled switch actually happened, or -1 if it has
+    /// not happened yet.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 WHAT HAPPENED, NOT WHAT WAS ASKED FOR, AND THE DIFFERENCE IS NOT NOISE. A
+    /// command is known to have crossed a threshold only once it has been served, so the
+    /// switch lands past the threshold by at least that command's payload - measured at
+    /// 11 to 18 KB. Reporting the requested threshold instead would describe the tool's
+    /// intention while the device did something slightly different, which is the shape of
+    /// claim this project refuses everywhere else.
+    /// </remarks>
+    public IReadOnlyList<long> FiredAtBytes => _firedAtBytes;
+
+    /// <summary>Whether every scheduled switch has happened.</summary>
+    public bool ScheduleIsExhausted => Volatile.Read(ref _nextEntry) >= _schedule.Length;
 
     /// <summary>How many data operations an armed delay actually held back.</summary>
     /// <remarks>
@@ -223,6 +281,116 @@ internal sealed class VplScsiTarget : SCSITarget
         }
 
         return true;
+    }
+
+    /// <summary>Stops the device behaving as any fault, and stops the schedule.</summary>
+    /// <remarks>
+    /// 🔴 BOTH HALVES, AND THE SECOND ONE IS THE POINT. Clearing the active fault alone
+    /// would leave the schedule live: one more write arriving during teardown - from the
+    /// system flushing, from a volume being dismounted - could cross the next threshold and
+    /// arm a fault on a device the run has already finished reporting on. The counter that
+    /// drives it is the very thing teardown provokes.
+    ///
+    /// ⚠️ IT DOES NOT UNDO WHAT ALREADY HAPPENED. FiredAtBytes keeps its record, because
+    /// the run reads that as evidence after the device is released and the truth about
+    /// what fired does not change when the device goes away.
+    /// </remarks>
+    public void Disarm()
+    {
+        // Order matters the same way it does in Arm: the schedule is silenced first, so
+        // nothing can re-arm between the two writes.
+        _nextThreshold = long.MaxValue;
+        _nextEntry = _schedule.Length;
+        Arm(FaultKind.None, FaultParameters.None);
+    }
+
+    /// <summary>Whether this device could carry the given fault at all.</summary>
+    /// <remarks>
+    /// 🔴 ASKED BEFORE THE SCHEDULE IS ACCEPTED, NEVER WHEN A THRESHOLD FIRES. A fault
+    /// that has nowhere to bite has to be reported to a person, and the moment a threshold
+    /// is crossed is on the hot path with nobody listening - by then the application is
+    /// already running and the run has promised the fault would happen. Answering this up
+    /// front is what lets a schedule be refused whole, with a sentence, before the device
+    /// is handed to anybody.
+    /// </remarks>
+    public bool CanCarry(FaultKind fault) =>
+        !FaultBehaviour.AltersContentOnRead(fault) || _corruptionRange is not null;
+
+    /// <summary>Hands this device the switches it is to perform, by byte count.</summary>
+    /// <remarks>
+    /// Written once, before the device serves anything. The entry at threshold zero, if
+    /// there is one, is applied here rather than on the first write - a device meant to be
+    /// faulty from the start must be faulty before the first operation, not after it.
+    /// </remarks>
+    /// <returns><c>false</c> when some entry names a fault this device cannot carry.</returns>
+    public bool LoadSchedule(FaultSchedule schedule)
+    {
+        ArgumentNullException.ThrowIfNull(schedule);
+
+        foreach (FaultScheduleEntry entry in schedule.Entries)
+        {
+            if (!CanCarry(entry.Kind))
+            {
+                return false;
+            }
+        }
+
+        _schedule = [.. schedule.Entries];
+        _firedAtBytes = new long[_schedule.Length];
+        Array.Fill(_firedAtBytes, -1L);
+        _nextEntry = 0;
+        _nextThreshold = _schedule.Length > 0 ? _schedule[0].ThresholdBytes : long.MaxValue;
+
+        // A schedule starting at zero is already due: nothing has been written, and
+        // nothing needs to be for the first switch to be owed.
+        AdvanceSchedule(Volatile.Read(ref _mediumBytesWritten));
+        return true;
+    }
+
+    /// <summary>Applies every scheduled switch the counter has now reached.</summary>
+    /// <remarks>
+    /// 🔴 A LOOP RATHER THAN ONE STEP, because a single command can carry enough bytes to
+    /// cross two thresholds at once. Stopping after one would leave the device behaving as
+    /// a step the scenario had already moved past, and the next switch would wait for a
+    /// write that may never come.
+    ///
+    /// ⚠️ THE SWAP IS WHAT MAKES THIS SAFE ON SEVERAL THREADS, not the lock that is not
+    /// here. Commands arrive on the library's own threads; the exchange means exactly one
+    /// of them applies any given entry, and a loser simply re-reads and finds nothing left
+    /// to do. A lock on this path would sit where architecture 15b forbids it.
+    /// </remarks>
+    private void AdvanceSchedule(long written)
+    {
+        while (written >= Volatile.Read(ref _nextThreshold))
+        {
+            int next = Volatile.Read(ref _nextEntry);
+
+            if (next >= _schedule.Length)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref _nextEntry, next + 1, next) != next)
+            {
+                // Somebody else took this entry. Re-read and see whether the one after it
+                // is owed as well.
+                continue;
+            }
+
+            FaultScheduleEntry entry = _schedule[next];
+
+            // Recorded BEFORE the switch, so the count belongs to the moment the device
+            // decided rather than to whenever a reader happens to ask.
+            Volatile.Write(ref _firedAtBytes[next], written);
+
+            _nextThreshold = next + 1 < _schedule.Length
+                ? _schedule[next + 1].ThresholdBytes
+                : long.MaxValue;
+
+            // Arm cannot fail here: every entry was checked against CanCarry before this
+            // schedule was accepted, which is the whole reason that check is separate.
+            Arm(entry.Kind, entry.Parameters);
+        }
     }
 
     public override SCSIStatusCodeName ExecuteCommand(
@@ -415,15 +583,34 @@ internal sealed class VplScsiTarget : SCSITarget
         // instead of the request, and the bytes reaching it come from any process on the
         // machine. A refusal is an answer; a dead process is somebody's test run lost.
         // Everywhere else in this product a narrow catch is the rule.
+        SCSIStatusCodeName served;
+
         try
         {
-            return _inner.ExecuteCommand(commandBytes, lun, data, out response);
+            served = _inner.ExecuteCommand(commandBytes, lun, data, out response);
         }
         catch (Exception failure) when (WorthRefusingRatherThanDyingOn(failure))
         {
             response = [];
             return SCSIStatusCodeName.CheckCondition;
         }
+
+        // 🔴 COUNTED AFTER THE MEDIUM TOOK THE BYTES, AND ONLY THEN - ADR-47. A write that
+        // came back anything but Good did not write, so counting it would let a threshold
+        // be reached by operations the device refused. The refusing branches above return
+        // long before this line, so they are already excluded; this guards the ones the
+        // library itself turns away.
+        //
+        // The cost on a device with no schedule is one comparison of the running total
+        // against a field holding MaxValue, which is what keeps this affordable on a path
+        // that runs tens of thousands of times per copied file (architecture 15b).
+        if (served == SCSIStatusCodeName.Good && ScsiAnswers.IsWrite(operation) && data is not null)
+        {
+            long written = Interlocked.Add(ref _mediumBytesWritten, data.Length);
+            AdvanceSchedule(written);
+        }
+
+        return served;
     }
 
     /// <summary>Whether a failure from the inner target should become a refusal.</summary>

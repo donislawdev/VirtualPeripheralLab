@@ -64,18 +64,32 @@ public sealed class TargetGuardTests
 
         public long DelayedOperations { get; set; }
 
+        public long MediumBytesWritten { get; set; }
+
+        public IReadOnlyList<long> FaultFiredAtBytes { get; set; } = [];
+
         /// <summary>What the last injection asked the fault to be.</summary>
         /// <remarks>
         /// Recorded because the guard sits between a caller and the executor, and a
         /// guard that let the fault through while dropping how large it is would arm a
         /// device the scenario never described.
+        ///
+        /// ⚠️ NOW THE FIRST ENTRY OF A SCHEDULE RATHER THAN A LONE VALUE. The property is
+        /// unchanged - what the guard passes on must be what it was given - and a schedule
+        /// carries strictly more that could be dropped on the way through.
         /// </remarks>
         public FaultParameters LastInjectedParameters { get; private set; }
 
-        public InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters)
+        /// <summary>The whole schedule the guard let through, so nothing can be lost quietly.</summary>
+        public FaultSchedule? LastSchedule { get; private set; }
+
+        public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)
         {
             ReceivedInjections.Add(target);
-            LastInjectedParameters = parameters;
+            LastSchedule = schedule;
+            LastInjectedParameters = schedule.Entries.Count > 0
+                ? schedule.Entries[0].Parameters
+                : FaultParameters.None;
             return InjectOutcome.Success();
         }
 
@@ -85,6 +99,10 @@ public sealed class TargetGuardTests
             return ReleaseOutcome.Success();
         }
     }
+
+    /// <summary>The simplest schedule there is: one fault, armed before anything runs.</summary>
+    private static FaultSchedule WriteErrorAtStart() =>
+        FaultSchedule.Of([new FaultScheduleEntry(0, FaultKind.WriteError, FaultParameters.None)]);
 
     private static GuardedDeviceExecutor Guarded(RecordingExecutor inner, params DeviceClaim[] claims) =>
         new(inner, ThisRun, claims);
@@ -136,7 +154,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
 
-        InjectOutcome outcome = guarded.InjectFault(OurDevice, FaultKind.WriteError, FaultParameters.None);
+        InjectOutcome outcome = guarded.ArmSchedule(OurDevice, WriteErrorAtStart());
 
         Assert.True(outcome.Armed);
         Assert.Equal([OurDevice], inner.ReceivedInjections);
@@ -153,7 +171,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
 
-        InjectOutcome outcome = guarded.InjectFault(UsersPhysicalDisk, FaultKind.WriteError, FaultParameters.None);
+        InjectOutcome outcome = guarded.ArmSchedule(UsersPhysicalDisk, WriteErrorAtStart());
 
         Assert.False(outcome.Armed);
         Assert.Empty(inner.ReceivedInjections);
@@ -165,7 +183,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner);
 
-        guarded.InjectFault(OurDevice, FaultKind.WriteError, FaultParameters.None);
+        guarded.ArmSchedule(OurDevice, WriteErrorAtStart());
 
         Assert.Empty(inner.ReceivedInjections);
     }
@@ -178,7 +196,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner, new DeviceClaim(AnotherRun, OurDevice));
 
-        guarded.InjectFault(OurDevice, FaultKind.WriteError, FaultParameters.None);
+        guarded.ArmSchedule(OurDevice, WriteErrorAtStart());
 
         Assert.Empty(inner.ReceivedInjections);
     }

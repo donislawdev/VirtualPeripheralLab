@@ -35,8 +35,11 @@ public static class Timeline
     /// <summary>The only fault parameter this version reads.</summary>
     private const string DelayMsParameter = "delayMs";
 
-    /// <summary>The only trigger this version understands.</summary>
+    /// <summary>The trigger that fires before the application writes anything.</summary>
     private const string StartTrigger = "start";
+
+    /// <summary>The trigger that fires once the medium has accepted enough bytes.</summary>
+    private const string BytesWrittenTrigger = "bytesWritten";
 
     /// <summary>Reads every step of the timeline, in document order.</summary>
     /// <remarks>
@@ -59,9 +62,30 @@ public static class Timeline
                 && field.Value is DocumentSequence steps)
             {
                 var read = new List<TimelineStep>(steps.Items.Count);
+
+                // 🔴 CARRIED ACROSS STEPS, WHICH IS THE ONE THING A PER STEP READER CANNOT
+                // DO ON ITS OWN. bytesWritten counts from the start of the run, so a step
+                // whose threshold is not past the previous one is asking for something the
+                // written order cannot deliver: by the time the earlier step fires, the
+                // later one is already satisfied and replaces it without ever having been
+                // the device's state. Sorting the steps instead would run a file in an
+                // order its author did not write, which is the failure this project keeps
+                // refusing - so the step is refused and the person is told which one.
+                long previousThreshold = -1;
+
                 foreach (DocumentNode item in steps.Items)
                 {
-                    read.Add(ReadStep(item));
+                    TimelineStep step = ReadStep(item, previousThreshold);
+                    read.Add(step);
+
+                    // Advanced on every step whose trigger PARSED, carriable or not, because
+                    // the author's intent is the order they wrote. A step refused for its
+                    // fault name still says when it meant to happen, and comparing the next
+                    // one against a step further back would report a second, invented fault.
+                    if (step.Trigger is { } fired)
+                    {
+                        previousThreshold = fired.ThresholdBytes;
+                    }
                 }
 
                 return read;
@@ -71,11 +95,11 @@ public static class Timeline
         return [];
     }
 
-    private static TimelineStep ReadStep(DocumentNode node)
+    private static TimelineStep ReadStep(DocumentNode node, long previousThreshold)
     {
         if (node is not DocumentMap step)
         {
-            return TimelineStep.Refused(null, [TimelineRefusalKeys.StepIsNotAMapping]);
+            return TimelineStep.Refused(null, null, [TimelineRefusalKeys.StepIsNotAMapping]);
         }
 
         string? faultName = null;
@@ -83,6 +107,11 @@ public static class Timeline
         bool hasModifiers = false;
         DocumentNode? parameters = null;
         DocumentNode? trigger = null;
+
+        // Null until the trigger parses. A refused step still carries it when it parsed,
+        // because the NEXT step is compared against what this one said it meant - and a
+        // step refused for its fault name still stated when it wanted to happen.
+        FaultTrigger? firedAt = null;
 
         foreach (DocumentField field in step.Fields)
         {
@@ -167,21 +196,153 @@ public static class Timeline
             refusals.Add(TimelineRefusalKeys.ParametersNotSupported);
         }
 
-        if (!IsStartTrigger(trigger))
+        if (!TryReadTrigger(trigger, out FaultTrigger read, out string? triggerRefusal))
         {
-            // Every other trigger needs something watching the device - bytes written,
-            // a file closed, a process exiting. None of that exists, so a step carrying
-            // one would fire at the wrong moment rather than at no moment.
-            refusals.Add(TimelineRefusalKeys.TriggerNotSupported);
+            refusals.Add(triggerRefusal!);
+        }
+        else
+        {
+            firedAt = read;
+
+            if (read.ThresholdBytes <= previousThreshold)
+            {
+                // Reason above, at the call site: a threshold that does not advance
+                // describes a step which can never be the device's state.
+                refusals.Add(TimelineRefusalKeys.TriggerDoesNotAdvance);
+            }
+
+            // 🔴 REFUSED ON PURPOSE AND TEMPORARILY - ADR-49. write-protect is the only
+            // fault here made of TWO halves: a bit in the MODE SENSE answer, which the
+            // target sets, and the disk's read only attribute, which is a Windows system
+            // call. The trigger is evaluated on the hot path (ADR-48) and a system call
+            // may not run there - freezing that path makes the system treat the device as
+            // broken, which is a fault nobody put in the scenario.
+            //
+            // ⚠️ ARMING ONLY THE HALF THAT FITS WOULD BE WORSE THAN REFUSING. It was
+            // measured to bite: on 2026-09-07 the target half alone refused ten writes
+            // mid-stream. But ADR-42 defines this fault as both halves and InjectFault
+            // already reports it UNARMED when the second one fails, so half of it under
+            // the full name is a different experiment wearing that name - and the result
+            // would look correct.
+            if (!read.IsAtStart && nameResolved
+                && FaultNames.TryResolve(faultName, out FaultKind triggered)
+                && triggered == FaultKind.WriteProtect)
+            {
+                refusals.Add(TimelineRefusalKeys.WriteProtectNeedsStartTrigger);
+            }
         }
 
         if (refusals.Count > 0)
         {
-            return TimelineStep.Refused(faultName, refusals);
+            return TimelineStep.Refused(faultName, firedAt, refusals);
         }
 
         FaultNames.TryResolve(faultName, out FaultKind kind);
-        return TimelineStep.Carriable(faultName!, kind, faultParameters);
+        return TimelineStep.Carriable(faultName!, kind, faultParameters, firedAt!.Value);
+    }
+
+    /// <summary>Reduces the steps this version can carry out to a schedule of switches.</summary>
+    /// <remarks>
+    /// 🔴 THE POINT WHERE A SCENARIO STOPS BEING A DOCUMENT. Everything the executor is
+    /// ever told about the timeline passes through here and comes out as numbers - a
+    /// threshold, a fault kind, its parameters. No names, no triggers it cannot evaluate,
+    /// no steps it cannot run. That is what makes ADR-48's claim true rather than merely
+    /// stated: the executor cannot decide anything, because by this line there is nothing
+    /// left to decide.
+    ///
+    /// Steps that cannot run are DROPPED here and reported elsewhere, one reason each.
+    /// Carrying them further would hand the executor a list it must filter, which is a
+    /// decision - and the run has already told the person about every one of them.
+    ///
+    /// ⚠️ THE ORDER SURVIVES BECAUSE THE READER GUARANTEED IT. Thresholds strictly
+    /// increase across carriable steps, so no sorting happens here and none may be added:
+    /// a sort would silently accept a file the reader refuses.
+    /// </remarks>
+    public static FaultSchedule ScheduleFor(IReadOnlyList<TimelineStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+
+        var entries = new List<FaultScheduleEntry>(steps.Count);
+
+        foreach (TimelineStep step in steps)
+        {
+            if (step.IsCarriable && step.Trigger is { } fires)
+            {
+                entries.Add(new FaultScheduleEntry(fires.ThresholdBytes, step.Kind, step.Parameters));
+            }
+        }
+
+        return FaultSchedule.Of(entries);
+    }
+
+    /// <summary>Reads the `on` block into the moment the step fires.</summary>
+    /// <remarks>
+    /// Exactly one key, because a trigger is one condition. Two keys would have to mean
+    /// either "and" or "or" and the format says which nowhere, so a file carrying both is
+    /// refused rather than interpreted - the same reasoning that keeps the `with` block a
+    /// closed set per fault (ADR-45).
+    ///
+    /// 🔴 THE SIZE IS PARSED WIDER THAN THE FIELD IT LANDS IN, so that a number too large
+    /// is complained about as a SIZE and not as a non number. The same trap was measured
+    /// while reading delayMs: parsing straight into the narrow type made a perfectly good
+    /// integer come back as "not a whole number", which is a sentence somebody reads twice
+    /// while looking at a valid value.
+    /// </remarks>
+    private static bool TryReadTrigger(DocumentNode? trigger, out FaultTrigger read, out string? refusalKey)
+    {
+        read = FaultTrigger.AtStart;
+        refusalKey = null;
+
+        if (trigger is not DocumentMap map || map.Fields.Count != 1)
+        {
+            refusalKey = TimelineRefusalKeys.TriggerNotSupported;
+            return false;
+        }
+
+        DocumentField only = map.Fields[0];
+
+        if (string.Equals(only.Name, StartTrigger, StringComparison.Ordinal))
+        {
+            if (only.Value is not DocumentScalar { Value: "true" })
+            {
+                refusalKey = TimelineRefusalKeys.TriggerNotSupported;
+                return false;
+            }
+
+            read = FaultTrigger.AtStart;
+            return true;
+        }
+
+        if (!string.Equals(only.Name, BytesWrittenTrigger, StringComparison.Ordinal))
+        {
+            // Every other trigger in section 7a of the format - a file created, a handle
+            // opened, a process exiting, a wall clock delay - asks about something the
+            // device executor cannot see. Refused by name so the reader is sent to the
+            // right half of the format rather than to their own spelling.
+            refusalKey = TimelineRefusalKeys.TriggerNotSupported;
+            return false;
+        }
+
+        string? text = (only.Value as DocumentScalar)?.Value;
+
+        if (text is null || !long.TryParse(text, out long thresholdBytes))
+        {
+            refusalKey = TimelineRefusalKeys.ThresholdIsNotAWholeNumber;
+            return false;
+        }
+
+        // 🔴 ZERO IS REFUSED SO THAT IT KEEPS ONE SPELLING. A zero threshold is already
+        // reached before the first write, so it means exactly what `start: true` means -
+        // and two spellings of one thing force the report to pick which of them to say
+        // back. Negative is refused for the ordinary reason.
+        if (thresholdBytes <= 0)
+        {
+            refusalKey = TimelineRefusalKeys.ThresholdOutOfRange;
+            return false;
+        }
+
+        read = FaultTrigger.AfterBytesWritten(thresholdBytes);
+        return true;
     }
 
     /// <summary>Reads the `with` block against the fault it is supposed to describe.</summary>
@@ -287,18 +448,6 @@ public static class Timeline
         return true;
     }
 
-    /// <summary>Whether the trigger is exactly <c>start: true</c>.</summary>
-    private static bool IsStartTrigger(DocumentNode? trigger)
-    {
-        if (trigger is not DocumentMap map || map.Fields.Count != 1)
-        {
-            return false;
-        }
-
-        DocumentField only = map.Fields[0];
-        return string.Equals(only.Name, StartTrigger, StringComparison.Ordinal)
-               && only.Value is DocumentScalar { Value: "true" };
-    }
 }
 
 /// <summary>One step of a scenario timeline, with a verdict on whether it can run.</summary>
@@ -313,11 +462,13 @@ public sealed record TimelineStep
         string? faultName,
         FaultKind kind,
         FaultParameters parameters,
+        FaultTrigger? trigger,
         IReadOnlyList<string> refusalKeys)
     {
         FaultName = faultName;
         Kind = kind;
         Parameters = parameters;
+        Trigger = trigger;
         RefusalKeys = refusalKeys;
     }
 
@@ -335,17 +486,31 @@ public sealed record TimelineStep
     /// </remarks>
     public FaultParameters Parameters { get; }
 
+    /// <summary>When the step fires, or null when the trigger could not be read at all.</summary>
+    /// <remarks>
+    /// 🔴 CARRIED ON A REFUSED STEP, unlike Parameters next door, and the asymmetry is
+    /// deliberate. Parameters describe what a step WOULD DO and are worthless on a step
+    /// that will not run - a half read block travelling beside a refusal is the shape of
+    /// value nobody remembers to distrust. A trigger describes WHEN THE AUTHOR MEANT IT,
+    /// and the next step is judged against exactly that. Dropping it here would make a
+    /// step refused for its fault name silently move the following step's baseline, and
+    /// the person would be told about a second problem that is not in their file.
+    /// </remarks>
+    public FaultTrigger? Trigger { get; }
+
     /// <summary>Every reason this step cannot run. Empty when it can.</summary>
     public IReadOnlyList<string> RefusalKeys { get; }
 
     /// <summary>Whether this version can carry the step out as written.</summary>
     public bool IsCarriable => RefusalKeys.Count == 0;
 
-    public static TimelineStep Carriable(string faultName, FaultKind kind, FaultParameters parameters) =>
-        new(faultName, kind, parameters, []);
+    public static TimelineStep Carriable(
+        string faultName, FaultKind kind, FaultParameters parameters, FaultTrigger trigger) =>
+        new(faultName, kind, parameters, trigger, []);
 
-    public static TimelineStep Refused(string? faultName, IReadOnlyList<string> refusalKeys) =>
-        new(faultName, FaultKind.None, FaultParameters.None, refusalKeys);
+    public static TimelineStep Refused(
+        string? faultName, FaultTrigger? trigger, IReadOnlyList<string> refusalKeys) =>
+        new(faultName, FaultKind.None, FaultParameters.None, trigger, refusalKeys);
 }
 
 /// <summary>Why a timeline step cannot be carried out by this version.</summary>
@@ -393,4 +558,41 @@ public static class TimelineRefusalKeys
 
     /// <summary>The delay is a number, and outside the range that has been measured.</summary>
     public const string DelayOutOfRange = "error.timeline.delayOutOfRange";
+
+    /// <summary>`bytesWritten` is present but is not a whole number of bytes.</summary>
+    public const string ThresholdIsNotAWholeNumber = "error.timeline.thresholdIsNotAWholeNumber";
+
+    /// <summary>`bytesWritten` is a number, and not a positive one.</summary>
+    /// <remarks>
+    /// Zero belongs here rather than being accepted, because it already means `start:
+    /// true` and a second spelling of one thing forces the report to choose which of them
+    /// to quote back.
+    /// </remarks>
+    public const string ThresholdOutOfRange = "error.timeline.thresholdOutOfRange";
+
+    /// <summary>This step fires no later than the one before it.</summary>
+    /// <remarks>
+    /// 🔴 THE ONLY REFUSAL HERE THAT IS NOT ABOUT THE STEP ITSELF. Every other one can be
+    /// decided by looking at a single step; this one needs its predecessor, because
+    /// `bytesWritten` counts from the start of the run and not from the previous step. A
+    /// timeline whose thresholds do not advance is asking for a state that can never be
+    /// the device's: the later step is already satisfied when the earlier one fires, so it
+    /// replaces it immediately.
+    ///
+    /// ⚠️ SORTING THE STEPS INSTEAD WAS REJECTED. It would run the file in an order its
+    /// author did not write and report success, which is the failure mode this project
+    /// names most often.
+    /// </remarks>
+    public const string TriggerDoesNotAdvance = "error.timeline.triggerDoesNotAdvance";
+
+    /// <summary>write-protect was asked for with a trigger other than `start`.</summary>
+    /// <remarks>
+    /// 🔴 TEMPORARY AND NAMED AS SUCH - ADR-49. This fault has two halves and one of them
+    /// is a Windows system call, which may not run on the hot path where triggers are
+    /// evaluated (ADR-48). The mechanism that defers it exists on paper and is a slice of
+    /// its own; until then the step is refused rather than half armed, because ADR-42
+    /// defines this fault as both halves and InjectFault already reports it unarmed when
+    /// the second one fails.
+    /// </remarks>
+    public const string WriteProtectNeedsStartTrigger = "error.timeline.writeProtectNeedsStartTrigger";
 }

@@ -445,7 +445,7 @@ internal static class Program
         WriteCreateReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
             observed, layoutAdopted, proof, mediumProtected, servedOperations,
-            delayedOperations);
+            delayedOperations, guarded.MediumBytesWritten);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -595,6 +595,30 @@ internal static class Program
         /// </remarks>
         long DelayedOperations,
 
+        /// <summary>How many bytes the medium accepted over the whole run.</summary>
+        /// <remarks>
+        /// 🔴 THE NUMBER THAT EXPLAINS A STEP THAT DID NOT FIRE, which is why it is here
+        /// rather than only in the executor. A timeline step keyed to bytesWritten either
+        /// happened or it did not, and "it did not" is useless on its own - the person
+        /// needs to see how far the application actually got, because the answer is
+        /// usually that they asked for more bytes than their application writes.
+        ///
+        /// ⚠️ NOT WHAT THE APPLICATION WROTE - ADR-47. On exFAT the medium takes 17408
+        /// bytes more per file than the application asked for, whatever the file's size.
+        /// </remarks>
+        long MediumBytesWritten,
+
+        /// <summary>How many switches the timeline scheduled, and how many happened.</summary>
+        /// <remarks>
+        /// 🔴 BOTH NUMBERS, BECAUSE EITHER ALONE INVITES THE WRONG READING. "Two
+        /// scheduled" says nothing about the run; "one fired" reads like completeness
+        /// until you know three were asked for. The pair is what says a run was cut short
+        /// by an application that stopped writing - the most likely thing to happen with
+        /// a threshold nobody calibrated.
+        /// </remarks>
+        int ScheduledSwitches,
+        int FiredSwitches,
+
         char? DriveLetter,
         bool Released,
 
@@ -611,7 +635,7 @@ internal static class Program
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, null, false,
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, null, false,
                 FaultProof.NothingAsked());
     }
 
@@ -687,18 +711,22 @@ internal static class Program
 
         WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
 
-        // The first step the timeline can actually carry. Steps that cannot run were
-        // already named one by one, above, with a reason each.
-        TimelineStep? carriable = timeline.FirstOrDefault(step => step.IsCarriable);
+        // 🔴 EVERY CARRIABLE STEP, NOT THE FIRST ONE. Until 2026-09-07 only one fault
+        // could be armed and it was armed at once, because `start: true` was the only
+        // trigger there was. The schedule is what the device is told; this list is kept
+        // beside it in the SAME ORDER so the report can name which step fired, since a
+        // schedule deliberately carries no names (ADR-48).
+        List<TimelineStep> carriableSteps = [.. timeline.Where(step => step.IsCarriable)];
+        FaultSchedule schedule = Timeline.ScheduleFor(timeline);
 
-        bool armed = false;
+        bool accepted = false;
 
-        if (cleared.Succeeded && carriable is { } step)
+        if (cleared.Succeeded && !schedule.IsEmpty)
         {
-            InjectOutcome injected = guarded.InjectFault(created.Device, step.Kind, step.Parameters);
-            armed = injected.Armed;
+            InjectOutcome injected = guarded.ArmSchedule(created.Device, schedule);
+            accepted = injected.Armed;
 
-            if (!armed)
+            if (!accepted)
             {
                 Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
             }
@@ -727,6 +755,26 @@ internal static class Program
         long served = guarded.ServedOperations;
         long altered = guarded.AlteredBytes;
         long delayed = guarded.DelayedOperations;
+        long bytesWritten = guarded.MediumBytesWritten;
+
+        // 🔴 WHICH SWITCHES ACTUALLY HAPPENED, READ HERE WITH THE REST. A schedule being
+        // accepted says the device was told what to do; this says what it did. The two are
+        // different whenever a threshold was never reached, which is the ordinary outcome
+        // of an application that writes less than the scenario expected.
+        IReadOnlyList<long> firedAt = guarded.FaultFiredAtBytes;
+        int fired = firedAt.Count(at => at >= 0);
+
+        // The step that was last in force, so the report names the fault the device was
+        // actually behaving as. Null when nothing fired, which is not the same as no fault
+        // having been asked for - ScheduledSwitches says which of those it was.
+        TimelineStep? lastFired = null;
+        for (int i = 0; i < firedAt.Count && i < carriableSteps.Count; i++)
+        {
+            if (firedAt[i] >= 0)
+            {
+                lastFired = carriableSteps[i];
+            }
+        }
 
         // The one piece of evidence that is a STATE rather than a count. Read here with
         // the others so that all four come from the same moment - a medium asked about
@@ -750,15 +798,24 @@ internal static class Program
         // silent-corruption refuses nothing by definition, so a run watching refusals
         // would report the most thorough corruption imaginable as a fault that never
         // fired. The core answers the question, this only reports the answer.
-        bool tookEffect = armed
-            && carriable is { } fired
-            && FaultBehaviour.TookEffect(fired.Kind, refused, altered, mediumProtected, delayed);
+        //
+        // ⚠️ ASKED OF THE STEP THAT WAS LAST IN FORCE, NOT OF THE FIRST ONE SCHEDULED. A
+        // timeline can move the device through several faults, and the counters belong to
+        // whichever was active when the application met them.
+        bool tookEffect = lastFired is { } fault
+            && FaultBehaviour.TookEffect(fault.Kind, refused, altered, mediumProtected, delayed);
+
+        // 🔴 ARMED MEANS A SWITCH ACTUALLY HAPPENED, NOT THAT ONE WAS ACCEPTED. Reporting
+        // acceptance under this name would say the device was made faulty whenever the
+        // scenario asked, including on every run whose thresholds the application never
+        // reached - and inviolable rule 1 puts that squarely on the wrong side.
+        bool armed = fired > 0;
 
         var hold = new DeviceHold(
             Requested: true,
             created.Device.Value,
             Created: true,
-            carriable?.FaultName,
+            lastFired?.FaultName,
             armed,
             tookEffect,
             refused,
@@ -766,6 +823,9 @@ internal static class Program
             altered,
             mediumProtected,
             delayed,
+            bytesWritten,
+            ScheduledSwitches: schedule.Entries.Count,
+            FiredSwitches: fired,
             driveLetter,
             released.Succeeded,
 
@@ -777,8 +837,12 @@ internal static class Program
             // no read was owed, and for a rule that judges whatever the medium holds
             // one always is.
             new FaultProof(
-                carriable?.FaultName,
-                AnyFaultRequested: carriable is not null,
+                lastFired?.FaultName,
+
+                // ⚠️ ASKED, NOT FIRED. A scenario naming a fault the device never reached
+                // still ASKED for one, and a verdict engine told otherwise would judge the
+                // run as though the file had been empty.
+                AnyFaultRequested: carriableSteps.Count > 0,
                 armed,
                 tookEffect,
                 refused,
@@ -792,7 +856,7 @@ internal static class Program
                 // instrument. It arms a fault, hands the device to somebody else's
                 // application and reads counters afterwards - so the shape of the
                 // evidence follows from the fault rather than from what we did.
-                carriable is { } fired2 ? FaultProof.EvidenceFor(fired2.Kind) : ProofEvidence.None,
+                lastFired is { } shape ? FaultProof.EvidenceFor(shape.Kind) : ProofEvidence.None,
                 delayed));
 
         if (!released.Succeeded)
@@ -1191,6 +1255,25 @@ internal static class Program
                 : FaultProof.NothingAsked();
         }
 
+        // 🔴 THIS COMMAND CAN ONLY PROVE A FAULT ARMED FROM THE START, AND SAYS SO RATHER
+        // THAN PROVING NOTHING QUIETLY. Its evidence comes from writes IT performs - a few
+        // kilobytes, enough to make a device refuse, delay or lie - and a step keyed to a
+        // threshold measured in megabytes will never be reached by them. Nothing is broken
+        // in either the fault or the scenario: this instrument cannot see that step, and
+        // `vpl run` with a real application is where it fires.
+        //
+        // ⚠️ THE ALTERNATIVE WAS ARMING IT ANYWAY AND IT IS THE WORSE ONE. The device
+        // would become faulty at a moment the scenario did not choose, the proof would
+        // succeed, and the report would carry a fault name beside evidence from an
+        // experiment nobody described.
+        if (carriable.Trigger is { IsAtStart: false })
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.FaultWaitsForAThresholdThisCommandCannotReach,
+                carriable.FaultName ?? "-"));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
         // Nothing to write into means nothing to prove with. A formatted device has no
         // cleared range - the volume covers it and Windows refuses raw writes there -
         // so the honest answer is that this device cannot carry the proof, not that the
@@ -1264,7 +1347,7 @@ internal static class Program
         (long Offset, long Length) range,
         TimelineStep carriable)
     {
-        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind, carriable.Parameters);
+        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
         if (!injected.Armed)
         {
             Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
@@ -1293,6 +1376,19 @@ internal static class Program
             carriable.FaultName, guarded.DelayedOperations - before);
     }
 
+    /// <summary>Arms one fault, before anything is written, as a schedule of one entry.</summary>
+    /// <remarks>
+    /// 🔴 THE SIMPLEST SCHEDULE THERE IS, AND THE ONLY ONE THIS COMMAND BUILDS. Everything
+    /// this command proves it proves with its own writes, so a step waiting for a
+    /// threshold is turned away above rather than reaching here - which is why a threshold
+    /// of zero is the only value that can appear.
+    /// </remarks>
+    private static InjectOutcome ArmAtStart(
+        IDeviceExecutor guarded, DeviceId target, TimelineStep carriable) =>
+        guarded.ArmSchedule(
+            target,
+            FaultSchedule.Of([new FaultScheduleEntry(0, carriable.Kind, carriable.Parameters)]));
+
     /// <summary>Proves a fault whose evidence is an operation the device refuses.</summary>
     private static FaultProof ProveByRefusedWrite(
         IDeviceExecutor guarded,
@@ -1300,7 +1396,7 @@ internal static class Program
         (long Offset, long Length) range,
         TimelineStep carriable)
     {
-        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind, carriable.Parameters);
+        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
         if (!injected.Armed)
         {
             Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
@@ -1402,7 +1498,7 @@ internal static class Program
                 ProofEvidence.Content);
         }
 
-        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind, carriable.Parameters);
+        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
         if (!injected.Armed)
         {
             Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
@@ -1479,7 +1575,12 @@ internal static class Program
         // The evidence for the one fault that leaves every other counter alone. Same
         // argument as the two above for why it is a report argument rather than a field
         // on the proof: no verdict rule judges it, and this report is where it is read.
-        long delayedOperations)
+        long delayedOperations,
+
+        // What a bytesWritten trigger counts (ADR-47). Here for the same reason as the
+        // three above, and added to BOTH reports in one breath - ADR-43 had to repair the
+        // last field that reached only one of them.
+        long mediumBytesWritten)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -1586,6 +1687,11 @@ internal static class Program
         // held back: zero beside a fault named latency says the arming did not take, and
         // it is the only counter that moves for this fault.
         Console.Out.WriteLine($"  \"faultDelayedOperations\": {delayedOperations},");
+
+        // 🔴 THE ONLY NUMBER THAT EXPLAINS A STEP WHICH DID NOT FIRE. "The threshold was
+        // not reached" says nothing without how far the writing actually got - and on exFAT
+        // the medium takes 17408 bytes more per file than the application asked for.
+        Console.Out.WriteLine($"  \"deviceBytesWritten\": {mediumBytesWritten},");
 
         // The code the system ACTUALLY delivered. Asking for a specific one was removed
         // from the scenario format because the storage stack collapses sense data, but
@@ -1951,6 +2057,15 @@ internal static class Program
         // an elapsed figure here would differ between two machines running the same
         // scenario, and D24 promises they do not.
         Console.Out.WriteLine($"  \"faultDelayedOperations\": {hold.DelayedOperations},");
+
+        // 🔴 THREE FIELDS A SCHEDULED TIMELINE NEEDS, AND NONE OF THEM WORKS ALONE. The
+        // byte count says how far the application got; the pair of switch counts says how
+        // much of the scenario that was enough for. A run reporting one switch fired out of
+        // three did a third of the experiment, which is a finding - and without these
+        // numbers it is indistinguishable from a run that did all of it.
+        Console.Out.WriteLine($"  \"deviceBytesWritten\": {hold.MediumBytesWritten},");
+        Console.Out.WriteLine($"  \"faultScheduledSwitches\": {hold.ScheduledSwitches},");
+        Console.Out.WriteLine($"  \"faultFiredSwitches\": {hold.FiredSwitches},");
 
         // 🔴 THE EVIDENCE FOR THE FAULT THAT MOVES NEITHER COUNTER ABOVE. write-protect
         // is turned away by Windows before a command is sent, so a report without this

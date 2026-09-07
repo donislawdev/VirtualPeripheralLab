@@ -655,16 +655,87 @@ public sealed class TimelineRefusalSurfaceTests
 {
     private const string LibraryScenario = "scenarios/dying-pendrive.yaml";
 
+    /// <remarks>
+    /// ⚠️ THIS RAN AGAINST THE SIGNATURE SCENARIO UNTIL 2026-09-07 AND DECAYED THE MOMENT
+    /// ITS FIRST STEP BECAME CARRIABLE. The property is "a refused step is named by the
+    /// line its author wrote", which has nothing to do with how many of the preset's steps
+    /// are still out of reach - so the fixture is built here out of faults that can never
+    /// become injectable, and the preset gets its own progress marker further down.
+    /// </remarks>
     [Fact]
     public void EveryRefusedStepIsNamedWithItsNumber()
     {
-        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+        string path = WriteTemporaryScenario(
+            "vpl-timeline-three-refused.yaml",
+            [
+                "schemaVersion: 1",
+                "device:",
+                "  sizeBytes: 1048576",
+                "timeline:",
+                "  - on: { start: true }",
+                "    apply: not-a-real-fault-and-never-will-be",
+                "  - on: { bytesWritten: 1000 }",
+                "    apply: also-not-a-real-fault-and-never-will-be",
+                "  - on: { bytesWritten: 2000 }",
+                "    apply: still-not-a-real-fault-and-never-will-be",
+            ]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("run", path);
 
-        // Three steps, each reported against the line the author wrote rather than
-        // against an internal value they have never seen.
-        Assert.Contains("step 1:", result.StandardError, StringComparison.Ordinal);
-        Assert.Contains("step 2:", result.StandardError, StringComparison.Ordinal);
-        Assert.Contains("step 3:", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("step 1:", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("step 2:", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("step 3:", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// 🔴 THE REFUSAL SUMMARY MAY NOT CLAIM MORE THAN THE STEPS DO.
+    /// </summary>
+    /// <remarks>
+    /// Written after the sentence behind this summary was caught lying on 2026-09-07. It
+    /// opened with "Nothing on the timeline can run as written", which was true while a
+    /// refused step meant the whole timeline was out of reach. Delivering the bytesWritten
+    /// trigger made one step of the signature preset carriable while two were not, and the
+    /// sentence went on claiming nothing could run - in a run that ended with the exit code
+    /// it was supposed to. **Nothing was red.** It was found by reading the prose.
+    ///
+    /// ⚠️ TWO ASSERTIONS BECAUSE ONE OF THEM ALONE IS WEAK. The count proves the numbers
+    /// were computed; the absent absolute proves the sentence around them was not left
+    /// behind. A repair that fixed the numbers and kept the word would pass the first.
+    /// </remarks>
+    [Fact]
+    public void ThePartlyRefusedTimelineIsNotReportedAsWhollyRefused()
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-timeline-partly-refused.yaml",
+            [
+                "schemaVersion: 1",
+                "device:",
+                "  sizeBytes: 1048576",
+                "timeline:",
+                "  - on: { start: true }",
+                "    apply: write-error",
+                "  - on: { bytesWritten: 1000 }",
+                "    apply: not-a-real-fault-and-never-will-be",
+                "  - on: { bytesWritten: 2000 }",
+                "    apply: also-not-a-real-fault-and-never-will-be",
+            ]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("run", path);
+
+            Assert.Contains("2 of 3 timeline steps", result.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("Nothing on the timeline", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>Writes a scenario to a temporary file and hands back its path.</summary>
@@ -699,6 +770,14 @@ public sealed class TimelineRefusalSurfaceTests
     [Fact]
     public void AStepBlockedThreeWaysReportsAllThreeReasons()
     {
+        // 🔴 REBUILT 2026-09-07, ONE SLICE AFTER THE LAST REBUILD CLAIMED IT COULD NOT
+        // DECAY - and the claim was wrong in an instructive way. The fixture kept a made
+        // up fault name, which is permanent, but paired it with `bytesWritten` and a
+        // modifier, both of which were already on the roadmap. A fixture is only as
+        // durable as its WEAKEST blocker, not its strongest.
+        //
+        // All three here are permanent: the fault vocabulary is closed (D20), so is the
+        // trigger vocabulary, and an unknown fault can never grow parameters.
         string path = WriteTemporaryScenario(
             "vpl-timeline-three-blockers.yaml",
             [
@@ -706,10 +785,10 @@ public sealed class TimelineRefusalSurfaceTests
                 "device:",
                 "  sizeBytes: 1048576",
                 "timeline:",
-                "  - on: { bytesWritten: 1000 }",
+                "  - on: { not-a-real-trigger-and-never-will-be: true }",
                 "    apply: not-a-real-fault-and-never-will-be",
-                "    modifiers:",
-                "      frequency: { oneIn: 5 }",
+                "    with:",
+                "      notARealParameter: 5",
             ]);
         try
         {
@@ -732,32 +811,55 @@ public sealed class TimelineRefusalSurfaceTests
     }
 
     /// <summary>
-    /// The signature preset's first step is now blocked by the TRIGGER alone.
+    /// Exactly how far the signature preset gets today, step by step.
     /// </summary>
     /// <remarks>
-    /// 🔴 THIS IS THE PROGRESS MARKER, AND IT IS DELIBERATELY A TEST RATHER THAN A
-    /// SENTENCE IN A DOCUMENT. Until 2026-09-07 that step was refused three ways; the
-    /// fault and its delay are now carried, and what remains is the trigger. When
-    /// triggers arrive this goes red, which is the point - the preset becoming runnable
-    /// is the exit condition of this whole stage, and it should not be possible to reach
-    /// it without something saying so.
+    /// 🔴 THE PROGRESS MARKER, AND DELIBERATELY A TEST RATHER THAN A SENTENCE IN A
+    /// DOCUMENT. The preset becoming runnable is the exit condition of this whole stage,
+    /// and it should not be possible to reach it without something going red.
+    ///
+    /// ⚠️ IT HAS ALREADY FIRED ONCE, ON 2026-09-07, WHICH IS THE POINT OF IT EXISTING.
+    /// The previous version asserted that step ONE was blocked by its trigger alone;
+    /// delivering the bytesWritten trigger made that step carriable and this test went
+    /// red on the same day it was meant to. The marker now sits one notch further along.
+    ///
+    /// 🔴 WHAT TURNS IT RED NEXT, NAMED SO NOBODY HAS TO GUESS:
+    ///   - step 2 loses its last blocker when `frequency: { oneIn: N }` is delivered,
+    ///   - step 3 loses its last blocker when write-protect can be armed by a trigger,
+    ///     which needs the deferred system call of ADR-49.
+    /// When both land the preset runs whole and this assertion has to be replaced by one
+    /// about a VERDICT, not about refusals.
     /// </remarks>
     [Fact]
-    public void TheSignaturePresetsFirstStepIsBlockedByTheTriggerAlone()
+    public void TheSignaturePresetIsBlockedOnlyByModifiersAndWriteProtectsSecondHalf()
     {
         CommandResult result = CommandRunner.Run("run", LibraryScenario);
 
-        string[] stepOne = result.StandardError
+        string[] Reasons(string step) => result.StandardError
             .Split('\n')
-            .Where(line => line.Contains("step 1:", StringComparison.Ordinal))
+            .Where(line => line.Contains(step, StringComparison.Ordinal))
             .ToArray();
 
+        // Step one is carried whole: latency, after a million bytes, at 250 ms.
         Assert.True(
-            stepOne.Length == 1,
-            $"Expected one reason for step 1 and got {stepOne.Length}:\n"
-            + string.Join("\n", stepOne));
+            Reasons("step 1:").Length == 0,
+            "Step 1 should be carriable now:\n" + string.Join("\n", Reasons("step 1:")));
 
-        Assert.Contains("start: true", stepOne[0], StringComparison.Ordinal);
+        string[] stepTwo = Reasons("step 2:");
+        Assert.True(
+            stepTwo.Length == 1,
+            $"Expected one reason for step 2 and got {stepTwo.Length}:\n" + string.Join("\n", stepTwo));
+        Assert.Contains("modifiers", stepTwo[0], StringComparison.Ordinal);
+
+        string[] stepThree = Reasons("step 3:");
+        Assert.True(
+            stepThree.Length == 1,
+            $"Expected one reason for step 3 and got {stepThree.Length}:\n" + string.Join("\n", stepThree));
+
+        // Named by the half that is missing rather than by "unsupported", so that a
+        // reader is not told the fault itself is out of reach - with `start: true` it
+        // works today.
+        Assert.Contains("start: true", stepThree[0], StringComparison.Ordinal);
     }
 
     /// <summary>
