@@ -75,4 +75,48 @@ public enum FaultKind
     /// sees the code that actually describes what happened to it.
     /// </remarks>
     WriteProtect = 3,
+
+    /// <summary>
+    /// The medium serves every operation correctly and slowly.
+    /// Catalogue name: latency.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE FIRST FAULT HERE THAT TAKES A PARAMETER, and that is the larger half of
+    /// what it costs. The other three are fully described by their name - write-error
+    /// has had no parameters since ADR-12, and silent-corruption's range is chosen by
+    /// ADR-29 rather than by the scenario. This one is a MAGNITUDE: "slow" without a
+    /// number is not an experiment, so the scenario has to be able to say how slow, and
+    /// the `with` block stops being something the reader can refuse wholesale.
+    ///
+    /// LIKE silent-corruption, NOTHING FAILS. Every read and write succeeds, no error
+    /// is delivered and no operation is refused. Unlike it, the bytes are correct too -
+    /// the only observable is TIME, which is why its proof is a count of operations
+    /// delayed rather than anything about content or error codes.
+    ///
+    /// 🔴 IT IS NOT slow-motion, AND THE CATALOGUE KEEPS THEM APART ON PURPOSE. That one
+    /// takes a `factor` and exists to make interface states visible to a human - the
+    /// catalogue calls it the only entry that is not looking for a bug. This one
+    /// reproduces a real medium: a worn controller retrying internally answers late, and
+    /// an application that freezes its window or blows its own timeout is failing at
+    /// something a user will meet. They also differ in what they can be measured
+    /// against: a factor needs a baseline duration to multiply, and the per operation
+    /// cost inside the target is microseconds, so a multiplier there would be invisible.
+    ///
+    /// MEASURED ON THE TEST MACHINE 2026-09-07, two runs, before any of this was
+    /// written. A delay in the target reaches the application essentially one for one:
+    /// a 128 KiB write through the file system took 30 ms with no fault and 7066 ms with
+    /// one second per operation, over seven delayed operations. The session survived
+    /// TWENTY SECONDS per operation - the initiator never re-issued INQUIRY, so it never
+    /// gave up and re-established anything. That last measurement is the one that
+    /// mattered: an initiator dropping the session would have made this fault an
+    /// abrupt-disconnect wearing the wrong name, which is the failure this whole type
+    /// exists to prevent.
+    ///
+    /// ⚠️ THE DELAY MULTIPLIES BY AN OPERATION COUNT NOBODY CAN PREDICT, and this is a
+    /// property of the fault rather than of the implementation. Measured: a 128 KiB
+    /// write cost seven device operations and a 4 KiB write cost ELEVEN, because a small
+    /// file carries more file system metadata per byte. The same delayMs therefore hurts
+    /// a small file more than a large one.
+    /// </remarks>
+    Latency = 4,
 }

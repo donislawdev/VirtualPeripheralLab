@@ -76,8 +76,18 @@ public interface IDeviceExecutor
     /// One fault at a time in this version. Asking for a second replaces the first
     /// rather than stacking, and there is no timeline yet - a fault injected here
     /// stays until the device is released.
+    ///
+    /// 🔴 THE PARAMETERS TRAVEL BESIDE THE KIND RATHER THAN INSIDE IT, and the split is
+    /// the point. The kind says what the device starts doing and comes from a closed
+    /// enum; the parameters say how much, and come from the scenario. Folding the amount
+    /// into the enum would need a member per value, and reading it from the file here
+    /// would put a scenario reader behind the port - the executor carries out and never
+    /// decides, which is the sentence two paragraphs up.
+    ///
+    /// A fault that takes no parameters is passed FaultParameters.None. Three of the
+    /// four in this version do.
     /// </remarks>
-    InjectOutcome InjectFault(DeviceId target, FaultKind fault);
+    InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters);
 
     /// <summary>How many operations the injected fault has actually refused.</summary>
     /// <remarks>
@@ -138,6 +148,28 @@ public interface IDeviceExecutor
     /// medium is not protected. An executor holding no device answers false too.
     /// </remarks>
     bool MediumReportedProtected { get; }
+
+    /// <summary>How many operations an armed fault has held back before serving them.</summary>
+    /// <remarks>
+    /// 🔴 THE EVIDENCE FOR THE FAULT THAT REFUSES NOTHING, ALTERS NOTHING AND PROTECTS
+    /// NOTHING. latency serves every operation correctly and late, so all three of the
+    /// members above stay exactly where an untouched device leaves them - a run reading
+    /// any of them would report the slowest possible medium as a fault that never fired.
+    /// That is the fourth time this port has needed a counter of its own for a fault,
+    /// and the pattern is now plain: evidence is per fault, never shared.
+    ///
+    /// A COUNT RATHER THAN ELAPSED TIME, and the choice is contract rather than
+    /// convenience. Time spent is what a person wants to see, but it is also what makes
+    /// a result depend on the machine that produced it - D24 forbids exactly that, and
+    /// ADR-23 refused a wall clock limit on input for the same reason. The count is the
+    /// same on any machine, and the delay asked for is in the scenario, so the two
+    /// together say what a duration would have said.
+    ///
+    /// Counted where the wait happens rather than derived from what was armed: an armed
+    /// delay that no application ever met has delayed nothing, and a run has to be able
+    /// to tell that apart from one that was slow.
+    /// </remarks>
+    long DelayedOperations { get; }
 
     /// <summary>Tears down a device this run created.</summary>
     /// <remarks>

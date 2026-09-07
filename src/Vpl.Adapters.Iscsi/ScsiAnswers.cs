@@ -69,6 +69,51 @@ public static class ScsiAnswers
     public static bool IsWrite(byte opcode) =>
         opcode is Write6Opcode or Write10Opcode or Write12Opcode or Write16Opcode;
 
+    /// <summary>SCSI opcode for READ(6).</summary>
+    public const byte Read6Opcode = 0x08;
+
+    /// <summary>SCSI opcode for READ(10).</summary>
+    public const byte Read10Opcode = 0x28;
+
+    /// <summary>SCSI opcode for READ(12).</summary>
+    public const byte Read12Opcode = 0xA8;
+
+    /// <summary>SCSI opcode for READ(16).</summary>
+    public const byte Read16Opcode = 0x88;
+
+    /// <summary>SCSI opcode for SYNCHRONIZE CACHE(10).</summary>
+    public const byte SynchronizeCache10Opcode = 0x35;
+
+    /// <summary>SCSI opcode for SYNCHRONIZE CACHE(16).</summary>
+    public const byte SynchronizeCache16Opcode = 0x91;
+
+    /// <summary>Whether an opcode moves data to or from the medium.</summary>
+    /// <remarks>
+    /// 🔴 THE SET latency ACTS ON, AND ITS BOUNDARY IS MEASURED RATHER THAN TIDY.
+    /// Delaying every command instead of these was tried on the test machine
+    /// 2026-09-07: one login spent FORTY FOUR of its forty nine delayed operations on
+    /// commands that are not here. Those are the tool's own attach path - identity,
+    /// capacity, mode pages - and a fault describing a slow MEDIUM has no business
+    /// making them slow. At the top of the allowed delay that arm would have cost about
+    /// fifteen minutes of logging in before an application saw anything.
+    ///
+    /// ⚠️ SYNCHRONIZE CACHE IS IN, and it is the one that could be argued either way. It
+    /// moves no bytes, but it is what an application waits on when it asks for its data
+    /// to be safe - the moment a slow medium is most visible to somebody who wrote their
+    /// flush correctly. Leaving it out would make this fault invisible to exactly the
+    /// applications that behave best.
+    ///
+    /// ⚠️ THE SAME GAP AS IsWrite ABOVE: WRITE SAME, WRITE AND VERIFY and UNMAP are not
+    /// here, for the same reason - completeness against a real initiator has to be
+    /// measured, and it has not been.
+    ///
+    /// This is on the HOT PATH (architecture 15b): a switch over a byte, no allocation.
+    /// </remarks>
+    public static bool IsDataOperation(byte opcode) =>
+        IsWrite(opcode)
+        || opcode is Read6Opcode or Read10Opcode or Read12Opcode or Read16Opcode
+        || opcode is SynchronizeCache10Opcode or SynchronizeCache16Opcode;
+
     /// <summary>SCSI opcode for MODE SENSE(6).</summary>
     public const byte ModeSense6Opcode = 0x1A;
 

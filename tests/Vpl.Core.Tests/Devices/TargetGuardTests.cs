@@ -62,9 +62,20 @@ public sealed class TargetGuardTests
 
         public bool MediumReportedProtected { get; set; }
 
-        public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
+        public long DelayedOperations { get; set; }
+
+        /// <summary>What the last injection asked the fault to be.</summary>
+        /// <remarks>
+        /// Recorded because the guard sits between a caller and the executor, and a
+        /// guard that let the fault through while dropping how large it is would arm a
+        /// device the scenario never described.
+        /// </remarks>
+        public FaultParameters LastInjectedParameters { get; private set; }
+
+        public InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters)
         {
             ReceivedInjections.Add(target);
+            LastInjectedParameters = parameters;
             return InjectOutcome.Success();
         }
 
@@ -125,7 +136,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
 
-        InjectOutcome outcome = guarded.InjectFault(OurDevice, FaultKind.WriteError);
+        InjectOutcome outcome = guarded.InjectFault(OurDevice, FaultKind.WriteError, FaultParameters.None);
 
         Assert.True(outcome.Armed);
         Assert.Equal([OurDevice], inner.ReceivedInjections);
@@ -142,7 +153,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
 
-        InjectOutcome outcome = guarded.InjectFault(UsersPhysicalDisk, FaultKind.WriteError);
+        InjectOutcome outcome = guarded.InjectFault(UsersPhysicalDisk, FaultKind.WriteError, FaultParameters.None);
 
         Assert.False(outcome.Armed);
         Assert.Empty(inner.ReceivedInjections);
@@ -154,7 +165,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner);
 
-        guarded.InjectFault(OurDevice, FaultKind.WriteError);
+        guarded.InjectFault(OurDevice, FaultKind.WriteError, FaultParameters.None);
 
         Assert.Empty(inner.ReceivedInjections);
     }
@@ -167,7 +178,7 @@ public sealed class TargetGuardTests
         var inner = new RecordingExecutor();
         var guarded = Guarded(inner, new DeviceClaim(AnotherRun, OurDevice));
 
-        guarded.InjectFault(OurDevice, FaultKind.WriteError);
+        guarded.InjectFault(OurDevice, FaultKind.WriteError, FaultParameters.None);
 
         Assert.Empty(inner.ReceivedInjections);
     }

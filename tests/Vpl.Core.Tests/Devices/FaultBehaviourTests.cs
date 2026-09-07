@@ -116,10 +116,10 @@ public sealed class FaultBehaviourTests
     public void WriteErrorIsProvenByRefusedOperations()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.WriteError, 1, alteredBytes: 0, mediumReportedProtected: false));
+            FaultKind.WriteError, 1, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.WriteError, 0, alteredBytes: 0, mediumReportedProtected: false));
+            FaultKind.WriteError, 0, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0));
     }
 
     /// <summary>silent-corruption is proven by bytes altered and by nothing else.</summary>
@@ -127,10 +127,105 @@ public sealed class FaultBehaviourTests
     public void SilentCorruptionIsProvenByAlteredBytes()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.SilentCorruption, 0, alteredBytes: 512, mediumReportedProtected: false));
+            FaultKind.SilentCorruption, 0, alteredBytes: 512, mediumReportedProtected: false, delayedOperations: 0));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.SilentCorruption, 0, alteredBytes: 0, mediumReportedProtected: false));
+            FaultKind.SilentCorruption, 0, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0));
+    }
+
+    /// <summary>latency is proven by operations held back and by nothing else.</summary>
+    /// <remarks>
+    /// 🔴 THE FOURTH ARRIVAL OF THE SAME DEFECT, AND THE ASSERTIONS ARE WRITTEN AGAINST
+    /// IT. This fault refuses nothing, alters nothing and protects nothing, so a branch
+    /// reading any of the other three counters would report the slowest possible medium
+    /// as a fault that never fired. The three False cases below are the mutation
+    /// targets: each hands the fault a full counter belonging to a DIFFERENT fault and
+    /// requires the answer to stay false.
+    /// </remarks>
+    [Fact]
+    public void LatencyIsProvenByDelayedOperations()
+    {
+        Assert.True(FaultBehaviour.TookEffect(
+            FaultKind.Latency, 0, alteredBytes: 0, mediumReportedProtected: false,
+            delayedOperations: 1));
+
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.Latency, 0, alteredBytes: 0, mediumReportedProtected: false,
+            delayedOperations: 0));
+
+        // Somebody else's evidence proves nothing about this fault.
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.Latency, refusedOperations: 99, alteredBytes: 0,
+            mediumReportedProtected: false, delayedOperations: 0));
+
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.Latency, 0, alteredBytes: 512, mediumReportedProtected: false,
+            delayedOperations: 0));
+
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.Latency, 0, alteredBytes: 0, mediumReportedProtected: true,
+            delayedOperations: 0));
+    }
+
+    /// <summary>
+    /// 🔴 AND THE MIRROR: A DELAY COUNT PROVES NOTHING ABOUT THE OTHER THREE FAULTS.
+    /// </summary>
+    /// <remarks>
+    /// Without this, a repair that made TookEffect answer true whenever ANY counter had
+    /// moved would pass every test above. That repair is exactly the "is any fault
+    /// active" question this type was created to delete, coming back in the shape of
+    /// evidence instead of behaviour.
+    /// </remarks>
+    [Fact]
+    public void ADelayCountProvesNothingAboutTheOtherFaults()
+    {
+        foreach (FaultKind other in new[]
+        {
+            FaultKind.WriteError,
+            FaultKind.SilentCorruption,
+            FaultKind.WriteProtect,
+        })
+        {
+            Assert.False(
+                FaultBehaviour.TookEffect(
+                    other, 0, alteredBytes: 0, mediumReportedProtected: false,
+                    delayedOperations: 99),
+                $"{other} was reported as proven by a delay count.");
+        }
+    }
+
+    /// <summary>Only latency makes the medium answer late.</summary>
+    /// <remarks>
+    /// The pair matters more than either half. A predicate answering true for everything
+    /// would make write-error slow as well, and one answering false for everything would
+    /// leave latency armed and instant - both look like a working device from outside.
+    /// </remarks>
+    [Fact]
+    public void OnlyLatencyDelaysOperations()
+    {
+        Assert.True(FaultBehaviour.DelaysOperations(FaultKind.Latency));
+
+        Assert.False(FaultBehaviour.DelaysOperations(FaultKind.WriteError));
+        Assert.False(FaultBehaviour.DelaysOperations(FaultKind.SilentCorruption));
+        Assert.False(FaultBehaviour.DelaysOperations(FaultKind.WriteProtect));
+        Assert.False(FaultBehaviour.DelaysOperations(FaultKind.None));
+    }
+
+    /// <summary>
+    /// latency refuses nothing, alters nothing and protects nothing.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE ASSERTION THAT KEEPS IT FROM BECOMING write-error UNDER A NEW NAME. Every
+    /// operation it touches is SERVED - late, correct and without a sense code - so a
+    /// device refusing anything under this fault would be a different experiment
+    /// carrying the name of this one, which is the failure this whole type exists for.
+    /// </remarks>
+    [Fact]
+    public void LatencyChangesNothingBesidesWhenTheAnswerArrives()
+    {
+        Assert.False(FaultBehaviour.RefusesWrites(FaultKind.Latency));
+        Assert.False(FaultBehaviour.AltersContentOnRead(FaultKind.Latency));
+        Assert.False(FaultBehaviour.ReportsMediumProtected(FaultKind.Latency));
     }
 
     /// <summary>write-protect is proven by the medium being held read only.</summary>
@@ -144,10 +239,10 @@ public sealed class FaultBehaviourTests
     public void WriteProtectIsProvenByTheMediumBeingProtected()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: true));
+            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: true, delayedOperations: 0));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: false));
+            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0));
     }
 
     /// <summary>
@@ -170,7 +265,7 @@ public sealed class FaultBehaviourTests
     {
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.WriteProtect, 100, alteredBytes: 0, mediumReportedProtected: false),
+                FaultKind.WriteProtect, 100, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0),
             "write-protect was called proven by refusals, and the counter it would read "
             + "stays at zero in every measured run because Windows refuses first.");
     }
@@ -195,17 +290,17 @@ public sealed class FaultBehaviourTests
     {
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.WriteError, 0, alteredBytes: 4096, mediumReportedProtected: true),
+                FaultKind.WriteError, 0, alteredBytes: 4096, mediumReportedProtected: true, delayedOperations: 0),
             "write-error was called proven by evidence it never produces.");
 
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.SilentCorruption, 7, alteredBytes: 0, mediumReportedProtected: true),
+                FaultKind.SilentCorruption, 7, alteredBytes: 0, mediumReportedProtected: true, delayedOperations: 0),
             "silent-corruption was called proven by evidence it never produces.");
 
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.WriteProtect, 7, alteredBytes: 4096, mediumReportedProtected: false),
+                FaultKind.WriteProtect, 7, alteredBytes: 4096, mediumReportedProtected: false, delayedOperations: 0),
             "write-protect was called proven by evidence it never produces.");
     }
 
@@ -217,7 +312,7 @@ public sealed class FaultBehaviourTests
     [Fact]
     public void AFaultThisVersionCannotCarryTookNoEffect() =>
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.None, 9, alteredBytes: 9, mediumReportedProtected: true));
+            FaultKind.None, 9, alteredBytes: 9, mediumReportedProtected: true, delayedOperations: 0));
 
     /// <summary>The code a protected medium delivers is the measured one.</summary>
     /// <remarks>

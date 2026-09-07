@@ -89,6 +89,29 @@ public readonly record struct DeviceTeardown(
     /// </remarks>
     public bool ClearsTheReadOnlyAttribute => DeviceAppeared;
 
+    /// <summary>Whether the target has to be told to stop behaving as a fault.</summary>
+    /// <remarks>
+    /// 🔴 ALWAYS, AND IT IS HERE RATHER THAN INLINE SO THAT SOMETHING CAN GUARD IT. Until
+    /// 2026-09-07 the disarm sat inside the branch above and inherited that branch's
+    /// condition by accident: while write-protect was the only fault needing to be lifted,
+    /// "a disk appeared" happened to cover every case. latency broke the coincidence - a
+    /// run whose disk never appeared still has a target answering on a socket, and leaving
+    /// it holding every operation back means logging out through a device told to be slow.
+    ///
+    /// ⚠️ THE REASON THIS IS A PROPERTY AND NOT A LINE OF CODE IS THE GUARD, NOT THE
+    /// STYLE. The disarm itself is only reachable with a real device attached, so removing
+    /// it would redden nothing - the failure mode ADR-43 named, where a field of the one
+    /// report that carries evidence had no test anywhere in the tree. Asking the question
+    /// here lets a test answer it without a device, which is the same move FaultBehaviour
+    /// made when a hot path defect could only be found on hardware.
+    ///
+    /// TRUE EVEN WHEN NOTHING WAS ARMED. Disarming an unarmed device is free, and a
+    /// teardown that had to know whether this run armed anything would be carrying state
+    /// it can get wrong - the same argument the read only attribute above settles the
+    /// same way.
+    /// </remarks>
+    public bool DisarmsTheFault => true;
+
     /// <summary>Whether the initiator has to be told to log the session out.</summary>
     /// <remarks>
     /// 🔴 THIS IS THE ONE THE FAILURE PATHS USED TO SKIP, AND SKIPPING IT IS WHAT LEFT

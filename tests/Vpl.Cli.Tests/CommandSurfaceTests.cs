@@ -667,12 +667,84 @@ public sealed class TimelineRefusalSurfaceTests
         Assert.Contains("step 3:", result.StandardError, StringComparison.Ordinal);
     }
 
+    /// <summary>Writes a scenario to a temporary file and hands back its path.</summary>
+    private static string WriteTemporaryScenario(string name, string[] lines)
+    {
+        string path = Path.Combine(Path.GetTempPath(), name);
+        File.WriteAllLines(path, lines);
+        return path;
+    }
+
+    /// <summary>
+    /// 🔴 A STEP BLOCKED SEVERAL WAYS REPORTS EVERY REASON, NOT THE FIRST ONE FOUND.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ THIS TEST USED THE SIGNATURE SCENARIO UNTIL 2026-09-07 AND THE FIXTURE DECAYED
+    /// UNDER IT. Its first step tripped three blockers - an unsupported fault, an
+    /// unreadable parameter block and an unsupported trigger - and the assertion counted
+    /// three. Delivering latency turned two of those three into supported behaviour, so
+    /// the same step now trips ONE, and the test went red for a change that was correct.
+    ///
+    /// 🔴 THE LESSON IS ABOUT WHAT IT WAS MEASURING. The property is "all reasons at
+    /// once"; the number three was a fact about the preset on that day. Pinning a
+    /// property to a fixture that the roadmap is committed to changing means the test
+    /// weakens silently every time a feature lands - it would have kept passing at two
+    /// reasons, and at one it went red instead of at zero, which is luck.
+    ///
+    /// So the fixture is built here and cannot decay: a fault name that will never
+    /// resolve, beside a modifier and a trigger this version does not carry. The
+    /// unresolvable name is the load bearing part - no future slice can make it
+    /// injectable, so the count stays three.
+    /// </remarks>
     [Fact]
     public void AStepBlockedThreeWaysReportsAllThreeReasons()
     {
-        // The first step of the signature scenario trips three separate blockers. One
-        // reason per run would send somebody through three runs to learn what one run
-        // can say - which is why the reasons are a list rather than the first hit.
+        string path = WriteTemporaryScenario(
+            "vpl-timeline-three-blockers.yaml",
+            [
+                "schemaVersion: 1",
+                "device:",
+                "  sizeBytes: 1048576",
+                "timeline:",
+                "  - on: { bytesWritten: 1000 }",
+                "    apply: not-a-real-fault-and-never-will-be",
+                "    modifiers:",
+                "      frequency: { oneIn: 5 }",
+            ]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("run", path);
+
+            string[] stepOne = result.StandardError
+                .Split('\n')
+                .Where(line => line.Contains("step 1:", StringComparison.Ordinal))
+                .ToArray();
+
+            Assert.True(
+                stepOne.Length == 3,
+                $"Expected three reasons for step 1 and got {stepOne.Length}:\n"
+                + string.Join("\n", stepOne));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// The signature preset's first step is now blocked by the TRIGGER alone.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THIS IS THE PROGRESS MARKER, AND IT IS DELIBERATELY A TEST RATHER THAN A
+    /// SENTENCE IN A DOCUMENT. Until 2026-09-07 that step was refused three ways; the
+    /// fault and its delay are now carried, and what remains is the trigger. When
+    /// triggers arrive this goes red, which is the point - the preset becoming runnable
+    /// is the exit condition of this whole stage, and it should not be possible to reach
+    /// it without something saying so.
+    /// </remarks>
+    [Fact]
+    public void TheSignaturePresetsFirstStepIsBlockedByTheTriggerAlone()
+    {
         CommandResult result = CommandRunner.Run("run", LibraryScenario);
 
         string[] stepOne = result.StandardError
@@ -681,30 +753,55 @@ public sealed class TimelineRefusalSurfaceTests
             .ToArray();
 
         Assert.True(
-            stepOne.Length == 3,
-            $"Expected three reasons for step 1 and got {stepOne.Length}:\n"
+            stepOne.Length == 1,
+            $"Expected one reason for step 1 and got {stepOne.Length}:\n"
             + string.Join("\n", stepOne));
+
+        Assert.Contains("start: true", stepOne[0], StringComparison.Ordinal);
     }
 
     /// <summary>
     /// A fault this version cannot inject is named back in the scenario's own spelling.
     /// </summary>
     /// <remarks>
-    /// ⚠️ THIS TEST NAMED TWO FAULTS UNTIL 2026-09-06 AND NOW NAMES ONE, because
-    /// write-protect became injectable and moved to the assertion below. The property
-    /// under test did not change: what a person reads back has to be the string they
-    /// typed, so that a real typo is findable and a correct name is not doubted.
+    /// ⚠️ THIS TEST NAMED TWO FAULTS, THEN ONE, AND NOW NAMES A MADE UP ONE - and the
+    /// history is left visible because it is the same lesson twice. It quoted
+    /// write-protect until that became injectable on 2026-09-06, then latency until that
+    /// became injectable on 2026-09-07. Each time the property held and the FIXTURE
+    /// expired: the signature scenario is the list of things this version cannot do yet,
+    /// so every slice shortens it, and a test anchored to it is a test with a countdown.
     ///
-    /// latency is what remains, and it is deliberately not replaced with a made up name.
-    /// The signature scenario is the fixture, so this assertion keeps pointing at the
-    /// real gap rather than at an invented one.
+    /// The property never changed: what a person reads back has to be the string they
+    /// typed, so that a real typo is findable and a correct name is not doubted. It is
+    /// now measured against a name no slice can ever make injectable.
     /// </remarks>
     [Fact]
     public void TheFaultNameIsQuotedAsTheScenarioSpelledIt()
     {
-        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+        string path = WriteTemporaryScenario(
+            "vpl-timeline-misspelled-fault.yaml",
+            [
+                "schemaVersion: 1",
+                "device:",
+                "  sizeBytes: 1048576",
+                "timeline:",
+                "  - on: { start: true }",
 
-        Assert.Contains("'latency'", result.StandardError, StringComparison.Ordinal);
+                // A plausible typo rather than nonsense: somebody who wrote this is
+                // looking for the line they typed, and finding "write-eror" quoted back
+                // is what tells them where to look.
+                "    apply: write-eror",
+            ]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("run", path);
+
+            Assert.Contains("'write-eror'", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

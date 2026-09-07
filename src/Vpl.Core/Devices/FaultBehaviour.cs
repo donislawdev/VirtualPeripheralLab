@@ -75,6 +75,31 @@ public static class FaultBehaviour
     /// </remarks>
     public static bool AltersContentOnRead(FaultKind fault) => fault == FaultKind.SilentCorruption;
 
+    /// <summary>Whether this fault makes the medium answer late.</summary>
+    /// <remarks>
+    /// 🔴 THE FOURTH QUESTION, AND THE FIRST WHOSE ANSWER IS NOT ENOUGH ON ITS OWN. The
+    /// three above are complete: a fault either refuses writes or it does not. This one
+    /// says only THAT the medium is slow, never HOW slow, because the amount is a
+    /// scenario parameter rather than a property of the fault. The caller needs both,
+    /// which is why FaultParameters travels beside the kind rather than being folded in
+    /// here.
+    ///
+    /// ⚠️ NOTHING ELSE CHANGES WHILE IT IS ACTIVE, and that is the trap this predicate
+    /// keeps out of the executor. Every write is accepted, every read returns the stored
+    /// bytes, no sense data is sent and no operation is refused. A device that started
+    /// refusing anything under this fault would be write-error under the wrong name -
+    /// the same failure the type header describes, arriving for the fourth time.
+    ///
+    /// WHICH OPERATIONS IT COVERS IS DECIDED BEHIND THE PORT, not here, but the reason
+    /// is measured and belongs next to the question. Delaying identity commands as well
+    /// as data ones was tried on the test machine 2026-09-07: a single login spent
+    /// FORTY FOUR of its forty nine delayed operations on commands that were not reads
+    /// or writes. That is the tool's own attach path paying for a fault that is about a
+    /// slow MEDIUM, and at the top of the allowed range it would cost fifteen minutes of
+    /// logging in.
+    /// </remarks>
+    public static bool DelaysOperations(FaultKind fault) => fault == FaultKind.Latency;
+
     /// <summary>
     /// Whether an armed fault actually took effect on the traffic a device served.
     /// </summary>
@@ -101,14 +126,37 @@ public static class FaultBehaviour
     /// <param name="mediumReportedProtected">
     /// Whether the system confirmed, when asked back, that the medium is read only.
     /// </param>
+    /// <param name="delayedOperations">Operations it held back before serving them.</param>
     public static bool TookEffect(
         FaultKind fault,
         long refusedOperations,
         long alteredBytes,
-        bool mediumReportedProtected) => fault switch
+        bool mediumReportedProtected,
+        long delayedOperations) => fault switch
         {
             FaultKind.WriteError => refusedOperations > 0,
             FaultKind.SilentCorruption => alteredBytes > 0,
+
+            // 🔴 A FOURTH COUNTER RATHER THAN A REUSED ONE, and the argument for reusing
+            // is worth answering because it is tempting. This fault refuses nothing and
+            // alters nothing, so both counters above stay at zero however slow the
+            // device was - a branch reading either of them would report the most
+            // thoroughly delayed run as a fault that never fired. It is the same shape
+            // of mistake as asking about refusals for write-protect, arriving a second
+            // time, and the type header already says the split is per fault.
+            //
+            // ⚠️ WHAT THIS PROVES AND WHAT IT DOES NOT. It proves the device held
+            // somebody's operations back, not that the application noticed. The two are
+            // close here in a way they are not for the other faults: the target sees
+            // only the initiator's traffic, so a delayed operation IS one somebody was
+            // waiting on. Measured 2026-09-07, the wait is essentially one for one - a
+            // 128 KiB write took 30 ms clean and 7066 ms with a second injected per
+            // operation across seven of them.
+            //
+            // The variant rejected: requiring elapsed time above some threshold. It
+            // would make the flag depend on the clock of the machine running the
+            // scenario, which is what D24 forbids and what ADR-23 refused for input.
+            FaultKind.Latency => delayedOperations > 0,
 
             // 🔴 NOT refusedOperations, AND THAT IS THE THIRD TIME THIS TYPE HAS HAD TO
             // SAY SO. Windows refuses a write to a read only disk before the command is

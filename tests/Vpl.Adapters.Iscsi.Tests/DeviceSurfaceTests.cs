@@ -357,7 +357,7 @@ public sealed class DeviceSurfaceTests
     public void OnlyAProtectedMediumAnswersThatItIsProtected(FaultKind fault, bool expected)
     {
         VplScsiTarget target = NewTarget();
-        target.Arm(fault);
+        target.Arm(fault, FaultParameters.None);
 
         target.ExecuteCommand(ModeSenseSix(), new LUNStructure(0), [], out byte[] response);
 
@@ -394,12 +394,12 @@ public sealed class DeviceSurfaceTests
         byte[] write = [0x2A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00];
 
         VplScsiTarget onError = NewTarget();
-        onError.Arm(FaultKind.WriteError);
+        onError.Arm(FaultKind.WriteError, FaultParameters.None);
         SCSIStatusCodeName errorStatus =
             onError.ExecuteCommand(write, new LUNStructure(0), new byte[SectorBytes], out byte[] errorSense);
 
         VplScsiTarget onProtect = NewTarget();
-        onProtect.Arm(FaultKind.WriteProtect);
+        onProtect.Arm(FaultKind.WriteProtect, FaultParameters.None);
         SCSIStatusCodeName protectStatus =
             onProtect.ExecuteCommand(write, new LUNStructure(0), new byte[SectorBytes], out byte[] protectSense);
 
@@ -426,7 +426,7 @@ public sealed class DeviceSurfaceTests
         byte[] write = [0x2A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00];
 
         VplScsiTarget target = NewTarget();
-        target.Arm(fault);
+        target.Arm(fault, FaultParameters.None);
 
         SCSIStatusCodeName status =
             target.ExecuteCommand(write, new LUNStructure(0), new byte[SectorBytes], out _);

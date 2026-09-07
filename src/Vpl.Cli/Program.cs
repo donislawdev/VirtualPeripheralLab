@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
 using Vpl.Adapters.Storage;
@@ -435,11 +435,17 @@ internal static class Program
         // untouched one was missing.
         long servedOperations = guarded.ServedOperations;
 
+        // Read before the release like every counter beside it. A delay armed on a
+        // device nobody drove has held nothing back, and that has to stay legible next
+        // to a run where it held plenty.
+        long delayedOperations = guarded.DelayedOperations;
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
         WriteCreateReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
-            observed, layoutAdopted, proof, mediumProtected, servedOperations);
+            observed, layoutAdopted, proof, mediumProtected, servedOperations,
+            delayedOperations);
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -569,6 +575,21 @@ internal static class Program
         /// </remarks>
         bool MediumReportedProtected,
 
+        /// <summary>How many operations an armed delay held back before serving them.</summary>
+        /// <remarks>
+        /// 🔴 THE EVIDENCE FOR latency, AND THE FOURTH FAULT IN A ROW TO NEED ITS OWN.
+        /// That fault refuses nothing, alters nothing and protects nothing, so every
+        /// number above it stays where an untouched device leaves it - a report resting
+        /// on any of them would show faultTookEffect true beside four zeroes, which is
+        /// the shape this record already refused once for write-protect.
+        ///
+        /// A COUNT, NEVER A DURATION. Elapsed time is what a person wants and it is also
+        /// what would make the report depend on the machine that produced it, which D24
+        /// forbids. The delay asked for is in the scenario beside this count, and the two
+        /// together say what a duration would have said.
+        /// </remarks>
+        long DelayedOperations,
+
         char? DriveLetter,
         bool Released,
 
@@ -585,7 +606,7 @@ internal static class Program
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, null, false,
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, null, false,
                 FaultProof.NothingAsked());
     }
 
@@ -669,7 +690,7 @@ internal static class Program
 
         if (cleared.Succeeded && carriable is { } step)
         {
-            InjectOutcome injected = guarded.InjectFault(created.Device, step.Kind);
+            InjectOutcome injected = guarded.InjectFault(created.Device, step.Kind, step.Parameters);
             armed = injected.Armed;
 
             if (!armed)
@@ -700,6 +721,7 @@ internal static class Program
         long refused = guarded.RefusedOperations;
         long served = guarded.ServedOperations;
         long altered = guarded.AlteredBytes;
+        long delayed = guarded.DelayedOperations;
 
         // The one piece of evidence that is a STATE rather than a count. Read here with
         // the others so that all four come from the same moment - a medium asked about
@@ -725,7 +747,7 @@ internal static class Program
         // fired. The core answers the question, this only reports the answer.
         bool tookEffect = armed
             && carriable is { } fired
-            && FaultBehaviour.TookEffect(fired.Kind, refused, altered, mediumProtected);
+            && FaultBehaviour.TookEffect(fired.Kind, refused, altered, mediumProtected, delayed);
 
         var hold = new DeviceHold(
             Requested: true,
@@ -738,6 +760,7 @@ internal static class Program
             served,
             altered,
             mediumProtected,
+            delayed,
             driveLetter,
             released.Succeeded,
 
@@ -1098,7 +1121,16 @@ internal static class Program
                 // reads a list in a file. The fault name is quoted as the SCENARIO
                 // spelled it - quoting anything else would send them hunting for a line
                 // they never wrote.
-                Console.Error.WriteLine(Messages.Render(reason, i + 1, step.FaultName ?? "-"));
+                //
+                // The two bounds ride along for the one message that names them. Passing
+                // them to every refusal is cheaper than a second copy of FaultLimits in a
+                // sentence, and string formatting ignores an argument nobody uses.
+                Console.Error.WriteLine(Messages.Render(
+                    reason,
+                    i + 1,
+                    step.FaultName ?? "-",
+                    FaultLimits.SmallestLatencyDelayMs,
+                    FaultLimits.LargestMeasuredLatencyDelayMs));
             }
         }
     }
@@ -1172,9 +1204,81 @@ internal static class Program
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
-        return carriable.Kind == FaultKind.SilentCorruption
-            ? ProveByContent(guarded, target, properties, carriable)
-            : ProveByRefusedWrite(guarded, target, ranges[0], carriable);
+        // 🔴 THREE SHAPES OF EVIDENCE NOW, AND THE SWITCH NAMES THE FAULT RATHER THAN
+        // ASKING A PREDICATE. It is a decision about which INSTRUMENT to reach for, not
+        // about what the device does, and the core has no business owning that - the
+        // asymmetry is deliberate and the opposite of FaultBehaviour, where naming the
+        // fault at the call site is what this project keeps paying for.
+        //
+        // ⚠️ THE DEFAULT ARM IS THE REFUSING ONE, so a fault added to the enum without a
+        // line here is proven by a write that has to fail. That fails SAFE: a fault whose
+        // write succeeds reports "not injected" and earns code 12, which under claims.
+        // The other default would claim a proof nobody produced.
+        return carriable.Kind switch
+        {
+            FaultKind.SilentCorruption => ProveByContent(guarded, target, properties, carriable),
+            FaultKind.Latency => ProveByDelay(guarded, target, ranges[0], carriable),
+            _ => ProveByRefusedWrite(guarded, target, ranges[0], carriable),
+        };
+    }
+
+    /// <summary>
+    /// How much this run writes to prove a fault whose evidence is the WAIT.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 SMALL ON PURPOSE, AND THE FULL RANGE WOULD BE A DEFECT RATHER THAN A WASTE.
+    /// The refusing fault is proven by writing the whole cleared range, which costs
+    /// nothing because the first operation comes back refused. Here every operation is
+    /// SERVED, and served late: at the top of the allowed delay a megabyte would be
+    /// minutes of the tool waiting on itself, for evidence that one held back operation
+    /// already carries in full.
+    ///
+    /// Four kilobytes is a whole number of logical sectors on every sector size this
+    /// product offers - 512, 512e and 4Kn resolve to 512 or 4096 - so the write stays
+    /// aligned without asking which one the device has.
+    /// </remarks>
+    private const int BytesWrittenToProveADelay = 4096;
+
+    /// <summary>Proves a fault whose evidence is an operation the device holds back.</summary>
+    /// <remarks>
+    /// ⚠️ THE WRITE HAS TO SUCCEED HERE, which is the reverse of ProveByRefusedWrite and
+    /// the reason this is a separate method rather than a flag on that one. latency
+    /// refuses nothing, so a failed write means something else went wrong and the run
+    /// has learned nothing about the fault.
+    /// </remarks>
+    private static FaultProof ProveByDelay(
+        IDeviceExecutor guarded,
+        DeviceId target,
+        (long Offset, long Length) range,
+        TimelineStep carriable)
+    {
+        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind, carriable.Parameters);
+        if (!injected.Armed)
+        {
+            Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        // 🔴 A DIFFERENCE, NOT A TOTAL. Everything before this point already drove the
+        // device - clearing the layout, creating a file system, assigning a letter - and
+        // the fault was armed only just now, so the counter cannot have moved yet. It
+        // reads as a total today and would stop reading as one the moment a fault is
+        // armed earlier, which is exactly what the timeline this version refuses will do.
+        long before = guarded.DelayedOperations;
+
+        WriteOutcome afterInjection =
+            guarded.Write(target, range.Offset, new byte[BytesWrittenToProveADelay]);
+
+        if (!afterInjection.Succeeded)
+        {
+            // A write this fault should have served came back failed, so whatever
+            // happened, it was not this fault taking effect. Reported as asked and not
+            // proven rather than as proven, which is the under claiming direction.
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        return FaultProof.FromDelayedOperations(
+            carriable.FaultName, guarded.DelayedOperations - before);
     }
 
     /// <summary>Proves a fault whose evidence is an operation the device refuses.</summary>
@@ -1184,7 +1288,7 @@ internal static class Program
         (long Offset, long Length) range,
         TimelineStep carriable)
     {
-        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind);
+        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind, carriable.Parameters);
         if (!injected.Armed)
         {
             Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
@@ -1284,7 +1388,7 @@ internal static class Program
                 where.Length);
         }
 
-        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind);
+        InjectOutcome injected = guarded.InjectFault(target, carriable.Kind, carriable.Parameters);
         if (!injected.Armed)
         {
             Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
@@ -1355,7 +1459,12 @@ internal static class Program
         // purpose: the two are only readable together. Protection with no operations
         // served says the medium was never asked, and protection with operations served
         // says it was asked and held.
-        long servedOperations)
+        long servedOperations,
+
+        // The evidence for the one fault that leaves every other counter alone. Same
+        // argument as the two above for why it is a report argument rather than a field
+        // on the proof: no verdict rule judges it, and this report is where it is read.
+        long delayedOperations)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -1455,6 +1564,13 @@ internal static class Program
         // beside it here in the same order as on the run path, so that one habit of
         // reading serves both reports.
         Console.Out.WriteLine($"  \"deviceServedOperations\": {servedOperations},");
+
+        // 🔴 THE EVIDENCE FOR latency, ADDED HERE IN THE SAME BREATH AS ON THE RUN
+        // REPORT, because a field living on one of the two is how deviceServedOperations
+        // came to be missing from this one for weeks. It counts operations the medium
+        // held back: zero beside a fault named latency says the arming did not take, and
+        // it is the only counter that moves for this fault.
+        Console.Out.WriteLine($"  \"faultDelayedOperations\": {delayedOperations},");
 
         // The code the system ACTUALLY delivered. Asking for a specific one was removed
         // from the scenario format because the storage stack collapses sense data, but
@@ -1813,6 +1929,13 @@ internal static class Program
         Console.Out.WriteLine($"  \"faultTookEffect\": {Lower(hold.FaultTookEffect)},");
         Console.Out.WriteLine($"  \"faultRefusedOperations\": {hold.RefusedOperations},");
         Console.Out.WriteLine($"  \"faultAlteredBytes\": {hold.AlteredBytes},");
+
+        // 🔴 THE EVIDENCE FOR latency, WHICH MOVES NEITHER COUNTER ABOVE EITHER. It
+        // serves every operation correctly and late, so refusals and altered bytes both
+        // stay at zero however slow the medium was. Counted rather than timed on purpose:
+        // an elapsed figure here would differ between two machines running the same
+        // scenario, and D24 promises they do not.
+        Console.Out.WriteLine($"  \"faultDelayedOperations\": {hold.DelayedOperations},");
 
         // 🔴 THE EVIDENCE FOR THE FAULT THAT MOVES NEITHER COUNTER ABOVE. write-protect
         // is turned away by Windows before a command is sent, so a report without this

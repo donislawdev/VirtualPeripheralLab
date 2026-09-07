@@ -106,6 +106,38 @@ public readonly record struct FaultProof(
             written.Length);
     }
 
+    /// <summary>The proof of a fault whose evidence is TIME rather than an outcome.</summary>
+    /// <remarks>
+    /// 🔴 THE THIRD SHAPE OF PROOF, AND THE FIRST WHERE THE OPERATION SUCCEEDING IS PART
+    /// OF THE EVIDENCE RATHER THAN ITS ABSENCE. write-error is proven by a write that
+    /// came back refused; silent-corruption by a read that came back wrong. latency is
+    /// proven by a write that came back CORRECT and LATE - so a proving write that failed
+    /// here disproves the fault instead of confirming it, which is the opposite of the
+    /// first shape and worth saying out loud.
+    ///
+    /// THE ROUTE IS NotNeeded, and that decides the exit code. This proof does not rest
+    /// on reading the medium back at all: the count comes from the device, which is the
+    /// only thing that can know it waited. Marking it Missing would earn code 11 for a
+    /// read nobody ever owed.
+    ///
+    /// A count rather than an elapsed figure, for the reason the port states: elapsed
+    /// time would make the same scenario prove different things on different machines,
+    /// and D24 promises it does not.
+    /// </remarks>
+    /// <param name="delayedOperations">Operations the device held back while armed.</param>
+    public static FaultProof FromDelayedOperations(string? faultName, long delayedOperations) =>
+        new(
+            faultName,
+            AnyFaultRequested: true,
+            Armed: true,
+            Provoked: delayedOperations > 0,
+            RefusedOperations: 0,
+            DeliveredErrorCode: 0,
+            ReadPath.NotNeeded,
+            DifferingBytes: 0,
+            ProofOffset: 0,
+            ProofLength: 0);
+
     /// <summary>How far two buffers differ, counting a length mismatch as difference.</summary>
     /// <remarks>
     /// A short read is not an equal read. Comparing only the overlap would report a

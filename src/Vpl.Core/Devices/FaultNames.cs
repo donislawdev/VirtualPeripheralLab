@@ -30,6 +30,18 @@ public static class FaultNames
     /// <summary>The catalogue name of the fault that makes the medium report itself read only.</summary>
     public const string WriteProtect = "write-protect";
 
+    /// <summary>The catalogue name of the fault that makes the medium answer slowly.</summary>
+    /// <remarks>
+    /// ⚠️ NOT slow-motion, WHICH IS A DIFFERENT CATALOGUE ENTRY AND IS THE ONE IN THE
+    /// MANDATORY SEVEN. Both make a device answer late and they are not interchangeable:
+    /// slow-motion takes a factor and exists to make interface states visible to a
+    /// person, this one takes a delay and reproduces a worn medium. The signature preset
+    /// asks for THIS one, which is a gap between D11 and the preset list that nothing
+    /// computes - written down as OBS-51 rather than resolved by picking whichever name
+    /// was closer to hand.
+    /// </remarks>
+    public const string Latency = "latency";
+
     /// <summary>Resolves a catalogue name to a fault this version can carry out.</summary>
     /// <returns><c>true</c> when the name is one this version knows how to inject.</returns>
     public static bool TryResolve(string? catalogueName, out FaultKind kind)
@@ -52,6 +64,12 @@ public static class FaultNames
         if (string.Equals(catalogueName, WriteProtect, StringComparison.Ordinal))
         {
             kind = FaultKind.WriteProtect;
+            return true;
+        }
+
+        if (string.Equals(catalogueName, Latency, StringComparison.Ordinal))
+        {
+            kind = FaultKind.Latency;
             return true;
         }
 

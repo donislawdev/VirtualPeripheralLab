@@ -420,6 +420,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// <inheritdoc/>
     public long AlteredBytes => _target?.AlteredBytes ?? 0;
 
+    /// <inheritdoc />
+    public long DelayedOperations => _target?.DelayedOperations ?? 0;
+
     /// <summary>The drive letter this device really got, or null when it has none.</summary>
     /// <remarks>
     /// Read from the partition after the assignment rather than remembered from the
@@ -555,7 +558,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
     private const uint DriveLetterNotValid = 42007;
 
-    public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
+    public InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters)
     {
         if (_target is null)
         {
@@ -570,7 +573,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // would leave the run reporting "no fault injected" while looking exactly like
         // a run where the application simply never wrote anything - two very different
         // findings collapsed into one sentence.
-        if (fault is not (FaultKind.WriteError or FaultKind.SilentCorruption or FaultKind.WriteProtect))
+        if (fault is not (FaultKind.WriteError or FaultKind.SilentCorruption
+            or FaultKind.WriteProtect or FaultKind.Latency))
         {
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
         }
@@ -578,7 +582,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // Arming reports back rather than being assumed to work. silent-corruption acts
         // on a range, and a device with no whole sector has none - arming it silently
         // would leave the run claiming a fault that could never fire.
-        if (!_target.Arm(fault))
+        if (!_target.Arm(fault, parameters))
         {
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultHasNowhereToBite);
         }
@@ -761,19 +765,37 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
         var residue = new List<string>(3);
 
-        // 🔴 FIRST OF EVERYTHING, because it needs the disk in the state it is in and
-        // because leaving it undone is the one failure here that outlives the machine's
-        // next reboot. Windows remembers this attribute against a registry key built from
-        // the vendor and product strings, which are constants, so a disk left read only
-        // hands that state to EVERY device this product creates afterwards. Measured as
-        // the cause of OBS-49.
-        //
         // 🔴 DISARMING COMES FIRST, and it is not tidiness. A device on its way out must
         // stop claiming a fault: while write-protect is armed the target still sets the
         // write protect bit in its MODE SENSE answer, so the medium keeps telling Windows
         // it is protected no matter what this run does to the disk's own attribute.
         // Arm(None) is the port's own contract - a second fault replaces the first - used
-        // for its identity rather than for a new mechanism.
+        // for its identity rather than for a new mechanism. It clears the delay too, so
+        // nothing below this line waits.
+        //
+        // 🔴 UNCONDITIONAL, AND IT USED TO SIT INSIDE THE BRANCH BELOW. That branch is
+        // named for the read only attribute and fires only when a disk appeared, which
+        // happened to cover disarming as well while write-protect was the only fault
+        // needing it. latency is the case that breaks the coincidence: a run whose disk
+        // never appeared still has a target answering on a socket, and leaving it holding
+        // every operation back means logging out through a device that was told to be
+        // slow. This project has already named the pattern - a condition asking about one
+        // member of a set that is going to grow is a defect with a delayed fuse - and
+        // this is the same shape one level down.
+        //
+        // Asked of the teardown record rather than written as an unconditional call, so
+        // that the decision has somewhere a test can reach it without a device attached.
+        if (owed.DisarmsTheFault)
+        {
+            _target?.Arm(FaultKind.None, FaultParameters.None);
+        }
+
+        // 🔴 FIRST OF WHAT TOUCHES THE DISK, because it needs the disk in the state it is
+        // in and because leaving it undone is the one failure here that outlives the
+        // machine's next reboot. Windows remembers this attribute against a registry key
+        // built from the vendor and product strings, which are constants, so a disk left
+        // read only hands that state to EVERY device this product creates afterwards.
+        // Measured as the cause of OBS-49.
         //
         // 🔴 THE RESIDUE IS KEYED ON THE CLEARING CALL, NOT ON READING THE DISK BACK, and
         // that is the opposite of what the arming path does. The reason is measured, on
@@ -789,8 +811,6 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // their machine is broken for every future run.
         if (owed.ClearsTheReadOnlyAttribute)
         {
-            _target?.Arm(FaultKind.None);
-
             if (!WindowsStorage.SetDiskReadOnly(_driveNumber, false))
             {
                 residue.Add(AdapterMessageKeys.MediumLeftProtected);

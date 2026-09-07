@@ -129,7 +129,23 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     private volatile FaultKind _activeFault = FaultKind.None;
 
+    /// <summary>How long the active fault holds each data operation back, in milliseconds.</summary>
+    /// <remarks>
+    /// 🔴 A SECOND FIELD BESIDE THE FAULT, AND THE PAIR IS NOT ATOMIC. Arming writes the
+    /// delay FIRST and the kind SECOND, so the hot path can never read Latency beside a
+    /// delay belonging to nothing - the worst it can read is the old fault beside a new
+    /// delay, and no fault but this one looks at the number. Disarming reverses it: the
+    /// kind goes to None first, so a delay left behind is never applied.
+    ///
+    /// A lock would make the pair atomic and would sit on a path that runs tens of
+    /// thousands of times per copied file (architecture 15b), to protect an ordering
+    /// that costs two lines to get right.
+    /// </remarks>
+    private volatile int _delayMs;
+
     private long _refusedOperations;
+
+    private long _delayedOperations;
 
     /// <summary>How many operations the active fault has actually refused.</summary>
     /// <remarks>
@@ -151,6 +167,16 @@ internal sealed class VplScsiTarget : SCSITarget
     /// <summary>How many bytes an armed corruption actually changed on the way out.</summary>
     public long AlteredBytes => _disk.AlteredBytes;
 
+    /// <summary>How many data operations an armed delay actually held back.</summary>
+    /// <remarks>
+    /// Counted AFTER the wait rather than before it, so an operation still sleeping is
+    /// not yet reported as delayed. Measured on the test machine 2026-09-07: a fault
+    /// lifted while an operation is in flight does not cancel that operation, which
+    /// finishes its wait and only then is counted - the count and the elapsed time stay
+    /// consistent with each other rather than one running ahead.
+    /// </remarks>
+    public long DelayedOperations => Volatile.Read(ref _delayedOperations);
+
     /// <summary>Makes this device start behaving as the given fault describes.</summary>
     /// <returns><c>false</c> when this device cannot carry the fault at all.</returns>
     /// <remarks>
@@ -159,7 +185,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// and arming silently on it would leave the run reporting an armed fault that could
     /// never fire - an intention dressed as a result.
     /// </remarks>
-    public bool Arm(FaultKind fault)
+    public bool Arm(FaultKind fault, FaultParameters parameters)
     {
         bool altersContent = FaultBehaviour.AltersContentOnRead(fault);
 
@@ -176,7 +202,26 @@ internal sealed class VplScsiTarget : SCSITarget
         // has to be true, not the current call pattern.
         _disk.SetCorruption(altersContent ? _corruptionRange : null);
 
-        _activeFault = fault;
+        // 🔴 ORDER IS LOAD BEARING IN BOTH DIRECTIONS, and it is the whole reason these
+        // two fields need no lock. Arming: the delay lands BEFORE the kind, so a reader
+        // seeing Latency always sees the delay that belongs to it. Disarming: the kind
+        // goes to None first and only then is the delay cleared, so a delay outliving
+        // its fault by a few instructions is never applied to anything.
+        //
+        // A fault that takes no delay clears it rather than leaving the previous one -
+        // same argument as the corruption line above, and the same failure if skipped: a
+        // device still waiting under a fault whose report says nothing about waiting.
+        if (FaultBehaviour.DelaysOperations(fault))
+        {
+            _delayMs = parameters.DelayMs;
+            _activeFault = fault;
+        }
+        else
+        {
+            _activeFault = fault;
+            _delayMs = 0;
+        }
+
         return true;
     }
 
@@ -206,7 +251,40 @@ internal sealed class VplScsiTarget : SCSITarget
 
         byte operation = commandBytes[0];
 
-        // FIRST, and the order is about cost rather than precedence. On a device with
+        // 🔴 BEFORE THE WORK, BECAUSE THAT IS WHAT A SLOW MEDIUM IS. The medium is not
+        // slow at deciding what to do, it is slow at answering, and an operation held
+        // back here is one the initiator is waiting on - which is the whole evidence
+        // this fault has. Nothing else about the command changes: it is served
+        // afterwards, correctly, with no error and no altered byte.
+        //
+        // The cost on a device with no fault is one comparison against a field already
+        // in cache, the same as the branch below, and neither the delay nor the counter
+        // is touched.
+        //
+        // ⚠️ THE WAIT IS NOT INTERRUPTIBLE AND THAT IS MEASURED, NOT ASSUMED. Lifting
+        // the fault does not cancel an operation already sleeping here - measured on the
+        // test machine 2026-09-07, where a control arm at zero delay took 19 seconds
+        // because one operation from the previous arm was still inside this line. The
+        // teardown disarms before releasing, so the longest a release can be held up is
+        // one delay, and the range that delay may take is bounded for this reason among
+        // others (FaultLimits).
+        if (FaultBehaviour.DelaysOperations(_activeFault)
+            && ScsiAnswers.IsDataOperation(operation))
+        {
+            int delayMs = _delayMs;
+            if (delayMs > 0)
+            {
+                Thread.Sleep(delayMs);
+
+                // Counted AFTER the wait, so an operation still sleeping is not yet
+                // claimed as delayed. A run reading the counter while one is in flight
+                // gets the number it can prove.
+                Interlocked.Increment(ref _delayedOperations);
+            }
+        }
+
+        // FIRST AMONG THE FAULTS THAT CHANGE THE ANSWER, and the order is about cost
+        // rather than precedence. On a device with
         // no fault this is one comparison against a field already in cache, which is
         // what keeps the check affordable on a path that runs tens of thousands of
         // times while an application copies a single file.

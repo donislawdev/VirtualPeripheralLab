@@ -32,6 +32,9 @@ public static class Timeline
     private const string ParametersField = "with";
     private const string ModifiersField = "modifiers";
 
+    /// <summary>The only fault parameter this version reads.</summary>
+    private const string DelayMsParameter = "delayMs";
+
     /// <summary>The only trigger this version understands.</summary>
     private const string StartTrigger = "start";
 
@@ -77,8 +80,8 @@ public static class Timeline
 
         string? faultName = null;
         bool clears = false;
-        bool hasParameters = false;
         bool hasModifiers = false;
+        DocumentNode? parameters = null;
         DocumentNode? trigger = null;
 
         foreach (DocumentField field in step.Fields)
@@ -95,7 +98,10 @@ public static class Timeline
                     trigger ??= field.Value;
                     break;
                 case ParametersField:
-                    hasParameters = true;
+                    // The NODE now, not a flag. Until latency arrived every parameter
+                    // block was refused wholesale, so knowing one was present was the
+                    // whole answer.
+                    parameters ??= field.Value;
                     break;
                 case ModifiersField:
                     hasModifiers = true;
@@ -115,6 +121,7 @@ public static class Timeline
             refusals.Add(TimelineRefusalKeys.ClearNotSupported);
         }
 
+        bool nameResolved = false;
         if (faultName is null)
         {
             refusals.Add(TimelineRefusalKeys.StepAppliesNothing);
@@ -122,6 +129,10 @@ public static class Timeline
         else if (!FaultNames.TryResolve(faultName, out _))
         {
             refusals.Add(TimelineRefusalKeys.FaultNotSupported);
+        }
+        else
+        {
+            nameResolved = true;
         }
 
         if (hasModifiers)
@@ -132,8 +143,27 @@ public static class Timeline
             refusals.Add(TimelineRefusalKeys.ModifiersNotSupported);
         }
 
-        if (hasParameters)
+        // 🔴 ONLY WHEN THE NAME RESOLVED, WHICH BREAKS THIS METHOD'S OWN "EVERY REASON AT
+        // ONCE" RULE ON PURPOSE. Parameters belong to a fault: whether a block is right
+        // cannot be answered without knowing which fault it describes. Judging the
+        // parameters of a name we do not recognise would put a sentence in the report
+        // that nothing supports - and the two failure directions are not equal, because
+        // "this fault takes no parameters" about an unknown fault is a claim, while one
+        // more run after fixing a typo is an inconvenience.
+        FaultParameters faultParameters = FaultParameters.None;
+        if (nameResolved)
         {
+            FaultNames.TryResolve(faultName, out FaultKind named);
+            if (!TryReadParameters(named, parameters, out faultParameters, out string? parameterRefusal))
+            {
+                refusals.Add(parameterRefusal!);
+            }
+        }
+        else if (parameters is not null)
+        {
+            // The block is still refused, just not judged. Saying nothing about it here
+            // would let a step be refused for its name alone and then, once the name is
+            // fixed, be refused again for something visible in the same file.
             refusals.Add(TimelineRefusalKeys.ParametersNotSupported);
         }
 
@@ -151,7 +181,110 @@ public static class Timeline
         }
 
         FaultNames.TryResolve(faultName, out FaultKind kind);
-        return TimelineStep.Carriable(faultName!, kind);
+        return TimelineStep.Carriable(faultName!, kind, faultParameters);
+    }
+
+    /// <summary>Reads the `with` block against the fault it is supposed to describe.</summary>
+    /// <remarks>
+    /// 🔴 A CLOSED VOCABULARY PER FAULT, WHICH NARROWS SECTION 3b OF THE FORMAT, and the
+    /// tension is named here rather than left for somebody to discover. That section
+    /// promises unknown FIELDS are ignored, so that a file written for a later version
+    /// still runs. Its own exception already says an unknown fault or rule NAME is not
+    /// ignored, because those are closed value vocabularies. A fault's parameters are
+    /// the same kind of thing one level down: every key inside `with` is part of what
+    /// the fault does, so ignoring one does not degrade the experiment, it replaces it.
+    ///
+    /// The concrete case is in the catalogue today. latency takes delayMs AND
+    /// operations; this version reads the first. A file saying both, honoured halfway,
+    /// would delay every operation instead of the ten it asked for, report success, and
+    /// carry the name of the experiment it did not run. That is the same argument the
+    /// modifiers branch above makes, and inviolable rule 1 decides it the same way.
+    ///
+    /// ⚠️ SAFE TO DO NOW AND NOT LATER. Narrowing a contract is only free before it
+    /// ships, and D16 keeps this format changeable until the first scenario arrives from
+    /// outside. Widening later - accepting a key this version ignores - stays available.
+    /// </remarks>
+    private static bool TryReadParameters(
+        FaultKind kind,
+        DocumentNode? parameters,
+        out FaultParameters read,
+        out string? refusalKey)
+    {
+        read = FaultParameters.None;
+        refusalKey = null;
+
+        if (kind != FaultKind.Latency)
+        {
+            // Every other fault this version injects is described completely by its
+            // name: write-error has had no parameters since ADR-12, and
+            // silent-corruption's range is chosen by ADR-29 rather than by the file.
+            if (parameters is not null)
+            {
+                refusalKey = TimelineRefusalKeys.ParametersNotSupported;
+                return false;
+            }
+
+            return true;
+        }
+
+        if (parameters is null)
+        {
+            refusalKey = TimelineRefusalKeys.LatencyNeedsDelay;
+            return false;
+        }
+
+        if (parameters is not DocumentMap map)
+        {
+            refusalKey = TimelineRefusalKeys.ParametersAreNotAMapping;
+            return false;
+        }
+
+        bool sawDelay = false;
+        string? delayText = null;
+
+        foreach (DocumentField field in map.Fields)
+        {
+            if (string.Equals(field.Name, DelayMsParameter, StringComparison.Ordinal))
+            {
+                sawDelay = true;
+                delayText = (field.Value as DocumentScalar)?.Value;
+                continue;
+            }
+
+            refusalKey = TimelineRefusalKeys.ParameterNotSupported;
+            return false;
+        }
+
+        if (!sawDelay)
+        {
+            refusalKey = TimelineRefusalKeys.LatencyNeedsDelay;
+            return false;
+        }
+
+        // A block rather than a scalar lands here too, and the message is right for it:
+        // whatever it is, it is not a whole number of milliseconds.
+        //
+        // 🔴 PARSED WIDER THAN THE FIELD IT ENDS UP IN, so that a number too large to fit
+        // is complained about as a SIZE rather than as a non number. Parsing straight
+        // into the narrower width made "delayMs: 99999999999" come back as "not a whole
+        // number of milliseconds", which is a sentence somebody would read twice while
+        // looking at a perfectly good integer. Both values are refused either way - this
+        // only decides which sentence a person is sent away with.
+        if (delayText is null || !long.TryParse(delayText, out long delayMs))
+        {
+            refusalKey = TimelineRefusalKeys.DelayIsNotAWholeNumber;
+            return false;
+        }
+
+        if (!FaultLimits.IsLatencyDelayAllowed(delayMs))
+        {
+            refusalKey = TimelineRefusalKeys.DelayOutOfRange;
+            return false;
+        }
+
+        // The cast is safe because the range check above is narrower than the field.
+        read = new FaultParameters((int)delayMs);
+        return true;
     }
 
     /// <summary>Whether the trigger is exactly <c>start: true</c>.</summary>
@@ -176,10 +309,15 @@ public static class Timeline
 /// </remarks>
 public sealed record TimelineStep
 {
-    private TimelineStep(string? faultName, FaultKind kind, IReadOnlyList<string> refusalKeys)
+    private TimelineStep(
+        string? faultName,
+        FaultKind kind,
+        FaultParameters parameters,
+        IReadOnlyList<string> refusalKeys)
     {
         FaultName = faultName;
         Kind = kind;
+        Parameters = parameters;
         RefusalKeys = refusalKeys;
     }
 
@@ -189,17 +327,25 @@ public sealed record TimelineStep
     /// <summary>What the executor would be asked to inject. None when refused.</summary>
     public FaultKind Kind { get; }
 
+    /// <summary>What the scenario asked the fault to be, beyond naming it.</summary>
+    /// <remarks>
+    /// Carried on a REFUSED step as None rather than as whatever was read, because a
+    /// step that cannot run has no parameters worth reporting - and a half read block
+    /// travelling beside a refusal is the shape of value nobody remembers to distrust.
+    /// </remarks>
+    public FaultParameters Parameters { get; }
+
     /// <summary>Every reason this step cannot run. Empty when it can.</summary>
     public IReadOnlyList<string> RefusalKeys { get; }
 
     /// <summary>Whether this version can carry the step out as written.</summary>
     public bool IsCarriable => RefusalKeys.Count == 0;
 
-    public static TimelineStep Carriable(string faultName, FaultKind kind) =>
-        new(faultName, kind, []);
+    public static TimelineStep Carriable(string faultName, FaultKind kind, FaultParameters parameters) =>
+        new(faultName, kind, parameters, []);
 
     public static TimelineStep Refused(string? faultName, IReadOnlyList<string> refusalKeys) =>
-        new(faultName, FaultKind.None, refusalKeys);
+        new(faultName, FaultKind.None, FaultParameters.None, refusalKeys);
 }
 
 /// <summary>Why a timeline step cannot be carried out by this version.</summary>
@@ -218,4 +364,33 @@ public static class TimelineRefusalKeys
     public const string ModifiersNotSupported = "error.timeline.modifiersNotSupported";
     public const string ParametersNotSupported = "error.timeline.parametersNotSupported";
     public const string ClearNotSupported = "error.timeline.clearNotSupported";
+
+    /// <summary>The `with` block is present but is not a mapping of names to values.</summary>
+    public const string ParametersAreNotAMapping = "error.timeline.parametersAreNotAMapping";
+
+    /// <summary>The `with` block carries a key this fault does not take.</summary>
+    /// <remarks>
+    /// 🔴 A DIFFERENT KEY FROM ParametersNotSupported, and the pair is the point. That
+    /// one means "this fault takes no parameters at all"; this one means "it takes
+    /// parameters and that is not one of them". They send a reader to different halves
+    /// of the catalogue, and one message covering both would be true and useless.
+    /// </remarks>
+    public const string ParameterNotSupported = "error.timeline.parameterNotSupported";
+
+    /// <summary>latency was applied without saying how slow.</summary>
+    /// <remarks>
+    /// ⚠️ DELIBERATELY NOT A DEFAULT, and the neighbouring decision went the other way
+    /// on purpose. ADR-29 gave silent-corruption a named stand in range because its
+    /// missing parameter is WHERE, and a stand in can be reported as one - the run says
+    /// which sectors it chose and nobody mistakes that for the scenario's choice. Here
+    /// the missing parameter is HOW MUCH, and every candidate value is an arbitrary
+    /// magnitude that silently decides the size of the experiment.
+    /// </remarks>
+    public const string LatencyNeedsDelay = "error.timeline.latencyNeedsDelay";
+
+    /// <summary>The delay is present but is not a whole number of milliseconds.</summary>
+    public const string DelayIsNotAWholeNumber = "error.timeline.delayIsNotAWholeNumber";
+
+    /// <summary>The delay is a number, and outside the range that has been measured.</summary>
+    public const string DelayOutOfRange = "error.timeline.delayOutOfRange";
 }

@@ -89,7 +89,10 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     /// <inheritdoc />
     public bool MediumReportedProtected => _inner.MediumReportedProtected;
 
-    public InjectOutcome InjectFault(DeviceId target, FaultKind fault)
+    /// <inheritdoc />
+    public long DelayedOperations => _inner.DelayedOperations;
+
+    public InjectOutcome InjectFault(DeviceId target, FaultKind fault, FaultParameters parameters)
     {
         TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
 
@@ -102,7 +105,7 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
             return InjectOutcome.RefusedByGuard(decision);
         }
 
-        return _inner.InjectFault(target, fault);
+        return _inner.InjectFault(target, fault, parameters);
     }
 
     public ReleaseOutcome Release(DeviceId target)

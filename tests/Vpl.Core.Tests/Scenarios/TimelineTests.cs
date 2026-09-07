@@ -165,8 +165,19 @@ public sealed class TimelineTests
         Assert.Contains(TimelineRefusalKeys.TriggerNotSupported, only.RefusalKeys);
     }
 
+    /// <summary>
+    /// A fault that takes no parameters refuses a `with` block rather than ignoring it.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ THIS TEST WAS CALLED FaultParametersAreRefusedBecauseNothingReadsThem UNTIL
+    /// 2026-09-07, and the old name became false rather than merely dated: parameters
+    /// ARE read now. What survives is the narrower and more important claim - write-error
+    /// has had no parameters since ADR-12, so a block here describes something the fault
+    /// does not have, and accepting it would let a file say one thing while the run does
+    /// another.
+    /// </remarks>
     [Fact]
-    public void FaultParametersAreRefusedBecauseNothingReadsThem()
+    public void AFaultWithNoParametersRefusesAWithBlock()
     {
         DocumentMap document = WithTimeline(
             Step(
@@ -177,6 +188,262 @@ public sealed class TimelineTests
         TimelineStep only = Assert.Single(Timeline.Read(document));
 
         Assert.Contains(TimelineRefusalKeys.ParametersNotSupported, only.RefusalKeys);
+    }
+
+    /// <summary>latency with a delay inside the measured range is carriable.</summary>
+    /// <remarks>
+    /// 🔴 THE ASSERTION IS ON THE VALUE THAT ARRIVES, NOT ON THE FLAG. A reader that
+    /// accepted the step and dropped the number would build a device asked to be slow
+    /// and told nothing about how slow - and IsCarriable would be true either way. The
+    /// number is the whole experiment for this fault.
+    /// </remarks>
+    [Fact]
+    public void LatencyWithADelayInsideTheMeasuredRangeIsCarriable()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", "250")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.True(only.IsCarriable, string.Join(", ", only.RefusalKeys));
+        Assert.Equal(FaultKind.Latency, only.Kind);
+        Assert.Equal(250, only.Parameters.DelayMs);
+    }
+
+    /// <summary>latency without a delay is refused rather than given a default.</summary>
+    /// <remarks>
+    /// 🔴 THE OPPOSITE CHOICE FROM ADR-29, AND ON PURPOSE. silent-corruption without a
+    /// range gets a NAMED stand in, because the missing parameter is WHERE and the report
+    /// can say which sectors it picked. Here the missing parameter is HOW MUCH, and any
+    /// number chosen would be this tool deciding the size of somebody's experiment while
+    /// the report showed a run that looked complete.
+    /// </remarks>
+    [Fact]
+    public void LatencyWithoutADelayIsRefusedRatherThanDefaulted()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "latency")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.LatencyNeedsDelay, only.RefusalKeys);
+
+        // 🔴 AND NOTHING CAME THROUGH. A refusal beside a parameter block that was half
+        // read is the shape of value nobody remembers to distrust.
+        Assert.Equal(0, only.Parameters.DelayMs);
+    }
+
+    /// <summary>An EMPTY `with` block is the same as no delay at all.</summary>
+    /// <remarks>
+    /// 🔴 THE BLOCK IS EMPTY ON PURPOSE, AND THE FIRST VERSION OF THIS TEST GOT IT WRONG
+    /// IN A WAY ONLY THE MUTATION REGISTRY SAW. It used `with: { operations: 10 }`, which
+    /// never reaches the branch this test is named after - an unrecognised key refuses
+    /// the step earlier, so the assertion passed for the wrong reason and the mutant
+    /// SURVIVED. The empty block is the only shape that gets here: a `with` that is
+    /// present, is a mapping, and names nothing this fault takes.
+    ///
+    /// ⚠️ It is also the shape somebody actually writes, by deleting the parameter and
+    /// leaving the key behind.
+    /// </remarks>
+    [Fact]
+    public void LatencyWithAWithBlockThatOmitsTheDelayIsRefused()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of())));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.LatencyNeedsDelay, only.RefusalKeys);
+        Assert.Equal(0, only.Parameters.DelayMs);
+    }
+
+    /// <summary>
+    /// A number too large to be a delay is reported as OUT OF RANGE, not as "not a number".
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ FOUND BY READING RATHER THAN BY A FAILURE, and it is a message defect rather
+    /// than a behaviour one - both values are refused either way. Parsing into the width
+    /// the field uses made anything above that width fail as "not a whole number", which
+    /// is a sentence somebody would read twice while looking at a perfectly good integer.
+    /// The parse is wider than the field so that the size complaint can be about size.
+    /// </remarks>
+    [Theory]
+    [InlineData("99999999999")]
+    [InlineData("-99999999999")]
+    public void ADelayTooLargeForTheFieldIsReportedAsOutOfRange(string delay)
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", delay)))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.DelayOutOfRange, only.RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.DelayIsNotAWholeNumber, only.RefusalKeys);
+    }
+
+    /// <summary>
+    /// 🔴 A PARAMETER THIS VERSION DOES NOT TAKE REFUSES THE STEP, RATHER THAN BEING
+    /// IGNORED THE WAY AN UNKNOWN DOCUMENT FIELD IS.
+    /// </summary>
+    /// <remarks>
+    /// The catalogue gives latency two parameters, delayMs and operations, and this
+    /// version reads one. A file asking for both, honoured halfway, would delay EVERY
+    /// operation instead of the ten it asked for, report success, and carry the name of
+    /// an experiment nobody ran. Section 3b of the format promises unknown fields are
+    /// ignored; its own exception already excludes closed value vocabularies, and a
+    /// fault's parameters are that one level down.
+    /// </remarks>
+    [Fact]
+    public void ADelayBesideAParameterThisVersionDoesNotTakeIsRefused()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(
+                    DocumentField.Of("delayMs", "250"),
+                    DocumentField.Of("operations", "10")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.ParameterNotSupported, only.RefusalKeys);
+    }
+
+    /// <summary>Delays outside the measured range are refused at both ends.</summary>
+    /// <remarks>
+    /// ⚠️ ZERO IS ON THE REFUSED SIDE AND IT IS THE INTERESTING ONE. A fault armed with
+    /// no delay does nothing, so a run carrying it would report a fault as requested and
+    /// prove nothing while looking complete - which is the silence inviolable rule 1
+    /// forbids. The bounds come from FaultLimits rather than from numbers typed here, so
+    /// raising the ceiling after another measurement cannot leave this test behind.
+    /// </remarks>
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    [InlineData("20001")]
+    public void ADelayOutsideTheMeasuredRangeIsRefused(string delay)
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", delay)))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.DelayOutOfRange, only.RefusalKeys);
+    }
+
+    /// <summary>The negative control for the pair above: both bounds are accepted.</summary>
+    /// <remarks>
+    /// 🔴 WITHOUT THIS, A READER THAT REFUSED EVERY DELAY WOULD PASS EVERY TEST ABOVE.
+    /// The bounds are read from FaultLimits, so the range being tested is the range the
+    /// product enforces rather than a copy of it.
+    /// </remarks>
+    [Fact]
+    public void BothEndsOfTheMeasuredRangeAreAccepted()
+    {
+        foreach (int delay in new[]
+        {
+            FaultLimits.SmallestLatencyDelayMs,
+            FaultLimits.LargestMeasuredLatencyDelayMs,
+        })
+        {
+            DocumentMap document = WithTimeline(
+                Step(
+                    StartTrigger(),
+                    DocumentField.Of("apply", "latency"),
+                    new DocumentField("with", DocumentMap.Of(
+                        DocumentField.Of("delayMs", delay.ToString())))));
+
+            TimelineStep only = Assert.Single(Timeline.Read(document));
+
+            Assert.True(only.IsCarriable, $"{delay} ms: {string.Join(", ", only.RefusalKeys)}");
+            Assert.Equal(delay, only.Parameters.DelayMs);
+        }
+    }
+
+    /// <summary>A delay that is not a whole number is refused with its own reason.</summary>
+    [Theory]
+    [InlineData("fast")]
+    [InlineData("250ms")]
+    [InlineData("2.5")]
+    public void ADelayThatIsNotAWholeNumberIsRefused(string delay)
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", delay)))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.DelayIsNotAWholeNumber, only.RefusalKeys);
+    }
+
+    /// <summary>A `with` block that is not a mapping is refused as such.</summary>
+    [Fact]
+    public void AWithBlockThatIsNotAMappingIsRefused()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "latency"),
+                DocumentField.Of("with", "250")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.ParametersAreNotAMapping, only.RefusalKeys);
+    }
+
+    /// <summary>
+    /// 🔴 AN UNRECOGNISED FAULT IS NOT ALSO JUDGED ON ITS PARAMETERS.
+    /// </summary>
+    /// <remarks>
+    /// Whether a `with` block is right cannot be answered without knowing which fault it
+    /// describes. Saying "this fault takes no parameters" about a name we do not
+    /// recognise puts a sentence in the report that nothing supports - and the two ways
+    /// of being wrong are not equal, because one more run after fixing a typo costs a
+    /// person a minute and a false claim costs them their trust in the tool.
+    ///
+    /// The block is still REFUSED, just not diagnosed: a step refused only for its name
+    /// would come back refused again for something visible in the same file.
+    /// </remarks>
+    [Fact]
+    public void AnUnknownFaultIsRefusedForItsNameWithoutJudgingItsParameters()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "no-such-fault"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", "250")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.Contains(TimelineRefusalKeys.FaultNotSupported, only.RefusalKeys);
+        Assert.Contains(TimelineRefusalKeys.ParametersNotSupported, only.RefusalKeys);
+
+        // The diagnosing keys are the ones that would be claims about a fault nobody
+        // recognised, so none of them may appear.
+        Assert.DoesNotContain(TimelineRefusalKeys.ParameterNotSupported, only.RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.LatencyNeedsDelay, only.RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.DelayOutOfRange, only.RefusalKeys);
     }
 
     [Fact]
@@ -232,7 +499,13 @@ public sealed class TimelineTests
         // injectable, and the mirror is kept rather than the fault swapped for one that
         // is still refused. What this test guards is that every step is READ, and a
         // fixture tracking the real scenario keeps saying something true about the
-        // product as the gap closes. latency is what is left.
+        // product as the gap closes.
+        //
+        // ⚠️ WHY THE FIRST STEP IS STILL REFUSED CHANGED ON 2026-09-07 WITHOUT THIS TEST
+        // NOTICING, and that is worth leaving written down. It used to be refused
+        // because latency could not be injected at all; it is refused now because the
+        // fault takes a delay and this step names none. Same colour, different fact - so
+        // the reason is asserted below rather than left to the flag.
         DocumentMap document = WithTimeline(
             Step(StartTrigger(), DocumentField.Of("apply", "latency")),
             Step(StartTrigger(), DocumentField.Of("apply", "write-error")),
@@ -248,5 +521,11 @@ public sealed class TimelineTests
         // The refusal that remains names the fault the scenario spelled, so a reader
         // sees which of the three is still out of reach rather than a bare count.
         Assert.Equal("latency", steps[0].FaultName);
+
+        // 🔴 AND IT IS OUT OF REACH FOR THE REASON THIS VERSION ACTUALLY HAS. Asserting
+        // only that it was refused would keep passing if latency stopped being
+        // injectable again, which is the regression this file could least afford to miss.
+        Assert.Contains(TimelineRefusalKeys.LatencyNeedsDelay, steps[0].RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.FaultNotSupported, steps[0].RefusalKeys);
     }
 }

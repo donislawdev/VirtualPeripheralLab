@@ -300,8 +300,30 @@ internal static class Messages
             + "are applied yet - running it anyway would break every write instead of "
             + "the ones asked for.",
         [TimelineRefusalKeys.ParametersNotSupported] =
-            "  step {0}: fault parameters are not read yet, so they would be silently "
-            + "dropped.",
+            "  step {0}: '{1}' takes no parameters, so a 'with' block here would be "
+            + "silently dropped.",
+        [TimelineRefusalKeys.ParametersAreNotAMapping] =
+            "  step {0}: 'with' is not a mapping of parameter names to values.",
+        [TimelineRefusalKeys.ParameterNotSupported] =
+            "  step {0}: 'with' carries a parameter '{1}' does not take here. Honouring "
+            + "the ones understood and dropping the rest would run a different "
+            + "experiment under the same name.",
+        [TimelineRefusalKeys.LatencyNeedsDelay] =
+            "  step {0}: '{1}' needs 'with: {{ delayMs: <number> }}'. There is no "
+            + "default, because any delay chosen here would be this tool deciding how "
+            + "large your experiment is.",
+        [TimelineRefusalKeys.DelayIsNotAWholeNumber] =
+            "  step {0}: 'delayMs' is not a whole number of milliseconds.",
+        // 🔴 THE BOUNDS COME IN AS ARGUMENTS, NEVER TYPED INTO THE SENTENCE. A number
+        // written here would be a second copy of FaultLimits, and the two would agree
+        // right up until somebody raised the constant after one more measurement - at
+        // which point the tool would refuse a value while telling the reader it was
+        // allowed. Every refusal on this path is rendered with the same argument list,
+        // and the ones that do not name a bound simply ignore it.
+        [TimelineRefusalKeys.DelayOutOfRange] =
+            "  step {0}: 'delayMs' is outside the range this tool has MEASURED, which is "
+            + "{2} to {3}. The ceiling is the largest delay proven to keep the device "
+            + "alive, not the largest the mechanism can take.",
         [TimelineRefusalKeys.ClearNotSupported] =
             "  step {0}: lifting a fault is not implemented, so a cleared fault would "
             + "stay on.",

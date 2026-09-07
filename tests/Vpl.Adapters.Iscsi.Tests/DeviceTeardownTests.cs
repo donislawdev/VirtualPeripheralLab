@@ -119,6 +119,44 @@ public sealed class DeviceTeardownTests
         Assert.False(owed.ClearsTheReadOnlyAttribute);
     }
 
+    /// <summary>
+    /// 🔴 DISARMING IS OWED IN EVERY STATE THIS RECORD CAN BE IN.
+    /// </summary>
+    /// <remarks>
+    /// Until 2026-09-07 the disarm sat inside the read only attribute branch and
+    /// inherited its condition by accident. That was harmless while write-protect was the
+    /// only fault needing to be lifted, because "a disk appeared" happened to cover every
+    /// case where lifting mattered. latency broke it: a run whose disk never appeared
+    /// still has a target on a socket, and a target left holding operations back makes
+    /// the logout itself slow.
+    ///
+    /// 🔴 ALL SIXTEEN COMBINATIONS RATHER THAN A HANDFUL, because the defect being
+    /// guarded is precisely a dependency on one of these flags. Asserting the two states
+    /// somebody happened to think of is how the coincidence survived the first time.
+    /// </remarks>
+    [Fact]
+    public void DisarmingIsOwedWhateverElseTheRunDidOrDidNot()
+    {
+        foreach (bool service in new[] { true, false })
+        {
+            foreach (bool portal in new[] { true, false })
+            {
+                foreach (bool login in new[] { true, false })
+                {
+                    foreach (bool appeared in new[] { true, false })
+                    {
+                        var owed = new DeviceTeardown(service, portal, login, appeared);
+
+                        Assert.True(
+                            owed.DisarmsTheFault,
+                            $"service={service} portal={portal} login={login} appeared={appeared}: "
+                            + "the target would be released still behaving as a fault.");
+                    }
+                }
+            }
+        }
+    }
+
     [Fact]
     public void ARunThatTouchedNothingOwesNothingAndAdmitsToNothing()
     {
@@ -127,6 +165,11 @@ public sealed class DeviceTeardownTests
         Assert.False(DeviceTeardown.Nothing.LooksForAVolume);
         Assert.False(DeviceTeardown.Nothing.ClearsTheReadOnlyAttribute);
 
+        // ⚠️ DisarmsTheFault IS DELIBERATELY NOT IN THIS LIST, and the omission would
+        // otherwise read as an oversight. Everything above reaches out to the MACHINE,
+        // so owing it after touching nothing would mean reaching for a disk this run
+        // never had. Disarming reaches only our own target object, costs nothing when
+        // there is none, and is owed in every state - which the test above pins.
         Assert.True(
             DeviceTeardown.Nothing.Residue.Count == 0,
             "A run that never reached the machine claimed to have left something on it: "
