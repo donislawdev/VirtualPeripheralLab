@@ -81,6 +81,7 @@ public sealed class MessageCatalogueTests
         "AdapterMessageKeys",
         "DeviceRefusalKeys",
         "LaunchMessageKeys",
+        "MetaRefusalKeys",
         "ProofNarrationKeys",
         "ScenarioShapeRefusalKeys",
         "TargetRefusalKeys",

@@ -149,6 +149,11 @@ internal static class Messages
     public const string ScenarioUsesAnchor = "error.intake.usesAnchor";
     public const string ScenarioUsesAlias = "error.intake.usesAlias";
     public const string ScenarioUsesTypeTag = "error.intake.usesTypeTag";
+    public const string SchemaMissing = "error.schema.missing";
+    public const string SchemaMissingButFormerSpellingPresent = "error.schema.formerSpelling";
+    public const string SchemaNotAWholeNumber = "error.schema.notAWholeNumber";
+    public const string SchemaNotPositive = "error.schema.notPositive";
+    public const string SchemaTooNew = "error.schema.tooNew";
     public const string CommandFieldNotAllowed = "error.scenario.commandFieldNotAllowed";
     public const string UnresolvedIdentity = "error.target.unresolvedIdentity";
     public const string NotCreatedByThisRun = "error.target.notCreatedByThisRun";
@@ -551,6 +556,46 @@ internal static class Messages
         [ScenarioUsesTypeTag] =
             "Scenario file uses an explicit YAML type tag, which a scenario may not contain. The "
             + "tool builds only its own types, never the ones a file asks for. Remove the tag: {0}",
+        // 🔴 THE VERSION SENTENCES SPLIT INTO FIVE, AND THE SPLIT IS THE POINT. Four of
+        // them say "repair the file" and one says "this file is newer than this tool" -
+        // the opposite finding, and the only one where nothing is wrong with the file.
+        [SchemaMissing] =
+            "Scenario file does not say which version of the scenario format it is written "
+            + "in. Add '{1}: {2}' as the first line: {0}",
+
+        // Named rather than merely refused, because this project's own shipped examples
+        // taught the other spelling until 2026-09-08. A person who copied one of them is
+        // looking at a field they believe they wrote.
+        [SchemaMissingButFormerSpellingPresent] =
+            "Scenario file says '{3}', and the field is called '{1}'. Rename it and keep the "
+            + "value, for example '{1}: {2}'. The tool never read this field before, which is "
+            + "why the two spellings could disagree for as long as they did: {0}",
+        [SchemaNotAWholeNumber] =
+            "Scenario file declares '{1}: {3}', which is not a whole number. The version is a "
+            + "count, not a name: {0}",
+        [SchemaNotPositive] =
+            "Scenario file declares '{1}: {3}'. Versions start at 1: {0}",
+        [SchemaTooNew] =
+            "Scenario file is written in version {3} of the scenario format and this tool "
+            + "understands version {2}. Nothing was read from it: a newer version may give an "
+            + "existing field a new meaning, so anything shown from it would look right and "
+            + "describe something else. Upgrade the tool, or run the file with the version "
+            + "that wrote it: {0}",
+        [MetaRefusalKeys.SectionMissing] =
+            "Scenario file has no 'meta' block. It carries the scenario's name, the real "
+            + "problem it reproduces, and the seed - all three required.",
+        [MetaRefusalKeys.NameMissing] =
+            "  meta: no 'name'. It is how the scenario is referred to everywhere else.",
+        [MetaRefusalKeys.DescriptionMissing] =
+            "  meta: no 'description'. It answers 'what real problem does this reproduce', "
+            + "which is what makes a scenario worth keeping once its author has moved on.",
+        [MetaRefusalKeys.SeedMissing] =
+            "  meta: no 'seed'. It is required even with nothing random in the scenario - an "
+            + "optional seed means half a library has none, and then reproducibility is "
+            + "conditional in a way nobody reading the file can see.",
+        [MetaRefusalKeys.SeedIsNotAWholeNumber] =
+            "  meta: 'seed' is not a whole number. Every random decision of a run is derived "
+            + "from it, so it is a number rather than a name.",
         [CommandFieldNotAllowed] =
             "Field '{0}' is not allowed in a scenario. A scenario describes what to break, "
             + "never how to start a program. Remove the field.",

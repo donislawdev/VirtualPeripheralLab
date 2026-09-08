@@ -57,9 +57,33 @@ public static class ScenarioFile
 
         ScenarioShapeDecision shape = ScenarioShapeGuard.Inspect(parsed);
 
-        return shape.IsAccepted
-            ? read
-            : ScenarioLoadResult.ForbiddenField(shape.OffendingField ?? string.Empty);
+        if (!shape.IsAccepted)
+        {
+            return ScenarioLoadResult.ForbiddenField(shape.OffendingField ?? string.Empty);
+        }
+
+        // 🔴 STEPS SIX AND SEVEN, ADDED 2026-09-08 BY ADR-52, AND THEY ARE HERE RATHER
+        // THAN ON THE SURFACES FOR THE REASON THIS TYPE EXISTS AT ALL. Both are mandatory
+        // for every command, and a check that lives on a surface is a check the next
+        // surface does not have - which is the shape this file was created to end.
+        //
+        // 🔴 THE VERSION IS ASKED BEFORE THE MEANING OF ANYTHING ELSE. A newer contract
+        // may change what a field MEANS without changing its name (format section 13), so
+        // reading a v2 device block with v1 rules would produce a plan that looks right
+        // and describes something else. That is why a version we do not understand hands
+        // back NO document: there is no surface here that shows a FILE, only surfaces that
+        // show things derived from one.
+        SchemaVersionResult schema = SchemaVersion.Read(parsed);
+        if (!schema.IsUnderstood)
+        {
+            return ScenarioLoadResult.SchemaRefused(schema);
+        }
+
+        MetaReadResult meta = MetaSection.Read(parsed);
+
+        return meta.Meta is { } accepted
+            ? ScenarioLoadResult.Loaded(parsed, accepted)
+            : ScenarioLoadResult.MetaRefused(meta.RefusalKeys);
     }
 
     /// <summary>

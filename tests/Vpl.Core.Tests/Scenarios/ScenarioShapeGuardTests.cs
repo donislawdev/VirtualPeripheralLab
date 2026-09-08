@@ -23,7 +23,7 @@ public sealed class ScenarioShapeGuardTests
     /// <summary>A document that is fine, used as the base for the negative cases.</summary>
     private static DocumentMap ValidScenario() =>
         DocumentMap.Of(
-            DocumentField.Of("schemaVersion", "1"),
+            DocumentField.Of("scenarioSchema", "1"),
             new DocumentField("device", DocumentMap.Of(
                 DocumentField.Of("sizeBytes", "67108864"),
                 DocumentField.Of("removable", "true"))),
@@ -48,7 +48,7 @@ public sealed class ScenarioShapeGuardTests
     public void ScenarioCarryingANamedForbiddenField_IsRefused(string forbidden)
     {
         var document = DocumentMap.Of(
-            DocumentField.Of("schemaVersion", "1"),
+            DocumentField.Of("scenarioSchema", "1"),
             DocumentField.Of(forbidden, @"C:\tool\app.exe"));
 
         ScenarioShapeDecision decision = ScenarioShapeGuard.Inspect(document);
@@ -64,7 +64,7 @@ public sealed class ScenarioShapeGuardTests
         // field one line deeper, which is the ordinary shape of this format rather
         // than a clever trick.
         var document = DocumentMap.Of(
-            DocumentField.Of("schemaVersion", "1"),
+            DocumentField.Of("scenarioSchema", "1"),
             new DocumentField("timeline", DocumentSequence.Of(
                 DocumentMap.Of(
                     DocumentField.Of("apply", "write-error"),
@@ -120,7 +120,7 @@ public sealed class ScenarioShapeGuardTests
     public void UnknownButHarmlessField_IsIgnoredRatherThanRefused(string unknownField)
     {
         var document = DocumentMap.Of(
-            DocumentField.Of("schemaVersion", "1"),
+            DocumentField.Of("scenarioSchema", "1"),
             DocumentField.Of(unknownField, "some value"),
             new DocumentField("timeline", DocumentSequence.Of(
                 DocumentMap.Of(

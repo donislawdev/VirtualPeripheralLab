@@ -136,7 +136,13 @@ public sealed class DeviceScreenTests
         string path = Path.Combine(Path.GetTempPath(), name);
         File.WriteAllLines(
             path,
-            ["schemaVersion: 1", "device:", "  sizeBytes: 67108864", "  fileSystem: exFAT", "  removable: true"]);
+            [
+                "scenarioSchema: 1",
+                "meta:",
+                "  name: fixture",
+                "  description: written for this test and for nothing else",
+                "  seed: 1",
+                "device:", "  sizeBytes: 67108864", "  fileSystem: exFAT", "  removable: true"]);
         return path;
     }
 

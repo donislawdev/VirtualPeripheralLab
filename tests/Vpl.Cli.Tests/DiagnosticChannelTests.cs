@@ -143,11 +143,12 @@ public sealed class DiagnosticChannelTests
                 Path,
                 string.Join(
                     Environment.NewLine,
-                    "schemaVersion: 1",
+                    "scenarioSchema: 1",
                     string.Empty,
                     "meta:",
                     "  name: verbatim-display",
                     "  description: carries a sector size with characters a terminal obeys",
+                    "  seed: 1",
                     string.Empty,
                     "device:",
                     "  sizeBytes: 16777216",

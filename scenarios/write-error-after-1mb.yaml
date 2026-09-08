@@ -14,13 +14,16 @@
 # Run it against an application that writes more than a megabyte, or nothing fires and
 # the report says so with the byte count it reached.
 
-schemaVersion: 1
+scenarioSchema: 1
 
 meta:
   name: write-error-after-1mb
   description: >
     A medium that accepts a megabyte and then stops taking bytes, so that an
     application is interrupted mid-work rather than failing on its first write.
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20260908
 
 device:
   sizeBytes: 67108864

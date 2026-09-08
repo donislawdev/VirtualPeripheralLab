@@ -31,11 +31,14 @@
 #   start: true. Every other trigger needs something watching the device - bytes
 #   written, a file closed, a process exiting - and none of that exists.
 
-schemaVersion: 1
+scenarioSchema: 1
 
 meta:
   name: silent-corruption-at-start
   description: proves the medium can lie about its content without reporting an error
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20260908
 
 device:
   sizeBytes: 16777216

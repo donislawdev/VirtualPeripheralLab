@@ -15,7 +15,7 @@ public sealed class RequestedAssertionsTests
 {
     private static DocumentNode WithAssertions(params string[] names) =>
         DocumentMap.Of(
-            DocumentField.Of("schemaVersion", "1"),
+            DocumentField.Of("scenarioSchema", "1"),
             new DocumentField(
                 "assertions",
                 new DocumentSequence([.. names.Select(name => (DocumentNode)new DocumentScalar(name))])));
@@ -27,7 +27,7 @@ public sealed class RequestedAssertionsTests
         // somebody's application ends green and they read the warnings instead of
         // switching the tool off.
         AssertionsReading reading = RequestedAssertions.Read(
-            DocumentMap.Of(DocumentField.Of("schemaVersion", "1")));
+            DocumentMap.Of(DocumentField.Of("scenarioSchema", "1")));
 
         Assert.Empty(reading.Raised);
         Assert.False(reading.AnythingUnknown);
@@ -107,7 +107,7 @@ public sealed class RequestedAssertionsTests
         // gives it no meaning - so a file could raise assertions in a way its author
         // never wrote and no reader of the format would expect.
         DocumentNode nested = DocumentMap.Of(
-            DocumentField.Of("schemaVersion", "1"),
+            DocumentField.Of("scenarioSchema", "1"),
             new DocumentField(
                 "timeline",
                 new DocumentSequence(

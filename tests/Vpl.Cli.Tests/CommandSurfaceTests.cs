@@ -50,6 +50,113 @@ public sealed class CommandSurfaceTests
         Assert.Contains("\"anythingUnexamined\": true", result.StandardOutput, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 🔴 A scenario from a newer contract ends with its own code on EVERY command.
+    /// </summary>
+    /// <remarks>
+    /// ADR-52, and the theory is the assertion rather than three copies of one test. The
+    /// refusal lives in the one load path all three commands share, so the thing worth
+    /// proving is that no command grew its own way past it - which is exactly what a
+    /// single command's test would not have seen.
+    ///
+    /// ⚠️ Until 2026-09-08 the code 6 stood in the enum, was printed by the help as a
+    /// value this tool can return, and nothing returned it. This is the test that would
+    /// have been red for three weeks.
+    /// </remarks>
+    [Theory]
+    [InlineData("run")]
+    [InlineData("device", "preview")]
+    public void AScenarioFromANewerContractEndsWithSixWhicheverCommandReadsIt(
+        string command, string? subcommand = null)
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-from-the-future.yaml",
+            ["scenarioSchema: 99", "device:", "  sizeBytes: 1000"]);
+        try
+        {
+            CommandResult result = subcommand is null
+                ? CommandRunner.Run(command, path)
+                : CommandRunner.Run(command, subcommand, path);
+
+            Assert.Equal(6, result.ExitCode);
+
+            // The sentence carries BOTH numbers. "Too new" without them is a refusal
+            // nobody can act on.
+            Assert.Contains("version 99", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("version 1", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>The old spelling of the version field is named, not merely refused.</summary>
+    /// <remarks>
+    /// 🔴 THIS IS THE ONE A PERSON MEETS, because every scenario this project shipped
+    /// carried the old spelling until ADR-52 and our own examples taught it. Refusing
+    /// without naming it would send somebody looking for a field they believe they wrote.
+    /// </remarks>
+    [Fact]
+    public void TheFormerSpellingOfTheVersionFieldIsNamedInTheRefusal()
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-old-spelling.yaml",
+            ["schemaVersion: 1", "device:", "  sizeBytes: 1000"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
+
+            Assert.Equal(3, result.ExitCode);
+            Assert.Contains("schemaVersion", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("scenarioSchema", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>A scenario saying nothing about itself is told all three things at once.</summary>
+    /// <remarks>
+    /// Format section 12: fixing one error per run is the cheapest way to put somebody off
+    /// a tool. The assertion is on all three sentences together, because a reader stopping
+    /// at the first would satisfy any test that only looked for one of them.
+    /// </remarks>
+    [Fact]
+    public void AnEmptyMetaBlockIsAnsweredWithEveryReasonAtOnce()
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-no-meta.yaml",
+            ["scenarioSchema: 1", "device:", "  sizeBytes: 1000"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
+
+            Assert.Equal(3, result.ExitCode);
+            Assert.Contains("no 'meta' block", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>The run report names the seed the run was driven from.</summary>
+    /// <remarks>
+    /// 🔴 ADR-52. The format makes a seed mandatory even where nothing is random, and a
+    /// report that could not name it would describe a run nobody can repeat from the
+    /// report alone. The value is asserted rather than the key, because a key printing
+    /// null would pass any test that only looked for the name.
+    /// </remarks>
+    [Fact]
+    public void LibraryScenario_NamesTheSeedItWasDrivenFrom()
+    {
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        Assert.Contains("\"scenarioSeed\": 20260908", result.StandardOutput, StringComparison.Ordinal);
+    }
+
     /// <summary>The run report names where every scheduled switch landed.</summary>
     /// <remarks>
     /// 🔴 ADR-51, AND THE EMPTY LIST IS THE ASSERTION RATHER THAN A WEAKER ONE. This
@@ -137,7 +244,7 @@ public sealed class CommandSurfaceTests
         // has to write one, or it quietly argues for leaving the library incomplete.
         string path = WriteTemporaryScenario(
             "vpl-preview-unsaid.yaml",
-            ["schemaVersion: 1", "device:", "  sizeBytes: 67108864", "  fileSystem: exFAT", "  removable: true"]);
+            [.. ScenarioFixture.Header, "device:", "  sizeBytes: 67108864", "  fileSystem: exFAT", "  removable: true"]);
         try
         {
             CommandResult result = CommandRunner.Run("device", "preview", path);
@@ -193,7 +300,7 @@ public sealed class CommandSurfaceTests
     {
         string path = WriteTemporaryScenario(
             "vpl-preview-letter.yaml",
-            ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "  driveLetter: auto"]);
+            [.. ScenarioFixture.Header, "device:", "  sizeBytes: 1000", "  driveLetter: auto"]);
         try
         {
             CommandResult result = CommandRunner.Run("device", "preview", path);
@@ -229,7 +336,7 @@ public sealed class CommandSurfaceTests
     {
         string path = WriteTemporaryScenario(
             "vpl-preview-bad-letter.yaml",
-            ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "  driveLetter: e"]);
+            [.. ScenarioFixture.Header, "device:", "  sizeBytes: 1000", "  driveLetter: e"]);
         try
         {
             CommandResult result = CommandRunner.Run("device", "preview", path);
@@ -258,7 +365,7 @@ public sealed class CommandSurfaceTests
     {
         string path = WriteTemporaryScenario(
             "vpl-preview-mount.yaml",
-            ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "  mountPath: C:\\somewhere"]);
+            [.. ScenarioFixture.Header, "device:", "  sizeBytes: 1000", "  mountPath: C:\\somewhere"]);
         try
         {
             CommandResult result = CommandRunner.Run("device", "preview", path);
@@ -284,7 +391,7 @@ public sealed class CommandSurfaceTests
     public void DevicePreview_OnAScenarioCarryingACommandField_IsRefusedLikeARun()
     {
         string path = Path.Combine(Path.GetTempPath(), "vpl-preview-guard.yaml");
-        File.WriteAllLines(path, ["schemaVersion: 1", "device:", "  sizeBytes: 1000", "command: calc.exe"]);
+        File.WriteAllLines(path, [.. ScenarioFixture.Header, "device:", "  sizeBytes: 1000", "command: calc.exe"]);
         try
         {
             CommandResult result = CommandRunner.Run("device", "preview", path);
@@ -653,10 +760,10 @@ public sealed class CommandSurfaceTests
         // point and a unit level check leaves exactly that wiring untouched.
         string impossible = WriteTemporaryScenario(
             "vpl-size-impossible.yaml",
-            ["schemaVersion: 1", "device:", "  sizeBytes: 9223372036854775807"]);
+            [.. ScenarioFixture.Header, "device:", "  sizeBytes: 9223372036854775807"]);
         string nonsense = WriteTemporaryScenario(
             "vpl-size-nonsense.yaml",
-            ["schemaVersion: 1", "device:", "  sizeBytes: banana"]);
+            [.. ScenarioFixture.Header, "device:", "  sizeBytes: banana"]);
         try
         {
             Assert.Equal(
@@ -704,7 +811,7 @@ public sealed class TimelineRefusalSurfaceTests
         string path = WriteTemporaryScenario(
             "vpl-timeline-three-refused.yaml",
             [
-                "schemaVersion: 1",
+                .. ScenarioFixture.Header,
                 "device:",
                 "  sizeBytes: 1048576",
                 "timeline:",
@@ -750,7 +857,7 @@ public sealed class TimelineRefusalSurfaceTests
         string path = WriteTemporaryScenario(
             "vpl-timeline-partly-refused.yaml",
             [
-                "schemaVersion: 1",
+                .. ScenarioFixture.Header,
                 "device:",
                 "  sizeBytes: 1048576",
                 "timeline:",
@@ -817,7 +924,7 @@ public sealed class TimelineRefusalSurfaceTests
         string path = WriteTemporaryScenario(
             "vpl-timeline-three-blockers.yaml",
             [
-                "schemaVersion: 1",
+                .. ScenarioFixture.Header,
                 "device:",
                 "  sizeBytes: 1048576",
                 "timeline:",
@@ -919,7 +1026,7 @@ public sealed class TimelineRefusalSurfaceTests
         string path = WriteTemporaryScenario(
             "vpl-timeline-misspelled-fault.yaml",
             [
-                "schemaVersion: 1",
+                .. ScenarioFixture.Header,
                 "device:",
                 "  sizeBytes: 1048576",
                 "timeline:",

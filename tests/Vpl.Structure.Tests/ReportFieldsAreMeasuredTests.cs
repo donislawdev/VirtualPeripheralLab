@@ -108,6 +108,12 @@ public sealed class ReportFieldsAreMeasuredTests
         ("WriteCreateReport", "faultFiredAtBytes"),
         ("WriteMachineReport", "faultFiredAtBytes"),
 
+        // The seed, pinned on both for the same reason (ADR-52). It is the one input a
+        // run cannot be repeated without, so a report carrying it on one command and not
+        // the other would make reproducibility depend on which command somebody used.
+        ("WriteCreateReport", "scenarioSeed"),
+        ("WriteMachineReport", "scenarioSeed"),
+
         ("WriteDevicePreview", "partitionLayout"),
         ("WriteVerdicts", "status"),
     ];

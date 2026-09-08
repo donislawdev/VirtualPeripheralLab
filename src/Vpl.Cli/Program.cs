@@ -192,7 +192,8 @@ internal static class Program
                 // inviolable rule 1 read one artifact too shallowly.
                 IReadOnlyList<Verdict> refusedVerdicts = VerdictsFor(FaultProof.NothingAsked());
                 WriteMachineReport(
-                    OutcomeOf(0, refusedVerdicts), refused, LaunchStep.StoppedAt(refused), hold, refusedVerdicts);
+                    OutcomeOf(0, refusedVerdicts), refused, LaunchStep.StoppedAt(refused), hold,
+                    refusedVerdicts, scenario.Meta);
                 return (int)refused;
             }
 
@@ -220,7 +221,8 @@ internal static class Program
             {
                 IReadOnlyList<Verdict> stoppedVerdicts = VerdictsFor(hold.Proof);
                 WriteMachineReport(
-                    OutcomeOf(hold.FaultTookEffect ? 1 : 0, stoppedVerdicts), stop, launch, hold, stoppedVerdicts);
+                    OutcomeOf(hold.FaultTookEffect ? 1 : 0, stoppedVerdicts), stop, launch, hold,
+                    stoppedVerdicts, scenario.Meta);
                 return (int)stop;
             }
         }
@@ -244,7 +246,7 @@ internal static class Program
 
         ReportBlockedRules(verdicts);
 
-        WriteMachineReport(outcome, code, launch, hold, verdicts);
+        WriteMachineReport(outcome, code, launch, hold, verdicts, scenario.Meta);
 
         return (int)code;
     }
@@ -463,7 +465,7 @@ internal static class Program
         WriteCreateReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
             observed, layoutAdopted, proof, mediumProtected, servedOperations,
-            delayedOperations, mediumBytesWritten, firedAt);
+            delayedOperations, mediumBytesWritten, firedAt, read.Meta);
 
         if (deferredProblem is not null)
         {
@@ -1639,7 +1641,12 @@ internal static class Program
         // Added to both reports in one breath for the same reason as the line above, and
         // the reason has teeth here: this is the field ADR-51 requires so that a deferred
         // switch cannot hide how far the writing had got by the time it took hold.
-        IReadOnlyList<long> firedAtBytes)
+        IReadOnlyList<long> firedAtBytes,
+
+        // The seed, for the third time in one breath and for the same reason - ADR-52.
+        // A report that cannot say which seed produced it describes a run nobody can
+        // repeat from the report alone.
+        ScenarioMeta? meta)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -1758,6 +1765,11 @@ internal static class Program
         // off the serving path can be seen.
         Console.Out.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(firedAtBytes)},");
 
+        // 🔴 THE SEED, ON BOTH REPORTS IN THE SAME EDIT - ADR-52. The format makes it
+        // mandatory even where nothing is random, and this is the only place a reader
+        // holding a report rather than the file can find it.
+        Console.Out.WriteLine($"  \"scenarioSeed\": {meta?.Seed.ToString(null as IFormatProvider) ?? "null"},");
+
         // The code the system ACTUALLY delivered. Asking for a specific one was removed
         // from the scenario format because the storage stack collapses sense data, but
         // removing the ability to order a code never removed the duty to report the one
@@ -1800,7 +1812,13 @@ internal static class Program
     /// would have no way to learn which fault the scenario asked for.
     /// </remarks>
     private readonly record struct DeviceReadOutcome(
-        DeviceProperties? Properties, DocumentNode? Document, ExitCode ExitCode);
+        DeviceProperties? Properties,
+        DocumentNode? Document,
+        ExitCode ExitCode,
+
+        // Carried for the seed alone, and for the same reason it travels on the run
+        // path: a report that cannot name the seed describes a run nobody can repeat.
+        ScenarioMeta? Meta);
 
     /// <summary>
     /// Reads a scenario file down to its device properties, or says why it could not.
@@ -1811,7 +1829,10 @@ internal static class Program
     /// that keeps a scenario from carrying a command.
     /// </remarks>
     /// <summary>A document, or the code to exit with instead.</summary>
-    private readonly record struct ScenarioReadOutcome(DocumentNode? Document, ExitCode ExitCode);
+    private readonly record struct ScenarioReadOutcome(
+        DocumentNode? Document,
+        ExitCode ExitCode,
+        ScenarioMeta? Meta);
 
     /// <summary>
     /// Loads a scenario and turns whatever stopped it into a sentence.
@@ -1832,7 +1853,22 @@ internal static class Program
 
         if (result.Document is { } document)
         {
-            return new ScenarioReadOutcome(document, ExitCode.Ok);
+            return new ScenarioReadOutcome(document, ExitCode.Ok, result.Meta);
+        }
+
+        // 🔴 THE ONE REFUSAL THAT IS A LIST RATHER THAN A SENTENCE, and it is handled
+        // ahead of the switch because of that shape rather than for convenience. Format
+        // section 12 asks for every validation error at once: the three meta fields are
+        // independent, so reporting them one run at a time would make somebody run the
+        // tool three times to learn three things it already knew.
+        if (result.Failure == ScenarioLoadFailure.MetaRefused)
+        {
+            foreach (string refusal in result.MetaRefusals)
+            {
+                Console.Error.WriteLine(Messages.Render(refusal));
+            }
+
+            return new ScenarioReadOutcome(null, result.ExitCode, null);
         }
 
         string? sentence = result.Failure switch
@@ -1876,6 +1912,32 @@ internal static class Program
                 Messages.CommandFieldNotAllowed,
                 VerbatimDisplay.Of(result.OffendingField).Source),
 
+            // 🔴 FIVE SENTENCES FOR FIVE FINDINGS, AND ONE OF THEM IS NOT A COMPLAINT
+            // ABOUT THE FILE. A version newer than this tool means the file is right and
+            // the tool is old, which is the opposite repair - ADR-52.
+            //
+            // The declared text goes through the safe form for the same reason the field
+            // name above does: it is characters from a stranger's file on their way to a
+            // terminal.
+            ScenarioLoadFailure.SchemaRefused => Messages.Render(
+                result.Schema!.Verdict switch
+                {
+                    SchemaVersionVerdict.Missing => result.Schema.FormerSpellingPresent
+                        ? Messages.SchemaMissingButFormerSpellingPresent
+                        : Messages.SchemaMissing,
+                    SchemaVersionVerdict.NotAWholeNumber => Messages.SchemaNotAWholeNumber,
+                    SchemaVersionVerdict.NotPositive => Messages.SchemaNotPositive,
+                    SchemaVersionVerdict.TooNew => Messages.SchemaTooNew,
+                    _ => throw new InvalidOperationException(
+                        $"No message for schema verdict {result.Schema.Verdict}."),
+                },
+                path,
+                SchemaVersion.Field,
+                SchemaVersion.Understood,
+                result.Schema.Verdict == SchemaVersionVerdict.TooNew
+                    ? result.Schema.Version.ToString(null as IFormatProvider)
+                    : VerbatimDisplay.Of(result.Schema.DeclaredText ?? SchemaVersion.FormerField).Source),
+
             _ => throw new InvalidOperationException($"No message for failure {result.Failure}."),
         };
 
@@ -1884,7 +1946,7 @@ internal static class Program
             Console.Error.WriteLine(sentence);
         }
 
-        return new ScenarioReadOutcome(null, result.ExitCode);
+        return new ScenarioReadOutcome(null, result.ExitCode, null);
     }
 
     private static DeviceReadOutcome ReadDeviceFromScenario(string path)
@@ -1892,23 +1954,23 @@ internal static class Program
         ScenarioReadOutcome scenario = ReadScenario(path);
         if (scenario.Document is not { } document)
         {
-            return new DeviceReadOutcome(null, null, scenario.ExitCode);
+            return new DeviceReadOutcome(null, null, scenario.ExitCode, null);
         }
 
         DeviceReadResult read = DeviceSection.Read(document);
         if (read.IsMissing)
         {
             Console.Error.WriteLine(Messages.Render(Messages.DeviceSectionMissing));
-            return new DeviceReadOutcome(null, null, ExitCode.Config);
+            return new DeviceReadOutcome(null, null, ExitCode.Config, null);
         }
 
         if (!read.IsAccepted)
         {
             ReportDeviceRefusal(read);
-            return new DeviceReadOutcome(null, null, read.RefusalExitCode);
+            return new DeviceReadOutcome(null, null, read.RefusalExitCode, null);
         }
 
-        return new DeviceReadOutcome(read.Properties!, document, ExitCode.Ok);
+        return new DeviceReadOutcome(read.Properties!, document, ExitCode.Ok, scenario.Meta);
     }
 
     private static void WriteDevicePreview(DeviceProperties device)
@@ -2080,7 +2142,12 @@ internal static class Program
         ExitCode code,
         LaunchStep launch,
         DeviceHold hold,
-        IReadOnlyList<Verdict> verdicts)
+        IReadOnlyList<Verdict> verdicts,
+
+        // What the scenario said about itself. Only the seed reaches the report - the
+        // name and the description stay in the file the reader already has, while the
+        // seed is the one input a run cannot be repeated without.
+        ScenarioMeta? meta)
     {
         // Hand written rather than serialized. The report format is a public contract
         // with its own schema version, and it does not exist yet - inventing one here
@@ -2152,6 +2219,12 @@ internal static class Program
         // reader's only measure of it. For write-protect under a trigger that gap also
         // carries the cost of a system call made off the serving path.
         Console.Out.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(hold.FiredAtBytes)},");
+
+        // 🔴 THE ONE INPUT A RUN CANNOT BE REPEATED WITHOUT - ADR-52. The format makes a
+        // seed mandatory even in a scenario with nothing random in it, and a report that
+        // did not say which one produced it would describe a run nobody can reproduce
+        // from the report alone. Null only where no scenario was read at all.
+        Console.Out.WriteLine($"  \"scenarioSeed\": {meta?.Seed.ToString(null as IFormatProvider) ?? "null"},");
 
         // 🔴 THE EVIDENCE FOR THE FAULT THAT MOVES NEITHER COUNTER ABOVE. write-protect
         // is turned away by Windows before a command is sent, so a report without this

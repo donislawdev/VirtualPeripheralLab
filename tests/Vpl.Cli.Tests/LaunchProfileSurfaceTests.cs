@@ -80,7 +80,7 @@ public sealed class LaunchProfileSurfaceTests : IDisposable
     /// </remarks>
     private string AScenario() => this.Write(
         "scenario.yaml",
-        "schemaVersion: 1\ndevice:\n  volumeLabel: NOTHING\n");
+        "scenarioSchema: 1\nmeta:\n  name: fixture\n  description: written for this test\n  seed: 1\ndevice:\n  volumeLabel: NOTHING\n");
 
     [Fact]
     public void AProfileIsShownInThreeFormsBeforeAnythingElseIsSaidAboutIt()

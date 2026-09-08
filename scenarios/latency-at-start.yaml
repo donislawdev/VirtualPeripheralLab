@@ -50,11 +50,14 @@
 # measure the same thing. The accepted range stops at 20000, which is the largest delay
 # this project has WATCHED the initiator survive rather than the largest it can take.
 
-schemaVersion: 1
+scenarioSchema: 1
 
 meta:
   name: latency-at-start
   description: proves a slow medium serves an operation late, nothing more
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20260908
 
 device:
   sizeBytes: 16777216

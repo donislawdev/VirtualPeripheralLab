@@ -17,11 +17,14 @@
 #   written, a file closed, a process exiting - and none of that exists. A scenario
 #   asking for one would be refused, by design.
 
-schemaVersion: 1
+scenarioSchema: 1
 
 meta:
   name: write-error-at-start
   description: proves a write error reaches the application, nothing more
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20260908
 
 device:
   sizeBytes: 16777216

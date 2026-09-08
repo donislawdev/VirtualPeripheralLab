@@ -29,7 +29,7 @@ public sealed class ScenarioIntakeReaderTests
     public void OrdinaryYamlCarriesNoAnchorNoAliasAndNoTag()
     {
         ScenarioIntakeFacts facts = ScenarioIntakeReader.Measure(
-            "schemaVersion: 1\ndevice:\n  sizeBytes: 67108864\n  removable: true\n");
+            "scenarioSchema: 1\ndevice:\n  sizeBytes: 67108864\n  removable: true\n");
 
         Assert.Equal(0, facts.Anchors);
         Assert.Equal(0, facts.Aliases);

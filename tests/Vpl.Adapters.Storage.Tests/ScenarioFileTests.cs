@@ -37,6 +37,18 @@ public sealed class ScenarioFileTests : IDisposable
         }
     }
 
+    /// <summary>What every scenario must carry before it says anything else.</summary>
+    /// <remarks>
+    /// 🔴 WRITTEN HERE RATHER THAN BORROWED FROM A SHIPPED SCENARIO. ADR-52 made the
+    /// schema version and the meta block mandatory, so every fixture meant to LOAD needs
+    /// both - and one that copied a real file would start failing whenever that file
+    /// changed for reasons of its own. OBS-58 taught this from the other side: a test
+    /// that needs an example writes its own.
+    /// </remarks>
+    private const string Header =
+        "scenarioSchema: 1\nmeta:\n  name: fixture\n"
+        + "  description: written for this test and for nothing else\n  seed: 1\n";
+
     private string Write(string name, string content)
     {
         string path = Path.Combine(this.directory, name);
@@ -48,7 +60,7 @@ public sealed class ScenarioFileTests : IDisposable
     [Fact]
     public void AnOrdinaryScenarioLoads()
     {
-        string path = this.Write("ok.yaml", "device:\n  sizeBytes: 100\n  removable: true\n");
+        string path = this.Write("ok.yaml", Header + "device:\n  sizeBytes: 100\n  removable: true\n");
 
         ScenarioLoadResult result = ScenarioFile.Load(path);
 
@@ -132,6 +144,103 @@ public sealed class ScenarioFileTests : IDisposable
         Assert.Equal(ScenarioLoadFailure.NotParseable, result.Failure);
         Assert.Equal(ScenarioReadProblemKind.Malformed, result.Problem?.Kind);
         Assert.Equal(3, result.Problem?.Line);
+    }
+
+    /// <summary>A scenario that does not say which contract it is written in.</summary>
+    /// <remarks>
+    /// ADR-52. The field was in the format from the beginning and nothing ever read it,
+    /// which is why every file this project shipped could spell it differently for three
+    /// weeks without anything noticing.
+    /// </remarks>
+    [Fact]
+    public void AScenarioWithNoSchemaVersionIsRefused()
+    {
+        string path = this.Write("no-version.yaml", "device:\n  sizeBytes: 100\n");
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ScenarioLoadFailure.SchemaRefused, result.Failure);
+        Assert.Equal(SchemaVersionVerdict.Missing, result.Schema?.Verdict);
+        Assert.Equal(ExitCode.Config, result.ExitCode);
+    }
+
+    /// <summary>
+    /// 🔴 A scenario from a NEWER contract ends differently and hands back nothing.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 TWO ASSERTIONS AND THE SECOND ONE IS THE POINT. The code tells a pipeline
+    /// "upgrade the tool" apart from "fix the scenario", and until 2026-09-08 nothing in
+    /// this product returned it at all while the help table advertised it. The absent
+    /// document is what stops a surface deriving a plan with v1 rules from a file whose
+    /// fields may mean something else - a plan that would look right (ADR-52).
+    /// </remarks>
+    [Fact]
+    public void AScenarioFromANewerContractIsReadAsSuchAndHandsBackNoDocument()
+    {
+        string path = this.Write(
+            "from-the-future.yaml",
+            "scenarioSchema: 99\ndevice:\n  sizeBytes: 100\n");
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ExitCode.SchemaTooNew, result.ExitCode);
+        Assert.False(result.IsLoaded, "A version we do not understand handed over a document.");
+        Assert.Equal(99, result.Schema?.Version);
+    }
+
+    /// <summary>The version answers before anything about what the file MEANS.</summary>
+    /// <remarks>
+    /// The file below has no version AND no meta block. If the meta refusal spoke, the
+    /// reader had already started giving v1 meanings to a document that never said it was
+    /// v1 - which is the order this check exists to hold, not a preference.
+    /// </remarks>
+    [Fact]
+    public void TheVersionAnswersBeforeTheMetaBlock()
+    {
+        string path = this.Write("neither.yaml", "device:\n  sizeBytes: 100\n");
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ScenarioLoadFailure.SchemaRefused, result.Failure);
+    }
+
+    /// <summary>A scenario that never says what it is or what it reproduces.</summary>
+    /// <remarks>
+    /// Every reason at once rather than one per run - format section 12. The count is
+    /// held by equality, because a reader stopping at the first problem would still
+    /// satisfy an assertion that only asked whether the seed was named.
+    /// </remarks>
+    [Fact]
+    public void AScenarioWithNoMetaBlockIsRefusedWithEveryReason()
+    {
+        string path = this.Write(
+            "no-meta.yaml",
+            "scenarioSchema: 1\nmeta:\n  name: only-a-name\ndevice:\n  sizeBytes: 100\n");
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ScenarioLoadFailure.MetaRefused, result.Failure);
+        Assert.Equal(ExitCode.Config, result.ExitCode);
+        Assert.True(
+            result.MetaRefusals.Count == 2,
+            "Expected two reasons and got: " + string.Join(", ", result.MetaRefusals));
+    }
+
+    /// <summary>The shape guard still answers before the version does.</summary>
+    /// <remarks>
+    /// The forbidden field guard is about what a scenario may CONTAIN, and it has to keep
+    /// speaking first: a file carrying an execution field is refused whatever version it
+    /// claims, and a version check that ran first would let the older refusal go quiet.
+    /// </remarks>
+    [Fact]
+    public void TheShapeGuardAnswersBeforeTheVersionDoes()
+    {
+        string path = this.Write(
+            "forbidden-and-versionless.yaml", "device:\n  sizeBytes: 1\ncommand: app.exe\n");
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ScenarioLoadFailure.ForbiddenField, result.Failure);
     }
 
     /// <summary>The library scenario this repository ships still loads.</summary>

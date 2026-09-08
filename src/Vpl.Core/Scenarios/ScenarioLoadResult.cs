@@ -17,6 +17,19 @@ public enum ScenarioLoadFailure
 
     /// <summary>A document, carrying a field a scenario may not have.</summary>
     ForbiddenField,
+
+    /// <summary>A document whose declared contract version we cannot act on.</summary>
+    /// <remarks>
+    /// 🔴 COVERS TWO VERY DIFFERENT SITUATIONS ON PURPOSE, AND THE VERDICT TELLS THEM
+    /// APART - ADR-52. A file with no version, or a version that is not one, is a file
+    /// to repair and ends with the usual code for that. A file from a NEWER contract is
+    /// not wrong at all: it is correct and we are old, and it has its own code so that
+    /// somebody's pipeline can tell "fix your scenario" from "upgrade your tool".
+    /// </remarks>
+    SchemaRefused,
+
+    /// <summary>A document whose meta block does not carry what the format requires.</summary>
+    MetaRefused,
 }
 
 /// <summary>
@@ -63,6 +76,22 @@ public sealed record ScenarioLoadResult
     /// <summary>The size of the file, when it was measured.</summary>
     public long SizeBytes { get; private init; }
 
+    /// <summary>What the declared contract version came to, when it was read.</summary>
+    public SchemaVersionResult? Schema { get; private init; }
+
+    /// <summary>Every reason the meta block was refused, when it was.</summary>
+    public IReadOnlyList<string> MetaRefusals { get; private init; } = [];
+
+    /// <summary>What the scenario says about itself, when it loaded.</summary>
+    /// <remarks>
+    /// 🔴 CARRIED OUT OF THE LOAD RATHER THAN READ AGAIN BY EACH SURFACE, and the reason
+    /// is the one this whole type was created for: the sequence from a path to a document
+    /// lived three times and a check added to it got added twice. The seed is the input
+    /// the determinism contract stands on, so a surface that forgot to read it would
+    /// report a run nobody can reproduce.
+    /// </remarks>
+    public ScenarioMeta? Meta { get; private init; }
+
     /// <summary>Whether a document came back.</summary>
     public bool IsLoaded => this.Document is not null;
 
@@ -83,11 +112,32 @@ public sealed record ScenarioLoadResult
         ScenarioLoadFailure.Refused => Vpl.Core.ExitCode.InputRefused,
         ScenarioLoadFailure.NotParseable => Vpl.Core.ExitCode.Config,
         ScenarioLoadFailure.ForbiddenField => Vpl.Core.ExitCode.Config,
+
+        // 🔴 THE ONE PLACE THE SIX EVER COMES FROM - ADR-52. Until 2026-09-08 this code
+        // stood in the enum, was printed in the help table as a value the tool can
+        // return, and nothing anywhere returned it. A promise in a table with no
+        // mechanism behind it is what inviolable rule 16 calls worse than its absence.
+        ScenarioLoadFailure.SchemaRefused =>
+            this.Schema?.Verdict == SchemaVersionVerdict.TooNew
+                ? Vpl.Core.ExitCode.SchemaTooNew
+                : Vpl.Core.ExitCode.Config,
+
+        ScenarioLoadFailure.MetaRefused => Vpl.Core.ExitCode.Config,
         _ => Vpl.Core.ExitCode.Runtime,
     };
 
+    /// <summary>A document, without the parts only a scenario has.</summary>
+    /// <remarks>
+    /// Used by the path a launch profile takes, which is a document and is not a
+    /// scenario - it has no meta block and no schema version, and asking it for either
+    /// would make profiles impossible (ADR-31).
+    /// </remarks>
     public static ScenarioLoadResult Loaded(DocumentNode document) =>
         new() { Document = document };
+
+    /// <summary>A scenario: a document that also said what it is and how old it is.</summary>
+    public static ScenarioLoadResult Loaded(DocumentNode document, ScenarioMeta meta) =>
+        new() { Document = document, Meta = meta };
 
     public static ScenarioLoadResult NotFound() =>
         new() { Failure = ScenarioLoadFailure.NotFound };
@@ -103,4 +153,10 @@ public sealed record ScenarioLoadResult
 
     public static ScenarioLoadResult ForbiddenField(string field) =>
         new() { Failure = ScenarioLoadFailure.ForbiddenField, OffendingField = field };
+
+    public static ScenarioLoadResult SchemaRefused(SchemaVersionResult schema) =>
+        new() { Failure = ScenarioLoadFailure.SchemaRefused, Schema = schema };
+
+    public static ScenarioLoadResult MetaRefused(IReadOnlyList<string> refusalKeys) =>
+        new() { Failure = ScenarioLoadFailure.MetaRefused, MetaRefusals = refusalKeys };
 }

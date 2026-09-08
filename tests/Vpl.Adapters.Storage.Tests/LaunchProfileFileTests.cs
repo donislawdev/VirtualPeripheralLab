@@ -117,7 +117,10 @@ public sealed class LaunchProfileFileTests : IDisposable
     [Fact]
     public void BothLoadersAcceptAnOrdinaryDocumentSoTheDifferenceIsNotAnAccident()
     {
-        string path = this.Write("schemaVersion: 1\ndevice:\n  sizeBytes: 1024\n");
+        string path = this.Write(
+            "scenarioSchema: 1\nmeta:\n  name: fixture\n"
+            + "  description: written for this test\n  seed: 1\n"
+            + "device:\n  sizeBytes: 1024\n");
 
         Assert.NotNull(LaunchProfileFile.Load(path).Document);
         Assert.NotNull(ScenarioFile.Load(path).Document);

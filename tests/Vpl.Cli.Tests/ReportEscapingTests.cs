@@ -145,11 +145,12 @@ public sealed class ReportEscapingTests
                 Path,
                 string.Join(
                     Environment.NewLine,
-                    "schemaVersion: 1",
+                    "scenarioSchema: 1",
                     string.Empty,
                     "meta:",
                     "  name: report-escaping",
                     "  description: carries a volume label that tries to write its own fields",
+                    "  seed: 1",
                     string.Empty,
                     "device:",
                     "  sizeBytes: 16777216",

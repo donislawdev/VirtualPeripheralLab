@@ -42,11 +42,14 @@
 # the harder of the two, and the tool sets the disk's read only attribute so that the
 # refusal is real either way. Catalogue section 3f carries the table.
 
-schemaVersion: 1
+scenarioSchema: 1
 
 meta:
   name: write-protect-at-start
   description: proves a protected medium refuses a write, nothing more
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20260908
 
 device:
   sizeBytes: 16777216
