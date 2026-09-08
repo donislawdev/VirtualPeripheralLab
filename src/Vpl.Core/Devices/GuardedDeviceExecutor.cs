@@ -98,6 +98,9 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     /// <inheritdoc />
     public IReadOnlyList<long> FaultFiredAtBytes => _inner.FaultFiredAtBytes;
 
+    /// <inheritdoc />
+    public string? DeferredArmingProblem => _inner.DeferredArmingProblem;
+
     public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)
     {
         TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);

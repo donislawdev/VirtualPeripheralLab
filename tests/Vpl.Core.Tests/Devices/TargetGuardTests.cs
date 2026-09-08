@@ -68,6 +68,8 @@ public sealed class TargetGuardTests
 
         public IReadOnlyList<long> FaultFiredAtBytes { get; set; } = [];
 
+        public string? DeferredArmingProblem { get; set; }
+
         /// <summary>What the last injection asked the fault to be.</summary>
         /// <remarks>
         /// Recorded because the guard sits between a caller and the executor, and a

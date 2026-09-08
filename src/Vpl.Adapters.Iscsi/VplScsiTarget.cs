@@ -185,6 +185,32 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     private long _nextThreshold = long.MaxValue;
 
+    /// <summary>Raised when a switch is due that this path may not finish itself.</summary>
+    /// <remarks>
+    /// 🔴 NEVER DISPOSED, AND THAT IS THE SAFE DIRECTION RATHER THAN AN OVERSIGHT. The
+    /// thread finishing a deferred switch and the teardown that stops it both signal this
+    /// on their way out, so tearing it down to be tidy turns a release into an
+    /// ObjectDisposedException on a thread where nothing catches. One event per device,
+    /// for the life of a run that holds exactly one.
+    /// </remarks>
+    private readonly ManualResetEventSlim _deferredDue = new(false);
+
+    /// <summary>Serialises finishing a deferred switch against the device going away.</summary>
+    /// <remarks>
+    /// ⚠️ NOT ON THE HOT PATH, AND IT HAS TO STAY THAT WAY. AdvanceSchedule never takes
+    /// this lock - it raises the request and returns. It is held only by the thread
+    /// finishing a deferred switch and by teardown, so that "it is not too late to arm"
+    /// and "it is too late now" cannot both be true at once. Architecture 15b forbids a
+    /// lock where commands are served, not everywhere.
+    /// </remarks>
+    private readonly object _deferredGate = new();
+
+    /// <summary>The entry waiting for a system call to be made for it, or -1.</summary>
+    private int _deferredEntry = -1;
+
+    /// <summary>Set once the device is on its way out, so a late return arms nothing.</summary>
+    private volatile bool _deferredStopped;
+
     /// <summary>How many operations the active fault has actually refused.</summary>
     /// <remarks>
     /// 🔴 THIS IS THE EVIDENCE, and arming is not. A run may only claim a fault was
@@ -224,6 +250,50 @@ internal sealed class VplScsiTarget : SCSITarget
 
     /// <summary>Whether every scheduled switch has happened.</summary>
     public bool ScheduleIsExhausted => Volatile.Read(ref _nextEntry) >= _schedule.Length;
+
+    /// <summary>Whether a switch is waiting for somebody to make its system call.</summary>
+    public bool DeferredArmingIsDue => Volatile.Read(ref _deferredEntry) >= 0;
+
+    /// <summary>The fault a waiting switch will become, or None when none waits.</summary>
+    /// <remarks>
+    /// 🔴 ASKED RATHER THAN ASSUMED, BECAUSE ONE FAULT DEFERS TODAY AND THAT WILL CHANGE.
+    /// The thread that finishes these switches knows how to make exactly one system call.
+    /// A second deferring fault added to FaultBehaviour without a branch there would
+    /// silently get write-protect's call made on its behalf, and the run would report a
+    /// fault it never armed - the delayed fuse this project has already named twice. So
+    /// the kind travels out and is checked, instead of being taken for granted.
+    /// </remarks>
+    public FaultKind PendingDeferredFault
+    {
+        get
+        {
+            int waiting = Volatile.Read(ref _deferredEntry);
+            return waiting >= 0 ? _schedule[waiting].Kind : FaultKind.None;
+        }
+    }
+
+    /// <summary>Whether any switch still to come will need a system call of its own.</summary>
+    /// <remarks>
+    /// Asked once, after the schedule is loaded, so that a run with nothing to defer pays
+    /// for no thread at all. Entries already behind the index cannot come round again -
+    /// the index only moves forward, which is what FaultSchedule's strictly increasing
+    /// thresholds guarantee.
+    /// </remarks>
+    public bool DeferredArmingIsAhead
+    {
+        get
+        {
+            for (int entry = Volatile.Read(ref _nextEntry); entry < _schedule.Length; entry++)
+            {
+                if (FaultBehaviour.NeedsDeferredArming(_schedule[entry].Kind))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     /// <summary>How many data operations an armed delay actually held back.</summary>
     /// <remarks>
@@ -301,7 +371,22 @@ internal sealed class VplScsiTarget : SCSITarget
         // nothing can re-arm between the two writes.
         _nextThreshold = long.MaxValue;
         _nextEntry = _schedule.Length;
-        Arm(FaultKind.None, FaultParameters.None);
+
+        // 🔴 THE FLAG AND THE CLEARING GO TOGETHER OR THE RACE STAYS OPEN - ADR-51.
+        // Setting the flag and then clearing the fault as two separate steps leaves a
+        // window in which a deferred switch has already read "not stopped" and arms after
+        // the clearing - a device left faulty by the very call that put it down. Under
+        // the lock, the thread finishing a switch either gets in before this and is
+        // cleared by the line below, or arrives after and finds it is too late.
+        lock (_deferredGate)
+        {
+            _deferredStopped = true;
+            Arm(FaultKind.None, FaultParameters.None);
+        }
+
+        // Woken last, once there is nothing left for it to do. It reads the flag above
+        // and leaves.
+        _deferredDue.Set();
     }
 
     /// <summary>Whether this device could carry the given fault at all.</summary>
@@ -341,6 +426,14 @@ internal sealed class VplScsiTarget : SCSITarget
         _nextEntry = 0;
         _nextThreshold = _schedule.Length > 0 ? _schedule[0].ThresholdBytes : long.MaxValue;
 
+        // A schedule loaded onto a device that was never taken down starts with nothing
+        // deferred and nothing stopped. Written out rather than left to the field
+        // initialisers, because this method is the one place a second schedule could
+        // arrive - and it would otherwise inherit the first one's ending.
+        _deferredEntry = -1;
+        _deferredStopped = false;
+        _deferredDue.Reset();
+
         // A schedule starting at zero is already due: nothing has been written, and
         // nothing needs to be for the first switch to be owed.
         AdvanceSchedule(Volatile.Read(ref _mediumBytesWritten));
@@ -379,8 +472,35 @@ internal sealed class VplScsiTarget : SCSITarget
 
             FaultScheduleEntry entry = _schedule[next];
 
-            // Recorded BEFORE the switch, so the count belongs to the moment the device
-            // decided rather than to whenever a reader happens to ask.
+            if (FaultBehaviour.NeedsDeferredArming(entry.Kind))
+            {
+                // 🔴 THE SCHEDULE STOPS HERE UNTIL SOMEBODY ELSE FINISHES - ADR-51, and
+                // the pause is the whole point rather than caution. The system call this
+                // switch owes takes time: measured on 2026-09-07 the read only attribute
+                // landed 4612 ms into a 4730 ms write, and at the write rates measured on
+                // the same machine that is tens of megabytes of traffic. A schedule
+                // running on through it would let a LATER entry arm first and then be
+                // overwritten by this one coming back - one step cancelling another in
+                // silence, in an order nobody wrote.
+                //
+                // ⚠️ IT COSTS NOTHING TO STAND STILL. MaxValue here is the same single
+                // write an exhausted schedule already makes, so the hot path pays no
+                // instruction for the pause. The signal below is paid ONCE PER SWITCH and
+                // not per command - the schedule stands still immediately after it, so
+                // this branch cannot run again until somebody else has finished.
+                //
+                // Nothing is armed and no count is recorded: this entry has not fired
+                // yet, and saying that it has is exactly what it must not do.
+                _nextThreshold = long.MaxValue;
+                Volatile.Write(ref _deferredEntry, next);
+                _deferredDue.Set();
+                return;
+            }
+
+            // Recorded here, one instruction before the switch itself, which for every
+            // fault armed on this path is the moment it takes effect. ADR-51 puts the
+            // count at the moment of EFFECT rather than of decision; the two are the same
+            // pair of writes here and are a system call apart above.
             Volatile.Write(ref _firedAtBytes[next], written);
 
             _nextThreshold = next + 1 < _schedule.Length
@@ -391,6 +511,88 @@ internal sealed class VplScsiTarget : SCSITarget
             // schedule was accepted, which is the whole reason that check is separate.
             Arm(entry.Kind, entry.Parameters);
         }
+    }
+
+    /// <summary>Waits until a deferred switch is due, or until the device goes away.</summary>
+    /// <remarks>
+    /// 🔴 A BLOCKING WAIT ON A THREAD THAT IS NOT SERVING COMMANDS. That is the entire
+    /// arrangement ADR-49 describes: the hot path may not block, so it raises a request
+    /// and returns, and somebody with nothing else to do waits here instead. A poll would
+    /// have answered the same question later and less exactly - and ADR-48 measured what
+    /// polling costs.
+    /// </remarks>
+    /// <returns><c>false</c> when the wait ended because the device is on its way out.</returns>
+    public bool WaitForDeferredArming()
+    {
+        _deferredDue.Wait();
+        _deferredDue.Reset();
+
+        // Both halves are asked, because the wait ends for two different reasons and only
+        // one of them has work in it. Teardown signals the same event to be let go of.
+        return !_deferredStopped && Volatile.Read(ref _deferredEntry) >= 0;
+    }
+
+    /// <summary>Finishes a deferred switch once its system call has come back.</summary>
+    /// <remarks>
+    /// 🔴 THE COUNT IS READ HERE, NOT WHERE THE DECISION WAS TAKEN - ADR-51. Between the
+    /// two the medium has gone on accepting bytes, and that difference is the only visible
+    /// evidence of what the deferral cost. Hiding it by recording the earlier number would
+    /// describe the tool's intention, which is the claim this project refuses everywhere.
+    ///
+    /// ⚠️ A FAILED CALL ARMS NOTHING AND STILL LETS THE SCHEDULE GO ON. ADR-49 settled the
+    /// first half: half of write-protect under its full name is a different experiment
+    /// whose result looks correct. The second half is this method's own: the entries after
+    /// this one asked for nothing that just failed, so freezing them would punish steps
+    /// that had no part in it.
+    /// </remarks>
+    /// <param name="armed">Whether the system call succeeded and was read back.</param>
+    public void CompleteDeferredArming(bool armed)
+    {
+        int waiting = Volatile.Read(ref _deferredEntry);
+
+        if (waiting < 0)
+        {
+            return;
+        }
+
+        lock (_deferredGate)
+        {
+            Volatile.Write(ref _deferredEntry, -1);
+
+            // Teardown got here first. The device is being put down, so nothing may start
+            // behaving as a fault now - and the schedule it would resume is already
+            // silenced.
+            if (_deferredStopped)
+            {
+                return;
+            }
+
+            // 🔴 CLEARED BEFORE THE THRESHOLD BELOW IS RESTORED, AND THAT ORDER IS THE
+            // WHOLE OF IT. The only other thing that raises this event is a switch coming
+            // due, which cannot happen until that threshold is back - so clearing here
+            // can never swallow a request, while clearing afterwards could. Without it, a
+            // switch finished synchronously at load time leaves the event standing and
+            // the thread started for the NEXT one wakes at once, finds nothing, and goes
+            // home.
+            _deferredDue.Reset();
+
+            if (armed)
+            {
+                Volatile.Write(ref _firedAtBytes[waiting], Volatile.Read(ref _mediumBytesWritten));
+                Arm(_schedule[waiting].Kind, _schedule[waiting].Parameters);
+            }
+
+            _nextThreshold = waiting + 1 < _schedule.Length
+                ? _schedule[waiting + 1].ThresholdBytes
+                : long.MaxValue;
+        }
+
+        // 🔴 ASKED AGAIN RATHER THAN LEFT TO THE NEXT WRITE, and the reason is the fault
+        // that was just armed. A protected medium accepts nothing, so the counter stops -
+        // a threshold crossed WHILE the system call was in flight would then wait for a
+        // write that can never arrive. Outside the lock, because this may raise the next
+        // request and there is nothing left here to protect.
+        AdvanceSchedule(Volatile.Read(ref _mediumBytesWritten));
     }
 
     public override SCSIStatusCodeName ExecuteCommand(

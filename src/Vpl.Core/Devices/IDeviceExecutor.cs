@@ -127,6 +127,21 @@ public interface IDeviceExecutor
     /// </remarks>
     IReadOnlyList<long> FaultFiredAtBytes { get; }
 
+    /// <summary>
+    /// What stopped a switch that owed a system call, or null when nothing did.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A FAILURE WITH NOBODY LEFT TO RETURN IT TO, which is the only reason it is a
+    /// property instead of part of an outcome. Arming answers before the application is
+    /// even launched; a switch keyed to a threshold succeeds or fails in the middle of
+    /// somebody else's run, long after that answer was given. Inviolable rule 1 does not
+    /// stop applying because the moment is inconvenient, so the failure waits here and is
+    /// read back with the counters.
+    ///
+    /// A translation key, never a message - the same rule the outcomes follow.
+    /// </remarks>
+    string? DeferredArmingProblem { get; }
+
     /// <summary>How many operations the injected fault has actually refused.</summary>
     /// <remarks>
     /// 🔴 THE EVIDENCE, and the reason it belongs on the port rather than on one

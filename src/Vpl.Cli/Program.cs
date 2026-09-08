@@ -440,12 +440,35 @@ internal static class Program
         // to a run where it held plenty.
         long delayedOperations = guarded.DelayedOperations;
 
+        // 🔴 READ BEFORE THE RELEASE, LIKE EVERY COUNTER ABOVE IT - AND UNTIL P6c-2 THIS
+        // ONE WAS NOT. It was passed inline to the report below, which happens after the
+        // release, and the release tears the target down: the executor answers this from
+        // a target it has just dropped, so the field could only ever print zero. The
+        // comment three lines up said counters are read before the release while the
+        // argument list broke that rule on the same screen. OBS-62.
+        long mediumBytesWritten = guarded.MediumBytesWritten;
+
+        // The per switch counts travel the same way and would have arrived empty for the
+        // same reason. Read here rather than in the call, which is where the mistake fits.
+        IReadOnlyList<long> firedAt = guarded.FaultFiredAtBytes;
+
+        // What stopped a switch that owed a system call. This path writes to the medium
+        // itself, so a threshold armed switch can fire and fail here just as it can under
+        // an application - and a report that carried the failure on only one of the two
+        // commands is the shape ADR-43 had to repair once already.
+        string? deferredProblem = guarded.DeferredArmingProblem;
+
         ReleaseOutcome released = guarded.Release(created.Device);
 
         WriteCreateReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
             observed, layoutAdopted, proof, mediumProtected, servedOperations,
-            delayedOperations, guarded.MediumBytesWritten);
+            delayedOperations, mediumBytesWritten, firedAt);
+
+        if (deferredProblem is not null)
+        {
+            Console.Error.WriteLine(Messages.Render(deferredProblem));
+        }
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -619,6 +642,23 @@ internal static class Program
         int ScheduledSwitches,
         int FiredSwitches,
 
+        /// <summary>The medium byte count at which each scheduled switch happened.</summary>
+        /// <remarks>
+        /// 🔴 THE PAIR OF COUNTS ABOVE CANNOT SHOW WHAT THIS DOES - ADR-51. "One of three
+        /// fired" says how much of the experiment ran; this says WHERE, and the two
+        /// numbers a reader wants to compare are the threshold they wrote and the count
+        /// they got. They never match: a command is known to have crossed a threshold only
+        /// once it has been served, so the switch lands past it by at least that payload -
+        /// measured at 11 to 18 KB.
+        ///
+        /// ⚠️ FOR write-protect UNDER A TRIGGER THE GAP IS MUCH LARGER AND IS THE POINT.
+        /// Its second half is a system call that runs while the medium keeps accepting
+        /// bytes, so the distance between the threshold and this count is the only visible
+        /// price of deferring it. Hiding that would leave ADR-49's own reopening condition
+        /// with no number to stand on.
+        /// </remarks>
+        IReadOnlyList<long> FiredAtBytes,
+
         char? DriveLetter,
         bool Released,
 
@@ -635,8 +675,8 @@ internal static class Program
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, null, false,
-                FaultProof.NothingAsked());
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, [], null,
+                false, FaultProof.NothingAsked());
     }
 
     /// <summary>A profile that may be started, or the code to end the run with.</summary>
@@ -781,6 +821,14 @@ internal static class Program
         // after the release answers as though nothing had been armed.
         bool mediumProtected = guarded.MediumReportedProtected;
 
+        // 🔴 WHAT STOPPED A SWITCH THAT OWED A SYSTEM CALL, and the only place it can be
+        // collected. Arming answered long before this, while the application was still to
+        // be launched, so a switch that failed at its threshold has no return value left
+        // to travel on. Silence here would leave a run showing a step that never fired and
+        // no reason anywhere - inviolable rule 1, in the one case where the failure lands
+        // after the answer was given.
+        string? deferredProblem = guarded.DeferredArmingProblem;
+
         // The letter goes with the partition when the device is released, so this is the
         // last moment it can be asked for. It is the field the application was pointed
         // at, which makes it the one a report may least afford to guess.
@@ -791,6 +839,11 @@ internal static class Program
         foreach (string residue in released.ResidueMessageKeys)
         {
             Console.Error.WriteLine(Messages.Render(residue));
+        }
+
+        if (deferredProblem is not null)
+        {
+            Console.Error.WriteLine(Messages.Render(deferredProblem));
         }
 
         // 🔴 WHICH EVIDENCE COUNTS DEPENDS ON THE FAULT, and asking only about refusals
@@ -826,6 +879,7 @@ internal static class Program
             bytesWritten,
             ScheduledSwitches: schedule.Entries.Count,
             FiredSwitches: fired,
+            FiredAtBytes: firedAt,
             driveLetter,
             released.Succeeded,
 
@@ -1580,7 +1634,12 @@ internal static class Program
         // What a bytesWritten trigger counts (ADR-47). Here for the same reason as the
         // three above, and added to BOTH reports in one breath - ADR-43 had to repair the
         // last field that reached only one of them.
-        long mediumBytesWritten)
+        long mediumBytesWritten,
+
+        // Added to both reports in one breath for the same reason as the line above, and
+        // the reason has teeth here: this is the field ADR-51 requires so that a deferred
+        // switch cannot hide how far the writing had got by the time it took hold.
+        IReadOnlyList<long> firedAtBytes)
     {
         // Hand written for the same reason the other two reports are: the output
         // format is a public contract with its own schema version and it does not
@@ -1692,6 +1751,12 @@ internal static class Program
         // not reached" says nothing without how far the writing actually got - and on exFAT
         // the medium takes 17408 bytes more per file than the application asked for.
         Console.Out.WriteLine($"  \"deviceBytesWritten\": {mediumBytesWritten},");
+
+        // 🔴 WHERE EACH SWITCH LANDED - ADR-51, and on both reports in the same edit. The
+        // number beside it says how far the writing got in total; this says how far it had
+        // got when each step took hold, which is the only place the cost of a switch armed
+        // off the serving path can be seen.
+        Console.Out.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(firedAtBytes)},");
 
         // The code the system ACTUALLY delivered. Asking for a specific one was removed
         // from the scenario format because the storage stack collapses sense data, but
@@ -1903,6 +1968,20 @@ internal static class Program
 
     private static string Lower(bool value) => value ? "true" : "false";
 
+    /// <summary>The count each switch fired at, as a JSON array, in schedule order.</summary>
+    /// <remarks>
+    /// 🔴 null FOR A SWITCH THAT DID NOT FIRE, NEVER THE SENTINEL. Minus one is how an
+    /// array allocated before anything has happened says "not yet", and it is an
+    /// implementation detail of the executor. A reader given it in the report would have
+    /// to be told that one particular negative number means never - and a reader who was
+    /// not told would take it for a byte count and average it in.
+    ///
+    /// Order is the timeline's, so the n-th entry here is the n-th step the run could
+    /// carry out. That is what makes a null readable: it says WHICH step did not happen.
+    /// </remarks>
+    private static string FiredAt(IReadOnlyList<long> firedAt) =>
+        $"[{string.Join(", ", firedAt.Select(at => at < 0 ? "null" : $"{at}"))}]";
+
     /// <summary>One value in the machine readable report, quoted and escaped.</summary>
     /// <remarks>
     /// 🔴 THE ESCAPING IS THE POINT AND ITS ABSENCE WAS MEASURED. Until 2026-09-03 this
@@ -2066,6 +2145,13 @@ internal static class Program
         Console.Out.WriteLine($"  \"deviceBytesWritten\": {hold.MediumBytesWritten},");
         Console.Out.WriteLine($"  \"faultScheduledSwitches\": {hold.ScheduledSwitches},");
         Console.Out.WriteLine($"  \"faultFiredSwitches\": {hold.FiredSwitches},");
+
+        // 🔴 WHERE EACH SWITCH LANDED, WHICH THE PAIR ABOVE CANNOT SAY - ADR-51. The
+        // counts say how much of the scenario ran; this says how far the writing had got
+        // when each step took hold, and the gap to the threshold in the file is the
+        // reader's only measure of it. For write-protect under a trigger that gap also
+        // carries the cost of a system call made off the serving path.
+        Console.Out.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(hold.FiredAtBytes)},");
 
         // 🔴 THE EVIDENCE FOR THE FAULT THAT MOVES NEITHER COUNTER ABOVE. write-protect
         // is turned away by Windows before a command is sent, so a report without this

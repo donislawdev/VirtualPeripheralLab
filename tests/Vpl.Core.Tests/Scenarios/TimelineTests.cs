@@ -332,35 +332,45 @@ public sealed class TimelineTests
     }
 
     /// <summary>
-    /// write-protect with a trigger other than `start` is refused, and for that reason.
+    /// write-protect with a bytesWritten trigger is carried like any other fault.
     /// </summary>
     /// <remarks>
-    /// ADR-49. Temporary and named as such: the fault has two halves and the second is a
-    /// system call that cannot run where triggers are evaluated. Arming only the half that
-    /// fits was MEASURED to bite - ten writes refused mid-stream on 2026-09-07 - which is
-    /// exactly why refusing is the right answer rather than an easy one: half of a fault
-    /// under its full name produces a result that looks correct.
+    /// 🔴 THE INVERSE OF A TEST THAT STOOD HERE UNTIL P6c-2, and the pair is worth knowing
+    /// about. Until the executor could defer the system call this fault owes, the reader
+    /// refused every trigger but `start` - a refusal that named itself temporary and named
+    /// the slice that would lift it. ADR-49 built the mechanism, so the refusal went.
+    ///
+    /// ⚠️ CARRIABLE IS NOT ENOUGH TO ASSERT AND THAT IS THE POINT OF THE SECOND HALF. A
+    /// step the reader accepts and the schedule then drops would be the same silence under
+    /// a different roof, and the schedule is where the executor gets everything it knows.
     /// </remarks>
     [Fact]
-    public void WriteProtectWithABytesWrittenTriggerIsRefusedForThatReason()
+    public void WriteProtectWithABytesWrittenTriggerReachesTheSchedule()
     {
         DocumentMap document = WithTimeline(
             Step(BytesWrittenTrigger(8000000), DocumentField.Of("apply", "write-protect")));
 
-        TimelineStep only = Assert.Single(Timeline.Read(document));
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+        TimelineStep only = Assert.Single(steps);
 
-        Assert.Contains(TimelineRefusalKeys.WriteProtectNeedsStartTrigger, only.RefusalKeys);
+        Assert.True(
+            only.IsCarriable,
+            "Refused for: " + string.Join(", ", only.RefusalKeys));
 
-        // The fault is one this version knows, so a reader must not be sent hunting a typo.
-        Assert.DoesNotContain(TimelineRefusalKeys.FaultNotSupported, only.RefusalKeys);
-        Assert.DoesNotContain(TimelineRefusalKeys.TriggerNotSupported, only.RefusalKeys);
+        FaultSchedule schedule = Timeline.ScheduleFor(steps);
+        FaultScheduleEntry entry = Assert.Single(schedule.Entries);
+
+        Assert.Equal(FaultKind.WriteProtect, entry.Kind);
+        Assert.Equal(8000000, entry.ThresholdBytes);
+        Assert.False(schedule.StartsArmed);
     }
 
-    /// <summary>The negative control for the refusal above.</summary>
+    /// <summary>The cross control: the same fault written the other way still starts armed.</summary>
     /// <remarks>
-    /// Without this the refusal could be widened to every write-protect step and nothing
-    /// would notice - the fault would simply stop working, in the one direction that
-    /// looks like caution.
+    /// 🔴 IT GUARDS THE OTHER DIRECTION OF THE SAME EDIT. Lifting the refusal above could
+    /// have been done by collapsing both spellings into one threshold, and the fault would
+    /// have gone on working while quietly firing somewhere else. Two spellings, two
+    /// thresholds, asserted apart - `start` is zero and stays zero.
     /// </remarks>
     [Fact]
     public void WriteProtectAtStartStaysCarriable()
@@ -368,11 +378,17 @@ public sealed class TimelineTests
         DocumentMap document = WithTimeline(
             Step(StartTrigger(), DocumentField.Of("apply", "write-protect")));
 
-        TimelineStep only = Assert.Single(Timeline.Read(document));
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+        TimelineStep only = Assert.Single(steps);
 
         Assert.True(
             only.IsCarriable,
             "Refused for: " + string.Join(", ", only.RefusalKeys));
+
+        FaultSchedule schedule = Timeline.ScheduleFor(steps);
+
+        Assert.True(schedule.StartsArmed);
+        Assert.Equal(0, Assert.Single(schedule.Entries).ThresholdBytes);
     }
 
     [Fact]

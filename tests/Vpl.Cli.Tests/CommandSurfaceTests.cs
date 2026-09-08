@@ -50,6 +50,27 @@ public sealed class CommandSurfaceTests
         Assert.Contains("\"anythingUnexamined\": true", result.StandardOutput, StringComparison.Ordinal);
     }
 
+    /// <summary>The run report names where every scheduled switch landed.</summary>
+    /// <remarks>
+    /// 🔴 ADR-51, AND THE EMPTY LIST IS THE ASSERTION RATHER THAN A WEAKER ONE. This
+    /// command creates no device without a launch profile, so nothing can have switched
+    /// and the honest answer is a list with nothing in it - which is exactly what a
+    /// dropped field would also look like if the test only checked the name. So both are
+    /// asserted together: the key is there, and it says the run switched nothing.
+    ///
+    /// ⚠️ THE OTHER REPORT CARRYING THIS FIELD CANNOT BE REACHED THIS WAY. Creation needs
+    /// the measurement machine, so its copy is pinned by the source reading guard in
+    /// Vpl.Structure.Tests - the arrangement ADR-43 had to build once already, for a
+    /// report whose every field was unguarded.
+    /// </remarks>
+    [Fact]
+    public void LibraryScenario_SaysWhereEachScheduledSwitchLanded()
+    {
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        Assert.Contains("\"faultFiredAtBytes\": []", result.StandardOutput, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void LibraryScenario_KeepsProseOutOfTheDataChannel()
     {
@@ -833,20 +854,24 @@ public sealed class TimelineRefusalSurfaceTests
     /// DOCUMENT. The preset becoming runnable is the exit condition of this whole stage,
     /// and it should not be possible to reach it without something going red.
     ///
-    /// ⚠️ IT HAS ALREADY FIRED ONCE, ON 2026-09-07, WHICH IS THE POINT OF IT EXISTING.
-    /// The previous version asserted that step ONE was blocked by its trigger alone;
-    /// delivering the bytesWritten trigger made that step carriable and this test went
-    /// red on the same day it was meant to. The marker now sits one notch further along.
+    /// ⚠️ IT HAS ALREADY FIRED TWICE, ON 2026-09-07 AND 2026-09-08, WHICH IS THE POINT OF
+    /// IT EXISTING. The first version asserted that step ONE was blocked by its trigger
+    /// alone; delivering the bytesWritten trigger made that step carriable and this test
+    /// went red on the same day it was meant to. The second asserted that step THREE was
+    /// blocked by write-protect's missing second half; P6c-2 delivered the deferred system
+    /// call of ADR-49 and it went red again. The marker now sits two notches further along.
     ///
-    /// 🔴 WHAT TURNS IT RED NEXT, NAMED SO NOBODY HAS TO GUESS:
-    ///   - step 2 loses its last blocker when `frequency: { oneIn: N }` is delivered,
-    ///   - step 3 loses its last blocker when write-protect can be armed by a trigger,
-    ///     which needs the deferred system call of ADR-49.
-    /// When both land the preset runs whole and this assertion has to be replaced by one
-    /// about a VERDICT, not about refusals.
+    /// 🔴 WHAT TURNS IT RED NEXT, NAMED SO NOBODY HAS TO GUESS: step 2 loses its last
+    /// blocker when `frequency: { oneIn: N }` is delivered. That is the only one left, and
+    /// when it lands the preset runs whole - at which point this assertion has to be
+    /// replaced by one about a VERDICT, not about refusals.
+    ///
+    /// ⚠️ THE ZERO ASSERTIONS ARE NOT DECORATION. A refusal widened by accident would put
+    /// a step back on this list, and a marker that only counted the blocked steps would
+    /// read that as progress standing still rather than as going backwards.
     /// </remarks>
     [Fact]
-    public void TheSignaturePresetIsBlockedOnlyByModifiersAndWriteProtectsSecondHalf()
+    public void TheSignaturePresetIsBlockedOnlyByModifiers()
     {
         CommandResult result = CommandRunner.Run("run", LibraryScenario);
 
@@ -866,15 +891,11 @@ public sealed class TimelineRefusalSurfaceTests
             $"Expected one reason for step 2 and got {stepTwo.Length}:\n" + string.Join("\n", stepTwo));
         Assert.Contains("modifiers", stepTwo[0], StringComparison.Ordinal);
 
-        string[] stepThree = Reasons("step 3:");
+        // Step three is carried whole since P6c-2: write-protect after eight million
+        // bytes, its second half deferred to a thread that may make a system call.
         Assert.True(
-            stepThree.Length == 1,
-            $"Expected one reason for step 3 and got {stepThree.Length}:\n" + string.Join("\n", stepThree));
-
-        // Named by the half that is missing rather than by "unsupported", so that a
-        // reader is not told the fault itself is out of reach - with `start: true` it
-        // works today.
-        Assert.Contains("start: true", stepThree[0], StringComparison.Ordinal);
+            Reasons("step 3:").Length == 0,
+            "Step 3 should be carriable now:\n" + string.Join("\n", Reasons("step 3:")));
     }
 
     /// <summary>

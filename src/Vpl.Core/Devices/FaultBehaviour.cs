@@ -67,6 +67,25 @@ public static class FaultBehaviour
     /// </remarks>
     public const int MediumProtectedErrorCode = 19;
 
+    /// <summary>Whether arming this fault has a half that cannot run where triggers are.</summary>
+    /// <remarks>
+    /// 🔴 A QUESTION ABOUT ARMING, NOT ABOUT WHAT THE FAULT DOES, and that is why it is a
+    /// fifth question instead of a reuse of ReportsMediumProtected above. That one asks
+    /// what the medium says about itself; this one asks whether the executor can finish
+    /// arming on the path the trigger fired on. One fault answers yes to both today, so a
+    /// comparison written at the call site would look identical and stay right by
+    /// coincidence - which is the coincidence this type exists to keep out of the
+    /// executor, having already been paid for twice in its own header.
+    ///
+    /// write-protect needs the disk's read only attribute, and that is a Windows system
+    /// call. ADR-48 evaluates triggers on the hot path, where architecture 15b forbids
+    /// blocking: a frozen path means a device the system treats as broken, which is a
+    /// fault nobody put in the scenario. So the switch is deferred - the path raises a
+    /// request, somebody else makes the call, and only its return lights the state.
+    /// ADR-49, and ADR-51 for what the schedule does while it waits.
+    /// </remarks>
+    public static bool NeedsDeferredArming(FaultKind fault) => fault == FaultKind.WriteProtect;
+
     /// <summary>Whether this fault returns bytes other than the ones stored.</summary>
     /// <remarks>
     /// Its writes SUCCEED, which is the whole point of it and the reason it cannot

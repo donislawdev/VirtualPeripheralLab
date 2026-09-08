@@ -100,6 +100,14 @@ public sealed class ReportFieldsAreMeasuredTests
         // earns its place by history, it is this one.
         ("WriteCreateReport", "released"),
 
+        // 🔴 ADDED TO BOTH REPORTS IN ONE EDIT (ADR-51) AND PINNED HERE IN THE SAME ONE,
+        // because this list exists for exactly the shape it would otherwise take. It is
+        // the only number that says WHERE a switch landed rather than how many landed,
+        // and for a switch armed off the serving path the distance from its threshold is
+        // the whole visible cost of deferring it.
+        ("WriteCreateReport", "faultFiredAtBytes"),
+        ("WriteMachineReport", "faultFiredAtBytes"),
+
         ("WriteDevicePreview", "partitionLayout"),
         ("WriteVerdicts", "status"),
     ];

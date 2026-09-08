@@ -600,16 +600,6 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             {
                 return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
             }
-
-            // 🔴 write-protect NEEDS A SYSTEM CALL AND MAY THEREFORE ONLY START ARMED -
-            // ADR-49. The reader refuses this already, with a sentence naming the missing
-            // half; this is the structural backstop, because a schedule can also be built
-            // by a caller inside the product and the hot path has no way to make a system
-            // call when the threshold arrives.
-            if (entry.Kind == FaultKind.WriteProtect && entry.ThresholdBytes != 0)
-            {
-                return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
-            }
         }
 
         // Arming reports back rather than being assumed to work. silent-corruption acts
@@ -620,22 +610,133 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultHasNowhereToBite);
         }
 
-        // Only a schedule that starts armed owes the system call now. One waiting for a
-        // threshold owes nothing yet, and write-protect cannot be among those.
-        if (!schedule.StartsArmed || !FaultBehaviour.ReportsMediumProtected(schedule.Entries[0].Kind))
+        // 🔴 A SWITCH ALREADY DUE IS FINISHED HERE, ON THIS THREAD, so that the caller
+        // still gets a verdict before anybody is handed the device. That is why the
+        // synchronous path survives P6c-2 rather than everything moving to the thread
+        // below: a fault that could not be armed at all has to be reportable now.
+        //
+        // ⚠️ "DUE AT LOAD" IS NOT ONLY THE start: true CASE, and assuming it was would be
+        // the defect. This run has already partitioned and formatted the medium, and that
+        // writing moves the very counter a threshold is measured against - 54 784 bytes
+        // before the application wrote anything, measured 2026-09-07 (catalogue 3h.5). A
+        // low threshold is therefore satisfied the moment the schedule is loaded.
+        if (_target.DeferredArmingIsDue)
         {
-            return InjectOutcome.Success();
+            InjectOutcome first = FinishDeferredArming(_target);
+
+            if (!first.Armed)
+            {
+                return first;
+            }
+        }
+
+        // 🔴 THE THREAD EXISTS ONLY WHERE SOMETHING STILL OWES A SYSTEM CALL. A run whose
+        // faults all arm on the target's own path starts nothing and waits on nothing.
+        if (_target.DeferredArmingIsAhead)
+        {
+            StartDeferredArming(_target);
+        }
+
+        return InjectOutcome.Success();
+    }
+
+    /// <summary>How long teardown waits for a system call still in flight, in ms.</summary>
+    /// <remarks>
+    /// Named rather than written as a number at the join, and generous rather than tight.
+    /// The only measurement there is says the read only attribute landed 4612 ms into a
+    /// write on the test machine (catalogue 3h.3), which is when it happened rather than
+    /// how long the call took - so the honest budget is one that a slow storage service
+    /// cannot exhaust. Expiring here prints a sentence about a broken machine.
+    /// </remarks>
+    private const int DeferredArmingShutdownMs = 30_000;
+
+    /// <summary>The thread that makes the system calls a hot path may not make.</summary>
+    /// <remarks>
+    /// A thread of its own rather than the pool: it spends its whole life blocked on one
+    /// wait, which is exactly what a pool thread must not be used for. Background, so that
+    /// a call wedged in the storage service can never keep the process alive after the run
+    /// has said everything it has to say.
+    /// </remarks>
+    private Thread? _deferredArming;
+
+    /// <summary>What went wrong finishing a deferred switch, or null when nothing did.</summary>
+    /// <remarks>
+    /// 🔴 REPORTED AFTERWARDS BECAUSE IT HAPPENS AFTER THE ANSWER WAS GIVEN. ArmSchedule
+    /// returns while the application is still to be launched; a switch keyed to a
+    /// threshold fails, if it fails, in the middle of somebody else's run with nobody
+    /// left to return a value to. Inviolable rule 1 does not stop applying because the
+    /// moment is inconvenient, so the failure is kept and read back with the counters.
+    ///
+    /// Volatile: written on the thread above, read on the run's own.
+    /// </remarks>
+    private volatile string? _deferredArmingProblem;
+
+    /// <inheritdoc />
+    public string? DeferredArmingProblem => _deferredArmingProblem;
+
+    private void StartDeferredArming(VplScsiTarget target)
+    {
+        _deferredArming = new Thread(() => RunDeferredArming(target))
+        {
+            IsBackground = true,
+            Name = "vpl-deferred-arming",
+        };
+
+        _deferredArming.Start();
+    }
+
+    /// <summary>Waits for switches that owe a system call, and makes it for them.</summary>
+    /// <remarks>
+    /// The target is passed in rather than read from the field, which teardown clears.
+    /// Reading it per iteration would race the very shutdown this loop is meant to obey,
+    /// and the loop already has a proper way to be told to stop.
+    /// </remarks>
+    private void RunDeferredArming(VplScsiTarget target)
+    {
+        while (target.WaitForDeferredArming())
+        {
+            InjectOutcome outcome = FinishDeferredArming(target);
+
+            if (!outcome.Armed)
+            {
+                _deferredArmingProblem = outcome.MessageKey;
+            }
+        }
+    }
+
+    /// <summary>Makes the system call one waiting switch owes, and tells the target.</summary>
+    /// <remarks>
+    /// 🔴 THE KIND IS CHECKED RATHER THAN TAKEN FOR GRANTED. One fault defers today and
+    /// FaultBehaviour.NeedsDeferredArming is the single place that says which - a second
+    /// one added there without a branch here would silently have write-protect's system
+    /// call made on its behalf, and the run would report a fault it never armed. Refusing
+    /// by name costs three lines and removes a defect with a delayed fuse.
+    /// </remarks>
+    private InjectOutcome FinishDeferredArming(VplScsiTarget target)
+    {
+        if (target.PendingDeferredFault != FaultKind.WriteProtect)
+        {
+            target.CompleteDeferredArming(armed: false);
+            return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
         }
 
         // 🔴 THE SECOND HALF OF write-protect, AND WITHOUT IT THE FAULT IS A LABEL. The
-        // target now answers MODE SENSE with the write protect bit, which makes the
-        // medium say it is protected and makes any volume mounted afterwards come up
-        // read only. It refuses nothing to a volume ALREADY mounted, and this run
-        // mounted one before it armed anything - measured on 2026-09-06, twenty nine
-        // writes reached the medium across two runs with that bit set, surviving a UNIT
-        // ATTENTION, a rescan, an offline and online cycle, and a drive letter removed
-        // and re added. Catalogue section 3f.
-        return ProtectTheMedium();
+        // target answers MODE SENSE with the write protect bit, which makes the medium say
+        // it is protected and makes any volume mounted afterwards come up read only. It
+        // refuses nothing to a volume ALREADY mounted - measured on 2026-09-06, twenty
+        // nine writes reached the medium across two runs with that bit set, surviving a
+        // UNIT ATTENTION, a rescan, an offline and online cycle, and a drive letter
+        // removed and re added. Catalogue section 3f.
+        //
+        // 🔴 THE CALL COMES FIRST AND THE TARGET STATE SECOND - ADR-49, and the order is
+        // measured rather than careful. Both halves lit at once would deliver whichever
+        // gate the write happened to meet: 21 ERROR_NOT_READY from the Windows attribute
+        // or 1117 ERROR_IO_DEVICE from the target. This way the application sees 21,
+        // because the attribute stands above the target, and the same scenario reports the
+        // same code on every machine - which is what D24 asks for. Catalogue 3h.3.
+        InjectOutcome outcome = ProtectTheMedium();
+        target.CompleteDeferredArming(outcome.Armed);
+        return outcome;
     }
 
     /// <summary>
@@ -683,7 +784,11 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// </remarks>
     public bool MediumReportedProtected => _mediumReportedProtected;
 
-    private bool _mediumReportedProtected;
+    /// <remarks>
+    /// Volatile since P6c-2: a switch armed by a threshold sets this on the deferred
+    /// arming thread, and the run reads it on its own before releasing the device.
+    /// </remarks>
+    private volatile bool _mediumReportedProtected;
 
     /// <summary>Reads bytes back from the device, bypassing the system cache.</summary>
     /// <remarks>
@@ -823,6 +928,27 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         if (owed.DisarmsTheFault)
         {
             _target?.Disarm();
+        }
+
+        // 🔴 THE DEFERRED ARMING THREAD GOES DOWN BEFORE THE ATTRIBUTE IS CLEARED, and
+        // this line is the whole reason ADR-51 had to say something about teardown. A
+        // system call still in flight sets the disk read only AFTER the branch below took
+        // it off - which is precisely how OBS-49 poisoned the measurement machine for
+        // every later run, keyed on constants no new run can change. Disarm above has
+        // already told the thread to stop; this waits for it to have stopped.
+        //
+        // ⚠️ THE WAIT IS GENEROUS ON PURPOSE. The residue sentence it can produce tells
+        // somebody their machine is broken for every future run, and the same message got
+        // that wrong once already by measuring the wrong thing. A storage service taking
+        // its time must not be able to print it.
+        if (_deferredArming is { } arming)
+        {
+            _deferredArming = null;
+
+            if (!arming.Join(DeferredArmingShutdownMs))
+            {
+                residue.Add(AdapterMessageKeys.MediumLeftProtected);
+            }
         }
 
         // 🔴 FIRST OF WHAT TOUCHES THE DISK, because it needs the disk in the state it is

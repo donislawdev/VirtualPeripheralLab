@@ -211,25 +211,15 @@ public static class Timeline
                 refusals.Add(TimelineRefusalKeys.TriggerDoesNotAdvance);
             }
 
-            // 🔴 REFUSED ON PURPOSE AND TEMPORARILY - ADR-49. write-protect is the only
-            // fault here made of TWO halves: a bit in the MODE SENSE answer, which the
-            // target sets, and the disk's read only attribute, which is a Windows system
-            // call. The trigger is evaluated on the hot path (ADR-48) and a system call
-            // may not run there - freezing that path makes the system treat the device as
-            // broken, which is a fault nobody put in the scenario.
-            //
-            // ⚠️ ARMING ONLY THE HALF THAT FITS WOULD BE WORSE THAN REFUSING. It was
-            // measured to bite: on 2026-09-07 the target half alone refused ten writes
-            // mid-stream. But ADR-42 defines this fault as both halves and InjectFault
-            // already reports it UNARMED when the second one fails, so half of it under
-            // the full name is a different experiment wearing that name - and the result
-            // would look correct.
-            if (!read.IsAtStart && nameResolved
-                && FaultNames.TryResolve(faultName, out FaultKind triggered)
-                && triggered == FaultKind.WriteProtect)
-            {
-                refusals.Add(TimelineRefusalKeys.WriteProtectNeedsStartTrigger);
-            }
+            // 🔴 NO FAULT IS REFUSED HERE FOR ITS TRIGGER ANY MORE, and the absence is
+            // deliberate enough to be worth a sentence. Until P6c-2 write-protect was
+            // refused with anything but `start`, because its second half is a Windows
+            // system call and ADR-48 evaluates triggers on the hot path. That refusal
+            // named itself temporary and named the slice that would end it; the slice
+            // exists, so the refusal is gone rather than left standing as a promise the
+            // product no longer needs to make. The mechanism is ADR-49 and the executor
+            // carries it - the reader's job was only ever to refuse what nothing could
+            // deliver.
         }
 
         if (refusals.Count > 0)
@@ -584,15 +574,4 @@ public static class TimelineRefusalKeys
     /// names most often.
     /// </remarks>
     public const string TriggerDoesNotAdvance = "error.timeline.triggerDoesNotAdvance";
-
-    /// <summary>write-protect was asked for with a trigger other than `start`.</summary>
-    /// <remarks>
-    /// 🔴 TEMPORARY AND NAMED AS SUCH - ADR-49. This fault has two halves and one of them
-    /// is a Windows system call, which may not run on the hot path where triggers are
-    /// evaluated (ADR-48). The mechanism that defers it exists on paper and is a slice of
-    /// its own; until then the step is refused rather than half armed, because ADR-42
-    /// defines this fault as both halves and InjectFault already reports it unarmed when
-    /// the second one fails.
-    /// </remarks>
-    public const string WriteProtectNeedsStartTrigger = "error.timeline.writeProtectNeedsStartTrigger";
 }

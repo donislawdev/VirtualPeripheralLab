@@ -306,15 +306,6 @@ internal static class Messages
             + "from the beginning of the run, not from the previous step, so this one "
             + "would already be due when the earlier one arrives and would replace it "
             + "without ever having been the device's state.",
-        // 🔴 SAYS WHAT IS MISSING AND NOT MERELY THAT SOMETHING IS. This refusal is
-        // temporary (ADR-49) and a reader who is told only "not supported" will assume
-        // the fault itself is unavailable - it is not, and with 'start: true' it works.
-        [TimelineRefusalKeys.WriteProtectNeedsStartTrigger] =
-            "  step {0}: '{1}' can only be armed with 'start: true' for now. It needs the "
-            + "disk held read only by the system as well as the medium saying so, and "
-            + "that is a system call which cannot run where triggers are evaluated. "
-            + "Arming only the half that fits would refuse writes under a name that "
-            + "promises both.",
         [TimelineRefusalKeys.ModifiersNotSupported] =
             "  step {0}: modifiers change which operations a fault touches, and none "
             + "are applied yet - running it anyway would break every write instead of "

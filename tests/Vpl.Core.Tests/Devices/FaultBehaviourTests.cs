@@ -70,6 +70,29 @@ public sealed class FaultBehaviourTests
         Assert.False(FaultBehaviour.ReportsMediumProtected(FaultKind.None));
     }
 
+    /// <summary>Only write-protect owes a system call to finish arming.</summary>
+    /// <remarks>
+    /// 🔴 A FIFTH QUESTION RATHER THAN A REUSE OF THE ONE ABOVE, and the reason is that
+    /// the two agree today by coincidence. One asks what the medium says about ITSELF, this
+    /// asks whether the executor can finish arming where the trigger fired - and the day a
+    /// fault answers the two differently, a single predicate would be answering the wrong
+    /// question in whichever place it had been borrowed from. This project has paid for
+    /// that shape twice already, both times recorded in FaultBehaviour's own header.
+    ///
+    /// ⚠️ latency IS THE ONE THAT MAKES THE POINT CHEAPLY. It is armed entirely on the
+    /// target's own path, so a predicate returning true for it would send the arming
+    /// thread off to hold a disk read only for a fault about a SLOW medium.
+    /// </remarks>
+    [Fact]
+    public void OnlyWriteProtectNeedsDeferredArming()
+    {
+        Assert.True(FaultBehaviour.NeedsDeferredArming(FaultKind.WriteProtect));
+        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.WriteError));
+        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.SilentCorruption));
+        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.Latency));
+        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.None));
+    }
+
     /// <summary>
     /// 🔴 The regression itself, written as its own assertion so it cannot be lost.
     /// </summary>
