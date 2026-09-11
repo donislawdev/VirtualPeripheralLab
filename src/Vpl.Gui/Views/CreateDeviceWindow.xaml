@@ -24,8 +24,15 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:views="clr-namespace:Vpl.Gui.Views"
-    Background="{StaticResource SurfaceBase}"
-    SizeToContent="WidthAndHeight">
+    Style="{StaticResource ToolWindow}">
+
+    <!-- THE SCROLLER IS THE OUTERMOST THING, and on THIS screen it is the difference
+         between a usable tool and a broken one. Measured 2026-09-12: this window settled
+         at 1067x1499 and refused every other size, so on a 1920x1080 desktop its bottom
+         459 pixels were off the screen - and the button that creates the device is down
+         there. It was not hidden, it was UNREACHABLE. How the window sizes itself and
+         how far it may grow now live once, in the ToolWindow style this names above. -->
+    <ScrollViewer>
 
     <StackPanel Margin="{StaticResource SpacingSection}">
 
@@ -142,4 +149,6 @@
                    Visibility="Collapsed" />
 
     </StackPanel>
+
+    </ScrollViewer>
 </Window>

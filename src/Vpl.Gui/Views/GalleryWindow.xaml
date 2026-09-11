@@ -27,8 +27,14 @@
     x:Class="Vpl.Gui.Views.GalleryWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Background="{StaticResource SurfaceBase}"
-    SizeToContent="WidthAndHeight">
+    Style="{StaticResource ToolWindow}">
+
+    <!-- THE SCROLLER IS THE OUTERMOST THING. This screen grows with every control the
+         catalogue gains, so it is the one most certain to outgrow a screen - and a
+         catalogue whose lower half cannot be reached stops being a catalogue. How the
+         window sizes itself and how far it may grow live once, in the ToolWindow style
+         named above, rather than being repeated here. -->
+    <ScrollViewer>
 
     <StackPanel Margin="{StaticResource SpacingSection}">
 
@@ -224,4 +230,6 @@
         </Border>
 
     </StackPanel>
+
+    </ScrollViewer>
 </Window>

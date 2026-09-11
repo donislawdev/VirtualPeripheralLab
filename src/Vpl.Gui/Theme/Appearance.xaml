@@ -19,7 +19,8 @@
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+    xmlns:gui="clr-namespace:Vpl.Gui">
 
     <!-- ================================================================
          PALETTE - dark, because the tool sits open all day next to a
@@ -164,6 +165,27 @@
          pushes the column out instead of being clipped. Hard geometry is what section
          2.1 forbids. -->
     <sys:Double x:Key="WidthPlanFieldColumn">170</sys:Double>
+
+    <!-- How narrow a window may be dragged. Added 2026-09-12 with scrolling.
+
+         WHY THE EXISTING NAMES DID NOT DO: WidthReadingColumn answers "how wide before
+         prose stops being readable" and WidthPlanFieldColumn "how far right do values
+         line up". This answers a third question that only exists once windows can be
+         resized at all - "how narrow before the content starts being cut off" - and
+         hanging it off either of the others would move it for reasons that have nothing
+         to do with it.
+
+         🔴 DERIVED, NOT MEASURED, and that distinction is section 2.1 rather than
+         pedantry. It is the reading column plus one section step on each side -
+         560 + 24 + 24 - because the reading column is the widest thing any view bounds
+         itself to, and the section step is the margin every view puts around its
+         content. A number found by dragging a window until it looked right would stop
+         being right at the first change of font, scaling or translation.
+
+         ⚠️ IT IS LOAD BEARING TOGETHER WITH THE SCROLLER, not on its own. Horizontal
+         scrolling is off, so without this the right edge of a narrow window would cut
+         content away with nothing offering it back. -->
+    <sys:Double x:Key="WidthWindowMinimum">608</sys:Double>
 
     <sys:Double x:Key="OpacityDisabled">0.45</sys:Double>
     <sys:Double x:Key="OpacityFull">1</sys:Double>
@@ -374,6 +396,88 @@
         <Setter Property="MaxWidth" Value="{StaticResource WidthReadingColumn}" />
         <Setter Property="HorizontalAlignment" Value="Left" />
         <Setter Property="Margin" Value="{StaticResource SpacingStackTight}" />
+    </Style>
+
+    <!-- ================================================================
+         THE WINDOW ITSELF - one place, because there are three of them and
+         the fourth must not have to remember any of this.
+
+         🔴 WHAT THIS FIXES, MEASURED 2026-09-12. Every window carried
+         SizeToContent="WidthAndHeight" written out in its own file, and a
+         window with that set recomputes its size from content and DISCARDS
+         every other request - a smaller size, and maximise too. The create
+         screen settled at 1067x1499 and stayed there: 459 pixels too tall
+         for a 1920x1080 desktop, 771 for a 1366x768 laptop. With no
+         scrolling anywhere, everything under the screen edge was
+         UNREACHABLE rather than merely unseen, the create button included.
+         The author's screen is 3840x2160, which is why it looked fine.
+
+         ⚠️ THE ANSWER IS NOT A WINDOW SIZE. A number picked so that one
+         screen looks right is the hard geometry section 2.1 forbids, and it
+         stops being right at the first change of font, scaling or
+         translation. The window still computes its size from its content.
+
+         THREE PARTS, AND EACH ONE IS LOAD BEARING ON ITS OWN:
+           SizeToContent   the window fits what is in it, as before
+           MaxWidth/Height that fit can never exceed the screen's work area
+           FitsContentThenFree  the constraint is released after first layout,
+                           so the size becomes an ordinary one a person can drag
+
+         Remove any one and the fault comes back in a different shape: without
+         the maximum the window grows past the screen again, without the
+         release it still refuses every size but its own, and without
+         SizeToContent there is no computed size left to start from.
+
+         ⚠️ THE MAXIMUM IS THE PRIMARY SCREEN'S, AND THAT IS A NAMED LIMIT.
+         A window opened onto a second monitor of a different size is bounded
+         by the primary one's work area. It stays reachable either way -
+         scrolling is what guarantees that, not this - so the cost is a window
+         that can open smaller than it needed to, never one that cannot be
+         used.
+         ================================================================ -->
+    <!-- 🔴 WHAT MAKES THE OVERFLOW REACHABLE RATHER THAN MERELY SMALLER. The maximum
+         above stops a window growing past the screen; it does nothing about the content
+         that then does not fit. Without this, clamping the window would TRADE one fault
+         for a worse one - content silently cut off instead of a window hanging off the
+         edge. Every window puts its content inside one of these.
+
+         🔴 VERTICAL AUTO, HORIZONTAL DISABLED, AND THE ASYMMETRY IS MEASURED RATHER
+         THAN CHOSEN. Auto on the horizontal looks like the safer setting and is not: a
+         scroller that may scroll sideways measures its content against INFINITE width,
+         so every wrapping paragraph inside lays itself out on one line and asks for the
+         room. Measured 2026-09-12 with Auto on both axes: this window went from 1067 to
+         2880 pixels wide and the wrapping stopped happening at all. Disabled hands the
+         content the viewport's width, which is what it was always given before a
+         scroller existed - so the layout above is unchanged and only the vertical
+         overflow becomes reachable.
+
+         ⚠️ WHAT DISABLED COSTS, NAMED RATHER THAN DISCOVERED LATER: dragged narrower
+         than its content's own minimum, a window clips at the right edge with no
+         scrollbar offering the rest. The window minimum below is what keeps that from
+         being reachable-in-theory-only, and the two settings have to be read together. -->
+    <Style TargetType="ScrollViewer">
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+    </Style>
+
+    <!-- 🔴 KEYED, AND NAMED IN EVERY WINDOW, BECAUSE A TYPE KEYED ONE REACHES NOTHING.
+         An implicit style is looked up by the element's EXACT type, and every window
+         here is a type of its own deriving from Window - so TargetType="Window" with no
+         key applies to Window and to nothing that exists in this product.
+
+         ⚠️ MEASURED, AND IT IS WHY THIS COMMENT IS HERE RATHER THAN A SHORTER ONE. The
+         first version of this style had no key. It built, it parsed, no guard reddened,
+         and all three windows silently lost their background AND their sizing at once,
+         coming up at an identical 2880x1537 for three different contents. Identical
+         numbers across different screens were the tell. This is the OBS-14 family: a
+         value set in the right place that never reaches the pixel. -->
+    <Style x:Key="ToolWindow" TargetType="Window">
+        <Setter Property="Background" Value="{StaticResource SurfaceBase}" />
+        <Setter Property="SizeToContent" Value="WidthAndHeight" />
+        <Setter Property="MaxWidth" Value="{x:Static SystemParameters.MaximizedPrimaryScreenWidth}" />
+        <Setter Property="MaxHeight" Value="{x:Static SystemParameters.MaximizedPrimaryScreenHeight}" />
+        <Setter Property="MinWidth" Value="{StaticResource WidthWindowMinimum}" />
+        <Setter Property="gui:WindowSizing.FitsContentThenFree" Value="True" />
     </Style>
 
 </ResourceDictionary>

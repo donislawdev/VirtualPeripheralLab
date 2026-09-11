@@ -38,7 +38,16 @@ public sealed class GalleryCoverageTests
     /// somebody writes down here. A count would let a new role in as long as an old one
     /// left, which is the shape of a threshold that stops measuring what it was for.
     /// </remarks>
-    private static readonly string[] NamedTextRoles = ["TextReadingBlock", "TextResidueLine"];
+    /// <remarks>
+    /// ⚠️ ToolWindow JOINED THE LIST ON 2026-09-12 AND IT IS NOT A TEXT ROLE. It is the
+    /// window's own style - how a window sizes itself, how far it may grow, and what it
+    /// is painted with - and it is named here because this guard reads every named style
+    /// a device screen wears, not only the ones about text. 🔴 The catalogue shows it in
+    /// the one way a window style CAN be shown: the gallery is itself a window wearing
+    /// it. A window is not a control that can be placed inside a catalogue of controls,
+    /// so an entry for it would have to be a picture of a window inside a window.
+    /// </remarks>
+    private static readonly string[] NamedTextRoles = ["TextReadingBlock", "TextResidueLine", "ToolWindow"];
 
     /// <summary>
     /// The controls a person can tell apart by looking, and therefore the ones a
