@@ -11,6 +11,45 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>vpl-gui</AssemblyName>
     <RootNamespace>Vpl.Gui</RootNamespace>
+
+    <!-- 🔴 THE CARET NEEDS A CULTURE OBJECT, AND UNDER INVARIANT GLOBALIZATION
+         BUILDING ONE THREW. Measured 2026-09-12: keyboard focus landing on any
+         text editable control ended the process. The stack named the caller
+         exactly - TextSelection.EnsureCaret asks InputLanguageSource for the
+         CURRENT INPUT LANGUAGE, which builds a CultureInfo from the keyboard
+         layout. On a Polish layout that is 1045, and in invariant mode the
+         constructor throws rather than falling back.
+
+         WHAT THIS SETTING DOES AND, JUST AS IMPORTANTLY, WHAT IT DOES NOT.
+         InvariantGlobalization stays ON - it is inherited from
+         Directory.Build.props and is not repeated or overridden here. This
+         relaxes only the CREATION check: a named or numbered culture can be
+         constructed instead of throwing. The object it hands back still carries
+         INVARIANT DATA, so nothing about formatting or ordering moves.
+
+         MEASURED RATHER THAN ASSUMED, because D24 is a product promise and a
+         plausible argument is not evidence. Same probe, three arms, one gesture:
+
+           property                        invariant  THIS  full globalization
+           new CultureInfo("pl-PL")        throws     ok    ok
+           its decimal separator           -          .     ,
+           (1234.5).ToString(that culture) -          1234.5 1234,5
+           its FirstDayOfWeek              -          Sunday Monday
+           Compare("cote","cote" accented) -132       -132  -1
+           (1234.5).ToString()             1234.5     1234.5 1234,5
+           focus onto a text box           DIES       lives lives
+
+         Every determinism bearing value matches the invariant column. The right
+         hand column is what turning invariant globalization OFF would have cost,
+         and it is the reason that was rejected: it would have broken D24 on any
+         machine whose locale is not English.
+
+         NARROW ON PURPOSE. Only this project sets it, because only WPF needs it.
+         The command line and the core keep the stricter setting, where an
+         accidental named culture still throws instead of quietly succeeding.
+
+         Full reasoning, rejected candidates and the cost: ADR-53. -->
+    <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
   </PropertyGroup>
 
   <ItemGroup>
