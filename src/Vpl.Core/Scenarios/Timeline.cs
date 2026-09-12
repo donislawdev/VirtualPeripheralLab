@@ -35,6 +35,12 @@ public static class Timeline
     /// <summary>The only fault parameter this version reads.</summary>
     private const string DelayMsParameter = "delayMs";
 
+    /// <summary>The only modifier this version applies.</summary>
+    private const string FrequencyModifier = "frequency";
+
+    /// <summary>The only shape of frequency this version reads.</summary>
+    private const string OneInModifierValue = "oneIn";
+
     /// <summary>The trigger that fires before the application writes anything.</summary>
     private const string StartTrigger = "start";
 
@@ -104,7 +110,7 @@ public static class Timeline
 
         string? faultName = null;
         bool clears = false;
-        bool hasModifiers = false;
+        DocumentNode? modifiers = null;
         DocumentNode? parameters = null;
         DocumentNode? trigger = null;
 
@@ -133,7 +139,10 @@ public static class Timeline
                     parameters ??= field.Value;
                     break;
                 case ModifiersField:
-                    hasModifiers = true;
+                    // The NODE now, not a flag, for the same reason `with` stopped being
+                    // one when latency arrived: until this slice every modifier block was
+                    // refused wholesale, so knowing one was present was the whole answer.
+                    modifiers ??= field.Value;
                     break;
             }
         }
@@ -164,12 +173,26 @@ public static class Timeline
             nameResolved = true;
         }
 
-        if (hasModifiers)
+        // 🔴 JUDGED ONLY ONCE THE NAME RESOLVED, for the same reason the parameters below
+        // are: frequency applies to some faults and not to others, so "may this step
+        // thin its fault out" cannot be answered without knowing which fault. Saying
+        // anything about the modifiers of a name we do not recognise would put a claim in
+        // the report that nothing supports.
+        FaultFrequency frequency = FaultFrequency.Always;
+        if (nameResolved)
         {
-            // frequency, progression and scope all change WHICH operations the fault
-            // touches. Ignoring them would turn "one write in five" into "every write",
-            // which is a different fault with the same name.
-            refusals.Add(TimelineRefusalKeys.ModifiersNotSupported);
+            FaultNames.TryResolve(faultName, out FaultKind forModifiers);
+            if (!TryReadModifiers(forModifiers, modifiers, out frequency, out string? modifierRefusal))
+            {
+                refusals.Add(modifierRefusal!);
+            }
+        }
+        else if (modifiers is not null)
+        {
+            // Refused but not judged, same as the parameter block next door - otherwise a
+            // step refused for its name alone gets fixed and refused again for something
+            // that was visible in the same file the first time.
+            refusals.Add(TimelineRefusalKeys.ModifierNotSupported);
         }
 
         // 🔴 ONLY WHEN THE NAME RESOLVED, WHICH BREAKS THIS METHOD'S OWN "EVERY REASON AT
@@ -228,7 +251,7 @@ public static class Timeline
         }
 
         FaultNames.TryResolve(faultName, out FaultKind kind);
-        return TimelineStep.Carriable(faultName!, kind, faultParameters, firedAt!.Value);
+        return TimelineStep.Carriable(faultName!, kind, faultParameters, frequency, firedAt!.Value);
     }
 
     /// <summary>Reduces the steps this version can carry out to a schedule of switches.</summary>
@@ -248,17 +271,39 @@ public static class Timeline
     /// increase across carriable steps, so no sorting happens here and none may be added:
     /// a sort would silently accept a file the reader refuses.
     /// </remarks>
-    public static FaultSchedule ScheduleFor(IReadOnlyList<TimelineStep> steps)
+    /// <param name="steps">Every step the timeline carried, in document order.</param>
+    /// <param name="seed">
+    /// The scenario's seed. 🔴 IT STOPS HERE AND GOES NO FURTHER. What travels on is one
+    /// mixed number per step, which the executor can use and cannot interpret - so the
+    /// component carrying out the run never learns that a scenario, a seed or a step
+    /// number exist. Format section 9b is what makes the mixing a contract rather than a
+    /// detail, and CoordinateDraw carries the reasoning.
+    /// </param>
+    public static FaultSchedule ScheduleFor(IReadOnlyList<TimelineStep> steps, long seed)
     {
         ArgumentNullException.ThrowIfNull(steps);
 
         var entries = new List<FaultScheduleEntry>(steps.Count);
 
-        foreach (TimelineStep step in steps)
+        for (int index = 0; index < steps.Count; index++)
         {
+            TimelineStep step = steps[index];
+
             if (step.IsCarriable && step.Trigger is { } fires)
             {
-                entries.Add(new FaultScheduleEntry(fires.ThresholdBytes, step.Kind, step.Parameters));
+                // 🔴 THE NUMBER A PERSON READS, counted over EVERY step rather than over
+                // the ones that survived. A refusal message says "step 2" about the
+                // document, so a draw keyed on anything else would mean two different
+                // things called the step number. It also keeps a typo local: fixing a
+                // step that was refused must not move the results of the steps after it.
+                int stepNumber = index + 1;
+
+                entries.Add(new FaultScheduleEntry(
+                    fires.ThresholdBytes,
+                    step.Kind,
+                    step.Parameters,
+                    step.Frequency,
+                    CoordinateDraw.KeyFor(seed, stepNumber)));
             }
         }
 
@@ -438,6 +483,127 @@ public static class Timeline
         return true;
     }
 
+    /// <summary>Reads the `modifiers` block into how often the fault is to strike.</summary>
+    /// <remarks>
+    /// 🔴 A CLOSED SET, THE SAME WAY `with` IS ONE - ADR-45, and for the same measured
+    /// reason. The catalogue gives this block three modifiers; this version applies ONE.
+    /// Reading `frequency` and passing over `progression` beside it would run a scenario
+    /// asking for errors that GROW as if it had asked for errors that do not, under the
+    /// name its author wrote. That is a different experiment, and the report would look
+    /// perfectly healthy.
+    ///
+    /// ⚠️ SO AN UNKNOWN MODIFIER REFUSES THE STEP RATHER THAN BEING IGNORED, which is the
+    /// second recorded exception to the format's "unknown fields are tolerated" rule.
+    /// Section 3b tolerates unknown fields so a newer file can be read by an older tool;
+    /// it cannot tolerate them where ignoring one changes what the run DID.
+    ///
+    /// A step with no modifiers block is not an absence to complain about: it asks for
+    /// the fault on every operation, which is what Always means.
+    /// </remarks>
+    private static bool TryReadModifiers(
+        FaultKind fault, DocumentNode? modifiers, out FaultFrequency read, out string? refusalKey)
+    {
+        read = FaultFrequency.Always;
+        refusalKey = null;
+
+        if (modifiers is null)
+        {
+            return true;
+        }
+
+        if (modifiers is not DocumentMap map)
+        {
+            refusalKey = TimelineRefusalKeys.ModifiersAreNotAMapping;
+            return false;
+        }
+
+        DocumentNode? frequency = null;
+
+        foreach (DocumentField field in map.Fields)
+        {
+            if (string.Equals(field.Name, FrequencyModifier, StringComparison.Ordinal))
+            {
+                frequency ??= field.Value;
+                continue;
+            }
+
+            // progression and scope land here, and so does a typo. One key for all of
+            // them, because the message is the same sentence: this version does not apply
+            // it, so it will not pretend to.
+            refusalKey = TimelineRefusalKeys.ModifierNotSupported;
+            return false;
+        }
+
+        if (frequency is null)
+        {
+            // An empty `modifiers:` block. Refused rather than read as "no modifiers",
+            // because somebody wrote the key meaning to put something under it, and a run
+            // that silently treats it as absent answers a question they did not ask.
+            refusalKey = TimelineRefusalKeys.ModifierNotSupported;
+            return false;
+        }
+
+        // 🔴 ASKED BEFORE THE VALUE IS EVEN LOOKED AT, because the objection is to the
+        // pairing rather than to the number. write-protect is a STATE the medium is in,
+        // not something done per operation, so there is nothing for one-in-five to count
+        // - and a well formed value would make the refusal look like a complaint about
+        // the number.
+        if (!FaultBehaviour.AcceptsFrequency(fault))
+        {
+            refusalKey = TimelineRefusalKeys.FrequencyNotApplicable;
+            return false;
+        }
+
+        if (frequency is not DocumentMap frequencyMap)
+        {
+            refusalKey = TimelineRefusalKeys.FrequencyIsNotAMapping;
+            return false;
+        }
+
+        string? oneInText = null;
+        bool sawOneIn = false;
+
+        foreach (DocumentField field in frequencyMap.Fields)
+        {
+            if (string.Equals(field.Name, OneInModifierValue, StringComparison.Ordinal))
+            {
+                sawOneIn = true;
+                oneInText = (field.Value as DocumentScalar)?.Value;
+                continue;
+            }
+
+            // always and a bare probability are the other two shapes the catalogue names.
+            // Neither is read here, and neither is quietly skipped.
+            refusalKey = TimelineRefusalKeys.FrequencyNotSupported;
+            return false;
+        }
+
+        if (!sawOneIn)
+        {
+            refusalKey = TimelineRefusalKeys.FrequencyNotSupported;
+            return false;
+        }
+
+        // Parsed wider than the field it lands in, the same way the delay and the
+        // threshold are, so that a number too large is complained about as a SIZE rather
+        // than as a non number.
+        if (oneInText is null || !long.TryParse(oneInText, out long oneIn))
+        {
+            refusalKey = TimelineRefusalKeys.OneInIsNotAWholeNumber;
+            return false;
+        }
+
+        if (!FaultLimits.IsFrequencyOneInAllowed(oneIn))
+        {
+            refusalKey = TimelineRefusalKeys.OneInOutOfRange;
+            return false;
+        }
+
+        // The cast is safe because the range check above is narrower than the field.
+        read = new FaultFrequency((int)oneIn);
+        return true;
+    }
+
 }
 
 /// <summary>One step of a scenario timeline, with a verdict on whether it can run.</summary>
@@ -452,15 +618,30 @@ public sealed record TimelineStep
         string? faultName,
         FaultKind kind,
         FaultParameters parameters,
+        FaultFrequency frequency,
         FaultTrigger? trigger,
         IReadOnlyList<string> refusalKeys)
     {
         FaultName = faultName;
         Kind = kind;
         Parameters = parameters;
+        Frequency = frequency;
         Trigger = trigger;
         RefusalKeys = refusalKeys;
     }
+
+    /// <summary>How often the step asked the fault to strike.</summary>
+    /// <remarks>
+    /// Beside Parameters rather than inside it, because the format keeps them in
+    /// separate keys and for the reason the glossary gives: a parameter belongs to one
+    /// fault and that fault is meaningless without it, while a frequency applies to many
+    /// and none of them require it. Folding the two together in code would invite the
+    /// next reader to fold them together in the file.
+    ///
+    /// Always on a step that asked for nothing, and Always on a refused one for the same
+    /// reason Parameters is None there.
+    /// </remarks>
+    public FaultFrequency Frequency { get; }
 
     /// <summary>The fault name as the scenario spelled it, or null when it named none.</summary>
     public string? FaultName { get; }
@@ -495,12 +676,16 @@ public sealed record TimelineStep
     public bool IsCarriable => RefusalKeys.Count == 0;
 
     public static TimelineStep Carriable(
-        string faultName, FaultKind kind, FaultParameters parameters, FaultTrigger trigger) =>
-        new(faultName, kind, parameters, trigger, []);
+        string faultName,
+        FaultKind kind,
+        FaultParameters parameters,
+        FaultFrequency frequency,
+        FaultTrigger trigger) =>
+        new(faultName, kind, parameters, frequency, trigger, []);
 
     public static TimelineStep Refused(
         string? faultName, FaultTrigger? trigger, IReadOnlyList<string> refusalKeys) =>
-        new(faultName, FaultKind.None, FaultParameters.None, trigger, refusalKeys);
+        new(faultName, FaultKind.None, FaultParameters.None, FaultFrequency.Always, trigger, refusalKeys);
 }
 
 /// <summary>Why a timeline step cannot be carried out by this version.</summary>
@@ -516,7 +701,39 @@ public static class TimelineRefusalKeys
     public const string StepAppliesNothing = "error.timeline.stepAppliesNothing";
     public const string FaultNotSupported = "error.timeline.faultNotSupported";
     public const string TriggerNotSupported = "error.timeline.triggerNotSupported";
-    public const string ModifiersNotSupported = "error.timeline.modifiersNotSupported";
+    /// <summary>The step names a modifier this version does not apply.</summary>
+    /// <remarks>
+    /// ⚠️ THE KEY IT REPLACED WAS error.timeline.modifiersNotSupported AND IT IS GONE
+    /// RATHER THAN KEPT. That one meant "this version applies no modifiers at all", which
+    /// stopped being true the moment one of them arrived. Leaving it standing would have
+    /// left a message in the catalogue that nothing could ever produce - the exact shape
+    /// of the dead exit code ADR-52 had to clear out of the help table.
+    /// </remarks>
+    public const string ModifierNotSupported = "error.timeline.modifierNotSupported";
+
+    /// <summary>The `modifiers` block is present but is not a mapping of names to values.</summary>
+    public const string ModifiersAreNotAMapping = "error.timeline.modifiersAreNotAMapping";
+
+    /// <summary>The fault named does not do its work operation by operation.</summary>
+    /// <remarks>
+    /// 🔴 A DIFFERENT KEY FROM ModifierNotSupported, and the pair is the point. That one
+    /// means "the tool will apply this later"; this one means "this pairing has no
+    /// meaning and no later version will give it one". A person told the first sentence
+    /// waits for a release; a person told the second one edits their file.
+    /// </remarks>
+    public const string FrequencyNotApplicable = "error.timeline.frequencyNotApplicable";
+
+    /// <summary>The `frequency` value is present but is not a mapping.</summary>
+    public const string FrequencyIsNotAMapping = "error.timeline.frequencyIsNotAMapping";
+
+    /// <summary>The `frequency` block carries a shape this version does not read.</summary>
+    public const string FrequencyNotSupported = "error.timeline.frequencyNotSupported";
+
+    /// <summary>`oneIn` was given something that is not a whole number.</summary>
+    public const string OneInIsNotAWholeNumber = "error.timeline.oneInIsNotAWholeNumber";
+
+    /// <summary>`oneIn` was given a number outside what a frequency may be.</summary>
+    public const string OneInOutOfRange = "error.timeline.oneInOutOfRange";
     public const string ParametersNotSupported = "error.timeline.parametersNotSupported";
     public const string ClearNotSupported = "error.timeline.clearNotSupported";
 

@@ -58,6 +58,10 @@ internal static class Messages
     public const string FaultWaitsForAThresholdThisCommandCannotReach =
         "device.faultWaitsForAThresholdThisCommandCannotReach";
 
+    /// <summary>The step asks the fault to spare most operations, and this command has few.</summary>
+    public const string FaultStrikesTooRarelyForThisCommand =
+        "device.faultStrikesTooRarelyForThisCommand";
+
     /// <summary>The write the proof rests on did not succeed, so no address is known good.</summary>
     public const string FaultNeedsAProvenWritableRange = "device.faultNeedsAProvenWritableRange";
 
@@ -311,10 +315,26 @@ internal static class Messages
             + "from the beginning of the run, not from the previous step, so this one "
             + "would already be due when the earlier one arrives and would replace it "
             + "without ever having been the device's state.",
-        [TimelineRefusalKeys.ModifiersNotSupported] =
-            "  step {0}: modifiers change which operations a fault touches, and none "
-            + "are applied yet - running it anyway would break every write instead of "
-            + "the ones asked for.",
+        [TimelineRefusalKeys.ModifierNotSupported] =
+            "  step {0}: this version applies one modifier, 'frequency'. The others "
+            + "change which operations a fault touches, so running the step without "
+            + "them would be a different experiment under the name you wrote.",
+        [TimelineRefusalKeys.ModifiersAreNotAMapping] =
+            "  step {0}: 'modifiers' has to be a block of named modifiers.",
+        [TimelineRefusalKeys.FrequencyNotApplicable] =
+            "  step {0}: a frequency cannot be applied to '{1}'. This version thins out "
+            + "the faults it decides per operation, and that one is either a state the "
+            + "medium is in or an effect it applies to a whole range - neither has "
+            + "operations to count.",
+        [TimelineRefusalKeys.FrequencyIsNotAMapping] =
+            "  step {0}: 'frequency' has to be a block, as in 'frequency: {{ oneIn: 5 }}'.",
+        [TimelineRefusalKeys.FrequencyNotSupported] =
+            "  step {0}: this version reads one shape of frequency, 'oneIn'.",
+        [TimelineRefusalKeys.OneInIsNotAWholeNumber] =
+            "  step {0}: 'oneIn' has to be a whole number of operations.",
+        [TimelineRefusalKeys.OneInOutOfRange] =
+            "  step {0}: 'oneIn' has to be at least 2. One in one is what a step without "
+            + "the modifier already means, and a fault has to strike something.",
         [TimelineRefusalKeys.ParametersNotSupported] =
             "  step {0}: '{1}' takes no parameters, so a 'with' block here would be "
             + "silently dropped.",
@@ -371,6 +391,13 @@ internal static class Messages
             "'{0}' waits for a byte count this command will never reach - it proves faults "
             + "with a few kilobytes of its own writes. Run it under an application with "
             + "'vpl run --launch-profile', or change the step to 'on: {{ start: true }}'.",
+        // Nothing is broken here either: the fault works, and this command simply does
+        // not perform enough operations for one in N to be certain to land on any of them.
+        [FaultStrikesTooRarelyForThisCommand] =
+            "'{0}' is asked to strike one operation in several, and this command performs "
+            + "only a handful of its own - so it could spare them all and report a working "
+            + "fault as unproven. Run it under an application with "
+            + "'vpl run --launch-profile', or drop the 'frequency' modifier.",
         [FaultCannotBeProvenHere] =
             "The fault was not injected: this device has no range that can be written "
             + "twice, so nothing here could show the fault taking effect. A device with "

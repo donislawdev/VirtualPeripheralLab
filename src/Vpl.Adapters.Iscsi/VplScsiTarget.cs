@@ -143,6 +143,56 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     private volatile int _delayMs;
 
+    /// <summary>How often the active fault strikes, as one in this many.</summary>
+    /// <remarks>
+    /// 🔴 THE SAME ORDERING DISCIPLINE AS THE DELAY ABOVE, AND FOR THE SAME REASON.
+    /// Arming writes this and the key BEFORE the kind, so a hot path that sees a fault
+    /// never sees somebody else's frequency beside it; disarming clears the kind first.
+    /// One means every operation, which is both the default and what an armed fault with
+    /// no modifier carries - so a device that never saw a scenario behaves as it always
+    /// did, at the cost of one comparison.
+    /// </remarks>
+    private volatile int _oneIn = 1;
+
+    /// <summary>The step's half of a draw, mixed by the core from the seed.</summary>
+    /// <remarks>
+    /// ⚠️ A NUMBER THIS CLASS CANNOT INTERPRET, and that is deliberate rather than
+    /// incidental: the seed and the step number stay in the core, which is what keeps
+    /// ADR-48's claim true for the draws as well as for the thresholds.
+    /// </remarks>
+    private ulong _drawKey;
+
+    /// <summary>Which operation of the current step this is, counted from zero.</summary>
+    /// <remarks>
+    /// 🔴 PER STEP, RESET ON EVERY ARMING, because it is a coordinate rather than a
+    /// statistic. Format section 9b makes a draw a function of the step and the index
+    /// within it, so an index carried across a switch would make one step's results
+    /// depend on how much traffic the step before it happened to see - and the whole
+    /// point of drawing by coordinate is that it does not.
+    ///
+    /// ⚠️ IT COUNTS CANDIDATES, NOT COMMANDS. Only operations the fault could strike
+    /// reach it, so the mode sense and inquiry traffic Windows generates cannot shift the
+    /// draw. The glossary entry for operationIndex says the same thing from the other end.
+    /// </remarks>
+    private long _operationIndex;
+
+    /// <summary>How many operations a frequency modifier judged, and how many it let through.</summary>
+    /// <remarks>
+    /// 🔴 THE PAIR IS THE ONLY EVIDENCE A MODIFIER LEAVES, and neither number is readable
+    /// without the other. "Twelve refused" says a fault fired; "twelve of the sixty one
+    /// it judged" says it fired as often as it was asked to, which is the thing one in
+    /// five claims.
+    ///
+    /// ⚠️ BOTH STAY AT ZERO WHEN NO STEP ASKED FOR A FREQUENCY, and that is a true answer
+    /// rather than a missing one: nothing was judged, because there was no modifier to
+    /// judge it. The report names them after the modifier for exactly this reason - a
+    /// field called "candidate operations" sitting at zero beside twelve refusals would
+    /// read as a contradiction instead of as an absence.
+    /// </remarks>
+    private long _frequencyCandidates;
+
+    private long _frequencyStrikes;
+
     private long _refusedOperations;
 
     private long _delayedOperations;
@@ -313,7 +363,21 @@ internal sealed class VplScsiTarget : SCSITarget
     /// and arming silently on it would leave the run reporting an armed fault that could
     /// never fire - an intention dressed as a result.
     /// </remarks>
-    public bool Arm(FaultKind fault, FaultParameters parameters)
+    public bool Arm(FaultKind fault, FaultParameters parameters) =>
+        Arm(fault, parameters, FaultFrequency.Always, 0UL);
+
+    /// <summary>Makes this device behave as one entry of a schedule describes.</summary>
+    /// <remarks>
+    /// 🔴 THE ONLY WAY A FREQUENCY EVER REACHES THIS DEVICE, and the two argument form
+    /// above is not a shortcut to it but a different statement: "this fault, on every
+    /// operation". Both leave the device in a coherent state, which is what makes the
+    /// pair safe - the short form RESETS the frequency rather than leaving the previous
+    /// one behind, so no call site can inherit a modifier it did not ask for.
+    /// </remarks>
+    public bool Arm(FaultScheduleEntry entry) =>
+        Arm(entry.Kind, entry.Parameters, entry.Frequency, entry.DrawKey);
+
+    private bool Arm(FaultKind fault, FaultParameters parameters, FaultFrequency frequency, ulong drawKey)
     {
         bool altersContent = FaultBehaviour.AltersContentOnRead(fault);
 
@@ -339,6 +403,14 @@ internal sealed class VplScsiTarget : SCSITarget
         // A fault that takes no delay clears it rather than leaving the previous one -
         // same argument as the corruption line above, and the same failure if skipped: a
         // device still waiting under a fault whose report says nothing about waiting.
+        // 🔴 BEFORE THE KIND, LIKE THE DELAY BELOW, AND THE INDEX GOES TO ZERO HERE. The
+        // index is a coordinate within THIS step: carrying one over from the step before
+        // would make a draw depend on traffic that belonged to a different entry, which
+        // is the one thing drawing by coordinate exists to prevent.
+        Volatile.Write(ref _operationIndex, 0);
+        _drawKey = drawKey;
+        _oneIn = frequency.OneIn;
+
         if (FaultBehaviour.DelaysOperations(fault))
         {
             _delayMs = parameters.DelayMs;
@@ -352,6 +424,52 @@ internal sealed class VplScsiTarget : SCSITarget
 
         return true;
     }
+
+    /// <summary>
+    /// Whether the active fault strikes this operation, counting it either way.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 EVERY CANDIDATE IS COUNTED BEFORE THE ANSWER IS DECIDED, and that ordering is
+    /// the evidence rather than bookkeeping. A run under one in five has to be able to
+    /// say "it struck twelve of the sixty one it could have"; counting only the strikes
+    /// would leave a reader unable to tell a modifier that worked from a fault that
+    /// barely fired.
+    ///
+    /// ⚠️ THE COMMON CASE PAYS ONE COMPARISON. A device with no modifier has _oneIn at
+    /// one, so this returns before mixing anything - which matters on a path that runs
+    /// tens of thousands of times while one file is copied (architecture 15b).
+    ///
+    /// The index is taken with an interlocked increment, so two library threads serving
+    /// at once get different coordinates rather than the same one. That makes the SET of
+    /// indices deterministic while their assignment to particular commands is not - which
+    /// is the honest limit of this promise and is written down in ADR-55.
+    /// </remarks>
+    private bool StrikesThisOperation()
+    {
+        int oneIn = _oneIn;
+
+        if (oneIn <= 1)
+        {
+            return true;
+        }
+
+        Interlocked.Increment(ref _frequencyCandidates);
+        long index = Interlocked.Increment(ref _operationIndex) - 1;
+
+        if (!CoordinateDraw.Hits(_drawKey, index, new FaultFrequency(oneIn)))
+        {
+            return false;
+        }
+
+        Interlocked.Increment(ref _frequencyStrikes);
+        return true;
+    }
+
+    /// <summary>How many operations a frequency modifier judged during this run.</summary>
+    public long FrequencyCandidates => Volatile.Read(ref _frequencyCandidates);
+
+    /// <summary>How many of those it let the fault strike.</summary>
+    public long FrequencyStrikes => Volatile.Read(ref _frequencyStrikes);
 
     /// <summary>Stops the device behaving as any fault, and stops the schedule.</summary>
     /// <remarks>
@@ -509,7 +627,11 @@ internal sealed class VplScsiTarget : SCSITarget
 
             // Arm cannot fail here: every entry was checked against CanCarry before this
             // schedule was accepted, which is the whole reason that check is separate.
-            Arm(entry.Kind, entry.Parameters);
+            //
+            // The WHOLE entry rather than two of its fields, so that a modifier added to
+            // the schedule later cannot be dropped by a call site that was written before
+            // it existed - which is exactly how the frequency would have been lost here.
+            Arm(entry);
         }
     }
 
@@ -579,7 +701,7 @@ internal sealed class VplScsiTarget : SCSITarget
             if (armed)
             {
                 Volatile.Write(ref _firedAtBytes[waiting], Volatile.Read(ref _mediumBytesWritten));
-                Arm(_schedule[waiting].Kind, _schedule[waiting].Parameters);
+                Arm(_schedule[waiting]);
             }
 
             _nextThreshold = waiting + 1 < _schedule.Length
@@ -638,8 +760,13 @@ internal sealed class VplScsiTarget : SCSITarget
         // teardown disarms before releasing, so the longest a release can be held up is
         // one delay, and the range that delay may take is bounded for this reason among
         // others (FaultLimits).
+        // The draw sits last here for the same cost reason it does below, and the
+        // candidate is a DATA operation rather than any command - so "one operation in
+        // five is slow" counts the reads and writes somebody is waiting on, not the
+        // identity queries Windows sends on its own schedule.
         if (FaultBehaviour.DelaysOperations(_activeFault)
-            && ScsiAnswers.IsDataOperation(operation))
+            && ScsiAnswers.IsDataOperation(operation)
+            && StrikesThisOperation())
         {
             int delayMs = _delayMs;
             if (delayMs > 0)
@@ -669,7 +796,20 @@ internal sealed class VplScsiTarget : SCSITarget
         // the moment a second arrived: silent-corruption succeeds at every write by
         // definition, and a device refusing them would be write-error under the wrong
         // name - the failure that is worst here, because the run still looks right.
-        if (FaultBehaviour.RefusesWrites(_activeFault) && ScsiAnswers.IsWrite(operation))
+        // 🔴 THE DRAW COMES LAST, AFTER BOTH CHEAP TESTS, AND THE ORDER IS THE WHOLE
+        // COST STORY. A device with no fault never reaches it; a device with a fault but
+        // no modifier returns from it on one comparison; only a write under a fault that
+        // was asked to strike one in N pays for a mix. Putting it first would charge
+        // every command on every device for a feature almost none of them use.
+        //
+        // ⚠️ AND IT MUST NOT BE DRAWN FOR OPERATIONS THE FAULT WOULD NOT TOUCH ANYWAY.
+        // Reads reaching this line are already excluded by IsWrite, so the index counts
+        // candidates rather than commands - which is what makes "one write in five" mean
+        // one WRITE and not one command of any kind. The glossary entry for
+        // operationIndex is the same sentence from the other side.
+        if (FaultBehaviour.RefusesWrites(_activeFault)
+            && ScsiAnswers.IsWrite(operation)
+            && StrikesThisOperation())
         {
             Interlocked.Increment(ref _refusedOperations);
 

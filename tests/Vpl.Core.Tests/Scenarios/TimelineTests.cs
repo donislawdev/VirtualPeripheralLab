@@ -1,4 +1,4 @@
-using Vpl.Core.Devices;
+﻿using Vpl.Core.Devices;
 using Vpl.Core.Scenarios;
 using Xunit;
 
@@ -15,6 +15,16 @@ namespace Vpl.Core.Tests.Scenarios;
 /// </remarks>
 public sealed class TimelineTests
 {
+    /// <summary>A seed for the tests whose subject is not the seed.</summary>
+    /// <remarks>
+    /// ⚠️ NAMED RATHER THAN WRITTEN AS A BARE NUMBER, so that a reader can tell these
+    /// assertions apart from the ones where the value matters. Every test using this one
+    /// asks about thresholds, ordering or refusals - none of them draws anything, because
+    /// no step here carries a frequency. The tests that DO care about the seed live in
+    /// CoordinateDrawTests and say so in their names.
+    /// </remarks>
+    private const long AnySeed = 1;
+
     private static DocumentMap Step(params DocumentField[] fields) => DocumentMap.Of(fields);
 
     private static DocumentMap WithTimeline(params DocumentNode[] steps) =>
@@ -357,7 +367,7 @@ public sealed class TimelineTests
             only.IsCarriable,
             "Refused for: " + string.Join(", ", only.RefusalKeys));
 
-        FaultSchedule schedule = Timeline.ScheduleFor(steps);
+        FaultSchedule schedule = Timeline.ScheduleFor(steps, AnySeed);
         FaultScheduleEntry entry = Assert.Single(schedule.Entries);
 
         Assert.Equal(FaultKind.WriteProtect, entry.Kind);
@@ -385,7 +395,7 @@ public sealed class TimelineTests
             only.IsCarriable,
             "Refused for: " + string.Join(", ", only.RefusalKeys));
 
-        FaultSchedule schedule = Timeline.ScheduleFor(steps);
+        FaultSchedule schedule = Timeline.ScheduleFor(steps, AnySeed);
 
         Assert.True(schedule.StartsArmed);
         Assert.Equal(0, Assert.Single(schedule.Entries).ThresholdBytes);
@@ -402,7 +412,7 @@ public sealed class TimelineTests
                 DocumentField.Of("apply", "latency"),
                 new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", "250")))));
 
-        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document));
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document), AnySeed);
 
         Assert.Equal(3, schedule.Entries.Count);
         Assert.True(schedule.StartsArmed);
@@ -437,7 +447,7 @@ public sealed class TimelineTests
                 DocumentField.Of("apply", "not-a-real-fault-and-never-will-be")),
             Step(BytesWrittenTrigger(2000), DocumentField.Of("apply", "silent-corruption")));
 
-        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document));
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document), AnySeed);
 
         Assert.True(
             schedule.Entries.Count == 2,
@@ -452,7 +462,7 @@ public sealed class TimelineTests
         DocumentMap document = WithTimeline(
             Step(StartTrigger(), DocumentField.Of("apply", "not-a-real-fault-and-never-will-be")));
 
-        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document));
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document), AnySeed);
 
         Assert.True(schedule.IsEmpty);
         Assert.False(schedule.StartsArmed);
@@ -871,5 +881,210 @@ public sealed class TimelineTests
         // injectable again, which is the regression this file could least afford to miss.
         Assert.Contains(TimelineRefusalKeys.LatencyNeedsDelay, steps[0].RefusalKeys);
         Assert.DoesNotContain(TimelineRefusalKeys.FaultNotSupported, steps[0].RefusalKeys);
+    }
+
+    // ================================================================
+    // The `modifiers` block, which is the second closed set in this reader.
+    // ================================================================
+
+    /// <summary>A modifiers block spelling one in five is read, not refused.</summary>
+    private static DocumentField Frequency(params DocumentField[] inside) =>
+        new("modifiers", DocumentMap.Of(new DocumentField("frequency", DocumentMap.Of(inside))));
+
+    [Fact]
+    public void AFrequencyOfOneInFiveIsCarried()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                Frequency(DocumentField.Of("oneIn", "5"))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.True(only.IsCarriable, "Refused for: " + string.Join(", ", only.RefusalKeys));
+        Assert.Equal(5, only.Frequency.OneIn);
+        Assert.False(only.Frequency.IsAlways);
+    }
+
+    [Fact]
+    public void AStepWithNoModifiersStrikesEveryOperation()
+    {
+        // 🔴 THE NEGATIVE CONTROL FOR EVERY TEST IN THIS SECTION. Without it, a reader
+        // that quietly defaulted every step to some frequency would pass all of them.
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "write-error")));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.True(only.IsCarriable);
+        Assert.True(only.Frequency.IsAlways);
+    }
+
+    [Fact]
+    public void AModifierThisVersionDoesNotApplyRefusesTheStep()
+    {
+        // progression is in the catalogue and not in this version. Reading frequency and
+        // passing over this one would run a scenario asking for errors that GROW as if it
+        // had asked for errors that do not - under the name its author wrote.
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                new DocumentField("modifiers", DocumentMap.Of(
+                    DocumentField.Of("progression", "increasing")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.ModifierNotSupported, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void AKnownModifierBesideAnUnknownOneStillRefusesTheStep()
+    {
+        // ⚠️ THE CASE THAT WOULD SLIP THROUGH A READER WRITTEN AS "find frequency and
+        // use it". Both keys are present, one is applied and the other is not, and a
+        // step half carried out is the failure the whole closed set exists to prevent.
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                new DocumentField("modifiers", DocumentMap.Of(
+                    new DocumentField("frequency", DocumentMap.Of(DocumentField.Of("oneIn", "5"))),
+                    DocumentField.Of("scope", "DCIM/**")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.ModifierNotSupported, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void AFrequencyOnAFaultThatIsAStateIsRefused()
+    {
+        // write-protect is a state the medium is in, so there is nothing for one in five
+        // to count. The key differs from the one above on purpose: this refusal is
+        // permanent and that one is a feature waiting its turn.
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-protect"),
+                Frequency(DocumentField.Of("oneIn", "5"))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.FrequencyNotApplicable, only.RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.ModifierNotSupported, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void OneInOneIsRefusedBecauseItAlreadyHasASpelling()
+    {
+        // A fault striking every operation is what a step without the modifier means, so
+        // this would be one meaning with two spellings - the objection FaultTrigger makes
+        // to `start: true` beside `bytesWritten: 0`.
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                Frequency(DocumentField.Of("oneIn", "1"))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.OneInOutOfRange, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void OneInZeroIsRefused()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                Frequency(DocumentField.Of("oneIn", "0"))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.OneInOutOfRange, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void AFrequencyTooLargeForTheFieldIsRefusedAsASize()
+    {
+        // Parsed wider than it is stored, so a number beyond the field complains about
+        // its SIZE rather than about being a number - the trap measured while reading
+        // delayMs, where a perfectly good integer came back as "not a whole number".
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                Frequency(DocumentField.Of("oneIn", "99999999999"))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.OneInOutOfRange, only.RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.OneInIsNotAWholeNumber, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void AFrequencyThatIsNotANumberIsRefusedAsOne()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                Frequency(DocumentField.Of("oneIn", "sometimes"))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.OneInIsNotAWholeNumber, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void AShapeOfFrequencyThisVersionDoesNotReadIsRefused()
+    {
+        // The catalogue names three shapes: always, one-in-N and a bare probability. One
+        // is read, and the others are turned away rather than approximated.
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                Frequency(DocumentField.Of("probability", "0.2"))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.FrequencyNotSupported, only.RefusalKeys);
+    }
+
+    [Fact]
+    public void TheScheduleCarriesTheFrequencyAndADrawKeyDerivedFromTheSeed()
+    {
+        // 🔴 THE JOIN BETWEEN THE TWO HALVES OF THIS SLICE. The reader can hold a
+        // frequency and the device can apply one, and this is the only line where the
+        // scenario's seed becomes the number the device is handed. A schedule built
+        // without it would carry a modifier keyed on nothing.
+        DocumentMap document = WithTimeline(
+            Step(
+                StartTrigger(),
+                DocumentField.Of("apply", "write-error"),
+                Frequency(DocumentField.Of("oneIn", "5"))));
+
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document), 20260908);
+
+        FaultScheduleEntry only = Assert.Single(schedule.Entries);
+        Assert.Equal(5, only.Frequency.OneIn);
+        Assert.Equal(CoordinateDraw.KeyFor(20260908, 1), only.DrawKey);
+
+        // The negative control: a different seed has to reach the device as a different
+        // key, or the seed is being read and thrown away.
+        FaultSchedule other = Timeline.ScheduleFor(Timeline.Read(document), 20260909);
+        Assert.NotEqual(only.DrawKey, Assert.Single(other.Entries).DrawKey);
     }
 }

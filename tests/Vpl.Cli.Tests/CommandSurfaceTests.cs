@@ -968,17 +968,27 @@ public sealed class TimelineRefusalSurfaceTests
     /// blocked by write-protect's missing second half; P6c-2 delivered the deferred system
     /// call of ADR-49 and it went red again. The marker now sits two notches further along.
     ///
-    /// 🔴 WHAT TURNS IT RED NEXT, NAMED SO NOBODY HAS TO GUESS: step 2 loses its last
-    /// blocker when `frequency: { oneIn: N }` is delivered. That is the only one left, and
-    /// when it lands the preset runs whole - at which point this assertion has to be
-    /// replaced by one about a VERDICT, not about refusals.
+    /// ✅ IT FIRED A THIRD TIME ON 2026-09-12 AND THAT WAS THE LAST OF ITS OLD SHAPE.
+    /// `frequency: { oneIn: N }` was step 2's only remaining blocker; delivering it left
+    /// the preset with nothing refused at all, so an assertion counting refusals had
+    /// nothing left to count. As its own comment demanded, it is now an assertion about
+    /// the preset RUNNING WHOLE rather than about how far it gets.
     ///
-    /// ⚠️ THE ZERO ASSERTIONS ARE NOT DECORATION. A refusal widened by accident would put
-    /// a step back on this list, and a marker that only counted the blocked steps would
-    /// read that as progress standing still rather than as going backwards.
+    /// 🔴 WHAT THIS STILL CANNOT SAY, AND IT IS HALF THE EXIT CONDITION. Running whole is
+    /// not the same as producing a verdict with evidence behind it: `vpl run` without a
+    /// launch profile creates no device (ADR-33), so nothing here arms anything and the
+    /// honest end of this run is FAULT_NOT_INJECTED. The other half is a live run on the
+    /// measurement machine under a real application, and no test in this suite can stand
+    /// in for it - which is why that half is proved by measurement and recorded in the
+    /// catalogue, not here.
+    ///
+    /// ⚠️ THE REFUSAL ASSERTIONS STAY, IN THE OPPOSITE DIRECTION. They no longer mark
+    /// progress; they are a ratchet. A refusal widened by accident - a modifier reader
+    /// made stricter, a limit mis-stated - would put a step back on the list, and this is
+    /// the only thing that would notice the preset quietly ceasing to run.
     /// </remarks>
     [Fact]
-    public void TheSignaturePresetIsBlockedOnlyByModifiers()
+    public void TheSignaturePresetRunsWholeWithNoStepRefused()
     {
         CommandResult result = CommandRunner.Run("run", LibraryScenario);
 
@@ -987,22 +997,19 @@ public sealed class TimelineRefusalSurfaceTests
             .Where(line => line.Contains(step, StringComparison.Ordinal))
             .ToArray();
 
-        // Step one is carried whole: latency, after a million bytes, at 250 ms.
-        Assert.True(
-            Reasons("step 1:").Length == 0,
-            "Step 1 should be carriable now:\n" + string.Join("\n", Reasons("step 1:")));
+        foreach (string step in (string[])["step 1:", "step 2:", "step 3:"])
+        {
+            Assert.True(
+                Reasons(step).Length == 0,
+                $"The preset should run whole, but {step} is refused:\n"
+                + string.Join("\n", Reasons(step)));
+        }
 
-        string[] stepTwo = Reasons("step 2:");
-        Assert.True(
-            stepTwo.Length == 1,
-            $"Expected one reason for step 2 and got {stepTwo.Length}:\n" + string.Join("\n", stepTwo));
-        Assert.Contains("modifiers", stepTwo[0], StringComparison.Ordinal);
-
-        // Step three is carried whole since P6c-2: write-protect after eight million
-        // bytes, its second half deferred to a thread that may make a system call.
-        Assert.True(
-            Reasons("step 3:").Length == 0,
-            "Step 3 should be carriable now:\n" + string.Join("\n", Reasons("step 3:")));
+        // 🔴 AND THE SUMMARY LINE HAS TO BE GONE WITH THEM. Three silent steps beside a
+        // sentence still saying something cannot run would mean the count and the reasons
+        // disagreed - which is the shape OBS-52 took, where prose and data contradicted
+        // each other inside one run and only the prose was wrong.
+        Assert.DoesNotContain("cannot run as written", result.StandardError, StringComparison.Ordinal);
     }
 
     /// <summary>

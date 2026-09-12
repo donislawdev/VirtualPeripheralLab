@@ -64,6 +64,10 @@ public sealed class TargetGuardTests
 
         public long DelayedOperations { get; set; }
 
+        public long FrequencyCandidates { get; set; }
+
+        public long FrequencyStrikes { get; set; }
+
         public long MediumBytesWritten { get; set; }
 
         public IReadOnlyList<long> FaultFiredAtBytes { get; set; } = [];

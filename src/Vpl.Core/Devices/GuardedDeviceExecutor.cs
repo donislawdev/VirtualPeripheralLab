@@ -92,6 +92,10 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     /// <inheritdoc />
     public long DelayedOperations => _inner.DelayedOperations;
 
+    public long FrequencyCandidates => _inner.FrequencyCandidates;
+
+    public long FrequencyStrikes => _inner.FrequencyStrikes;
+
     /// <inheritdoc />
     public long MediumBytesWritten => _inner.MediumBytesWritten;
 

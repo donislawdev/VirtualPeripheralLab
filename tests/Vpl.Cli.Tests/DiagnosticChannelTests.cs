@@ -30,18 +30,73 @@ public sealed class DiagnosticChannelTests
     /// </remarks>
     /// <remarks>
     /// ⚠️ THE ASSERTION WAS "3 of 3 steps were refused" UNTIL 2026-09-07 AND DECAYED WHEN
-    /// THE PRESET'S FIRST STEP BECAME CARRIABLE. The property has nothing to do with how
-    /// many steps are refused - it is that the NUMBERS ARRIVE AT ALL - so it is now
-    /// matched as digits. A sentence still carrying "{0} of {1}" fails this, which is the
-    /// regression it was written for, and the count may change with every slice without
-    /// touching it.
+    /// THE PRESET'S FIRST STEP BECAME CARRIABLE. It was then matched as digits against the
+    /// same preset, and DECAYED A SECOND TIME on 2026-09-12: the last blocker went, the
+    /// preset runs whole, and a sentence about refused steps is no longer printed for it
+    /// at all. Twice is a pattern rather than bad luck.
+    ///
+    /// 🔴 SO THE FIXTURE IS WRITTEN HERE AND ITS REFUSAL IS ONE NO SLICE CAN DELIVER.
+    /// The step names a fault that is not in the catalogue, and the catalogue is a closed
+    /// vocabulary (D20) - so no future version resolves it, and this cannot decay the way
+    /// the two versions before it did. OBS-58 is the lesson being applied: a test needing
+    /// an example of something incomplete has to WRITE one, because borrowing a hole from
+    /// a released file turns a defect into an expectation.
+    ///
+    /// ⚠️ THE TWO NUMBERS DIFFER ON PURPOSE - one refused step of two. A formatter filling
+    /// both placeholders from the same argument would pass "3 of 3" and fail this, which
+    /// is a second regression the earlier fixtures could not see.
     /// </remarks>
     [Fact]
     public void ASentenceWithPlaceholdersReachesThePersonWithItsNumbersInIt()
     {
-        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+        using var scenario = new TemporaryPartlyRefusedTimeline();
 
-        Assert.Matches(@"\d+ of \d+ timeline steps", result.StandardError);
+        CommandResult result = CommandRunner.Run("run", scenario.Path);
+
+        Assert.Contains("1 of 2 timeline steps", result.StandardError, StringComparison.Ordinal);
+    }
+
+    /// <summary>A scenario with one carriable step and one that can never be carried.</summary>
+    /// <remarks>
+    /// Written to the system temporary directory, never into the repository - the same
+    /// rule the neighbouring fixture follows, and for the reason OBS-58 records: a
+    /// deliberately incomplete file living beside the released scenarios is one somebody
+    /// eventually runs, copies or fixes.
+    /// </remarks>
+    private sealed class TemporaryPartlyRefusedTimeline : IDisposable
+    {
+        public TemporaryPartlyRefusedTimeline()
+        {
+            Path = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                $"vpl-partly-refused-{Guid.NewGuid():N}.yaml");
+
+            File.WriteAllText(
+                Path,
+                string.Join(
+                    Environment.NewLine,
+                    "scenarioSchema: 1",
+                    string.Empty,
+                    "meta:",
+                    "  name: partly-refused",
+                    "  description: one step this version carries and one it never will",
+                    "  seed: 1",
+                    string.Empty,
+                    "device:",
+                    "  sizeBytes: 16777216",
+                    "  sectorSize: 512",
+                    "  removable: true",
+                    string.Empty,
+                    "timeline:",
+                    "  - on: { start: true }",
+                    "    apply: write-error",
+                    "  - on: { bytesWritten: 4000000 }",
+                    "    apply: not-a-fault-in-the-catalogue"));
+        }
+
+        public string Path { get; }
+
+        public void Dispose() => File.Delete(Path);
     }
 
     /// <summary>

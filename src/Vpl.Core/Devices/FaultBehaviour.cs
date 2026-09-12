@@ -86,6 +86,41 @@ public static class FaultBehaviour
     /// </remarks>
     public static bool NeedsDeferredArming(FaultKind fault) => fault == FaultKind.WriteProtect;
 
+    /// <summary>Whether a scenario may ask this fault to strike only some operations.</summary>
+    /// <remarks>
+    /// 🔴 NAMED FOR WHAT IT GATES, NOT FOR A PROPERTY OF THE FAULT, and the first draft
+    /// got that wrong in a way worth keeping written down. It said "acts per operation"
+    /// and answered yes for silent-corruption - true of the fault and false of this
+    /// product, because that fault's mechanism is a RANGE handed to the disk once, not a
+    /// decision taken per command. A predicate that describes the world rather than the
+    /// code invites exactly one bug: somebody trusts it and finds no gate to put the
+    /// answer through.
+    ///
+    /// ⚠️ TWO FAULTS ARE OUT AND FOR TWO DIFFERENT REASONS, which is why this cannot be
+    /// a comparison written at the call site:
+    ///
+    ///   write-protect - out PERMANENTLY. It is a STATE the medium is in, set by a system
+    ///   call, and an application meets it before a command is ever sent. A medium that
+    ///   was read only for one operation in five would be a device whose attribute
+    ///   flickered: no fault in the catalogue, and nothing any disk does.
+    ///
+    ///   silent-corruption - out FOR NOW, with the condition for letting it in. Its
+    ///   effect is a range the disk applies to whatever is read from it, so thinning it
+    ///   out means carrying a per read decision down into the disk rather than answering
+    ///   here. The day that decision exists, this returns true for it.
+    ///
+    /// 🔴 REFUSED RATHER THAN IGNORED IN BOTH CASES. Accepting the modifier and doing
+    /// nothing with it would run a different experiment under the name the scenario gave
+    /// - the failure this whole type exists to keep out, and the one the timeline reader
+    /// spent four faults refusing every modifier to avoid.
+    ///
+    /// A fault this version cannot carry answers false, which refuses the modifier on it.
+    /// That is the safe direction: a fault nobody has measured is not one to let a
+    /// scenario quietly thin out.
+    /// </remarks>
+    public static bool AcceptsFrequency(FaultKind fault) =>
+        fault is FaultKind.WriteError or FaultKind.Latency;
+
     /// <summary>Whether this fault returns bytes other than the ones stored.</summary>
     /// <remarks>
     /// Its writes SUCCEED, which is the whole point of it and the reason it cannot

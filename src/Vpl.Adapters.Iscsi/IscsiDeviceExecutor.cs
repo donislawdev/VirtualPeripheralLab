@@ -423,6 +423,10 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// <inheritdoc />
     public long DelayedOperations => _target?.DelayedOperations ?? 0;
 
+    public long FrequencyCandidates => _target?.FrequencyCandidates ?? 0;
+
+    public long FrequencyStrikes => _target?.FrequencyStrikes ?? 0;
+
     /// <summary>The drive letter this device really got, or null when it has none.</summary>
     /// <remarks>
     /// Read from the partition after the assignment rather than remembered from the

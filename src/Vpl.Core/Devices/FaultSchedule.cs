@@ -5,11 +5,34 @@ namespace Vpl.Core.Devices;
 /// Carries no name and no trigger shape. By the time a step reaches here it has been
 /// reduced to numbers the executor can act on without knowing what a scenario is - which
 /// is the whole point of the schedule existing as a separate thing from the timeline.
+///
+/// 🔴 A DRAW KEY RATHER THAN A SEED, AND THAT IS WHY THE SEED STOPS HERE. The core mixes
+/// the scenario's seed with the step's number into one value; the executor mixes that
+/// with an operation index and compares. So the executor gets a number it can use and
+/// cannot interpret - it never learns that a seed exists, which is the same boundary
+/// ADR-48 draws for the thresholds beside it.
 /// </remarks>
 public readonly record struct FaultScheduleEntry(
     long ThresholdBytes,
     FaultKind Kind,
-    FaultParameters Parameters);
+    FaultParameters Parameters,
+    FaultFrequency Frequency,
+    ulong DrawKey)
+{
+    /// <summary>An entry whose fault strikes every operation it can.</summary>
+    /// <remarks>
+    /// ⚠️ NOT A CONVENIENCE THAT HIDES A DECISION, and it is worth saying which of those
+    /// two this is. Striking every operation is what a step without the modifier MEANS,
+    /// so the value left out here is the true default rather than an unset field. And the
+    /// draw key it leaves at zero is unreachable: the draw returns before touching it
+    /// whenever the frequency is Always, so there is no state in which a forgotten key
+    /// could quietly decide anything.
+    /// </remarks>
+    public FaultScheduleEntry(long thresholdBytes, FaultKind kind, FaultParameters parameters)
+        : this(thresholdBytes, kind, parameters, FaultFrequency.Always, 0UL)
+    {
+    }
+}
 
 /// <summary>
 /// The immutable list of fault switches a device is to perform, by byte count.

@@ -65,4 +65,45 @@ public static class FaultLimits
     /// </remarks>
     public static bool IsLatencyDelayAllowed(long delayMs) =>
         delayMs >= SmallestLatencyDelayMs && delayMs <= LargestMeasuredLatencyDelayMs;
+
+    /// <summary>The smallest N a scenario may write as `frequency: { oneIn: N }`.</summary>
+    /// <remarks>
+    /// 🔴 TWO, BECAUSE ONE ALREADY HAS A SPELLING. A fault striking every operation is
+    /// what a step without the modifier means, so `oneIn: 1` would be a second way of
+    /// writing something the format can already say - the same objection FaultTrigger
+    /// raises against `start: true` beside `bytesWritten: 0`, and the reason the glossary
+    /// entry for this modifier names it.
+    ///
+    /// Zero and negatives are refused by the same comparison, and there the objection is
+    /// arithmetic rather than editorial: a remainder needs a positive divisor, and "one
+    /// operation in zero" describes nothing.
+    /// </remarks>
+    public const int SmallestFrequencyOneIn = 2;
+
+    /// <summary>The largest N a scenario may write as `frequency: { oneIn: N }`.</summary>
+    /// <remarks>
+    /// ⚠️ DERIVED, NOT MEASURED, AND THE DIFFERENCE MATTERS THE WAY THIS TYPE'S HEADER
+    /// SAYS. It is the width of the field the value lands in, so a number above it cannot
+    /// be carried by any version of this code rather than being merely untried. Refusing
+    /// it while reading is therefore sound, exactly as it is for a device larger than the
+    /// runtime can allocate.
+    ///
+    /// 🔴 NO SMALLER CEILING IS INVENTED, and the temptation is worth answering. A very
+    /// large N asks for a fault that will probably never fire, which sounds like
+    /// something to refuse - but how many operations a run performs depends on the
+    /// application under test, so no number here could tell a pointless scenario from a
+    /// deliberately rare one. The run says how many candidate operations there were and
+    /// how many were struck, and a reader can see "nothing fired" for themselves. Refusing
+    /// on a guess would turn a legitimate experiment away.
+    /// </remarks>
+    public const int LargestFrequencyOneIn = int.MaxValue;
+
+    /// <summary>Whether a scenario may ask a fault to strike one operation in this many.</summary>
+    /// <remarks>
+    /// Takes a wider type than the value is stored in, for the reason its neighbour above
+    /// gives: a number too large for the field is one a reader has to be able to judge,
+    /// and judging it here lets the refusal complain about its size.
+    /// </remarks>
+    public static bool IsFrequencyOneInAllowed(long oneIn) =>
+        oneIn >= SmallestFrequencyOneIn && oneIn <= LargestFrequencyOneIn;
 }

@@ -224,6 +224,28 @@ public interface IDeviceExecutor
     /// </remarks>
     long DelayedOperations { get; }
 
+    /// <summary>How many operations a frequency modifier judged during this run.</summary>
+    /// <remarks>
+    /// 🔴 A PAIR, AND NEITHER HALF IS READABLE ALONE. A run under `frequency: { oneIn: 5 }`
+    /// has to be able to say "the fault struck twelve of the sixty one writes it judged".
+    /// The strike count on its own says a fault fired; only the two together say it fired
+    /// AS OFTEN AS IT WAS ASKED TO, which is the entire claim a frequency makes.
+    ///
+    /// ⚠️ BOTH ARE ZERO WHEN NO STEP ASKED FOR A FREQUENCY, and that is an answer rather
+    /// than a gap: nothing judged anything, because there was nothing to judge with. They
+    /// are named after the modifier for that reason - a field called "candidates" sitting
+    /// at zero beside twelve refusals would read as a contradiction instead of an absence.
+    ///
+    /// NOT DERIVED FROM THE REFUSAL COUNT, which would be the obvious shortcut and is
+    /// wrong for the same reason the four counters above are separate: a frequency can
+    /// thin out a fault that refuses nothing at all. Under latency the strikes are
+    /// operations HELD BACK, and a reader of refusals would see none of them.
+    /// </remarks>
+    long FrequencyCandidates { get; }
+
+    /// <summary>How many of those a frequency modifier let the fault strike.</summary>
+    long FrequencyStrikes { get; }
+
     /// <summary>Tears down a device this run created.</summary>
     /// <remarks>
     /// GUARDED, and the reason is not symmetry with writing. Releasing a target we did

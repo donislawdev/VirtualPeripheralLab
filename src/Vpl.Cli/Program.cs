@@ -215,7 +215,8 @@ internal static class Program
                 return (int)read.RefusalExitCode;
             }
 
-            (hold, launch) = HoldADeviceAndRun(plan.Profile!, read.Properties!, timeline);
+            (hold, launch) = HoldADeviceAndRun(
+                plan.Profile!, read.Properties!, timeline, scenario.Meta?.Seed ?? 0);
 
             if (launch.Stop is { } stop)
             {
@@ -620,6 +621,21 @@ internal static class Program
         /// </remarks>
         long DelayedOperations,
 
+        /// <summary>How many operations a frequency modifier judged, and how many it struck.</summary>
+        /// <remarks>
+        /// 🔴 A PAIR, BECAUSE A STRIKE COUNT ALONE CANNOT BE READ. `frequency: { oneIn: 5 }`
+        /// claims a rate, and a rate needs a denominator: twelve refusals says a fault
+        /// fired, twelve of sixty one says it fired as often as it was asked to. A run
+        /// whose strikes are nowhere near a fifth of its candidates ran something other
+        /// than what its file describes, and nothing else in this record would show it.
+        ///
+        /// ⚠️ ZERO AND ZERO WHEN NO STEP CARRIED A MODIFIER - an answer, not a gap. They
+        /// are named after the modifier so that zero beside twelve refusals reads as
+        /// "nothing was thinned out" instead of as a counter that failed.
+        /// </remarks>
+        long FrequencyCandidates,
+        long FrequencyStrikes,
+
         /// <summary>How many bytes the medium accepted over the whole run.</summary>
         /// <remarks>
         /// 🔴 THE NUMBER THAT EXPLAINS A STEP THAT DID NOT FIRE, which is why it is here
@@ -677,7 +693,7 @@ internal static class Program
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, [], null,
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, [], null,
                 false, FaultProof.NothingAsked());
     }
 
@@ -706,8 +722,17 @@ internal static class Program
     /// clean up after a person has said no.
     /// </remarks>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    /// <param name="seed">
+    /// The scenario's seed, passed as a number rather than as the meta section it came
+    /// from. This method makes no other use of meta, and handing it the whole section
+    /// would let a later edit reach for the name or the description from a place whose
+    /// job is holding a device.
+    /// </param>
     private static (DeviceHold Hold, LaunchStep Launch) HoldADeviceAndRun(
-        LaunchProfile profile, DeviceProperties device, IReadOnlyList<TimelineStep> timeline)
+        LaunchProfile profile,
+        DeviceProperties device,
+        IReadOnlyList<TimelineStep> timeline,
+        long seed)
     {
         // Refused before anything is started, and it names every missing property at
         // once rather than one per run.
@@ -759,7 +784,12 @@ internal static class Program
         // beside it in the SAME ORDER so the report can name which step fired, since a
         // schedule deliberately carries no names (ADR-48).
         List<TimelineStep> carriableSteps = [.. timeline.Where(step => step.IsCarriable)];
-        FaultSchedule schedule = Timeline.ScheduleFor(timeline);
+        // 🔴 THE SEED GOES IN HERE AND NOWHERE ELSE. Every draw a run makes is a function
+        // of it, and this is the one line that turns a scenario's seed into the numbers
+        // the device is handed - so nothing below this point can make a random decision
+        // that a rerun would not repeat. Meta is mandatory (ADR-52), so the seed is
+        // always there to give.
+        FaultSchedule schedule = Timeline.ScheduleFor(timeline, seed);
 
         bool accepted = false;
 
@@ -798,6 +828,14 @@ internal static class Program
         long altered = guarded.AlteredBytes;
         long delayed = guarded.DelayedOperations;
         long bytesWritten = guarded.MediumBytesWritten;
+
+        // Read here with the rest, and for the reason the comment above gives rather than
+        // for tidiness: these two are the pair a frequency modifier leaves behind, and
+        // after the release they would answer zero - which reads as a modifier that never
+        // judged anything rather than as a device that is gone. OBS-62 was exactly this
+        // mistake, made in a call argument three lines from the rule forbidding it.
+        long frequencyCandidates = guarded.FrequencyCandidates;
+        long frequencyStrikes = guarded.FrequencyStrikes;
 
         // 🔴 WHICH SWITCHES ACTUALLY HAPPENED, READ HERE WITH THE REST. A schedule being
         // accepted says the device was told what to do; this says what it did. The two are
@@ -878,6 +916,8 @@ internal static class Program
             altered,
             mediumProtected,
             delayed,
+            frequencyCandidates,
+            frequencyStrikes,
             bytesWritten,
             ScheduledSwitches: schedule.Entries.Count,
             FiredSwitches: fired,
@@ -1330,6 +1370,31 @@ internal static class Program
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
+        // 🔴 THE SAME SHAPE AS THE TURN AWAY ABOVE, AND FOR A REASON OF THE SAME KIND.
+        // This command proves a fault with a HANDFUL of its own writes - four kilobytes
+        // for a delay, one refused operation for a refusal. A fault asked to strike one
+        // operation in five may legitimately spare every one of them, and the report
+        // would then say the fault was asked for and not proven: a sentence that sends
+        // the reader to look for a broken mechanism instead of at their own file.
+        //
+        // ⚠️ IT IS NOT FLAKINESS, WHICH IS WHY REFUSING IS RIGHT RATHER THAN RETRYING.
+        // The draw is a function of the seed and the operation index, so the same
+        // scenario misses in exactly the same way every time. A run that always reports a
+        // working fault as unproven is worse than one that sometimes does, because
+        // nobody ever sees it work.
+        //
+        // The condition for this refusal to go: a proof that performs enough operations
+        // for a strike to be certain, or one that reads the candidate and struck counts
+        // the device already keeps. `vpl run` with a real application needs neither,
+        // because the application supplies the operations.
+        if (!carriable.Frequency.IsAlways)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.FaultStrikesTooRarelyForThisCommand,
+                carriable.FaultName ?? "-"));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
         // Nothing to write into means nothing to prove with. A formatted device has no
         // cleared range - the volume covers it and Windows refuses raw writes there -
         // so the honest answer is that this device cannot carry the proof, not that the
@@ -1753,6 +1818,18 @@ internal static class Program
         // held back: zero beside a fault named latency says the arming did not take, and
         // it is the only counter that moves for this fault.
         Console.Out.WriteLine($"  \"faultDelayedOperations\": {delayedOperations},");
+
+        // 🔴 NO faultFrequencyCandidates HERE, AND THE ABSENCE IS THE DECISION RATHER
+        // THAN AN OVERSIGHT - which has to be written down, because this project already
+        // paid for a field that lived on one report and not the other. The run report
+        // carries that pair; this command does not, because it REFUSES a step carrying a
+        // frequency before arming anything. The counters could therefore only ever print
+        // zero here, and a field that can only print zero is OBS-62 in a new place: a
+        // number that looks like a measurement and is a structural constant.
+        //
+        // ⚠️ WHAT WOULD PUT THEM HERE: this command learning to prove a thinned out fault,
+        // which needs it to perform enough operations for a strike to be certain. The
+        // refusal above names the same condition from the other end.
 
         // 🔴 THE ONLY NUMBER THAT EXPLAINS A STEP WHICH DID NOT FIRE. "The threshold was
         // not reached" says nothing without how far the writing actually got - and on exFAT
@@ -2203,6 +2280,19 @@ internal static class Program
         // an elapsed figure here would differ between two machines running the same
         // scenario, and D24 promises they do not.
         Console.Out.WriteLine($"  \"faultDelayedOperations\": {hold.DelayedOperations},");
+
+        // 🔴 THE EVIDENCE A FREQUENCY MODIFIER LEAVES, AND IT IS A PAIR BECAUSE NEITHER
+        // HALF CAN BE READ ALONE. "Twelve refused" says a fault fired; "twelve of the
+        // sixty one writes it judged" says it fired as often as the scenario asked, which
+        // is the entire claim `oneIn` makes. A run whose strikes are far off a fifth of
+        // its candidates did something other than what its file says.
+        //
+        // ⚠️ BOTH ARE ZERO WHEN NO STEP CARRIED A MODIFIER, and that is an answer rather
+        // than a gap: nothing judged anything. They are named after the modifier for
+        // exactly that reason - a field called "candidate operations" sitting at zero
+        // beside twelve refusals would read as a contradiction instead of an absence.
+        Console.Out.WriteLine($"  \"faultFrequencyCandidates\": {hold.FrequencyCandidates},");
+        Console.Out.WriteLine($"  \"faultFrequencyStrikes\": {hold.FrequencyStrikes},");
 
         // 🔴 THREE FIELDS A SCHEDULED TIMELINE NEEDS, AND NONE OF THEM WORKS ALONE. The
         // byte count says how far the application got; the pair of switch counts says how
