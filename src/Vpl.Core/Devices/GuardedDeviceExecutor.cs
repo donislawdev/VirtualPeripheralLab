@@ -77,6 +77,21 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         return _inner.Read(target, offset, length);
     }
 
+    public FlushOutcome Flush(DeviceId target)
+    {
+        TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
+
+        if (!decision.IsAllowed)
+        {
+            // Guarded for the reason Read is. A flush of a disk this run did not create
+            // makes somebody else's device do work it was never asked for, and the test
+            // that protects this branch asserts the inner executor never saw the call.
+            return FlushOutcome.RefusedByGuard(decision);
+        }
+
+        return _inner.Flush(target);
+    }
+
     /// <summary>Reported straight through - a count is not an action to refuse.</summary>
     public long RefusedOperations => _inner.RefusedOperations;
 
@@ -95,6 +110,15 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     public long FrequencyCandidates => _inner.FrequencyCandidates;
 
     public long FrequencyStrikes => _inner.FrequencyStrikes;
+
+    /// <inheritdoc />
+    public long UnflushedBytes => _inner.UnflushedBytes;
+
+    /// <inheritdoc />
+    public long FlushedBytes => _inner.FlushedBytes;
+
+    /// <inheritdoc />
+    public long FlushRequests => _inner.FlushRequests;
 
     /// <inheritdoc />
     public long MediumBytesWritten => _inner.MediumBytesWritten;

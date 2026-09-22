@@ -109,6 +109,12 @@ public static class FaultBehaviour
     ///   out means carrying a per read decision down into the disk rather than answering
     ///   here. The day that decision exists, this returns true for it.
     ///
+    ///   unflushed-write-cache - out PERMANENTLY, for the same reason as write-protect.
+    ///   Its effect is a STATE of the medium's cache, and a cache that kept one write in
+    ///   five and committed the rest would be a device the catalogue does not describe.
+    ///   The proof would suffer as well: "unflushed bytes" is only readable when every
+    ///   acknowledged write went the same way.
+    ///
     /// 🔴 REFUSED RATHER THAN IGNORED IN BOTH CASES. Accepting the modifier and doing
     /// nothing with it would run a different experiment under the name the scenario gave
     /// - the failure this whole type exists to keep out, and the one the timeline reader
@@ -155,6 +161,39 @@ public static class FaultBehaviour
     public static bool DelaysOperations(FaultKind fault) => fault == FaultKind.Latency;
 
     /// <summary>
+    /// Whether this fault acknowledges writes without committing them to the medium.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE FIFTH QUESTION, AND THE FIRST WHERE THE DEVICE HONOURS A REQUEST. A write
+    /// under this fault is accepted, answered with success and kept in the device's own
+    /// volatile write cache; a flush request commits that cache to the medium; the end
+    /// of the fault's period discards whatever was never flushed. Nothing is refused,
+    /// nothing is altered, nothing is delayed - the three counters those faults are
+    /// proven by all stay at zero however much data this one loses.
+    ///
+    /// ⚠️ HONOURING THE FLUSH IS THE FAULT, NOT A COURTESY. The probe of 2026-08-17
+    /// swallowed SYNCHRONIZE CACHE and proved that a target can lie about durability -
+    /// a device doing that would lose data from an application that did everything
+    /// right, and the catalogue's fault exists to expose the application that did NOT
+    /// force a flush. A fault that cannot tell those two apart is silent-write-loss
+    /// wearing this name, which is the failure this type exists to keep out.
+    ///
+    /// 🔴 THE REQUEST ONLY ARRIVES IF THE DEVICE CLAIMS A CACHE. Measured 2026-09-22:
+    /// with the caching page's WCE bit clear Windows sent no SYNCHRONIZE CACHE in 2412
+    /// commands, Flush(true) included; with it set, exactly one per Flush. That bit is a
+    /// property of the device from the moment it attaches - DeviceProperties, derived
+    /// from the timeline - because Windows reads it at login and never again. This
+    /// predicate says what the fault does once armed; that property says what the
+    /// device has to have said about itself beforehand for the fault to be reachable.
+    ///
+    /// Reads are served from the MEDIUM while this is active, not from the cache. A
+    /// deliberate inaccuracy against a real write back cache, taken so that the
+    /// verifying read can see the loss at all (ADR-2 puts the application's own reads
+    /// behind the system cache anyway). ADR-56 carries the price.
+    /// </remarks>
+    public static bool WithholdsDurability(FaultKind fault) => fault == FaultKind.UnflushedWriteCache;
+
+    /// <summary>
     /// Whether an armed fault actually took effect on the traffic a device served.
     /// </summary>
     /// <remarks>
@@ -181,12 +220,18 @@ public static class FaultBehaviour
     /// Whether the system confirmed, when asked back, that the medium is read only.
     /// </param>
     /// <param name="delayedOperations">Operations it held back before serving them.</param>
+    /// <param name="unflushedBytes">
+    /// Bytes it acknowledged that the medium does not hold - cached now, or discarded.
+    /// </param>
+    /// <param name="flushedBytes">Bytes it committed to the medium on flush requests.</param>
     public static bool TookEffect(
         FaultKind fault,
         long refusedOperations,
         long alteredBytes,
         bool mediumReportedProtected,
-        long delayedOperations) => fault switch
+        long delayedOperations,
+        long unflushedBytes,
+        long flushedBytes) => fault switch
         {
             FaultKind.WriteError => refusedOperations > 0,
             FaultKind.SilentCorruption => alteredBytes > 0,
@@ -233,6 +278,23 @@ public static class FaultBehaviour
             // the tool performs no writes of its own - a fault that can never report
             // taking effect is worse than one that reports a state.
             FaultKind.WriteProtect => mediumReportedProtected,
+
+            // 🔴 EITHER HALF, AND THE SUM IS THE POINT. The device took effect the moment
+            // it acknowledged a byte it had not committed - whether that byte was later
+            // flushed onto the medium or lost with the cache. An application that wrote
+            // and flushed everything leaves unflushedBytes at zero and flushedBytes above
+            // it, and that is the fault WORKING and the application surviving it: the
+            // same split write-protect made between "the medium was protected" and "the
+            // application ran into it". Asking only about lost bytes here would report
+            // the careful application's run as a fault that never fired, and send its
+            // author looking for a broken mechanism.
+            //
+            // ⚠️ ZERO AND ZERO means nothing was ever written to the device while the
+            // fault was armed. deviceServedOperations, reported beside this, is what
+            // tells "the application never came near" apart from "the arming did not
+            // take" - measured 2026-09-22, a four second hold with no application wrote
+            // nothing on its own.
+            FaultKind.UnflushedWriteCache => unflushedBytes + flushedBytes > 0,
 
             // A fault this version cannot carry answers false rather than throwing, and
             // so does one added to the enum without a branch here. False means nothing

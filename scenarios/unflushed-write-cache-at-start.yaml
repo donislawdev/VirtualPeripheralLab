@@ -1,0 +1,70 @@
+# A medium that acknowledges every write, keeps it in a volatile cache, commits it on a
+# flush request and loses whatever was never flushed when it goes away.
+#
+# This scenario exists to PROVE THE MECHANISM rather than to test an application. It
+# asks for one fault, with the one trigger this version understands, and nothing else -
+# so a run that fails says something about the tool instead of about a feature that has
+# not arrived yet.
+#
+# WHY ITS PROOF HAS TWO HALVES WHERE EVERY OTHER SCENARIO HERE HAS ONE. The fault is
+# not "the device loses data" - a device that did that whatever the application asked
+# would be a lie the catalogue does not describe. It is "the device loses what nobody
+# asked it to keep". So the tool writes, reads the medium around the system cache and
+# requires the bytes NOT to be there; then sends a flush request, reads again and
+# requires them to be there now. A device passing only the first half is reported as
+# exactly that, with its own sentence, and earns no proof.
+#
+# WHY THE DEVICE ADVERTISES A WRITE CACHE, and why you will see that in the plan. Windows
+# sends a flush request only to a device that says it has something to flush. Measured
+# 2026-09-22: with the cache not advertised, an application's Flush(true) reached the
+# device as NOTHING - zero SYNCHRONIZE CACHE commands in 2412 - and with it advertised,
+# exactly one per Flush and none otherwise. The plan therefore derives advertisesWriteCache
+# from this timeline, and the device says the truth about itself from the moment it
+# attaches: it has a volatile write cache.
+#
+# Four things here are deliberate and would be wrong to "tidy up":
+#
+#   NO fileSystem. A formatted device is a mounted volume, and Windows refuses a raw
+#   write into the space a volume covers - measured. The proving write would then fail
+#   for a reason that has nothing to do with the injected fault, and this fault refuses
+#   nothing, so a failed write here is not a proof of anything.
+#
+#   NO 'with' block. The catalogue gives this fault holdBytes and holdMs, and this
+#   version reads neither: they describe a cache with a capacity or a clock that evicts
+#   the oldest data to the medium, which changes WHICH bytes are lost, and no verdict
+#   rule asks that question yet. A step carrying them is refused, by design, rather than
+#   run as a different experiment under this name.
+#
+#   start: true. Every other trigger needs something watching the device - bytes
+#   written, a file closed, a process exiting - and none of that exists.
+#
+#   removable: true. Kept in step with the neighbouring scenarios so that the five
+#   differ in exactly one thing, which is the fault. It is also the honest shape of the
+#   device this fault imitates: a stick that was pulled with its cache still full.
+#
+# WHAT THIS SCENARIO CANNOT SHOW, said rather than left to be discovered. It withholds
+# the tool's OWN proving write and then flushes it, so it proves the medium behaves as
+# described and says nothing about what a real application does - whether it finishes
+# without ever asking for a flush, which is what this fault exists to expose. Seeing that
+# needs an application under test and a run rather than a creation: a 1 MiB file written
+# and closed without a flush was gone after the medium came back, and one flushed before
+# close survived intact while the file system's own post flush metadata did not
+# (measured 2026-09-22, catalogue section 3j).
+
+scenarioSchema: 1
+
+meta:
+  name: unflushed-write-cache-at-start
+  description: proves the medium withholds an acknowledged write until asked to keep it
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20260922
+
+device:
+  sizeBytes: 16777216
+  sectorSize: 512
+  removable: true
+
+timeline:
+  - on: { start: true }
+    apply: unflushed-write-cache

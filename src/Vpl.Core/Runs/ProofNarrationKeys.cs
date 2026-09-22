@@ -43,6 +43,25 @@ public static class ProofNarrationKeys
     /// <summary>Armed, and the device served everything without waiting.</summary>
     public const string ArmedButNothingWasDelayed = "device.faultArmedButNothingWasDelayed";
 
+    /// <summary>Armed, the device withheld bytes from the medium and committed them on request.</summary>
+    public const string ProvenByLoss = "device.faultProvenByLoss";
+
+    /// <summary>Armed, and every acknowledged write reached the medium anyway.</summary>
+    public const string ArmedButNothingWithheld = "device.faultArmedButNothingWithheld";
+
+    /// <summary>
+    /// Armed, the device withheld bytes, and a flush request did not bring them to the medium.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A THIRD SENTENCE FOR ONE SHAPE, WHERE EVERY OTHER SHAPE HAS TWO, and the reason
+    /// is that this proof has two halves that fail differently. "Nothing withheld" sends
+    /// a reader to the arming; "withheld and never committed" describes a device that
+    /// swallows data whatever the application does - the probe of 2026-08-17, not the
+    /// catalogue's fault - and sends them to the flush path. Borrowing the first sentence
+    /// for the second failure is the exact mistake this type was created to stop.
+    /// </remarks>
+    public const string ArmedButFlushDidNotCommit = "device.faultArmedButFlushDidNotCommit";
+
     /// <summary>The sentence this proof earns, or null when it earns none.</summary>
     /// <remarks>
     /// 🔴 NULL FOR A PROOF THAT WAS NEVER ARMED, and it is a real answer rather than a
@@ -68,6 +87,16 @@ public static class ProofNarrationKeys
             (ProofEvidence.Content, false) => ArmedButContentUnchanged,
             (ProofEvidence.Delay, true) => ProvenByDelay,
             (ProofEvidence.Delay, false) => ArmedButNothingWasDelayed,
+            (ProofEvidence.Loss, true) => ProvenByLoss,
+
+            // 🔴 NOT A TWO WAY SPLIT DRESSED AS ONE. An unproven loss proof is unproven
+            // for one of two reasons, and the record can tell them apart: bytes still
+            // unflushed after a flush request means the device withheld them and never
+            // gave them back, none means it withheld nothing to begin with. Asking only
+            // "provoked" here would answer the second failure with the first sentence -
+            // the shape of mistake OBS-52 was, one shape later.
+            (ProofEvidence.Loss, false) when proof.UnflushedBytes > 0 => ArmedButFlushDidNotCommit,
+            (ProofEvidence.Loss, false) => ArmedButNothingWithheld,
 
             // Refusal is the default arm, so a fault added to the enum without a shape
             // of its own gets the sentence that names an error code. That fails toward

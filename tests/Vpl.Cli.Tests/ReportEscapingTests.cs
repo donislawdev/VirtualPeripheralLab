@@ -42,7 +42,10 @@ public sealed class ReportEscapingTests
     /// ⚠️ Adding a field to the plan reddens this on purpose - the report is a public
     /// contract and a change to it is meant to be noticed.
     /// </remarks>
-    private const int FieldsInADevicePlan = 16;
+    // 17 since 2026-09-22: advertisesWriteCache joined the plan (ADR-56). A legitimate
+    // field moves this number by one, in this line, in the same edit - the defect this
+    // guards against moves it by two through the label and touches nothing here.
+    private const int FieldsInADevicePlan = 17;
 
     [Fact]
     public void AHostileVolumeLabelDoesNotAddFieldsToTheReport()

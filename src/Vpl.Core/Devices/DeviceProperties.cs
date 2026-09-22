@@ -100,6 +100,32 @@ public sealed record DeviceProperties
     /// rather than show it.
     public bool? WriteCachingDisabled => Removable;
 
+    /// <summary>
+    /// Whether the device tells the system it has a write cache - the WCE bit of the
+    /// caching mode page.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 DERIVED FROM THE TIMELINE, NOT FROM THE DEVICE BLOCK, and set from the moment
+    /// the device attaches. Windows reads the caching page once, at login, and never
+    /// again - so a bit switched on when the fault is armed is a bit nobody read.
+    /// True exactly when some carriable timeline step asks for unflushed-write-cache:
+    /// that fault is proven by a flush request that commits a withheld write, and
+    /// measured 2026-09-22 the request never comes to a device that claims no cache -
+    /// zero SYNCHRONIZE CACHE in 2412 commands, Flush(true) included. With the bit set
+    /// Windows sends one per Flush and never tries to switch the cache off.
+    ///
+    /// ⚠️ NOT THE SAME THING AS WriteCachingDisabled ABOVE, though the two sit a line
+    /// apart. That one describes the policy Windows applies to removable media; this
+    /// one describes what the device says about itself, and the measurement says the
+    /// policy changed nothing observable at the device (no MODE SELECT, flushes sent)
+    /// while this bit changed everything. The sentence beside the older property is
+    /// therefore a prediction the measurement did not bear out - OBS-66.
+    ///
+    /// False for every scenario that does not ask for that fault, so the four faults
+    /// measured before this bit existed keep the traffic they were measured under.
+    /// </remarks>
+    public bool AdvertisesWriteCache { get; init; }
+
     /// <summary>How the device is divided, before anything is formatted on it.</summary>
     /// <remarks>
     /// DERIVED, never read from the scenario, and that is ADR-25 rather than an

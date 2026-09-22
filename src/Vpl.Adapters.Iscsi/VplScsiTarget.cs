@@ -77,9 +77,18 @@ internal sealed class VplScsiTarget : SCSITarget
         Vendor = properties.Vendor;
         Product = properties.Product;
         Revision = properties.Revision;
+        AdvertisesWriteCache = properties.AdvertisesWriteCache;
     }
 
     private bool Removable { get; }
+
+    /// <summary>Whether MODE SENSE answers carry the write cache enable bit.</summary>
+    /// <remarks>
+    /// From the plan, like removability, and for the same reason: Windows reads it once
+    /// at login. The record on DeviceProperties carries the measurement that made it a
+    /// property of the device rather than of the fault.
+    /// </remarks>
+    private bool AdvertisesWriteCache { get; }
 
     private string Vendor { get; }
 
@@ -196,6 +205,14 @@ internal sealed class VplScsiTarget : SCSITarget
     private long _refusedOperations;
 
     private long _delayedOperations;
+
+    /// <summary>Flush requests served while a fault was withholding durability.</summary>
+    /// <remarks>
+    /// On the target rather than on the disk, because a flush request is a SCSI event
+    /// and the disk knows nothing about commands. The bytes it committed are counted
+    /// where the copying happens.
+    /// </remarks>
+    private long _flushRequests;
 
     /// <summary>How many bytes this device has accepted and written.</summary>
     /// <remarks>
@@ -355,6 +372,25 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     public long DelayedOperations => Volatile.Read(ref _delayedOperations);
 
+    /// <summary>Bytes acknowledged that the medium does not hold - cached now or dropped.</summary>
+    public long UnflushedBytes => _disk.UnflushedBytes;
+
+    /// <summary>Bytes the cache committed to the medium on request.</summary>
+    public long FlushedBytes => _disk.FlushedBytes;
+
+    /// <summary>Flush requests served while a fault was withholding durability.</summary>
+    public long FlushRequests => Volatile.Read(ref _flushRequests);
+
+    /// <summary>
+    /// Allocates the write back cache ahead of a schedule that will need it.
+    /// </summary>
+    /// <remarks>
+    /// Asked by the executor before the schedule is loaded, for the reason CanCarry is
+    /// asked then: a fault with nowhere to put its bytes has to be reported to a person
+    /// before the device is handed to anybody, not discovered at a threshold.
+    /// </remarks>
+    public bool TryPrepareWriteBackCache() => _disk.TryPrepareWriteBackCache();
+
     /// <summary>Makes this device start behaving as the given fault describes.</summary>
     /// <returns><c>false</c> when this device cannot carry the fault at all.</returns>
     /// <remarks>
@@ -393,6 +429,33 @@ internal sealed class VplScsiTarget : SCSITarget
         // content. Unreachable today, because a run injects once; the contract is what
         // has to be true, not the current call pattern.
         _disk.SetCorruption(altersContent ? _corruptionRange : null);
+
+        // 🔴 THE END OF A WITHHOLDING PERIOD IS THE MEDIUM GOING AWAY, and it happens on
+        // every switch out of that fault - to another fault, to None at teardown, or to
+        // the same fault again, because two steps are two periods. Whatever the cache
+        // still held is lost; nothing of it reaches the medium.
+        //
+        // ⚠️ THE FLAG GOES DOWN BEFORE THE CACHE IS DROPPED. A write arriving between the
+        // two lines then lands on the medium, which is what a write to a medium with no
+        // fault should do. The other order would put it in a cache about to be
+        // forgotten - a byte lost under a fault the report says had already ended.
+        //
+        // Switching INTO the fault comes after, with the cache already allocated: the
+        // executor prepared it when the schedule was accepted, and SetWithholding
+        // refuses to run without one rather than letting the first write fault on a
+        // library thread.
+        bool withholds = FaultBehaviour.WithholdsDurability(fault);
+
+        if (FaultBehaviour.WithholdsDurability(_activeFault))
+        {
+            _disk.SetWithholding(false);
+            _disk.DropWriteBackCache();
+        }
+
+        if (withholds)
+        {
+            _disk.SetWithholding(true);
+        }
 
         // 🔴 ORDER IS LOAD BEARING IN BOTH DIRECTIONS, and it is the whole reason these
         // two fields need no lock. Arming: the delay lands BEFORE the kind, so a reader
@@ -852,17 +915,69 @@ internal sealed class VplScsiTarget : SCSITarget
         // because the command exists and an initiator may use it, not because it was
         // observed - measured, only 0x1A arrived. Its header is longer, so the flag sits
         // one byte further along.
-        if (FaultBehaviour.ReportsMediumProtected(_activeFault)
-            && ScsiAnswers.IsModeSense(operation))
+        //
+        // 🔴 TWO REASONS TO EDIT A MODE SENSE ANSWER SINCE 2026-09-22, and they are
+        // asked together so the library composes the answer once. The write cache bit
+        // is a property of the DEVICE, set at login and never re-read, so it is patched
+        // whenever the plan says so and not only while a fault is armed - a bit that
+        // appeared at arming would be a bit nobody read (DeviceProperties says why).
+        bool reportsProtected = FaultBehaviour.ReportsMediumProtected(_activeFault);
+
+        if ((reportsProtected || AdvertisesWriteCache) && ScsiAnswers.IsModeSense(operation))
         {
             SCSIStatusCodeName answered = _inner.ExecuteCommand(commandBytes, lun, data, out response);
 
             if (answered == SCSIStatusCodeName.Good)
             {
-                ScsiAnswers.MarkWriteProtected(response, operation);
+                if (reportsProtected)
+                {
+                    ScsiAnswers.MarkWriteProtected(response, operation);
+                }
+
+                if (AdvertisesWriteCache)
+                {
+                    ScsiAnswers.MarkWriteCacheEnabled(response, operation);
+                }
             }
 
             return answered;
+        }
+
+        // 🔴 THE MEDIUM HONOURING A REQUEST, which no other branch on this path does. A
+        // flush request while writes are being withheld commits the cache to the medium
+        // and is counted as the application's - measured 2026-09-22, Windows sends one
+        // exactly when an application asks for a flush and never on its own during a
+        // run. The library would answer Good without doing anything, which is the
+        // "swallow" of the 2026-08-17 probe and precisely not this fault.
+        //
+        // A write carrying the force unit access bit is the per write form of the same
+        // request. It is served through the cache and the cache is then committed, so
+        // the bytes the initiator asked to be durable are durable when the answer goes
+        // back - never observed on this device, honoured anyway, because a device that
+        // cached such a write would be lying about the one thing the bit guarantees.
+        // The commit takes the rest of the cache with it, as a real device may.
+        if (FaultBehaviour.WithholdsDurability(_activeFault))
+        {
+            if (ScsiAnswers.IsSynchronizeCache(operation))
+            {
+                Interlocked.Increment(ref _flushRequests);
+                _disk.CommitWriteBackCache();
+                response = [];
+                return SCSIStatusCodeName.Good;
+            }
+
+            if (ScsiAnswers.IsForcedUnitAccess(commandBytes))
+            {
+                SCSIStatusCodeName written = _inner.ExecuteCommand(commandBytes, lun, data, out response);
+
+                if (written == SCSIStatusCodeName.Good)
+                {
+                    _disk.CommitWriteBackCache();
+                }
+
+                CountAcceptedWrite(operation, written, data);
+                return written;
+            }
         }
 
         // Each branch below states the length IT needs rather than one check up front
@@ -937,22 +1052,36 @@ internal sealed class VplScsiTarget : SCSITarget
             return SCSIStatusCodeName.CheckCondition;
         }
 
-        // 🔴 COUNTED AFTER THE MEDIUM TOOK THE BYTES, AND ONLY THEN - ADR-47. A write that
-        // came back anything but Good did not write, so counting it would let a threshold
-        // be reached by operations the device refused. The refusing branches above return
-        // long before this line, so they are already excluded; this guards the ones the
-        // library itself turns away.
-        //
-        // The cost on a device with no schedule is one comparison of the running total
-        // against a field holding MaxValue, which is what keeps this affordable on a path
-        // that runs tens of thousands of times per copied file (architecture 15b).
+        CountAcceptedWrite(operation, served, data);
+        return served;
+    }
+
+    /// <summary>Moves the byte counter for a write the device accepted, and the schedule with it.</summary>
+    /// <remarks>
+    /// 🔴 COUNTED AFTER THE MEDIUM TOOK THE BYTES, AND ONLY THEN - ADR-47. A write that
+    /// came back anything but Good did not write, so counting it would let a threshold
+    /// be reached by operations the device refused. The refusing branches return long
+    /// before this is reached, so they are already excluded; this guards the ones the
+    /// library itself turns away.
+    ///
+    /// ⚠️ ACCEPTED MEANS ACKNOWLEDGED, NOT DURABLE. A write taken into the write back
+    /// cache came back Good and moves this counter like any other - the trigger a
+    /// scenario keys to bytesWritten is about what the device took, and a device
+    /// withholding durability took it. ADR-56 writes that reading down.
+    ///
+    /// One method for the two places a write can be served from, so that the rule
+    /// cannot drift between them. The cost on a device with no schedule is one
+    /// comparison of the running total against a field holding MaxValue, which is what
+    /// keeps this affordable on a path that runs tens of thousands of times per copied
+    /// file (architecture 15b).
+    /// </remarks>
+    private void CountAcceptedWrite(byte operation, SCSIStatusCodeName served, byte[]? data)
+    {
         if (served == SCSIStatusCodeName.Good && ScsiAnswers.IsWrite(operation) && data is not null)
         {
             long written = Interlocked.Add(ref _mediumBytesWritten, data.Length);
             AdvanceSchedule(written);
         }
-
-        return served;
     }
 
     /// <summary>Whether a failure from the inner target should become a refusal.</summary>

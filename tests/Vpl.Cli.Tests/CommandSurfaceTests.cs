@@ -187,6 +187,50 @@ public sealed class CommandSurfaceTests
         Assert.DoesNotContain("proved nothing", result.StandardOutput, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The run report carries the three fields the write cache fault is proven by, and
+    /// without a device they all say zero.
+    /// </summary>
+    /// <remarks>
+    /// The same arrangement as faultFiredAtBytes above: no launch profile means no
+    /// device, so the honest value is zero, and the key is asserted together with it so
+    /// that a dropped field cannot pass as a zero. The creation report's copy of these is
+    /// pinned by the source reading guard in Vpl.Structure.Tests, for the reason ADR-43
+    /// gives.
+    /// </remarks>
+    [Fact]
+    public void UnflushedScenario_ReportsTheThreeCountsTheFaultIsProvenBy()
+    {
+        CommandResult result = CommandRunner.Run("run", "scenarios/unflushed-write-cache-at-start.yaml");
+
+        Assert.Contains("\"exitCode\": 12", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"faultUnflushedBytes\": 0", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"faultFlushedBytes\": 0", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"faultFlushRequests\": 0", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 🔴 THE PLAN SAYS WHETHER THE DEVICE WILL ADVERTISE A WRITE CACHE, AND IT FOLLOWS
+    /// THE TIMELINE.
+    /// </summary>
+    /// <remarks>
+    /// Two shipped scenarios with the same device block and a different fault: one asks
+    /// for the cache, one does not. Asserted on both, because a preview printing true
+    /// for every scenario would pass a test that only looked at the first - and would
+    /// make every device answer MODE SENSE differently from the one the four measured
+    /// faults were measured under.
+    /// </remarks>
+    [Fact]
+    public void DevicePreview_AdvertisesAWriteCacheExactlyWhenTheTimelineNeedsOne()
+    {
+        CommandResult withholding = CommandRunner.Run("device", "preview", "scenarios/unflushed-write-cache-at-start.yaml");
+        CommandResult slow = CommandRunner.Run("device", "preview", "scenarios/latency-at-start.yaml");
+
+        Assert.Equal(0, withholding.ExitCode);
+        Assert.Contains("\"advertisesWriteCache\": true", withholding.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"advertisesWriteCache\": false", slow.StandardOutput, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("-h")]
     [InlineData("--help")]

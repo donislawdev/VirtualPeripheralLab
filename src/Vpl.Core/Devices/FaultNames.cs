@@ -42,6 +42,16 @@ public static class FaultNames
     /// </remarks>
     public const string Latency = "latency";
 
+    /// <summary>
+    /// The catalogue name of the fault that acknowledges writes into a volatile cache.
+    /// </summary>
+    /// <remarks>
+    /// One of the two faults D11 does not allow to slip out of the first release, and
+    /// the fifth name here. Measured on the real mechanism 2026-09-22 across five probe
+    /// runs before this line was written - catalogue section 3j.
+    /// </remarks>
+    public const string UnflushedWriteCache = "unflushed-write-cache";
+
     /// <summary>Resolves a catalogue name to a fault this version can carry out.</summary>
     /// <returns><c>true</c> when the name is one this version knows how to inject.</returns>
     public static bool TryResolve(string? catalogueName, out FaultKind kind)
@@ -70,6 +80,12 @@ public static class FaultNames
         if (string.Equals(catalogueName, Latency, StringComparison.Ordinal))
         {
             kind = FaultKind.Latency;
+            return true;
+        }
+
+        if (string.Equals(catalogueName, UnflushedWriteCache, StringComparison.Ordinal))
+        {
+            kind = FaultKind.UnflushedWriteCache;
             return true;
         }
 

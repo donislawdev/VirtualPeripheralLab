@@ -214,6 +214,29 @@ internal static class WindowsStorage
         stream.Flush();
     }
 
+    /// <summary>Asks the system to flush a physical drive, the way an application's Flush(true) does.</summary>
+    /// <remarks>
+    /// ⚠️ Flush(true) IS NOT Flush(). The stream's own Flush empties the .NET buffer and
+    /// stops there - WriteRaw above calls it and sends nothing to the device. The
+    /// flushToDisk form calls FlushFileBuffers, which the disk class driver turns into
+    /// SYNCHRONIZE CACHE for a device that advertises a write cache. Measured 2026-09-22
+    /// on a freshly opened handle, which is what this is.
+    ///
+    /// Reached ONLY through the guarded executor, like the two calls above it.
+    /// </remarks>
+    public static void FlushRaw(int driveNumber)
+    {
+        using var stream = new FileStream(
+            $@"\\.\PhysicalDrive{driveNumber}",
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.ReadWrite,
+            bufferSize: 1,
+            useAsync: false);
+
+        stream.Flush(flushToDisk: true);
+    }
+
     /// <summary>
     /// Reads bytes back from a physical drive WITHOUT the system cache in the way.
     /// </summary>

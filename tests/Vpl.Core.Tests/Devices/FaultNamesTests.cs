@@ -47,17 +47,38 @@ public sealed class FaultNamesTests
         Assert.NotEqual(write, corrupt);
     }
 
+    /// <summary>The mandatory faults this version still does not deliver, named one by one.</summary>
+    /// <remarks>
+    /// 🔴 A PROGRESS MARKER, AND IT IS MEANT TO GO RED. Each name here is a real catalogue
+    /// entry from the mandatory seven that this version refuses, and the day one of them
+    /// is delivered this test reddens on purpose - the row comes out, and the slice that
+    /// delivered it says so. unflushed-write-cache came out on 2026-09-22. A test whose
+    /// fixture expires by design is honest only when its name says so; the timeline test
+    /// that asked the same question with the same borrowed name has moved to a fixture
+    /// that cannot expire, because its property is a different one.
+    /// </remarks>
     [Theory]
-    [InlineData("unflushed-write-cache")]
     [InlineData("slow-motion")]
     [InlineData("abrupt-disconnect")]
-    public void AFaultTheCatalogueHasAndThisVersionCannotInjectIsRefused(string name)
+    [InlineData("no-space")]
+    public void AMandatoryFaultThisVersionStillDoesNotInjectIsRefused(string name)
     {
         // These are real catalogue entries, not nonsense. A version that cannot deliver
         // them must say so - treating them as "no fault requested" would make a run
         // that skipped the work look like a run where nothing was asked of it.
         Assert.False(FaultNames.TryResolve(name, out FaultKind kind));
         Assert.Equal(FaultKind.None, kind);
+    }
+
+    /// <summary>The fifth name resolves, to a kind of its own.</summary>
+    [Fact]
+    public void UnflushedWriteCacheResolvesToItsOwnKind()
+    {
+        Assert.True(FaultNames.TryResolve("unflushed-write-cache", out FaultKind kind));
+        Assert.Equal(FaultKind.UnflushedWriteCache, kind);
+
+        FaultNames.TryResolve("latency", out FaultKind latency);
+        Assert.NotEqual(latency, kind);
     }
 
     [Theory]
@@ -94,5 +115,26 @@ public sealed class FaultNamesTests
         // than a rename (D20), and this assertion is what makes that break visible
         // here instead of in somebody else's scenario file.
         Assert.Equal("write-error", FaultNames.WriteError);
+    }
+
+    /// <summary>Every name this version resolves is spelled exactly as the catalogue spells it.</summary>
+    /// <remarks>
+    /// 🔴 ONE ROW PER PUBLIC NAME, AND THE STRING IS WRITTEN OUT RATHER THAN READ FROM THE
+    /// CONSTANT. The test above pins one name; the mutation register found on 2026-09-22
+    /// that a twisted write-protect constant survived, because the timeline test it had
+    /// been pointed at had long since moved to a fixture without that fault. A row here
+    /// is what a twisted constant has to get past, for every name at once, and adding a
+    /// fault means adding a row - a name resolved by no row is a name nothing pins.
+    /// </remarks>
+    [Theory]
+    [InlineData("write-error", FaultKind.WriteError)]
+    [InlineData("silent-corruption", FaultKind.SilentCorruption)]
+    [InlineData("write-protect", FaultKind.WriteProtect)]
+    [InlineData("latency", FaultKind.Latency)]
+    [InlineData("unflushed-write-cache", FaultKind.UnflushedWriteCache)]
+    public void EveryPublicNameResolvesAsTheCatalogueSpellsIt(string name, FaultKind expected)
+    {
+        Assert.True(FaultNames.TryResolve(name, out FaultKind kind));
+        Assert.Equal(expected, kind);
     }
 }

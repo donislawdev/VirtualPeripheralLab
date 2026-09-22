@@ -91,6 +91,39 @@ public sealed class DeviceSectionTests
         Assert.False(result.Properties!.WriteCachingDisabled);
     }
 
+    /// <summary>
+    /// 🔴 THE ONE PLAN PROPERTY READ FROM OUTSIDE THE DEVICE BLOCK: the device advertises
+    /// a write cache exactly when the timeline will arm the fault that needs one.
+    /// </summary>
+    /// <remarks>
+    /// Derived here rather than at the call sites so that every surface prints the same
+    /// plan. The device block is identical in both documents below; only the timeline
+    /// differs, and the bit follows it.
+    /// </remarks>
+    [Fact]
+    public void ADeviceAdvertisesAWriteCacheExactlyWhenTheTimelineWithholdsDurability()
+    {
+        DocumentMap withholding = DocumentMap.Of(
+            new DocumentField("device", DocumentMap.Of(DocumentField.Of("sizeBytes", "1048576"))),
+            new DocumentField("timeline", DocumentSequence.Of(
+                DocumentMap.Of(
+                    new DocumentField("on", DocumentMap.Of(DocumentField.Of("start", "true"))),
+                    DocumentField.Of("apply", "unflushed-write-cache")))));
+
+        DocumentMap refusing = DocumentMap.Of(
+            new DocumentField("device", DocumentMap.Of(DocumentField.Of("sizeBytes", "1048576"))),
+            new DocumentField("timeline", DocumentSequence.Of(
+                DocumentMap.Of(
+                    new DocumentField("on", DocumentMap.Of(DocumentField.Of("start", "true"))),
+                    DocumentField.Of("apply", "write-error")))));
+
+        Assert.True(DeviceSection.Read(withholding).Properties!.AdvertisesWriteCache);
+        Assert.False(DeviceSection.Read(refusing).Properties!.AdvertisesWriteCache);
+        Assert.False(
+            DeviceSection.Read(Scenario(DocumentField.Of("sizeBytes", "1048576"))).Properties!.AdvertisesWriteCache,
+            "A scenario with no timeline at all asked the device to advertise a cache.");
+    }
+
     [Theory]
     [InlineData("yes")]
     [InlineData("1")]

@@ -72,6 +72,79 @@ internal sealed class VirtualDisk : Disk
 
     private long _alteredBytes;
 
+    /// <summary>Whether writes go to the write back cache instead of the medium.</summary>
+    /// <remarks>
+    /// Volatile for the reason the corruption flag is: written once per arming from the
+    /// run's thread, read once per write on the library's. The cache it gates is created
+    /// before the flag can ever be set, so a reader seeing true always finds one.
+    /// </remarks>
+    private volatile bool _withholding;
+
+    private WriteBackCache? _cache;
+
+    /// <summary>Bytes acknowledged that the medium does not hold - cached now or dropped.</summary>
+    public long UnflushedBytes => _cache?.UnflushedBytes ?? 0;
+
+    /// <summary>Bytes the cache committed to the medium on request.</summary>
+    public long FlushedBytes => _cache?.FlushedBytes ?? 0;
+
+    /// <summary>
+    /// Allocates the write back cache, so that a schedule needing it can be refused
+    /// before the device is handed to anybody.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ALLOCATED AT SCHEDULE TIME, NOT AT ARMING, because arming happens on the hot
+    /// path with the application already writing and nobody left to tell. The shadow
+    /// is the size of the medium, so a device near the memory ceiling can fail here -
+    /// and failing here is an answer with a sentence, where failing at a threshold is a
+    /// crash on a library thread.
+    /// </remarks>
+    /// <returns><c>false</c> when the memory for it could not be had.</returns>
+    public bool TryPrepareWriteBackCache()
+    {
+        if (_cache is not null)
+        {
+            return true;
+        }
+
+        try
+        {
+            _cache = new WriteBackCache(_bytes, _bytesPerSector);
+            return true;
+        }
+        catch (OutOfMemoryException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Turns withholding on or off. Off drops nothing on its own - see the target.</summary>
+    /// <remarks>
+    /// Split from dropping on purpose: the target switches the flag BEFORE it drops the
+    /// cache, so that a write arriving in between lands on the medium rather than in a
+    /// cache that is about to be forgotten. One method doing both would fix that order
+    /// in the wrong place.
+    /// </remarks>
+    public void SetWithholding(bool withholding)
+    {
+        if (withholding && _cache is null)
+        {
+            throw new InvalidOperationException(
+                "Withholding was switched on before the write back cache was prepared. "
+                + "TryPrepareWriteBackCache has to succeed when the schedule is loaded.");
+        }
+
+        _withholding = withholding;
+    }
+
+    /// <summary>Commits the write back cache to the medium.</summary>
+    /// <returns>How many bytes reached the medium. Zero when there is no cache.</returns>
+    public long CommitWriteBackCache() => _cache?.Commit() ?? 0;
+
+    /// <summary>Forgets the write back cache's contents. The medium is left as it was.</summary>
+    /// <returns>How many bytes were lost. Zero when there is no cache.</returns>
+    public long DropWriteBackCache() => _cache?.Drop() ?? 0;
+
     /// <summary>How many read or write operations this disk has actually served.</summary>
     /// <remarks>
     /// 🔴 IT IS HOW A RUN KNOWS THE APPLICATION EVER TOUCHED THE DEVICE. Without it,
@@ -227,6 +300,21 @@ internal sealed class VirtualDisk : Disk
         // reports success - so a run against one has to be able to see that the
         // application was writing, not conclude it never came near the device.
         Interlocked.Increment(ref _servedOperations);
+
+        // 🔴 ACKNOWLEDGED AND NOT WRITTEN, which is the whole of the fault. The bytes go
+        // to the shadow, the sectors are marked, and the medium is untouched until a
+        // flush request commits them or the period ends and drops them. The high water
+        // mark below is NOT raised: it proves a write REACHED the medium, and this one
+        // did not - raising it would forge the one piece of evidence the creation path
+        // rests on. Served operations were counted above, because the write was served.
+        //
+        // One comparison against a field already in cache on a device without the fault,
+        // which is the same price every other branch on this path pays.
+        if (_withholding)
+        {
+            _cache!.Hold(sectorIndex, data);
+            return;
+        }
 
         // Silently dropped past the real end, and silent is correct here. This is the
         // measured behaviour of a device that lies about its capacity: the application

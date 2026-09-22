@@ -61,6 +61,26 @@ public interface IDeviceExecutor
     /// </remarks>
     ReadOutcome Read(DeviceId target, long offset, int length);
 
+    /// <summary>Asks the system to make everything written to a device durable.</summary>
+    /// <remarks>
+    /// 🔴 THE THIRD VERB ON THE SERVING ROLE, AND IT ARRIVED WITH ITS CONSUMER. The
+    /// fault that withholds durability is proven in two halves - a write the medium
+    /// lacks, then a flush after which it has it - and the second half needs somebody
+    /// to send a flush request through the same path an application's Flush(true) takes.
+    /// Measured 2026-09-22: FlushFileBuffers on a handle to the physical drive reaches
+    /// the device as SYNCHRONIZE CACHE, on a fresh handle as well as on the writing one,
+    /// provided the device advertises a write cache.
+    ///
+    /// GUARDED, for the reason Read is: a flush of somebody else's disk destroys
+    /// nothing and is still a touch inviolable rule 17 forbids - it makes their device
+    /// do work this tool was never pointed at.
+    ///
+    /// The outcome carries the error code the system delivered, because the storage
+    /// stack may refuse a flush on a device it believes has no cache, and a refused
+    /// flush must not read as a flush that committed nothing.
+    /// </remarks>
+    FlushOutcome Flush(DeviceId target);
+
     /// <summary>Makes a device start behaving as the named fault describes.</summary>
     /// <remarks>
     /// 🔴 GUARDED, and for the sharpest reason in this interface. Injecting a fault
@@ -245,6 +265,53 @@ public interface IDeviceExecutor
 
     /// <summary>How many of those a frequency modifier let the fault strike.</summary>
     long FrequencyStrikes { get; }
+
+    /// <summary>
+    /// How many bytes an armed fault has acknowledged that the medium does not hold.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE EVIDENCE FOR THE FAULT THAT REFUSES NOTHING, ALTERS NOTHING, PROTECTS
+    /// NOTHING AND DELAYS NOTHING - the fifth counter of its own on this port, and the
+    /// pattern is no longer a pattern but the rule: evidence is per fault, never shared.
+    /// unflushed-write-cache answers every write with success and puts the bytes in a
+    /// cache the medium never sees until a flush request; every counter above stays
+    /// exactly where an untouched device leaves it.
+    ///
+    /// 🔴 HELD NOW PLUS DISCARDED SO FAR, AND THAT SUM IS WHAT MAKES IT READABLE BEFORE
+    /// THE RELEASE. The cache is dropped when the fault's period ends - at a scheduled
+    /// switch or at teardown - and a run reads its counters before it releases, so a
+    /// gauge of "bytes in the cache right now" would show zero for every step that
+    /// ended before the application did. Read at the end of a run this number is
+    /// exactly what the medium will lack; read in the middle, what is not yet durable.
+    /// Both readings are true, which is what a name has to promise.
+    ///
+    /// Counted by DIRTY SECTORS rather than by bytes accepted: a sector written twice is
+    /// 512 bytes the medium lacks, not 1024. Measured, 23 writes carrying 1 062 400 bytes
+    /// left 1 057 792 dirty because exFAT writes two of its metadata sectors twice.
+    /// </remarks>
+    long UnflushedBytes { get; }
+
+    /// <summary>How many bytes an armed fault has committed to the medium on flush requests.</summary>
+    /// <remarks>
+    /// The other half of the same evidence, and the one that tells "the application
+    /// flushed everything" apart from "the application never wrote". A run showing
+    /// UnflushedBytes at zero has either finding, and only this number says which.
+    ///
+    /// ⚠️ A FLUSH COMMITS THE WHOLE CACHE, so this can exceed what the flushing
+    /// application itself wrote - measured, a commit of 2 107 392 bytes after a
+    /// 1 068 544 byte write, because another writer's bytes were in the cache. That is
+    /// how a real device behaves and it is not smoothed over here.
+    /// </remarks>
+    long FlushedBytes { get; }
+
+    /// <summary>How many flush requests the device received while an armed fault held writes.</summary>
+    /// <remarks>
+    /// Zero is a finding: measured 2026-09-22, Windows sends SYNCHRONIZE CACHE to a device
+    /// that advertises a cache only when an application asks for a flush - not at close,
+    /// not in the background - so during a run this count is the application's. Dismount
+    /// and logout add one each, after the run has read its counters.
+    /// </remarks>
+    long FlushRequests { get; }
 
     /// <summary>Tears down a device this run created.</summary>
     /// <remarks>
@@ -463,6 +530,46 @@ public sealed record ReadOutcome
             ReadPath.Missing,
             deliveredErrorCode: 0,
             decision.RefusalMessageKey,
+            decision.ExitCode);
+}
+
+/// <summary>What a flush request produced.</summary>
+/// <remarks>
+/// The system may refuse a flush outright, and a refused flush is a different finding
+/// from a flush that found nothing to commit: the first says the request never
+/// reached the device, the second that the device had an empty cache. The error code
+/// is carried for the same reason WriteOutcome carries one - it is evidence.
+/// </remarks>
+public sealed record FlushOutcome
+{
+    private FlushOutcome(bool succeeded, int deliveredErrorCode, string? messageKey, ExitCode exitCode)
+    {
+        Succeeded = succeeded;
+        DeliveredErrorCode = deliveredErrorCode;
+        MessageKey = messageKey;
+        ExitCode = exitCode;
+    }
+
+    public bool Succeeded { get; }
+
+    /// <summary>The error code the system delivered. Zero when the flush succeeded.</summary>
+    public int DeliveredErrorCode { get; }
+
+    /// <summary>Translation key, never the message itself.</summary>
+    public string? MessageKey { get; }
+
+    public ExitCode ExitCode { get; }
+
+    public static FlushOutcome Success() =>
+        new(succeeded: true, deliveredErrorCode: 0, messageKey: null, ExitCode.Ok);
+
+    public static FlushOutcome Failed(int deliveredErrorCode, string messageKey, ExitCode exitCode) =>
+        new(succeeded: false, deliveredErrorCode, messageKey, exitCode);
+
+    public static FlushOutcome RefusedByGuard(TargetDecision decision) =>
+        new(succeeded: false,
+            deliveredErrorCode: 0,
+            messageKey: decision.RefusalMessageKey,
             decision.ExitCode);
 }
 

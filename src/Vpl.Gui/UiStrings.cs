@@ -275,6 +275,10 @@ public static class UiStrings
             "This device is too small to hold the range the fault would touch.",
         [AdapterMessageKeys.MediumCouldNotBeProtected] =
             "Windows would not hold this device as read only, so write-protect is not armed.",
+        [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
+            "This machine could not give unflushed-write-cache a write cache the size of the device. Nothing was injected.",
+        [AdapterMessageKeys.FlushFailed] =
+            "The flush request sent to the device failed, so the second half of the proof was not taken.",
     };
 
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
@@ -429,6 +433,10 @@ public static class UiStrings
             "To urządzenie jest za małe, żeby pomieścić zakres, którego dotknęłaby awaria.",
         [AdapterMessageKeys.MediumCouldNotBeProtected] =
             "Windows nie przyjął tego urządzenia jako tylko do odczytu, więc write-protect nie została uzbrojona.",
+        [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
+            "Ta maszyna nie dała awarii unflushed-write-cache bufora zapisu wielkości urządzenia. Nic nie zostało wstrzyknięte.",
+        [AdapterMessageKeys.FlushFailed] =
+            "Żądanie zrzutu wysłane do urządzenia nie powiodło się, więc druga połowa dowodu nie została wykonana.",
     };
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>

@@ -119,4 +119,43 @@ public enum FaultKind
     /// a small file more than a large one.
     /// </remarks>
     Latency = 4,
+
+    /// <summary>
+    /// The medium acknowledges a write, keeps it in a volatile cache, commits it on a
+    /// flush request and loses whatever was never flushed when it goes away.
+    /// Catalogue name: unflushed-write-cache.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE FIRST FAULT HERE THAT HONOURS A REQUEST, and that is the whole of its
+    /// design. The probe of 2026-08-17 swallowed SYNCHRONIZE CACHE and proved only that a
+    /// target CAN lie about durability. The catalogue's fault exists to expose
+    /// applications that finish WITHOUT forcing a flush - so a flush has to work, or the
+    /// fault cannot tell a careful application from a careless one, and telling them
+    /// apart is the only reason D11 refuses to let this fault slip.
+    ///
+    /// 🔴 IT NEEDS THE DEVICE TO ADVERTISE A WRITE CACHE, measured 2026-09-22 and the
+    /// opposite of what the catalogue's 3d note implied. With the library's default
+    /// caching page (WCE clear) Windows sent SYNCHRONIZE CACHE exactly ZERO times in 2412
+    /// commands - not on Flush(true) from an application, not on FlushFileBuffers on the
+    /// disk handle, not on dismount. It synchronises no cache the device does not claim
+    /// to have. With WCE set it sends one per Flush, one on dismount, one on logout, and
+    /// never once tried to switch the cache off. DeviceProperties.AdvertisesWriteCache
+    /// carries that bit from the moment the device attaches, because Windows reads the
+    /// caching page at login and not again.
+    ///
+    /// LIKE latency, NOTHING FAILS: every write returns success, every flush returns
+    /// success, every read returns what the medium holds. The evidence is what the
+    /// medium LACKS - bytes acknowledged and never committed - which is why its proof is
+    /// a count of unflushed bytes and why a verifying read has to reach the medium rather
+    /// than the cache. Measured: with a flush before close a 1 MiB file survived intact
+    /// while the file system's OWN post-flush metadata (2560 bytes, written at close) did
+    /// not, leaving the volume bitmap inconsistent. That second finding belongs to the
+    /// file system, not to the application, and the verdict that will judge this fault
+    /// has to know the difference. Catalogue section 3j.
+    ///
+    /// A flush commits the WHOLE cache, not one file's bytes - measured, one
+    /// application's Flush committed 2 107 392 bytes that included another's unflushed
+    /// data. Faithful to a real device, and the reason the fault has no per file story.
+    /// </remarks>
+    UnflushedWriteCache = 5,
 }

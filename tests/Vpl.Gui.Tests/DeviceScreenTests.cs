@@ -100,7 +100,7 @@ public sealed class DeviceScreenTests
             "logicalSectorBytes", "physicalSectorBytes",
             "fileSystem", "partitionLayout", "removable", "volumeLabel",
             "vendor", "product", "revision",
-            "writeCachingDisabled", "reportsFalseCapacity",
+            "writeCachingDisabled", "advertisesWriteCache", "reportsFalseCapacity",
         ];
 
         string[] actual = [.. rows.Select(row => row.Field)];

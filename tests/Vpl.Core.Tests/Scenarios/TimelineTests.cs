@@ -37,6 +37,58 @@ public sealed class TimelineTests
         new("on", DocumentMap.Of(DocumentField.Of(
             "bytesWritten", thresholdBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))));
 
+    /// <summary>
+    /// The write cache bit is asked for by exactly the timelines that carry a step
+    /// withholding durability - and only a step that can run.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THREE CASES, AND THE THIRD IS THE ONE A SHORTCUT WOULD GET WRONG. A step naming
+    /// the fault but refused - here for carrying a modifier it does not accept - will
+    /// never be armed, and a device advertising a cache for it would change the traffic
+    /// of a run that then injects nothing. The bit follows what will be armed, not what
+    /// was written.
+    /// </remarks>
+    [Fact]
+    public void OnlyACarriableStepWithholdingDurabilityAsksForAWriteBackCache()
+    {
+        DocumentMap withholding = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "unflushed-write-cache")));
+        DocumentMap latency = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "latency"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("delayMs", "250")))));
+        DocumentMap refused = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "unflushed-write-cache"),
+                new DocumentField("modifiers", DocumentMap.Of(
+                    new DocumentField("frequency", DocumentMap.Of(DocumentField.Of("oneIn", "5")))))));
+
+        Assert.True(Timeline.AsksForAWriteBackCache(Timeline.Read(withholding)));
+        Assert.False(Timeline.AsksForAWriteBackCache(Timeline.Read(latency)));
+        Assert.False(
+            Timeline.AsksForAWriteBackCache(Timeline.Read(refused)),
+            "A refused step asked the device to advertise a cache for a fault that will never be armed.");
+        Assert.False(Timeline.AsksForAWriteBackCache([]));
+    }
+
+    /// <summary>The write cache fault takes no parameters, and a `with` block refuses the step.</summary>
+    /// <remarks>
+    /// holdBytes and holdMs are catalogue parameters this version does not read; a step
+    /// carrying them has to be told rather than run without them (ADR-45). The reader
+    /// already refuses every `with` on a fault that takes none, so this pins that the
+    /// fifth fault is on the right side of that rule.
+    /// </remarks>
+    [Fact]
+    public void UnflushedWriteCacheWithAWithBlockIsRefused()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), DocumentField.Of("apply", "unflushed-write-cache"),
+                new DocumentField("with", DocumentMap.Of(DocumentField.Of("holdBytes", "1048576")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.False(only.IsCarriable);
+        Assert.Contains(TimelineRefusalKeys.ParametersNotSupported, only.RefusalKeys);
+    }
+
     [Fact]
     public void AFaultThisVersionInjectsAtStartIsCarriable()
     {
@@ -128,15 +180,23 @@ public sealed class TimelineTests
         Assert.Equal(1000000, only.Trigger!.Value.ThresholdBytes);
     }
 
+    /// <summary>A fault name this version does not resolve is refused, by name.</summary>
+    /// <remarks>
+    /// 🔴 THE FIXTURE IS INVENTED ON PURPOSE, AND THIS IS THE THIRD TIME THE TEST HAS HAD
+    /// TO SAY SO. It was silent-corruption until that fault became injectable, then
+    /// unflushed-write-cache until 2026-09-22 did the same - each time the assertion
+    /// moved to a name still in the gap, and each time a slice delivering a fault went
+    /// red on a test about something else. The property is "a name the reader cannot
+    /// resolve is refused and quoted back", not "this catalogue entry is refused", and a
+    /// name no version will ever resolve is the one fixture no slice can expire. The
+    /// catalogue gap itself is pinned where it belongs, in FaultNamesTests, as a marker
+    /// that is meant to go red.
+    /// </remarks>
     [Fact]
     public void AFaultThisVersionCannotInjectIsNamedAsSuch()
     {
-        // A real catalogue entry, and one that stays out of reach until there is a way
-        // to control when the cache is flushed. It was silent-corruption here until
-        // that fault became injectable - the assertion had to move to a name still in
-        // the gap, because the property is "the gap is refused", not "this name is".
         DocumentMap document = WithTimeline(
-            Step(StartTrigger(), DocumentField.Of("apply", "unflushed-write-cache")));
+            Step(StartTrigger(), DocumentField.Of("apply", "a-fault-no-version-will-ever-inject")));
 
         TimelineStep only = Assert.Single(Timeline.Read(document));
 
@@ -145,7 +205,7 @@ public sealed class TimelineTests
 
         // The name the scenario used survives the refusal. A report quoting an enum
         // value would be quoting something the author never wrote.
-        Assert.Equal("unflushed-write-cache", only.FaultName);
+        Assert.Equal("a-fault-no-version-will-ever-inject", only.FaultName);
     }
 
     /// <summary>

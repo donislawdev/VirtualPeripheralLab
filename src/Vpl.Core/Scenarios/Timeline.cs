@@ -310,6 +310,36 @@ public static class Timeline
         return FaultSchedule.Of(entries);
     }
 
+    /// <summary>
+    /// Whether any step that can run asks the device to keep writes in a volatile cache.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A QUESTION THE DEVICE BLOCK CANNOT ANSWER, ASKED OF THE TIMELINE ON ITS BEHALF.
+    /// The fault that withholds durability is only reachable on a device that told the
+    /// system it has a write cache, and the system reads that answer at login - before
+    /// any schedule exists. So the plan has to carry the bit, and the plan is built from
+    /// the document, of which the timeline is a part. DeviceProperties.AdvertisesWriteCache
+    /// is where the answer lands; this is the one place it is computed.
+    ///
+    /// Carriable steps only. A step refused for a bad modifier or a parameter this
+    /// version does not read will never be armed, and a device advertising a cache for a
+    /// fault it will not carry would change the traffic of a run for nothing.
+    /// </remarks>
+    public static bool AsksForAWriteBackCache(IReadOnlyList<TimelineStep> steps)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+
+        foreach (TimelineStep step in steps)
+        {
+            if (step.IsCarriable && FaultBehaviour.WithholdsDurability(step.Kind))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Reads the `on` block into the moment the step fires.</summary>
     /// <remarks>
     /// Exactly one key, because a trigger is one condition. Two keys would have to mean

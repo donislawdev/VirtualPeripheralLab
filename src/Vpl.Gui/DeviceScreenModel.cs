@@ -152,6 +152,7 @@ public static class DeviceScreenModel
             new("product", device.Product),
             new("revision", device.Revision),
             new("writeCachingDisabled", Text(device.WriteCachingDisabled)),
+            new("advertisesWriteCache", Text(device.AdvertisesWriteCache)),
             new("reportsFalseCapacity", Text(device.ReportsFalseCapacity)),
         ];
     }

@@ -52,6 +52,7 @@ public sealed class ShippedScenariosTests
         "dying-pendrive.yaml",
         "latency-at-start.yaml",
         "silent-corruption-at-start.yaml",
+        "unflushed-write-cache-at-start.yaml",
         "write-error-after-1mb.yaml",
         "write-error-at-start.yaml",
         "write-protect-at-start.yaml",

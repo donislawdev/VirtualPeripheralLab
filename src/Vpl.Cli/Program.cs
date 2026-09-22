@@ -553,7 +553,10 @@ internal static class Program
             proof.DifferingBytes,
             proof.ProofOffset,
             proof.ProofLength,
-            proof.DelayedOperations));
+            proof.DelayedOperations,
+            proof.UnflushedBytes,
+            proof.FlushedBytes,
+            proof.FlushRequests));
     }
 
     /// <summary>What the run learned about starting the application under test.</summary>
@@ -636,6 +639,31 @@ internal static class Program
         long FrequencyCandidates,
         long FrequencyStrikes,
 
+        /// <summary>
+        /// Bytes the device acknowledged that the medium does not hold, and the two
+        /// numbers that make that one readable.
+        /// </summary>
+        /// <remarks>
+        /// 🔴 THE EVIDENCE FOR unflushed-write-cache, THE FIFTH FAULT IN A ROW TO NEED
+        /// ITS OWN. Every counter above stays where an untouched device leaves it: the
+        /// fault refuses nothing, alters nothing, protects nothing and delays nothing.
+        /// It acknowledges writes and does not keep them.
+        ///
+        /// ⚠️ THREE NUMBERS, BECAUSE ONE INVITES THE WRONG READING TWICE OVER. Zero
+        /// unflushed bytes beside a proven fault is an application that flushed
+        /// everything - the run this fault exists to distinguish - and only
+        /// FlushedBytes says so. Zero flush requests beside unflushed bytes says nobody
+        /// ever asked the medium to keep anything, which is the sentence the verdict
+        /// catalogue wants said; measured 2026-09-22, Windows sends a flush request
+        /// only when an application asks, so during a run this count is theirs.
+        ///
+        /// Read one line before the release, which drops the cache - the port's
+        /// definition (held plus dropped) is what makes that the right moment.
+        /// </remarks>
+        long UnflushedBytes,
+        long FlushedBytes,
+        long FlushRequests,
+
         /// <summary>How many bytes the medium accepted over the whole run.</summary>
         /// <remarks>
         /// 🔴 THE NUMBER THAT EXPLAINS A STEP THAT DID NOT FIRE, which is why it is here
@@ -693,8 +721,8 @@ internal static class Program
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, [], null,
-                false, FaultProof.NothingAsked());
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [],
+                null, false, FaultProof.NothingAsked());
     }
 
     /// <summary>A profile that may be started, or the code to end the run with.</summary>
@@ -837,6 +865,16 @@ internal static class Program
         long frequencyCandidates = guarded.FrequencyCandidates;
         long frequencyStrikes = guarded.FrequencyStrikes;
 
+        // 🔴 READ HERE, AND THE FIRST OF THEM IS THE ONE THAT WOULD BE WRONG ANYWHERE
+        // ELSE. The release below drops the write back cache, which is the moment the
+        // medium goes away - so "bytes the medium does not hold" is exactly right one
+        // line before the release and zero one line after. The port defines it as held
+        // plus dropped so that this read is the truth about the whole run, not about
+        // whichever step happened to be last.
+        long unflushed = guarded.UnflushedBytes;
+        long flushed = guarded.FlushedBytes;
+        long flushRequests = guarded.FlushRequests;
+
         // 🔴 WHICH SWITCHES ACTUALLY HAPPENED, READ HERE WITH THE REST. A schedule being
         // accepted says the device was told what to do; this says what it did. The two are
         // different whenever a threshold was never reached, which is the ordinary outcome
@@ -896,7 +934,8 @@ internal static class Program
         // timeline can move the device through several faults, and the counters belong to
         // whichever was active when the application met them.
         bool tookEffect = lastFired is { } fault
-            && FaultBehaviour.TookEffect(fault.Kind, refused, altered, mediumProtected, delayed);
+            && FaultBehaviour.TookEffect(
+                fault.Kind, refused, altered, mediumProtected, delayed, unflushed, flushed);
 
         // 🔴 ARMED MEANS A SWITCH ACTUALLY HAPPENED, NOT THAT ONE WAS ACCEPTED. Reporting
         // acceptance under this name would say the device was made faulty whenever the
@@ -918,6 +957,9 @@ internal static class Program
             delayed,
             frequencyCandidates,
             frequencyStrikes,
+            unflushed,
+            flushed,
+            flushRequests,
             bytesWritten,
             ScheduledSwitches: schedule.Entries.Count,
             FiredSwitches: fired,
@@ -953,7 +995,10 @@ internal static class Program
                 // application and reads counters afterwards - so the shape of the
                 // evidence follows from the fault rather than from what we did.
                 lastFired is { } shape ? FaultProof.EvidenceFor(shape.Kind) : ProofEvidence.None,
-                delayed));
+                delayed,
+                unflushed,
+                flushed,
+                flushRequests));
 
         if (!released.Succeeded)
         {
@@ -1420,7 +1465,7 @@ internal static class Program
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
-        // 🔴 THREE SHAPES OF EVIDENCE NOW, AND THE SWITCH NAMES THE FAULT RATHER THAN
+        // 🔴 FOUR SHAPES OF EVIDENCE NOW, AND THE SWITCH NAMES THE FAULT RATHER THAN
         // ASKING A PREDICATE. It is a decision about which INSTRUMENT to reach for, not
         // about what the device does, and the core has no business owning that - the
         // asymmetry is deliberate and the opposite of FaultBehaviour, where naming the
@@ -1434,6 +1479,7 @@ internal static class Program
         {
             FaultKind.SilentCorruption => ProveByContent(guarded, target, properties, carriable),
             FaultKind.Latency => ProveByDelay(guarded, target, ranges[0], carriable),
+            FaultKind.UnflushedWriteCache => ProveByWithholding(guarded, target, ranges[0], carriable),
             _ => ProveByRefusedWrite(guarded, target, ranges[0], carriable),
         };
     }
@@ -1651,6 +1697,112 @@ internal static class Program
             carriable.FaultName, pattern, after.Bytes, after.Path, where.Offset);
     }
 
+    /// <summary>
+    /// How much this run writes to prove a fault whose evidence is what the medium lacks.
+    /// </summary>
+    /// <remarks>
+    /// One sector's worth on every sector size this product offers, for the reason the
+    /// delay proof gives: aligned without asking which size the device has, and enough
+    /// - a withheld write is withheld whole, so one sector proves what a megabyte would.
+    /// </remarks>
+    private const int BytesWrittenToProveWithholding = 4096;
+
+    /// <summary>Proves a fault whose evidence is bytes the medium lacks, in two halves.</summary>
+    /// <remarks>
+    /// 🔴 FIVE STEPS AND THE ORDER IS THE PROOF. Arm; write a known pattern; read the
+    /// same address around the system cache and require the medium NOT to have it -
+    /// the write was withheld; send a flush request; read again and require the medium
+    /// to have it now - the flush committed. The two halves are two claims and a device
+    /// that passes only the first swallows data whatever the application does, which is
+    /// the probe of 2026-08-17 and not the catalogue's fault.
+    ///
+    /// ⚠️ THE RANGE WAS ZEROED BY THIS RUN, AND THAT IS THE POSITIVE CONTROL. ClearLayout
+    /// wrote zeroes here and the caller proved that write landed; a first read coming
+    /// back as the pattern therefore means the write went straight to the medium, and a
+    /// first read coming back as anything but zeroes or the pattern means the instrument
+    /// is reading somewhere else. Both are reported as what they are rather than as a
+    /// fault that did or did not bite.
+    ///
+    /// The counters are read AFTER the second read and before the caller releases, for
+    /// the reason every counter in this file is: after the release they answer zero.
+    /// </remarks>
+    private static FaultProof ProveByWithholding(
+        IDeviceExecutor guarded,
+        DeviceId target,
+        (long Offset, long Length) range,
+        TimelineStep carriable)
+    {
+        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
+        if (!injected.Armed)
+        {
+            Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        int length = (int)Math.Min(BytesWrittenToProveWithholding, range.Length);
+        var pattern = new byte[length];
+        Array.Fill(pattern, ProvingByte);
+
+        WriteOutcome placed = guarded.Write(target, range.Offset, pattern);
+        if (!placed.Succeeded)
+        {
+            // This fault refuses nothing, so a failed write is something else going
+            // wrong and the run has learned nothing about the fault. Under claiming.
+            Console.Error.WriteLine(Messages.Render(placed.MessageKey ?? string.Empty));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        ReadOutcome held = guarded.Read(target, range.Offset, length);
+        if (!held.Succeeded)
+        {
+            Console.Error.WriteLine(Messages.Render(held.MessageKey ?? string.Empty));
+            return NotEvaluableLossProof(carriable.FaultName, held.DeliveredErrorCode, range.Offset, length);
+        }
+
+        FlushOutcome flushed = guarded.Flush(target);
+        if (!flushed.Succeeded)
+        {
+            // The first half stands - the read above already said whether the bytes
+            // were withheld - and the second could not be taken. Reported as the
+            // proof it is: withheld with no flush delivered earns the sentence about a
+            // flush that did not commit, and never the one about a working fault.
+            Console.Error.WriteLine(Messages.Render(flushed.MessageKey ?? string.Empty));
+        }
+
+        ReadOutcome committed = guarded.Read(target, range.Offset, length);
+        if (!committed.Succeeded)
+        {
+            Console.Error.WriteLine(Messages.Render(committed.MessageKey ?? string.Empty));
+            return NotEvaluableLossProof(carriable.FaultName, committed.DeliveredErrorCode, range.Offset, length);
+        }
+
+        return FaultProof.FromWithheldWrite(
+            carriable.FaultName,
+            pattern,
+            held.Bytes,
+            committed.Bytes,
+            committed.Path,
+            range.Offset,
+            guarded.UnflushedBytes,
+            guarded.FlushedBytes,
+            guarded.FlushRequests);
+    }
+
+    /// <summary>A loss proof whose verifying read never happened: armed, not evaluable.</summary>
+    private static FaultProof NotEvaluableLossProof(string? faultName, int errorCode, long offset, long length) =>
+        new(
+            faultName,
+            AnyFaultRequested: true,
+            Armed: true,
+            Provoked: false,
+            RefusedOperations: 0,
+            errorCode,
+            ReadPath.Missing,
+            DifferingBytes: 0,
+            offset,
+            length,
+            ProofEvidence.Loss);
+
     /// <summary>Writes zeroes over the ranges a fresh device has to have cleared.</summary>
     private static WriteOutcome ClearLayout(
         IDeviceExecutor executor, DeviceId device, DeviceProperties properties)
@@ -1818,6 +1970,15 @@ internal static class Program
         // held back: zero beside a fault named latency says the arming did not take, and
         // it is the only counter that moves for this fault.
         Console.Out.WriteLine($"  \"faultDelayedOperations\": {delayedOperations},");
+
+        // 🔴 THE EVIDENCE FOR unflushed-write-cache, ON BOTH REPORTS IN THE SAME EDIT,
+        // for the reason the line above gives. Here they come from the proof, which read
+        // the counters before the release: what the device withheld from the proving
+        // write, what the flush request this command sent brought to the medium, and that
+        // it sent one.
+        Console.Out.WriteLine($"  \"faultUnflushedBytes\": {proof.UnflushedBytes},");
+        Console.Out.WriteLine($"  \"faultFlushedBytes\": {proof.FlushedBytes},");
+        Console.Out.WriteLine($"  \"faultFlushRequests\": {proof.FlushRequests},");
 
         // 🔴 NO faultFrequencyCandidates HERE, AND THE ABSENCE IS THE DECISION RATHER
         // THAN AN OVERSIGHT - which has to be written down, because this project already
@@ -2096,6 +2257,13 @@ internal static class Program
         Console.Out.WriteLine($"  \"product\": {Quoted(device.Product)},");
         Console.Out.WriteLine($"  \"revision\": {Quoted(device.Revision)},");
         Console.Out.WriteLine($"  \"writeCachingDisabled\": {Flag(device.WriteCachingDisabled)},");
+
+        // 🔴 DERIVED FROM THE TIMELINE AND SHOWN AS PART OF THE DEVICE, because it IS one:
+        // the bit Windows reads at login, before any fault is armed. A plan that hid it
+        // would describe a device that answers MODE SENSE differently from the one this
+        // command goes on to create. Same order on the window - the parity test names
+        // every field.
+        Console.Out.WriteLine($"  \"advertisesWriteCache\": {Lower(device.AdvertisesWriteCache)},");
         Console.Out.WriteLine($"  \"reportsFalseCapacity\": {Lower(device.ReportsFalseCapacity)},");
         Console.Out.WriteLine($"  \"unspecified\": [{string.Join(", ", device.UnspecifiedProperties.Select(Quoted))}]");
         Console.Out.WriteLine("}");
@@ -2293,6 +2461,17 @@ internal static class Program
         // beside twelve refusals would read as a contradiction instead of an absence.
         Console.Out.WriteLine($"  \"faultFrequencyCandidates\": {hold.FrequencyCandidates},");
         Console.Out.WriteLine($"  \"faultFrequencyStrikes\": {hold.FrequencyStrikes},");
+
+        // 🔴 THE EVIDENCE FOR unflushed-write-cache, WHICH MOVES NO COUNTER ABOVE. Three
+        // fields rather than one, because each zero means something different: no
+        // unflushed bytes beside flushed ones is an application that flushed everything,
+        // no flush requests beside unflushed bytes is an application that never asked -
+        // and measured 2026-09-22, during a run only the application asks. Read one line
+        // before the release, which drops the cache; the port's definition is what makes
+        // that the right line.
+        Console.Out.WriteLine($"  \"faultUnflushedBytes\": {hold.UnflushedBytes},");
+        Console.Out.WriteLine($"  \"faultFlushedBytes\": {hold.FlushedBytes},");
+        Console.Out.WriteLine($"  \"faultFlushRequests\": {hold.FlushRequests},");
 
         // 🔴 THREE FIELDS A SCHEDULED TIMELINE NEEDS, AND NONE OF THEM WORKS ALONE. The
         // byte count says how far the application got; the pair of switch counts says how

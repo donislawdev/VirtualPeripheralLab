@@ -435,6 +435,28 @@ internal static class Messages
             + "the bytes intact - being late is the whole of what this fault does. The "
             + "count is reported rather than the time spent, because the same scenario "
             + "has to prove the same thing on a slower machine.",
+        // 🔴 THREE SENTENCES FOR ONE SHAPE, where every other shape has two, because
+        // this proof has two halves and the second can fail on its own. Borrowing "the
+        // injection did not reach the medium" for a device that withheld bytes and then
+        // kept them would send a person to the arming code for a flush that did not
+        // commit - the mistake OBS-52 was, one shape later.
+        [ProofNarrationKeys.ProvenByLoss] =
+            "The fault '{0}' reached the device. Every write was acknowledged and the "
+            + "medium was left without {2} of the {4} bytes at offset {3} until a flush "
+            + "request arrived, after which the same read found them all. Over the run the "
+            + "device withheld {6} bytes the medium does not hold, committed {7} bytes on "
+            + "{8} flush requests, and never reported an error - an application that "
+            + "finishes without asking for a flush loses what it wrote when this medium "
+            + "goes away.",
+        [ProofNarrationKeys.ArmedButNothingWithheld] =
+            "The fault '{0}' was armed and every write reached the medium anyway. This "
+            + "run proved nothing: the injection did not reach the device's write path.",
+        [ProofNarrationKeys.ArmedButFlushDidNotCommit] =
+            "The fault '{0}' was armed and the device withheld the write - {2} of the "
+            + "{4} bytes at offset {3} were missing from the medium - but a flush request "
+            + "did not bring them there, and {6} bytes are still not on the medium. That "
+            + "is a device that loses data whatever the application does, which is not "
+            + "this fault. This run proved nothing about the application.",
         [LaunchProfilePathMissing] =
             "The option '--launch-profile' needs a path after it, and the next word was "
             + "another option or there was no next word at all. Nothing was read, and the "
@@ -507,9 +529,10 @@ internal static class Messages
             + "that the injection failed, it means the application was working "
             + "somewhere else. Check which drive it was pointed at.",
         [FaultReachedTheApplication] =
-            "The fault reached the application: the device really refused or altered "
-            + "operations it performed. No rule is judged yet, so this run carries "
-            + "evidence rather than a verdict.",
+            "The fault reached the application: the device really did what the scenario "
+            + "asked of it - refused, delayed, altered or withheld the operations the "
+            + "application performed, or reported the medium read only. No rule is judged "
+            + "yet, so this run carries evidence rather than a verdict.",
         [LaunchStarting] =
             "Starting it now. Everything the application prints appears below, on this "
             + "channel - its own output never reaches the data channel, which carries "
@@ -698,6 +721,16 @@ internal static class Messages
             "This version can inject that fault, and this device is too small to hold the "
             + "range it would touch, so there was nowhere for it to act. Nothing was "
             + "injected. A larger device in the scenario gives it somewhere to bite.",
+        [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
+            "The scenario asks for unflushed-write-cache, which needs a write cache the "
+            + "size of the device, and this machine could not give it that much memory. "
+            + "Nothing was injected and this run proves nothing about the application. A "
+            + "smaller device in the scenario, or a machine with more free memory, is the "
+            + "repair.",
+        [AdapterMessageKeys.FlushFailed] =
+            "The flush request this run sent to the device failed, so the second half of "
+            + "the proof - that a flush brings withheld bytes to the medium - could not be "
+            + "taken. The first half stands on its own and is reported as it was measured.",
         [AdapterMessageKeys.MediumCouldNotBeProtected] =
             "Windows would not hold this device as read only, so write-protect is not "
             + "armed and this run proves nothing about the application. The device itself "

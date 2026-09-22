@@ -50,7 +50,31 @@ public readonly record struct FaultProof(
     ProofEvidence Evidence = ProofEvidence.None,
 
     /// <summary>Operations the device held back, when that is what proves the fault.</summary>
-    long DelayedOperations = 0)
+    long DelayedOperations = 0,
+
+    /// <summary>
+    /// Bytes the device acknowledged that the medium does not hold, when that is what
+    /// proves the fault.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE FOURTH SHAPE OF EVIDENCE NEEDS TWO NUMBERS, NOT ONE, and the second is
+    /// what keeps the first honest. unflushed-write-cache is proven by bytes the medium
+    /// LACKS - but an application that flushed everything leaves that at zero while the
+    /// fault worked perfectly, so the bytes committed ON REQUEST travel beside it.
+    /// Together they say what happened: held and lost, held and rescued, or never held.
+    /// </remarks>
+    long UnflushedBytes = 0,
+
+    /// <summary>Bytes the device committed to the medium on flush requests while armed.</summary>
+    long FlushedBytes = 0,
+
+    /// <summary>Flush requests the device received while armed.</summary>
+    /// <remarks>
+    /// Zero here is a finding rather than a gap: measured 2026-09-22, Windows sends a
+    /// flush request only when an application asks for one, never on its own during a
+    /// run. So "nobody asked the medium to make anything durable" is what zero says.
+    /// </remarks>
+    long FlushRequests = 0)
 {
     /// <summary>Whether this fault's proof rests on reading the device back.</summary>
     /// <remarks>
@@ -147,11 +171,71 @@ public readonly record struct FaultProof(
         FaultKind.WriteError or FaultKind.WriteProtect => ProofEvidence.Refusal,
         FaultKind.SilentCorruption => ProofEvidence.Content,
         FaultKind.Latency => ProofEvidence.Delay,
+        FaultKind.UnflushedWriteCache => ProofEvidence.Loss,
 
         // A fault with no branch answers None rather than guessing, and None earns the
         // sentence that names no instrument. Under claiming, which is the safe side.
         _ => ProofEvidence.None,
     };
+
+    /// <summary>
+    /// The proof of a fault whose evidence is what the medium LACKS, taken in two halves.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 TWO HALVES, AND A PROOF WITH ONLY THE FIRST IS NOT THIS FAULT. The first half is
+    /// a write the device acknowledged and a verifying read that finds the medium
+    /// unchanged - the bytes were withheld. The second is a flush request after which
+    /// the same read finds them - the flush committed. A device that passes the first
+    /// and fails the second swallows data whatever the application does, which is the
+    /// probe of 2026-08-17 and not the catalogue's fault: that one exists to expose an
+    /// application that never asked, so asking has to work. Provoked therefore needs
+    /// both, and the sentence for a half proven run names which half failed.
+    ///
+    /// ⚠️ THE FIRST READ MUST DIFFER AND THE SECOND MUST MATCH, which is the reverse of
+    /// the content proof one method up: there the fault is proven by a read that comes
+    /// back wrong, here by a read that comes back wrong ONLY until somebody asks. A
+    /// read that matched while the bytes were meant to be withheld means the write went
+    /// straight to the medium - the fault did not bite, and that is reported as such.
+    /// </remarks>
+    /// <param name="written">The bytes handed to the device while the fault was armed.</param>
+    /// <param name="readWhileHeld">What the medium returned before any flush.</param>
+    /// <param name="readAfterFlush">What the medium returned after a flush request.</param>
+    /// <param name="path">How those reads reached the device - never assumed.</param>
+    /// <param name="offset">Where on the device the comparison was made.</param>
+    public static FaultProof FromWithheldWrite(
+        string? faultName,
+        ReadOnlyMemory<byte> written,
+        ReadOnlyMemory<byte> readWhileHeld,
+        ReadOnlyMemory<byte> readAfterFlush,
+        ReadPath path,
+        long offset,
+        long unflushedBytes,
+        long flushedBytes,
+        long flushRequests)
+    {
+        int withheld = CountDifferingBytes(written.Span, readWhileHeld.Span);
+        int stillMissingAfterFlush = CountDifferingBytes(written.Span, readAfterFlush.Span);
+
+        return new FaultProof(
+            faultName,
+            AnyFaultRequested: true,
+            Armed: true,
+            Provoked: withheld > 0 && stillMissingAfterFlush == 0,
+            RefusedOperations: 0,
+            DeliveredErrorCode: 0,
+            path,
+            // The count reported is the loss the first read saw: how many of the bytes
+            // the device said it had taken were not on the medium. That is the number a
+            // person wants beside "withheld", and it is zero exactly when nothing was.
+            withheld,
+            offset,
+            written.Length,
+            ProofEvidence.Loss,
+            DelayedOperations: 0,
+            unflushedBytes,
+            flushedBytes,
+            flushRequests);
+    }
 
     /// <summary>The proof of a fault whose evidence is TIME rather than an outcome.</summary>
     /// <remarks>
@@ -261,4 +345,14 @@ public enum ProofEvidence
 
     /// <summary>Operations the device held back. Every one of them succeeded, late.</summary>
     Delay = 3,
+
+    /// <summary>
+    /// Bytes the device acknowledged and the medium does not hold. The gap is the finding.
+    /// </summary>
+    /// <remarks>
+    /// The fourth shape, and the first whose finding can be a rescue as well as a loss:
+    /// bytes held back and then committed on request are this shape too, because the
+    /// device withheld them until asked. The proof carries both numbers.
+    /// </remarks>
+    Loss = 4,
 }

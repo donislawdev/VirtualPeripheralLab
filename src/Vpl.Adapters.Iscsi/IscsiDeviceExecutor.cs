@@ -427,6 +427,15 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
     public long FrequencyStrikes => _target?.FrequencyStrikes ?? 0;
 
+    /// <inheritdoc />
+    public long UnflushedBytes => _target?.UnflushedBytes ?? 0;
+
+    /// <inheritdoc />
+    public long FlushedBytes => _target?.FlushedBytes ?? 0;
+
+    /// <inheritdoc />
+    public long FlushRequests => _target?.FlushRequests ?? 0;
+
     /// <summary>The drive letter this device really got, or null when it has none.</summary>
     /// <remarks>
     /// Read from the partition after the assignment rather than remembered from the
@@ -597,13 +606,26 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // ⚠️ EVERY ENTRY, NOT THE FIRST. A schedule half checked would arm cleanly and
         // then meet an impossible entry mid-run, on the hot path, with the application
         // already writing and nobody left to tell.
+        bool needsWriteBackCache = false;
+
         foreach (FaultScheduleEntry entry in schedule.Entries)
         {
             if (entry.Kind is not (FaultKind.WriteError or FaultKind.SilentCorruption
-                or FaultKind.WriteProtect or FaultKind.Latency))
+                or FaultKind.WriteProtect or FaultKind.Latency or FaultKind.UnflushedWriteCache))
             {
                 return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
             }
+
+            needsWriteBackCache |= FaultBehaviour.WithholdsDurability(entry.Kind);
+        }
+
+        // 🔴 THE CACHE IS ALLOCATED HERE, BEFORE THE DEVICE IS HANDED TO ANYBODY. It is a
+        // shadow the size of the medium, and a device near the memory ceiling can fail
+        // to get one - which has to be a sentence now, not a fault on a library thread
+        // at the first threshold with the application already writing.
+        if (needsWriteBackCache && !_target.TryPrepareWriteBackCache())
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.WriteBackCacheNotAllocatable);
         }
 
         // Arming reports back rather than being assumed to work. silent-corruption acts
@@ -823,6 +845,38 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         catch (UnauthorizedAccessException)
         {
             return ReadOutcome.Failed(5, AdapterMessageKeys.ReadFailed, ExitCode.Io);
+        }
+    }
+
+    /// <summary>Sends a flush request to the device the same way an application's Flush does.</summary>
+    /// <remarks>
+    /// A fresh handle rather than the one the write used, because the write's handle is
+    /// gone by the time a proof asks for this - and measured 2026-09-22, a
+    /// FlushFileBuffers on a freshly opened handle to the physical drive reached the
+    /// device as SYNCHRONIZE CACHE just as the writing handle's did, 4214 ms into the
+    /// arm. It does so only on a device that advertises a write cache, which is why the
+    /// plan carries that bit.
+    /// </remarks>
+    public FlushOutcome Flush(DeviceId target)
+    {
+        if (_driveNumber < 0 || !string.Equals(target.Value, _serial, StringComparison.Ordinal))
+        {
+            return FlushOutcome.Failed(0, AdapterMessageKeys.DeviceNotHeld, ExitCode.UnsafeTarget);
+        }
+
+        try
+        {
+            WindowsStorage.FlushRaw(_driveNumber);
+            return FlushOutcome.Success();
+        }
+        catch (IOException exception)
+        {
+            return FlushOutcome.Failed(
+                exception.HResult & 0xFFFF, AdapterMessageKeys.FlushFailed, ExitCode.Io);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return FlushOutcome.Failed(5, AdapterMessageKeys.FlushFailed, ExitCode.Io);
         }
     }
 
@@ -1218,6 +1272,18 @@ public static class AdapterMessageKeys
     /// One message for both would be true and useless.
     /// </remarks>
     public const string FaultHasNowhereToBite = "error.device.faultHasNowhereToBite";
+
+    /// <summary>The write back cache the schedule needs could not be allocated.</summary>
+    /// <remarks>
+    /// A third reason beside the two above, and again a different repair: the tool can
+    /// inject the fault and the device is not too small - the MACHINE is, because the
+    /// cache is a shadow the size of the medium. Reported before anybody is handed the
+    /// device, which is the whole reason it is allocated when the schedule arrives.
+    /// </remarks>
+    public const string WriteBackCacheNotAllocatable = "error.device.writeBackCacheNotAllocatable";
+
+    /// <summary>The flush request the proof sent could not be delivered.</summary>
+    public const string FlushFailed = "error.device.flushFailed";
 
     /// <summary>The system would not hold the medium as read only, so the fault is not armed.</summary>
     /// <remarks>

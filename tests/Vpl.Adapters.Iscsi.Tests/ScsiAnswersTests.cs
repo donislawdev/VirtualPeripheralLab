@@ -453,3 +453,165 @@ public sealed class WriteProtectAnswerTests
     public void ANullAnswerIsRefusedRatherThanThrown() =>
         ScsiAnswers.MarkWriteProtected(null, ScsiAnswers.ModeSense6Opcode);
 }
+
+/// <summary>
+/// The answers and command bits behind a device that claims a volatile write cache.
+/// </summary>
+/// <remarks>
+/// Three things, all byte arithmetic with no Windows in it: the write cache enable
+/// bit patched into the caching page of a MODE SENSE answer, the force unit access
+/// bit recognised on a write, and the two forms of SYNCHRONIZE CACHE recognised as a
+/// flush request. Whether Windows then sends the flush is not provable here - that
+/// was measured on the machine (catalogue section 3j) and the target tests carry the
+/// consequence.
+/// </remarks>
+public sealed class WriteCacheAnswerTests
+{
+    /// <summary>
+    /// A MODE SENSE(6) answer as the library builds it for page 0x08: four byte header,
+    /// eight byte block descriptor, then the caching page with the WCE bit clear.
+    /// </summary>
+    /// <remarks>
+    /// The shape is the one measured 2026-09-22 rather than one invented for the test:
+    /// the header's fourth byte says the descriptor is eight bytes long, and the page
+    /// starts right after it with code 0x08 and length 0x12.
+    /// </remarks>
+    private static byte[] CachingPageAnswerSix() =>
+    [
+        0x23, 0x00, 0x10, 0x08,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+        0x08, 0x12, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ];
+
+    /// <summary>The write cache bit lands in byte 2 of the caching page, and nowhere else.</summary>
+    /// <remarks>
+    /// 🔴 THIS BIT IS THE DIFFERENCE BETWEEN A FLUSH REQUEST ARRIVING AND NOT ARRIVING -
+    /// measured 2026-09-22, zero SYNCHRONIZE CACHE in 2412 commands without it, one per
+    /// Flush with it. Asserted on the whole answer, because a patch landing one byte
+    /// off would set some other flag Windows reads and the device would work while
+    /// describing itself wrongly.
+    /// </remarks>
+    [Fact]
+    public void ModeSenseSixGetsTheWriteCacheBitInTheCachingPage()
+    {
+        byte[] answer = CachingPageAnswerSix();
+        byte[] expected = CachingPageAnswerSix();
+        expected[14] = 0x05;
+
+        bool patched = ScsiAnswers.MarkWriteCacheEnabled(answer, ScsiAnswers.ModeSense6Opcode);
+
+        Assert.True(patched);
+        Assert.Equal(expected, answer);
+    }
+
+    /// <summary>
+    /// In an answer carrying every page, the caching page is found wherever it sits.
+    /// </summary>
+    /// <remarks>
+    /// Windows asks for page 0x3F far more often than for 0x08 alone - 272 times against
+    /// twice during one format, measured - and in that answer the caching page follows
+    /// whatever the library put before it. A fixed offset would patch the wrong page.
+    /// </remarks>
+    [Fact]
+    public void TheCachingPageIsFoundBehindAnotherPage()
+    {
+        byte[] answer =
+        [
+            0x23, 0x00, 0x10, 0x00,
+            0x0A, 0x0A, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x08, 0x12, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ];
+
+        bool patched = ScsiAnswers.MarkWriteCacheEnabled(answer, ScsiAnswers.ModeSense6Opcode);
+
+        Assert.True(patched);
+
+        // The control page in front keeps its own byte 2: a patch at a fixed offset
+        // would have landed here.
+        Assert.Equal(0x02, answer[6]);
+        Assert.Equal(0x05, answer[18]);
+    }
+
+    /// <summary>The ten byte form has a longer header and a two byte descriptor length.</summary>
+    [Fact]
+    public void ModeSenseTenFindsTheCachingPagePastTheLongHeader()
+    {
+        byte[] answer =
+        [
+            0x00, 0x23, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00,
+            0x08, 0x12, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        ];
+
+        bool patched = ScsiAnswers.MarkWriteCacheEnabled(answer, ScsiAnswers.ModeSense10Opcode);
+
+        Assert.True(patched);
+        Assert.Equal(0x05, answer[18]);
+    }
+
+    /// <summary>
+    /// An answer cut short by the allocation length is left alone rather than indexed
+    /// past its end.
+    /// </summary>
+    /// <remarks>
+    /// The library trims answers to what the initiator asked for, measured. A patch that
+    /// walked past the end would throw on a library thread, which ends the process.
+    /// </remarks>
+    [Fact]
+    public void ATruncatedAnswerIsLeftAloneAndReportedAsUnpatched()
+    {
+        byte[] answer = [0x23, 0x00, 0x10, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x08, 0x12];
+        byte[] before = [.. answer];
+
+        bool patched = ScsiAnswers.MarkWriteCacheEnabled(answer, ScsiAnswers.ModeSense6Opcode);
+
+        Assert.False(patched);
+        Assert.Equal(before, answer);
+        Assert.False(ScsiAnswers.MarkWriteCacheEnabled(null, ScsiAnswers.ModeSense6Opcode));
+        Assert.False(ScsiAnswers.MarkWriteCacheEnabled([0x23, 0x00], ScsiAnswers.ModeSense6Opcode));
+    }
+
+    /// <summary>An answer without a caching page is left untouched and says so.</summary>
+    [Fact]
+    public void AnAnswerWithoutACachingPageIsNotPatched()
+    {
+        byte[] answer = [0x0B, 0x00, 0x10, 0x00, 0x0A, 0x0A, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        byte[] before = [.. answer];
+
+        Assert.False(ScsiAnswers.MarkWriteCacheEnabled(answer, ScsiAnswers.ModeSense6Opcode));
+        Assert.Equal(before, answer);
+    }
+
+    /// <summary>The force unit access bit is bit 3 of the second byte, on the three forms that have one.</summary>
+    [Theory]
+    [InlineData(ScsiAnswers.Write10Opcode)]
+    [InlineData(ScsiAnswers.Write12Opcode)]
+    [InlineData(ScsiAnswers.Write16Opcode)]
+    public void AWriteWithTheForceUnitAccessBitIsRecognised(byte opcode)
+    {
+        Assert.True(ScsiAnswers.IsForcedUnitAccess([opcode, 0x08, 0, 0, 0, 0, 0, 0, 1, 0]));
+        Assert.False(ScsiAnswers.IsForcedUnitAccess([opcode, 0x00, 0, 0, 0, 0, 0, 0, 1, 0]));
+    }
+
+    /// <summary>WRITE(6) has no such bit, and a read carrying that bit is not a forced write.</summary>
+    [Fact]
+    public void OnlyWritesWithTheBitAreForcedUnitAccess()
+    {
+        Assert.False(ScsiAnswers.IsForcedUnitAccess([ScsiAnswers.Write6Opcode, 0x08, 0, 0, 1, 0]));
+        Assert.False(ScsiAnswers.IsForcedUnitAccess([ScsiAnswers.Read10Opcode, 0x08, 0, 0, 0, 0, 0, 0, 1, 0]));
+        Assert.False(ScsiAnswers.IsForcedUnitAccess([ScsiAnswers.Write10Opcode]));
+    }
+
+    /// <summary>Both synchronize cache forms are flush requests, and nothing else is.</summary>
+    [Fact]
+    public void BothSynchronizeCacheFormsAreFlushRequests()
+    {
+        Assert.True(ScsiAnswers.IsSynchronizeCache(ScsiAnswers.SynchronizeCache10Opcode));
+        Assert.True(ScsiAnswers.IsSynchronizeCache(ScsiAnswers.SynchronizeCache16Opcode));
+        Assert.False(ScsiAnswers.IsSynchronizeCache(ScsiAnswers.Write10Opcode));
+        Assert.False(ScsiAnswers.IsSynchronizeCache(ScsiAnswers.ModeSense6Opcode));
+    }
+}

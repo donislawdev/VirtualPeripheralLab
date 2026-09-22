@@ -186,6 +186,127 @@ public static class ScsiAnswers
         response[flagByte] |= WriteProtectBit;
     }
 
+    /// <summary>Whether this command asks the device to commit its write cache.</summary>
+    /// <remarks>
+    /// Both forms, though only the ten byte one was ever observed - measured 2026-09-22,
+    /// every flush Windows sent was 0x35. The sixteen byte form is recognised because it
+    /// exists and an initiator may use it, and a flush request the device failed to see
+    /// would be a flush it reported as never asked for.
+    /// </remarks>
+    public static bool IsSynchronizeCache(byte opcode) =>
+        opcode is SynchronizeCache10Opcode or SynchronizeCache16Opcode;
+
+    /// <summary>Bit 3 of the second command byte: write through, bypassing any cache.</summary>
+    private const byte ForceUnitAccessBit = 0x08;
+
+    /// <summary>
+    /// Whether a write command carries the force unit access bit.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ NEVER OBSERVED ON THIS DEVICE - zero of 134 writes in the measurement runs of
+    /// 2026-09-22, with the cache advertised - and honoured anyway, because an initiator
+    /// that sets it is asking for durability in the one way the protocol offers per
+    /// write, and a device that cached such a write would be lying about exactly the
+    /// thing the bit exists to guarantee. WRITE(6) has no such bit and answers false.
+    /// </remarks>
+    public static bool IsForcedUnitAccess(byte[] commandBytes)
+    {
+        ArgumentNullException.ThrowIfNull(commandBytes);
+
+        if (commandBytes.Length < 2)
+        {
+            return false;
+        }
+
+        return commandBytes[0] is Write10Opcode or Write12Opcode or Write16Opcode
+            && (commandBytes[1] & ForceUnitAccessBit) != 0;
+    }
+
+    /// <summary>Mode page code of the caching parameters page.</summary>
+    private const byte CachingPageCode = 0x08;
+
+    /// <summary>Byte 2 of the caching page, bit 2: the device has a write cache.</summary>
+    private const byte WriteCacheEnableBit = 0x04;
+
+    /// <summary>Mask that strips the page code from its first byte's PS and SPF bits.</summary>
+    private const byte PageCodeMask = 0x3F;
+
+    /// <summary>Header length of a MODE SENSE(6) answer.</summary>
+    private const int ShortHeaderLength = 4;
+
+    /// <summary>Header length of a MODE SENSE(10) answer.</summary>
+    private const int LongHeaderLength = 8;
+
+    /// <summary>
+    /// Sets the write cache enable bit in the caching page of a mode sense answer.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ONE BIT IN SOMEBODY ELSE'S ANSWER, for the reason MarkWriteProtected gives -
+    /// and this bit decides whether the fault that withholds durability can be reached
+    /// at all. Measured 2026-09-22: with the library's page as it comes (bit clear)
+    /// Windows sent SYNCHRONIZE CACHE zero times in 2412 commands, an application's
+    /// Flush(true) included; with the bit set, exactly one per Flush, and no attempt to
+    /// switch the cache off. A device that has a volatile write cache and says so is
+    /// telling the truth - the fault is in what happens to the cache, not in the bit.
+    ///
+    /// The page is found by walking the answer rather than by a fixed offset. Windows
+    /// asks for page 0x08 on its own and for 0x3F (every page) far more often, and in
+    /// the second answer the caching page sits wherever the library put it. The walk
+    /// stops at the first page whose length would run past the answer, so a truncated
+    /// reply - the allocation length cuts these, measured - is left alone rather than
+    /// indexed past its end on a library thread.
+    /// </remarks>
+    /// <returns><c>true</c> when the caching page was found and the bit set.</returns>
+    public static bool MarkWriteCacheEnabled(byte[]? response, byte opcode)
+    {
+        if (response is null)
+        {
+            return false;
+        }
+
+        int position;
+
+        if (opcode == ModeSense10Opcode)
+        {
+            if (response.Length < LongHeaderLength)
+            {
+                return false;
+            }
+
+            position = LongHeaderLength + ((response[6] << 8) | response[7]);
+        }
+        else
+        {
+            if (response.Length < ShortHeaderLength)
+            {
+                return false;
+            }
+
+            position = ShortHeaderLength + response[3];
+        }
+
+        while (position + 2 <= response.Length)
+        {
+            int pageCode = response[position] & PageCodeMask;
+            int pageLength = response[position + 1];
+
+            if (pageCode == CachingPageCode)
+            {
+                if (position + 2 >= response.Length)
+                {
+                    return false;
+                }
+
+                response[position + 2] |= WriteCacheEnableBit;
+                return true;
+            }
+
+            position += 2 + pageLength;
+        }
+
+        return false;
+    }
+
     /// <summary>VPD page listing the pages this device supports.</summary>
     public const byte SupportedPagesPage = 0x00;
 

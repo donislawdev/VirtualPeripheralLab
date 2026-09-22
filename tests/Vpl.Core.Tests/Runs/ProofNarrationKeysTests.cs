@@ -123,13 +123,17 @@ public sealed class ProofNarrationKeysTests
     }
 
     /// <summary>
-    /// 🔴 SIX DISTINCT SENTENCES, NOT FIVE. Held as a set so that two shapes collapsing
+    /// 🔴 NINE DISTINCT SENTENCES, NOT EIGHT. Held as a set so that two shapes collapsing
     /// onto one key reddens here rather than on somebody's machine.
     /// </summary>
     /// <remarks>
     /// This is the assertion the original defect would have failed: a Delay proof and a
     /// Refusal proof both returned the same key, and every other check in this file
     /// would still have been satisfiable one test at a time.
+    ///
+    /// The fourth shape brings THREE sentences rather than two, because its proof has
+    /// two halves that fail differently - and the ninth is the one a repair would most
+    /// easily fold into the eighth.
     /// </remarks>
     [Fact]
     public void EveryShapeOfEvidenceHasItsOwnPairOfSentences()
@@ -142,13 +146,46 @@ public sealed class ProofNarrationKeysTests
             ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Content, provoked: false)),
             ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Delay, provoked: true)),
             ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Delay, provoked: false)),
+            ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: true)),
+            ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: false)),
+            ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: false) with { UnflushedBytes = 512 }),
         ];
 
         int distinct = keys.Distinct(StringComparer.Ordinal).Count();
 
         Assert.True(
-            distinct == 6,
-            $"Six shapes of finding share {distinct} sentences: {string.Join(", ", keys)}");
+            distinct == 9,
+            $"Nine shapes of finding share {distinct} sentences: {string.Join(", ", keys)}");
+    }
+
+    /// <summary>A loss proven earns the sentence about withheld bytes brought back on request.</summary>
+    [Fact]
+    public void ALossProvenEarnsTheSentenceAboutWithholding()
+    {
+        string? key = ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: true));
+
+        Assert.Equal(ProofNarrationKeys.ProvenByLoss, key);
+    }
+
+    /// <summary>
+    /// 🔴 AN UNPROVEN LOSS IS UNPROVEN FOR ONE OF TWO REASONS, AND EACH GETS ITS OWN
+    /// SENTENCE.
+    /// </summary>
+    /// <remarks>
+    /// Nothing withheld sends a reader to the arming; withheld and never committed
+    /// describes a device that swallows data whatever the application does, and sends
+    /// them to the flush path. The record tells the two apart by whether bytes are
+    /// still unflushed, and a KeyFor that asked only "provoked" would answer the second
+    /// with the first - OBS-52, one shape later.
+    /// </remarks>
+    [Fact]
+    public void AnUnprovenLossSaysWhichHalfFailed()
+    {
+        FaultProof nothingWithheld = Armed(ProofEvidence.Loss, provoked: false);
+        FaultProof flushDidNotCommit = nothingWithheld with { UnflushedBytes = 4096 };
+
+        Assert.Equal(ProofNarrationKeys.ArmedButNothingWithheld, ProofNarrationKeys.KeyFor(nothingWithheld));
+        Assert.Equal(ProofNarrationKeys.ArmedButFlushDidNotCommit, ProofNarrationKeys.KeyFor(flushDidNotCommit));
     }
 
     /// <summary>Which shape of evidence each fault leaves behind.</summary>
@@ -165,7 +202,63 @@ public sealed class ProofNarrationKeysTests
         Assert.Equal(ProofEvidence.Refusal, FaultProof.EvidenceFor(FaultKind.WriteProtect));
         Assert.Equal(ProofEvidence.Content, FaultProof.EvidenceFor(FaultKind.SilentCorruption));
         Assert.Equal(ProofEvidence.Delay, FaultProof.EvidenceFor(FaultKind.Latency));
+        Assert.Equal(ProofEvidence.Loss, FaultProof.EvidenceFor(FaultKind.UnflushedWriteCache));
         Assert.Equal(ProofEvidence.None, FaultProof.EvidenceFor(FaultKind.None));
+    }
+
+    /// <summary>
+    /// 🔴 THE LOSS PROOF NEEDS BOTH HALVES, AND THE ASSERTIONS ARE ON EACH HALF FAILING
+    /// ALONE.
+    /// </summary>
+    /// <remarks>
+    /// Written, withheld and then committed is the fault. Written and never withheld is
+    /// the fault not biting; written, withheld and still missing after a flush is a
+    /// device that swallows data - the 2026-08-17 probe, not the catalogue's fault. Each
+    /// of the three is a mutation target for the other two: a factory asking only about
+    /// the first read passes the third case, one asking only about the second passes the
+    /// second.
+    /// </remarks>
+    [Fact]
+    public void ALossProofIsProvenOnlyWhenWithheldBytesComeBackOnRequest()
+    {
+        byte[] written = [0x5A, 0x5A, 0x5A, 0x5A];
+        byte[] zeroes = [0, 0, 0, 0];
+
+        FaultProof proven = FaultProof.FromWithheldWrite(
+            "unflushed-write-cache", written, readWhileHeld: zeroes, readAfterFlush: written,
+            ReadPath.DeviceDirect, offset: 4096, unflushedBytes: 0, flushedBytes: 4, flushRequests: 1);
+
+        FaultProof notWithheld = FaultProof.FromWithheldWrite(
+            "unflushed-write-cache", written, readWhileHeld: written, readAfterFlush: written,
+            ReadPath.DeviceDirect, offset: 4096, unflushedBytes: 0, flushedBytes: 0, flushRequests: 1);
+
+        FaultProof swallowed = FaultProof.FromWithheldWrite(
+            "unflushed-write-cache", written, readWhileHeld: zeroes, readAfterFlush: zeroes,
+            ReadPath.DeviceDirect, offset: 4096, unflushedBytes: 4, flushedBytes: 0, flushRequests: 1);
+
+        Assert.True(proven.Provoked);
+        Assert.Equal(4, proven.DifferingBytes);
+        Assert.Equal(ProofEvidence.Loss, proven.Evidence);
+        Assert.Equal(ExitCode.Ok, proven.Verdict);
+        Assert.Equal(ProofNarrationKeys.ProvenByLoss, ProofNarrationKeys.KeyFor(proven));
+
+        Assert.False(notWithheld.Provoked);
+        Assert.Equal(0, notWithheld.DifferingBytes);
+        Assert.Equal(ExitCode.FaultNotInjected, notWithheld.Verdict);
+        Assert.Equal(ProofNarrationKeys.ArmedButNothingWithheld, ProofNarrationKeys.KeyFor(notWithheld));
+
+        Assert.False(swallowed.Provoked);
+        Assert.Equal(4, swallowed.DifferingBytes);
+        Assert.Equal(ExitCode.FaultNotInjected, swallowed.Verdict);
+        Assert.Equal(ProofNarrationKeys.ArmedButFlushDidNotCommit, ProofNarrationKeys.KeyFor(swallowed));
+
+        // The route travels with the finding and it decides the exit code: a loss read
+        // through the system cache would be a number that looks like evidence.
+        FaultProof buffered = FaultProof.FromWithheldWrite(
+            "unflushed-write-cache", written, readWhileHeld: zeroes, readAfterFlush: written,
+            ReadPath.SystemBuffered, offset: 4096, unflushedBytes: 0, flushedBytes: 4, flushRequests: 1);
+
+        Assert.Equal(ExitCode.NotEvaluable, buffered.Verdict);
     }
 
     /// <summary>The delay proof carries its own count, and says it was proven by it.</summary>

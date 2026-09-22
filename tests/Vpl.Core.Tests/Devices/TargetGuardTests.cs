@@ -54,6 +54,20 @@ public sealed class TargetGuardTests
             return ReadOutcome.Success(new byte[length], ReadPath.DeviceDirect);
         }
 
+        public List<DeviceId> ReceivedFlushes { get; } = [];
+
+        public FlushOutcome Flush(DeviceId target)
+        {
+            ReceivedFlushes.Add(target);
+            return FlushOutcome.Success();
+        }
+
+        public long UnflushedBytes { get; set; }
+
+        public long FlushedBytes { get; set; }
+
+        public long FlushRequests { get; set; }
+
         public long RefusedOperations { get; set; }
 
         public long ServedOperations { get; set; }
@@ -291,6 +305,59 @@ public sealed class TargetGuardTests
             inner.ReceivedReads.Count == 0,
             "The guard let a read through to: "
             + string.Join(", ", inner.ReceivedReads.Select(device => device.Value)));
+    }
+
+    /// <summary>A flush of our own device reaches the executor.</summary>
+    [Fact]
+    public void Flush_OfDeviceCreatedByThisRun_ReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        FlushOutcome outcome = guarded.Flush(OurDevice);
+
+        Assert.True(outcome.Succeeded);
+        Assert.Equal([OurDevice], inner.ReceivedFlushes);
+    }
+
+    /// <summary>
+    /// 🔴 A FLUSH OF SOMEBODY ELSE'S DISK NEVER REACHES THE EXECUTOR, and the assertion is
+    /// that the call did not ARRIVE.
+    /// </summary>
+    /// <remarks>
+    /// A flush destroys nothing and discloses nothing, and is guarded anyway: it makes a
+    /// device this run was never pointed at do work, which is the touch inviolable rule
+    /// 17 forbids. The mutation that proves this test is a flush sent before the check,
+    /// and a test asserting only the returned flag would pass on that mutant.
+    /// </remarks>
+    [Fact]
+    public void Flush_OfTargetThisRunDidNotCreate_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        FlushOutcome outcome = guarded.Flush(UsersPhysicalDisk);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(ExitCode.UnsafeTarget, outcome.ExitCode);
+        Assert.True(
+            inner.ReceivedFlushes.Count == 0,
+            "The guard let a flush through to: "
+            + string.Join(", ", inner.ReceivedFlushes.Select(device => device.Value)));
+    }
+
+    [Fact]
+    public void Flush_WithNoClaimsAtAll_NeverReachesTheExecutor()
+    {
+        var inner = new RecordingExecutor();
+        var guarded = Guarded(inner);
+
+        guarded.Flush(OurDevice);
+
+        Assert.True(
+            inner.ReceivedFlushes.Count == 0,
+            "The guard let a flush through to: "
+            + string.Join(", ", inner.ReceivedFlushes.Select(device => device.Value)));
     }
 
     /// <summary>
