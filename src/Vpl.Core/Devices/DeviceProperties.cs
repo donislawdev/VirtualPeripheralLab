@@ -84,20 +84,27 @@ public sealed record DeviceProperties
     public string? Serial { get; init; }
 
     /// <summary>
-    /// Whether the operating system will keep write caching off for this device.
+    /// A copy of <see cref="Removable"/>, kept under a name whose meaning was refuted.
     /// </summary>
     /// <remarks>
-    /// Measured, not assumed: Windows picks the quick removal policy for removable
-    /// media, and that policy disables write caching. Removability and write caching
-    /// are therefore ONE dependency, not two independent switches.
+    /// 🔴 THE NAME SAYS SOMETHING THAT IS NOT TRUE, and the value does not depend on it.
+    /// It was written as "the operating system keeps write caching off for a removable
+    /// device", and the comment here once called that measured. It was not, and when it
+    /// was measured on 2026-09-23 it came out false in both halves - OBS-66. Our
+    /// removable device is not in the quick removal policy at all, and with the policy
+    /// forced on, unflushed-write-cache behaved identically to the byte: no MODE SELECT
+    /// in 21138 commands and every flush delivered one to one. What decides that fault
+    /// is the bit the device advertises - AdvertisesWriteCache below.
     ///
-    /// The consequence reaches the user directly. Changing removable in a scenario
-    /// changes how the unflushed-write-cache fault behaves, so the plan preview has
-    /// to say this out loud rather than let it be discovered from a result.
+    /// ⚠️ KEPT, NOT REMOVED, because writeCachingDisabled is a public key of the plan
+    /// and inviolable rule 3 forbids a key vanishing without a schema version to say so.
+    /// The preview output has no schema version yet, so the key and this property go
+    /// when it gets its first one. Until then the value stays exactly what it was - a
+    /// value quietly changed under a kept name would be the worse break.
+    ///
+    /// Absent when the scenario does not say whether the device is removable, for the
+    /// same reason Removable is - ADR-16.
     /// </remarks>
-    /// Absent when the scenario does not say whether the device is removable - and
-    /// absent is the honest answer there, because guessing would hide the dependency
-    /// rather than show it.
     public bool? WriteCachingDisabled => Removable;
 
     /// <summary>
@@ -115,11 +122,12 @@ public sealed record DeviceProperties
     /// Windows sends one per Flush and never tries to switch the cache off.
     ///
     /// ⚠️ NOT THE SAME THING AS WriteCachingDisabled ABOVE, though the two sit a line
-    /// apart. That one describes the policy Windows applies to removable media; this
-    /// one describes what the device says about itself, and the measurement says the
-    /// policy changed nothing observable at the device (no MODE SELECT, flushes sent)
-    /// while this bit changed everything. The sentence beside the older property is
-    /// therefore a prediction the measurement did not bear out - OBS-66.
+    /// apart. That one was meant to describe the policy Windows applies to removable
+    /// media, and its meaning was measured false. This one describes what the device
+    /// says about itself, and the measurement says the policy changed nothing observable
+    /// at the device (no MODE SELECT, flushes sent) while this bit changed everything.
+    /// The plan sentence that stood beside the older property was removed from both
+    /// surfaces on 2026-10-13 - OBS-66.
     ///
     /// False for every scenario that does not ask for that fault, so the four faults
     /// measured before this bit existed keep the traffic they were measured under.

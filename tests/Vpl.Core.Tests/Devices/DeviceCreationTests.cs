@@ -59,9 +59,13 @@ public sealed class DeviceCreationTests
     /// <remarks>
     /// Its own test because it is the property a device cannot fake and the one a
     /// wrong guess damages most. The whole product is about removable media, and a
-    /// device created as a fixed disk silently changes how write caching behaves,
-    /// which silently changes what the unflushed-write-cache fault proves. A list that
-    /// stopped naming it would still look right in every other test here.
+    /// device created as a fixed disk is a different device to the system - it answers
+    /// INQUIRY with another removable bit and Windows treats its medium accordingly. A
+    /// list that stopped naming it would still look right in every other test here.
+    ///
+    /// ⚠️ This used to add that a fixed disk changes how write caching behaves and so
+    /// what unflushed-write-cache proves. Measured false 2026-09-23, OBS-66 - the fault
+    /// behaved identically under both removal policies.
     /// </remarks>
     [Fact]
     public void MissingForCreation_StillDemandsRemovabilityWhenEverythingElseIsStated()

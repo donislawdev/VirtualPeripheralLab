@@ -65,7 +65,6 @@ public static class UiStrings
     public const string PlanHeading = "gui.device.planHeading";
     public const string Unspecified = "gui.device.unspecified";
     public const string MissingForCreation = "gui.device.missingForCreation";
-    public const string WriteCachingNote = "gui.device.writeCachingNote";
     public const string NothingLoadedYet = "gui.device.nothingLoadedYet";
 
     public const string PreviewHeading = "gui.preview.heading";
@@ -148,9 +147,6 @@ public static class UiStrings
         [PlanHeading] = "Device plan",
         [Unspecified] = "The scenario does not say:",
         [MissingForCreation] = "Creating a device needs these stated:",
-        [WriteCachingNote] =
-            "This device is removable, so the system keeps write caching off for it. "
-            + "Removability and write caching are one dependency, not two switches.",
         [NothingLoadedYet] = "No scenario loaded yet.",
 
         [PreviewHeading] = "Device preview",
@@ -317,9 +313,6 @@ public static class UiStrings
         [PlanHeading] = "Plan urządzenia",
         [Unspecified] = "Scenariusz nie mówi o:",
         [MissingForCreation] = "Utworzenie urządzenia wymaga podania:",
-        [WriteCachingNote] =
-            "To urządzenie jest wymienne, więc system trzyma dla niego bufor zapisu "
-            + "wyłączony. Wymienność i bufor zapisu to jedna zależność, nie dwa przełączniki.",
         [NothingLoadedYet] = "Nie wczytano jeszcze żadnego scenariusza.",
 
         [PreviewHeading] = "Podgląd urządzenia",

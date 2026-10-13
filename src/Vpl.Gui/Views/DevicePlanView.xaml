@@ -82,10 +82,11 @@
         <TextBlock x:Name="MissingList" Foreground="{StaticResource VerdictBlocked}"
                    Margin="{StaticResource SpacingSnug}" Visibility="Collapsed" />
 
-        <TextBlock x:Name="WriteCachingNote"
-                   Style="{StaticResource TextReadingBlock}"
-                   Foreground="{StaticResource TextSecondary}"
-                   Visibility="Collapsed" />
+        <!-- NO NOTE ABOUT REMOVABILITY AND WRITE CACHING, on purpose. One stood here until
+             2026-10-13 saying the system keeps write caching off for a removable device,
+             and measured on the device that was false - OBS-66. The command line has a
+             test against it coming back. This screen has none, because no test builds
+             this view - so the absence is held by this comment and the contact sheet. -->
 
     </StackPanel>
 </UserControl>

@@ -305,16 +305,53 @@ public sealed class CommandSurfaceTests
         }
     }
 
+    /// <summary>
+    /// 🔴 The preview no longer tells anyone that removability turns write caching off.
+    /// </summary>
+    /// <remarks>
+    /// It used to, and this test used to demand it. The sentence was a prediction made
+    /// before anything was measured, and the measurement refuted both of its halves -
+    /// OBS-66. Our removable device is not in the quick removal policy at all, and with
+    /// the policy forced on, the unflushed-write-cache fault behaved identically to the
+    /// byte: no MODE SELECT in 21138 commands, every flush delivered one to one. What
+    /// decides that fault is the bit the device advertises, which the plan shows as
+    /// advertisesWriteCache.
+    ///
+    /// ⚠️ DELIBERATELY BROAD. Any sentence about write caching on this channel reddens
+    /// this, including a reworded version of the same claim. That is the point: the claim
+    /// first arrived dressed as a measurement, so a new sentence here has to be argued for
+    /// again rather than slip in under different words.
+    /// </remarks>
     [Fact]
-    public void DevicePreview_SaysOutLoudThatRemovabilityDecidesWriteCaching()
+    public void DevicePreview_NoLongerClaimsThatRemovabilityTurnsWriteCachingOff()
     {
         CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
 
-        Assert.Contains("write caching", result.StandardError, StringComparison.Ordinal);
-        Assert.Contains("unflushed-write-cache", result.StandardError, StringComparison.Ordinal);
+        Assert.Equal((int)ExitCode.Ok, result.ExitCode);
+        Assert.DoesNotContain("write caching", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("write caching", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
+    }
 
-        // The warning is prose and must not leak into the data a pipeline reads.
-        Assert.DoesNotContain("write caching", result.StandardOutput, StringComparison.Ordinal);
+    /// <summary>
+    /// 🔴 THE KEY STAYS, with the value it always had, although its meaning is refuted.
+    /// </summary>
+    /// <remarks>
+    /// writeCachingDisabled is a public key of the plan, so it does not disappear without
+    /// a schema version to announce it - inviolable rule 3. The preview output has no
+    /// schema version yet, so the key goes the day it gets its first one. Until then it
+    /// carries exactly what it carried before, a copy of removable, because a value that
+    /// quietly changed under a kept name would be a worse break than a removed key.
+    ///
+    /// The library scenario is removable, so the value under test is true.
+    /// </remarks>
+    [Fact]
+    public void DevicePreview_KeepsTheWriteCachingKeyWithTheValueItAlwaysCarried()
+    {
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        Assert.Equal((int)ExitCode.Ok, result.ExitCode);
+        Assert.Contains("\"removable\": true", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"writeCachingDisabled\": true", result.StandardOutput, StringComparison.Ordinal);
     }
 
     [Fact]

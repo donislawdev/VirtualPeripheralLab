@@ -256,10 +256,16 @@ internal static class Program
     /// Shows what a device described by a scenario WILL be, creating nothing.
     /// </summary>
     /// <remarks>
-    /// The preview exists because one property refuses to stay a detail: removability
-    /// decides whether the operating system keeps write caching on, which decides how
-    /// the unflushed-write-cache fault behaves. That is one dependency and not two
-    /// switches, and the plan has to say so before the run rather than after it.
+    /// The preview exists so that what a device WILL be is known before it exists:
+    /// what the scenario states and what it leaves unsaid, what creating would refuse
+    /// over, and what the plan derives on its own - the partition layout from ADR-25 and
+    /// the write cache bit from the timeline. Learning any of that from a run's exit code
+    /// is learning it too late.
+    ///
+    /// ⚠️ This used to say the preview exists because removability decides whether the
+    /// system keeps write caching on. Measured and refuted 2026-09-23, OBS-66: what
+    /// decides how unflushed-write-cache behaves is the bit the device advertises, shown
+    /// as advertisesWriteCache, and the removal policy changed nothing at the device.
     /// </remarks>
     internal static int PreviewDevice(CommandOptions options)
     {
@@ -302,16 +308,11 @@ internal static class Program
                 string.Join(", ", device.MissingForCreation)));
         }
 
-        // The dependency is prose because it is a warning about consequence, not a
-        // field of the plan. It goes to the diagnostic channel so a pipeline reading
-        // the plan is not handed a sentence in the middle of its data.
-        // Only when the scenario actually said so. Unknown stays silent rather than
-        // warning about a dependency nobody asked for.
-        if (device.WriteCachingDisabled == true)
-        {
-            Console.Error.WriteLine(Messages.Render(Messages.RemovableDisablesWriteCaching));
-        }
-
+        // 🔴 NO SENTENCE ABOUT REMOVABILITY AND WRITE CACHING, and its absence is
+        // deliberate. One stood here until 2026-10-13 and said the system keeps write
+        // caching off for a removable device. Measured on the device it was false in both
+        // halves - OBS-66 - and a test now reddens if any sentence about write caching
+        // comes back on this channel.
         if (device.ReportsFalseCapacity)
         {
             Console.Error.WriteLine(Messages.Render(Messages.DeviceReportsFalseCapacity));
@@ -2256,6 +2257,12 @@ internal static class Program
         Console.Out.WriteLine($"  \"vendor\": {Quoted(device.Vendor)},");
         Console.Out.WriteLine($"  \"product\": {Quoted(device.Product)},");
         Console.Out.WriteLine($"  \"revision\": {Quoted(device.Revision)},");
+
+        // ⚠️ A KEPT KEY WITH A REFUTED MEANING. Its value is a copy of removable and
+        // always was. What the name promises - that the system keeps write caching off -
+        // was measured false, OBS-66. It stays because a public key does not vanish
+        // without a schema version to say so, and this output has none yet. It goes when
+        // the preview output gets its first one. DeviceProperties.WriteCachingDisabled.
         Console.Out.WriteLine($"  \"writeCachingDisabled\": {Flag(device.WriteCachingDisabled)},");
 
         // 🔴 DERIVED FROM THE TIMELINE AND SHOWN AS PART OF THE DEVICE, because it IS one:

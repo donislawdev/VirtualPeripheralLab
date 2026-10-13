@@ -171,7 +171,6 @@ internal static class Messages
     public const string HelpUsageDeviceCreate = "help.usage.deviceCreate";
     public const string DeviceSectionMissing = "error.device.sectionMissing";
     public const string DeviceFieldNotUnderstood = "error.device.fieldNotUnderstood";
-    public const string RemovableDisablesWriteCaching = "device.removableDisablesWriteCaching";
     public const string DeviceReportsFalseCapacity = "device.reportsFalseCapacity";
 
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
@@ -763,10 +762,6 @@ internal static class Messages
         [DeviceFieldNotUnderstood] =
             "Field 'device.{0}' is not understood: '{1}'. Correct the scenario. "
             + "Leaving the field out is allowed - the preview then reports it as unspecified.",
-        [RemovableDisablesWriteCaching] =
-            "This device is removable, so the system keeps write caching off for it. "
-            + "Removability and write caching are one dependency, not two switches, and this "
-            + "changes how the unflushed-write-cache fault behaves.",
         [DeviceReportsFalseCapacity] =
             "This device reports a capacity different from the one it has. Writes past the real "
             + "end will be accepted and lost.",

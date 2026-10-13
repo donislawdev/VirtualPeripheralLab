@@ -38,8 +38,6 @@ public partial class DevicePlanView : UserControl
             PlanCard.Visibility = Visibility.Collapsed;
             HideList(UnspecifiedCaption, UnspecifiedList);
             HideList(MissingCaption, MissingList);
-            WriteCachingNote.Text = string.Empty;
-            WriteCachingNote.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -48,15 +46,6 @@ public partial class DevicePlanView : UserControl
 
         ShowList(UnspecifiedCaption, UnspecifiedList, UiStrings.Unspecified, device.UnspecifiedProperties);
         ShowList(MissingCaption, MissingList, UiStrings.MissingForCreation, device.MissingForCreation);
-
-        // Only when the scenario actually said so. Unknown stays silent rather than
-        // claiming a dependency the scenario never established - the same rule the
-        // command follows on its diagnostic channel.
-        bool removable = device.Removable == true;
-        WriteCachingNote.Text = removable
-            ? UiStrings.Render(UiStrings.WriteCachingNote, _culture)
-            : string.Empty;
-        WriteCachingNote.Visibility = removable ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>

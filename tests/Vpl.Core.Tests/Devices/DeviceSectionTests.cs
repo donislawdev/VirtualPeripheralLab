@@ -58,8 +58,8 @@ public sealed class DeviceSectionTests
 
         Assert.True(result.IsAccepted);
 
-        // Unknown is not the same as "write caching stays on". Answering false here
-        // would hide the dependency instead of showing it.
+        // Unknown is not the same as false. The kept writeCachingDisabled key copies
+        // removable, so it is unknown exactly when removable is - ADR-16.
         Assert.Null(result.Properties!.Removable);
         Assert.Null(result.Properties!.WriteCachingDisabled);
     }
@@ -75,8 +75,17 @@ public sealed class DeviceSectionTests
             result.Properties!.UnspecifiedProperties);
     }
 
+    /// <summary>
+    /// The kept writeCachingDisabled key carries a copy of removable, in both directions.
+    /// </summary>
+    /// <remarks>
+    /// Named for what the value IS rather than for what the key's name claims. These two
+    /// used to be called RemovableDevice_HasWriteCachingDisabled and
+    /// FixedDevice_KeepsWriteCachingOn, which stated as fact the dependency OBS-66
+    /// measured false. The assertions did not change, because the value did not.
+    /// </remarks>
     [Fact]
-    public void RemovableDevice_HasWriteCachingDisabled()
+    public void KeptWriteCachingKey_CopiesRemovable_WhenRemovable()
     {
         DeviceReadResult result = DeviceSection.Read(Scenario(DocumentField.Of("removable", "true")));
 
@@ -84,7 +93,7 @@ public sealed class DeviceSectionTests
     }
 
     [Fact]
-    public void FixedDevice_KeepsWriteCachingOn()
+    public void KeptWriteCachingKey_CopiesRemovable_WhenFixed()
     {
         DeviceReadResult result = DeviceSection.Read(Scenario(DocumentField.Of("removable", "false")));
 
