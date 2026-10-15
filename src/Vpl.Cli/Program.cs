@@ -566,6 +566,13 @@ internal static class Program
     /// gives: "was not asked for", "was refused", "could not start" and "ran and ended
     /// with 3" are four different things a report has to keep apart. A boolean pair would
     /// let a run that never asked look like a run that asked and got nothing.
+    ///
+    /// 🔴 STOP IS A FIELD OF ITS OWN BECAUSE IT ANSWERS A DIFFERENT QUESTION. It is the
+    /// code the run has to end with, and a run can be told to end AFTER the application
+    /// has finished - a device that would not go away is only found then. The application
+    /// still ran in that run, so what is known about it stays and only the stop is added.
+    /// Replacing the whole step reported a program that had done its job as one that never
+    /// started, which hands whoever reads the report the opposite cause - OBS-74.
     /// </remarks>
     private readonly record struct LaunchStep(
         bool Requested, bool Performed, int? ApplicationExitCode, ExitCode? Stop)
@@ -573,7 +580,11 @@ internal static class Program
         /// <summary>Nobody named a profile, so nothing about launching arises.</summary>
         public static LaunchStep NotRequested => new(false, false, null, null);
 
-        /// <summary>Asked for, and the run has to end here instead.</summary>
+        /// <summary>Asked for, never performed, and the run has to end here instead.</summary>
+        /// <remarks>
+        /// Only for a launch that did not happen. A stop found after the application ran
+        /// goes onto the step the run already has, never in place of it.
+        /// </remarks>
         public static LaunchStep StoppedAt(ExitCode code) => new(true, false, null, code);
 
         /// <summary>The application started and ended with its own code.</summary>
@@ -1003,10 +1014,21 @@ internal static class Program
 
         if (!released.Succeeded)
         {
-            // A release that did not release ends the run as a failure, and it wins over
-            // whatever the application did. Reporting a successful run here would be the
-            // tool leaving a device on somebody's machine and saying it did not.
-            return (hold, LaunchStep.StoppedAt(released.ExitCode));
+            // A release that did not release ends the run as a failure, and its code wins
+            // over whatever the application did. Reporting a successful run here would be
+            // the tool leaving a device on somebody's machine and saying it did not.
+            //
+            // ⚠️ THE CODE WINS, THE FACTS STAY. Only the stop is replaced: whether the
+            // application ran and how it ended are still true after a failed release.
+            // Until 2026-10-15 this line threw both away, so a report said "not launched"
+            // about a program that had done its whole job (OBS-74).
+            //
+            // 🔴 NOTHING TESTS THIS LINE, named rather than left as a gap. Reaching it
+            // takes a real device (ADR-33) and a release that fails, and the second
+            // cannot be provoked on demand. The guard arrives when the run moves out of
+            // this file into the layer architecture 1a reserves for it, where a fake
+            // executor can be handed in.
+            return (hold, launch with { Stop = released.ExitCode });
         }
 
         Console.Error.WriteLine(Messages.Render(Messages.DeviceCreatedAndReleased));
