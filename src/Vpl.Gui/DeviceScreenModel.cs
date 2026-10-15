@@ -125,9 +125,15 @@ public static class DeviceScreenModel
     /// The plan as field name and value pairs, in the order the command prints them.
     /// </summary>
     /// <remarks>
-    /// The names are scenario field names and stay English in every language. The order
-    /// matches the command's machine readable output so that a person comparing the two
-    /// surfaces is comparing like with like.
+    /// 🔴 READ FROM THE CORE'S DEVICE PLAN, the list the command line writes too. Until
+    /// 2026-10-15 this method spelled the fields out itself, and when the command gained
+    /// driveLetter this copy did not - so the screen showed a device with less on it than
+    /// the device would have. OBS-69. Nothing here chooses a field any more, so nothing
+    /// here can fall behind.
+    ///
+    /// The names are scenario field names and stay English in every language. Values come
+    /// as the contract writes them - lower case true and false, invariant digits - so a
+    /// person reading both surfaces never wonders whether True and true are one answer.
     ///
     /// Absent is rendered as "null" rather than as a blank or a guessed default: the
     /// preview's job is to show what the scenario SAYS, and a blank cell reads as a
@@ -137,44 +143,9 @@ public static class DeviceScreenModel
     {
         ArgumentNullException.ThrowIfNull(device);
 
-        return
-        [
-            new("sizeBytes", Text(device.SizeBytes)),
-            new("reportedSizeBytes", Text(device.ReportedSizeBytes)),
-            new("sectorSize", device.SectorSize?.ToScenarioValue() ?? Absent),
-            new("logicalSectorBytes", Text(device.SectorSize?.LogicalBytes())),
-            new("physicalSectorBytes", Text(device.SectorSize?.PhysicalBytes())),
-            new("fileSystem", device.FileSystem ?? Absent),
-            new("partitionLayout", device.PartitionLayout.ToString()),
-            new("removable", Text(device.Removable)),
-            new("volumeLabel", device.VolumeLabel ?? Absent),
-            new("vendor", device.Vendor),
-            new("product", device.Product),
-            new("revision", device.Revision),
-            new("writeCachingDisabled", Text(device.WriteCachingDisabled)),
-            new("advertisesWriteCache", Text(device.AdvertisesWriteCache)),
-            new("reportsFalseCapacity", Text(device.ReportsFalseCapacity)),
-        ];
+        return [.. DevicePlan.Of(device).Select(field => new DevicePlanRow(field.Name, field.Value ?? Absent))];
     }
 
     /// <summary>How an unstated property is written on screen.</summary>
     public const string Absent = "null";
-
-    private static string Text(long? value) =>
-        value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? Absent;
-
-    private static string Text(int? value) =>
-        value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? Absent;
-
-    // Lower case, because these are the contract's words rather than prose. The machine
-    // readable output writes them this way and a person reading both should not have to
-    // wonder whether True and true are the same answer.
-    private static string Text(bool? value) => value switch
-    {
-        true => "true",
-        false => "false",
-        null => Absent,
-    };
-
-    private static string Text(bool value) => value ? "true" : "false";
 }

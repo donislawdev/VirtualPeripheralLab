@@ -2,6 +2,7 @@ using System.IO;
 using System.Linq;
 using System.Collections.Generic;
 using System.Reflection;
+using Vpl.Core.Devices;
 using Vpl.Gui;
 using Xunit;
 
@@ -85,26 +86,46 @@ public sealed class DeviceScreenTests
         }
     }
 
+    /// <summary>
+    /// 🔴 The screen shows the core's device plan, every field and in its order.
+    /// </summary>
+    /// <remarks>
+    /// Held against DevicePlan.Of rather than against a list of its own, and that is the
+    /// repair. Until 2026-10-15 this test was called ThePlanNamesEveryFieldTheCommandPrints
+    /// and compared the screen with a third hand written copy - and both lacked driveLetter
+    /// while the command printed it, so the test promised parity it never measured. OBS-69.
+    /// The names, the order and the values themselves are pinned in DevicePlanTests, where
+    /// the list is written out once.
+    /// </remarks>
     [Fact]
-    public void ThePlanNamesEveryFieldTheCommandPrints()
+    public void ThePlanShowsEveryFieldOfTheDevicePlanInItsOrder()
     {
         DeviceScreenOutcome outcome = DeviceScreenModel.Read(LibraryScenario);
-        IReadOnlyList<DevicePlanRow> rows = DeviceScreenModel.PlanRows(outcome.Properties!);
+        DeviceProperties device = outcome.Properties!;
 
-        // The same field names the machine readable output carries, so a person
-        // comparing the two surfaces is comparing like with like. Named one by one
-        // rather than counted, because a count passes when a field is renamed.
-        string[] expected =
-        [
-            "sizeBytes", "reportedSizeBytes", "sectorSize",
-            "logicalSectorBytes", "physicalSectorBytes",
-            "fileSystem", "partitionLayout", "removable", "volumeLabel",
-            "vendor", "product", "revision",
-            "writeCachingDisabled", "advertisesWriteCache", "reportsFalseCapacity",
-        ];
+        string[] planned = [.. DevicePlan.Of(device).Select(field => field.Name)];
+        string[] shown = [.. DeviceScreenModel.PlanRows(device).Select(row => row.Field)];
 
-        string[] actual = [.. rows.Select(row => row.Field)];
-        Assert.Equal(expected, actual);
+        Assert.Equal(planned, shown);
+
+        // The floor, and it names the field this test exists because of. Two empty lists
+        // are equal, so equality alone would pass a plan that lost every field at once.
+        Assert.Contains("driveLetter", shown);
+    }
+
+    [Fact]
+    public void EveryValueOnTheScreenIsThePlansValueWithAbsenceWrittenOut()
+    {
+        // The library scenario leaves the drive letter and the volume label unsaid, so this
+        // compares stated values and absent ones in one pass.
+        DeviceScreenOutcome outcome = DeviceScreenModel.Read(LibraryScenario);
+        DeviceProperties device = outcome.Properties!;
+
+        string[] planned = [.. DevicePlan.Of(device).Select(field => field.Value ?? DeviceScreenModel.Absent)];
+        string[] shown = [.. DeviceScreenModel.PlanRows(device).Select(row => row.Value)];
+
+        Assert.Equal(planned, shown);
+        Assert.Contains(DeviceScreenModel.Absent, shown);
     }
 
     [Fact]

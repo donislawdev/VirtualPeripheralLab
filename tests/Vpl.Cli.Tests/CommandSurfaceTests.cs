@@ -1,5 +1,7 @@
 using System.Text;
+using System.Text.Json;
 using Vpl.Core;
+using Vpl.Core.Devices;
 using Xunit;
 
 namespace Vpl.Cli.Tests;
@@ -404,6 +406,34 @@ public sealed class CommandSurfaceTests
         CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
 
         Assert.Contains("\"driveLetter\": null", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 🔴 The preview prints the core's device plan, every field and in its order, and the
+    /// list of unstated properties after it.
+    /// </summary>
+    /// <remarks>
+    /// The command half of the parity OBS-69 found missing: the screen is held against the
+    /// same list in DeviceScreenTests, so a field can no longer reach one surface and not
+    /// the other. Read from the built tool's output, because the promise is about what a
+    /// pipeline parses - which is the shape this whole suite is built on.
+    ///
+    /// The names come from a device that states nothing, on purpose. Which fields a plan
+    /// has does not depend on the device, and a test that needed a full device to know the
+    /// field list would be saying otherwise.
+    /// </remarks>
+    [Fact]
+    public void DevicePreview_PrintsEveryFieldOfTheDevicePlanInItsOrder()
+    {
+        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+
+        Assert.Equal((int)ExitCode.Ok, result.ExitCode);
+
+        using JsonDocument report = JsonDocument.Parse(result.StandardOutput);
+        string[] printed = [.. report.RootElement.EnumerateObject().Select(field => field.Name)];
+        string[] planned = [.. DevicePlan.Of(new DeviceProperties()).Select(field => field.Name), "unspecified"];
+
+        Assert.Equal(planned, printed);
     }
 
     /// <summary>A drive letter outside the contract is refused before anything happens.</summary>

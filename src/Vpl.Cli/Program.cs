@@ -2243,60 +2243,44 @@ internal static class Program
         // unspecified. It is NOT filled in with a default - the format contract does
         // not say which of these fields are mandatory, so any default here would be
         // this tool quietly writing a contract nobody agreed to.
-        Console.Out.WriteLine("{");
-        Console.Out.WriteLine($"  \"sizeBytes\": {Number(device.SizeBytes)},");
-        Console.Out.WriteLine($"  \"reportedSizeBytes\": {Number(device.ReportedSizeBytes)},");
-        Console.Out.WriteLine($"  \"sectorSize\": {Quoted(device.SectorSize?.ToScenarioValue())},");
-        Console.Out.WriteLine($"  \"logicalSectorBytes\": {Number(device.SectorSize?.LogicalBytes())},");
-        Console.Out.WriteLine($"  \"physicalSectorBytes\": {Number(device.SectorSize?.PhysicalBytes())},");
-        Console.Out.WriteLine($"  \"fileSystem\": {Quoted(device.FileSystem)},");
-
-        // Derived, never read from the scenario - ADR-25. Shown anyway, because the
-        // preview's job is to say what the device WILL be, and the layout is part of
-        // that whether the scenario chose it or not.
-        Console.Out.WriteLine($"  \"partitionLayout\": {Quoted(device.PartitionLayout.ToString())},");
-        Console.Out.WriteLine($"  \"removable\": {Flag(device.Removable)},");
-
-        // 🔴 THE PLAN, NOT THE FACT, and the preview is the one place where that is the
-        // right answer. "auto" cannot be resolved without creating the device, and this
-        // command creates nothing - so printing a letter here would be inventing the
-        // one value the whole field exists to carry.
-        Console.Out.WriteLine($"  \"driveLetter\": {Quoted(device.DriveLetter?.ToScenarioValue())},");
-
-        Console.Out.WriteLine($"  \"volumeLabel\": {Quoted(device.VolumeLabel)},");
-        // 🔴 THROUGH THE ESCAPER LIKE EVERY OTHER TEXT FIELD, since 2026-09-06. These
-        // three wrapped their value in quotation marks by hand and skipped Quoted
-        // entirely - the one thing this report was measured to get catastrophically
-        // wrong on a neighbouring field. A scenario carrying a hostile volumeLabel once
-        // produced a report that parsed cleanly and carried EIGHTEEN fields instead of
-        // sixteen, two of them written by the input file.
         //
-        // ⚠️ NOTHING COULD REACH THEM YET, and that is why it survived: vendor, product
-        // and revision are init properties with constant defaults and no scenario path
-        // assigns them, so no test could redden. That changes the day device identity
-        // enters the scenario format, which is a v1 module - so the hole would have gone
-        // live in the slice that had every reason to look elsewhere. OBS-50.
-        Console.Out.WriteLine($"  \"vendor\": {Quoted(device.Vendor)},");
-        Console.Out.WriteLine($"  \"product\": {Quoted(device.Product)},");
-        Console.Out.WriteLine($"  \"revision\": {Quoted(device.Revision)},");
+        // 🔴 THE FIELDS COME FROM THE CORE'S DEVICE PLAN, the same list the screen shows,
+        // and this method only writes them down. Until 2026-10-15 each field had a line of
+        // its own here and the screen kept a second copy, which fell behind by a field and
+        // nobody saw - OBS-69. Why each field is there, and what the kept or derived ones
+        // mean, is written beside it in DevicePlan, once.
+        Console.Out.WriteLine("{");
 
-        // ⚠️ A KEPT KEY WITH A REFUTED MEANING. Its value is a copy of removable and
-        // always was. What the name promises - that the system keeps write caching off -
-        // was measured false, OBS-66. It stays because a public key does not vanish
-        // without a schema version to say so, and this output has none yet. It goes when
-        // the preview output gets its first one. DeviceProperties.WriteCachingDisabled.
-        Console.Out.WriteLine($"  \"writeCachingDisabled\": {Flag(device.WriteCachingDisabled)},");
+        foreach (DevicePlanField field in DevicePlan.Of(device))
+        {
+            Console.Out.WriteLine($"  \"{field.Name}\": {PlanValue(field)},");
+        }
 
-        // 🔴 DERIVED FROM THE TIMELINE AND SHOWN AS PART OF THE DEVICE, because it IS one:
-        // the bit Windows reads at login, before any fault is armed. A plan that hid it
-        // would describe a device that answers MODE SENSE differently from the one this
-        // command goes on to create. Same order on the window - the parity test names
-        // every field.
-        Console.Out.WriteLine($"  \"advertisesWriteCache\": {Lower(device.AdvertisesWriteCache)},");
-        Console.Out.WriteLine($"  \"reportsFalseCapacity\": {Lower(device.ReportsFalseCapacity)},");
         Console.Out.WriteLine($"  \"unspecified\": [{string.Join(", ", device.UnspecifiedProperties.Select(Quoted))}]");
         Console.Out.WriteLine("}");
     }
+
+    /// <summary>One plan value as JSON: a word quoted and escaped, a number or a flag bare.</summary>
+    /// <remarks>
+    /// 🔴 THE KIND DECIDES THE ESCAPING, NOT THE FIELD. Every word goes through Quoted, so
+    /// a field added to the plan cannot skip the escaper the way vendor, product and
+    /// revision once did by hand - OBS-50. A scenario carrying a hostile volumeLabel once
+    /// produced a report that parsed cleanly and carried eighteen fields instead of
+    /// sixteen, two of them written by the input file. ReportEscapingTests runs exactly
+    /// that through the built tool.
+    ///
+    /// Numbers and flags are written bare because the core makes them from typed values -
+    /// digits, true, false - and never from scenario text.
+    ///
+    /// The switch throws rather than falling through. A fourth kind given no branch would
+    /// otherwise take the quietest route, which here is a value written without escaping.
+    /// </remarks>
+    private static string PlanValue(DevicePlanField field) => field.Kind switch
+    {
+        DevicePlanValueKind.Text => Quoted(field.Value),
+        DevicePlanValueKind.Number or DevicePlanValueKind.Flag => field.Value ?? "null",
+        _ => throw new InvalidOperationException($"No JSON form for plan value kind {field.Kind}."),
+    };
 
     private static string Number(long? value) => value?.ToString(null as IFormatProvider) ?? "null";
 

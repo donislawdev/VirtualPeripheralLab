@@ -114,7 +114,14 @@ public sealed class ReportFieldsAreMeasuredTests
         ("WriteCreateReport", "scenarioSeed"),
         ("WriteMachineReport", "scenarioSeed"),
 
-        ("WriteDevicePreview", "partitionLayout"),
+        // ⚠️ THE PREVIEW'S PLAN FIELDS LEFT THIS SCAN ON 2026-10-15, and that is a hand
+        // over rather than a hole. They are written in a loop over the core's DevicePlan
+        // now (OBS-69), so their keys are no longer spelled in this file for a source scan
+        // to read. What this scan promised about them - no field is a constant - is held
+        // more strongly by DevicePlanTests, which pins every VALUE for three devices, where
+        // this could only ever see the shape of a line (ADR-43, its own stated price). The
+        // pin moved to the one preview line still spelled out here.
+        ("WriteDevicePreview", "unspecified"),
         ("WriteVerdicts", "status"),
     ];
 

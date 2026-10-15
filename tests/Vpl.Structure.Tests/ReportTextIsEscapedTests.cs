@@ -50,11 +50,19 @@ public sealed class ReportTextIsEscapedTests
     /// A line the scan must find, so an empty or misread file cannot pass.
     /// </summary>
     /// <remarks>
-    /// Named rather than counted. volumeLabel is the field whose escaping was measured
-    /// as missing and then added, which makes it the one line whose disappearance most
-    /// certainly means the reader broke rather than the code improved.
+    /// Named rather than counted. Until 2026-10-15 this was Quoted(device.VolumeLabel), the
+    /// field whose escaping was measured as missing and then added. The preview now writes
+    /// every plan field in one loop over the core's DevicePlan (OBS-69), so the line that
+    /// escapes volumeLabel is the line that escapes EVERY word of the plan - which makes
+    /// its disappearance the surest sign the reader broke rather than the code improved.
+    ///
+    /// ⚠️ WHAT THIS SCAN STOPPED SEEING THAT DAY, said rather than left to be found. The
+    /// pattern below needs a key spelled out before the hand written quotation mark, and
+    /// the plan's keys come from a variable now - so a hand quoted word inside PlanValue
+    /// would pass here. ReportEscapingTests catches exactly that through the built tool,
+    /// with a hostile volumeLabel, and the mutation register points its OBS-50 entry there.
     /// </remarks>
-    private const string ALineThatIsProperlyEscaped = "Quoted(device.VolumeLabel)";
+    private const string ALineThatIsProperlyEscaped = "DevicePlanValueKind.Text => Quoted(field.Value)";
 
     [Fact]
     public void NoReportFieldWritesItsOwnQuotationMarksAroundAValue()
