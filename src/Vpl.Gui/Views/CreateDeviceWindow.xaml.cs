@@ -113,11 +113,9 @@ public partial class CreateDeviceWindow : Window
         VirtualBadge.Text = Text(UiStrings.VirtualDeviceBadge);
         Heading.Text = Text(UiStrings.CreateHeading);
         Explanation.Text = Text(UiStrings.CreateExplanation);
-        ScenarioLabel.Text = Text(UiStrings.ScenarioFileLabel);
-        LoadButton.Content = Text(UiStrings.ActionLoad);
         CreateButton.Content = Text(UiStrings.ActionCreate);
 
-        ScenarioPath.Text = scenarioPath;
+        PathRow.ScenarioPath = scenarioPath;
         Status.Text = Text(UiStrings.NothingLoadedYet);
 
         if (!string.IsNullOrWhiteSpace(scenarioPath))
@@ -127,7 +125,7 @@ public partial class CreateDeviceWindow : Window
     }
 
     private void OnLoad(object sender, RoutedEventArgs e) =>
-        Show(DeviceScreenModel.Read(ScenarioPath.Text));
+        Show(DeviceScreenModel.Read(PathRow.ScenarioPath));
 
     private void Show(DeviceScreenOutcome outcome)
     {
@@ -396,16 +394,14 @@ public partial class CreateDeviceWindow : Window
         _workingKey = statusKey;
         Status.Text = Text(statusKey);
         CreateButton.IsEnabled = false;
-        LoadButton.IsEnabled = false;
-        ScenarioPath.IsEnabled = false;
+        PathRow.IsEnabled = false;
         Cursor = Cursors.Wait;
     }
 
     private void EndWorking()
     {
         _workingKey = null;
-        LoadButton.IsEnabled = true;
-        ScenarioPath.IsEnabled = true;
+        PathRow.IsEnabled = true;
         Cursor = null;
 
         // One device at a time. While this window holds one, a second press would replace

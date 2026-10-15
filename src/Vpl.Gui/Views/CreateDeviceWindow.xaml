@@ -68,24 +68,10 @@
             Style="{StaticResource TextReadingBlock}"
             Foreground="{StaticResource TextSecondary}" />
 
-        <TextBlock x:Name="ScenarioLabel" FontSize="{StaticResource TypeCaptionSize}"
-                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <!-- The chrome moved into a type keyed style in the dictionary, where the
-                 button's already was. It used to be stated here because our implicit
-                 styles covered Button and TextBlock only - and stating it here could
-                 never reach the DISABLED look, which a trigger inside the stock template
-                 owns. W6 made this input go inert while a device is built, so that look
-                 stopped being hypothetical. -->
-            <TextBox x:Name="ScenarioPath"
-                     AutomationProperties.AutomationId="scenarioPath"
-                     Width="{StaticResource WidthReadingColumn}"
-                     Margin="{StaticResource SpacingInlineSnug}" />
-            <Button x:Name="LoadButton"
-                    AutomationProperties.AutomationId="loadScenario"
-                    Click="OnLoad"
-                    Margin="{StaticResource SpacingInlineSnug}" />
-        </StackPanel>
+        <!-- The same row the preview screen uses - ScenarioPathRow says why it is a
+             control. W6 sends it inert while a device is built, which is why its disabled
+             look is on the gallery. -->
+        <views:ScenarioPathRow x:Name="PathRow" LoadRequested="OnLoad" />
 
         <TextBlock x:Name="Status"
                    AutomationProperties.AutomationId="status"

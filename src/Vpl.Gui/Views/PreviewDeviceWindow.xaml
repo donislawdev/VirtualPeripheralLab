@@ -47,25 +47,9 @@
             Style="{StaticResource TextReadingBlock}"
             Foreground="{StaticResource TextSecondary}" />
 
-        <!-- THE INPUT. A path typed in, because the command takes a path. -->
-        <TextBlock x:Name="ScenarioLabel" FontSize="{StaticResource TypeCaptionSize}"
-                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <!-- The chrome used to be stated here, because our implicit styles covered
-                 Button and TextBlock only and an unstyled TextBox comes out light on a
-                 dark surface - the same class of fault OBS-14 caught on a disabled
-                 button. It now lives in a type keyed style, which reaches one thing
-                 stating it here never could: the DISABLED look, owned by a trigger
-                 inside the stock template. -->
-            <TextBox x:Name="ScenarioPath"
-                     AutomationProperties.AutomationId="scenarioPath"
-                     Width="{StaticResource WidthReadingColumn}"
-                     Margin="{StaticResource SpacingInlineSnug}" />
-            <Button x:Name="LoadButton"
-                    AutomationProperties.AutomationId="loadScenario"
-                    Click="OnLoad"
-                    Margin="{StaticResource SpacingInlineSnug}" />
-        </StackPanel>
+        <!-- THE INPUT. A path typed in, because the command takes a path. The row is the
+             one the create screen uses too - ScenarioPathRow says why it is a control. -->
+        <views:ScenarioPathRow x:Name="PathRow" LoadRequested="OnLoad" />
 
         <!-- WHAT HAPPENED. Never blank: before anything is loaded it says so, and a
              refusal says which one it was rather than apologising in general. -->

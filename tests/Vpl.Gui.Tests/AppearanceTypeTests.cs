@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -85,6 +86,13 @@ public sealed class AppearanceTypeTests
         ["Style"] = ["Style"],
         ["FocusVisualStyle"] = ["Style"],
         ["BasedOn"] = ["Style"],
+
+        // 🔴 QUALIFIED BY ELEMENT, AND THE ONLY ENTRY THAT HAS TO BE. Width is a Double
+        // on every control and a GridLength on a grid column, so the property name alone
+        // answers wrongly for exactly the case this guard was written after. A qualified
+        // entry is looked up before the plain one. Added 2026-10-15 with the first grid
+        // column a view names a resource for.
+        ["ColumnDefinition.Width"] = ["GridLength"],
     };
 
     [Fact]
@@ -97,14 +105,22 @@ public sealed class AppearanceTypeTests
         foreach (string file in FilesToScan())
         {
             string[] lines = File.ReadAllLines(file);
+
+            // The element whose tag was opened last, carried across lines because an
+            // attribute often stands on a line of its own below the tag it belongs to.
+            string? element = null;
+
             for (int number = 0; number < lines.Length; number++)
             {
-                foreach (Match match in PropertyNamingAResource.Matches(lines[number]))
+                string line = lines[number];
+
+                foreach (Match match in PropertyNamingAResource.Matches(line))
                 {
                     string property = match.Groups[1].Value;
                     string named = match.Groups[2].Value;
+                    string? owner = LastOpenedElement(line[..match.Index]) ?? element;
 
-                    if (!AcceptableTypes.TryGetValue(property, out string[]? acceptable))
+                    if (!TryAcceptableTypes(owner, property, out string[]? acceptable))
                     {
                         continue;
                     }
@@ -122,10 +138,12 @@ public sealed class AppearanceTypeTests
                     if (!acceptable.Contains(actual, StringComparer.Ordinal))
                     {
                         offences.Add(
-                            $"{Path.GetFileName(file)}:{number + 1} {property} names {named}, "
-                            + $"which is a {actual} where a {string.Join(" or ", acceptable)} is needed");
+                            $"{Path.GetFileName(file)}:{number + 1} {property} on {owner ?? "an unknown element"} "
+                            + $"names {named}, which is a {actual} where a {string.Join(" or ", acceptable)} is needed");
                     }
                 }
+
+                element = LastOpenedElement(line) ?? element;
             }
         }
 
@@ -188,6 +206,32 @@ public sealed class AppearanceTypeTests
 
         return types;
     }
+
+    /// <summary>The table entry for a property, asked for on its element first.</summary>
+    /// <remarks>
+    /// The qualified name wins so that a grid column is judged as a column. With no element
+    /// known - an attribute the scan could not place - the plain entry answers, which for a
+    /// column means a GridLength gets refused as a Double. That is the loud direction: a
+    /// placing fault shows up as a red test on a correct view, never as a wrong view passing.
+    /// </remarks>
+    private static bool TryAcceptableTypes(
+        string? element, string property, [NotNullWhen(true)] out string[]? acceptable) =>
+        (element is not null && AcceptableTypes.TryGetValue(element + "." + property, out acceptable))
+        || AcceptableTypes.TryGetValue(property, out acceptable);
+
+    /// <summary>The name of the last tag opened in a piece of markup, or null.</summary>
+    /// <remarks>
+    /// An opening tag only. A closing tag and a comment both start with a character the
+    /// pattern refuses, so neither is mistaken for the element attributes belong to.
+    /// </remarks>
+    private static string? LastOpenedElement(string markup)
+    {
+        MatchCollection tags = OpeningTag.Matches(markup);
+        return tags.Count == 0 ? null : tags[^1].Groups[1].Value;
+    }
+
+    private static readonly Regex OpeningTag =
+        new(@"<([A-Za-z][A-Za-z0-9_.:]*)", RegexOptions.Compiled);
 
     private static readonly Regex DeclaredResource =
         new(@"<([A-Za-z][A-Za-z0-9_:]*)\s+x:Key\s*=\s*""([^""]+)""", RegexOptions.Compiled);

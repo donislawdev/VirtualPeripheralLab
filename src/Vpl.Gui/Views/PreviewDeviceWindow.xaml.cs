@@ -44,10 +44,8 @@ public partial class PreviewDeviceWindow : Window
         Title = UiStrings.WindowTitleFor(UiStrings.PreviewHeading, _culture);
         Heading.Text = Text(UiStrings.PreviewHeading);
         Explanation.Text = Text(UiStrings.PreviewExplanation);
-        ScenarioLabel.Text = Text(UiStrings.ScenarioFileLabel);
-        LoadButton.Content = Text(UiStrings.ActionLoad);
 
-        ScenarioPath.Text = scenarioPath;
+        PathRow.ScenarioPath = scenarioPath;
 
         // Never blank on arrival. A screen showing an empty status area reads as one
         // that failed quietly, which is the shape inviolable rule 1 exists to prevent.
@@ -60,7 +58,7 @@ public partial class PreviewDeviceWindow : Window
     }
 
     private void OnLoad(object sender, RoutedEventArgs e) =>
-        Show(DeviceScreenModel.Read(ScenarioPath.Text));
+        Show(DeviceScreenModel.Read(PathRow.ScenarioPath));
 
     private void Show(DeviceScreenOutcome outcome)
     {

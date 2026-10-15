@@ -27,6 +27,7 @@
     x:Class="Vpl.Gui.Views.GalleryWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="clr-namespace:Vpl.Gui.Views"
     Style="{StaticResource ToolWindow}">
 
     <!-- THE SCROLLER IS THE OUTERMOST THING. This screen grows with every control the
@@ -186,6 +187,25 @@
                  HorizontalAlignment="Left"
                  IsEnabled="False"
                  Margin="{StaticResource SpacingSnug}" />
+
+        <!-- THE SCENARIO PATH ROW, the control both device screens ask for a scenario
+             with, and the real one rather than a lookalike for the reason the section
+             above gives. Four of them: ordinary, inert as the create screen leaves it
+             while a device is built, empty as a screen opens, and a path far longer than
+             the field.
+
+             ⚠️ WHAT THE LONG PATH SHOWS AND WHAT IT CANNOT. It shows the cap: however
+             long the path, the field stops at the reading column and the button stays
+             beside it. It cannot show the field GIVING WAY, because this window sizes
+             itself to its content and is therefore never narrower than the row. That
+             half is measured by tools/gui/uciecie-wiersza.ps1 on the preview screen,
+             where a scroll bar really takes the room away - OBS-72. -->
+        <TextBlock x:Name="PathRowCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <views:ScenarioPathRow x:Name="PathRowNormal" />
+        <views:ScenarioPathRow x:Name="PathRowDisabled" IsEnabled="False" />
+        <views:ScenarioPathRow x:Name="PathRowEmpty" />
+        <views:ScenarioPathRow x:Name="PathRowOverlong" />
 
         <!-- IN PROGRESS, THEN THE TWO ENDINGS. Success and failure are deliberately
              shown one under the other: they share their typography exactly, and the

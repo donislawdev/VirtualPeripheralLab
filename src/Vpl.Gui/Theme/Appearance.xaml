@@ -105,6 +105,17 @@
     <Thickness x:Key="SpacingStackTight">0,4,0,4</Thickness>
     <Thickness x:Key="SpacingInlineSnug">0,0,8,0</Thickness>
 
+    <!-- The same step on the LEADING side. Added 2026-10-15 with the scenario path row.
+
+         WHY SpacingInlineSnug DID NOT DO: it puts the gap after a control, so a control that
+         stretches to fill a capped column spends part of that column on its own margin and
+         stops short of the cap. Measured on the gallery the same day: the path field ended
+         8 units before the plain inputs above it, which are exactly the reading column wide.
+         Given to the control that FOLLOWS, the gap leaves the stretching one its whole
+         column, and the two right edges meet again. Same number, other side - nothing new
+         becomes expressible. -->
+    <Thickness x:Key="SpacingInlineLeadSnug">8,0,0,0</Thickness>
+
     <!-- ================================================================
          TYPOGRAPHY - fixed size and weight PAIRS, not two free axes.
          Nothing below TypeCaption exists, and that floor is the readability
@@ -186,6 +197,22 @@
          scrolling is off, so without this the right edge of a narrow window would cut
          content away with nothing offering it back. -->
     <sys:Double x:Key="WidthWindowMinimum">608</sys:Double>
+
+    <!-- How a grid column takes its width. Added 2026-10-15 with the scenario path row.
+
+         WHY THE EXISTING NAMES DID NOT DO: every width above is a sys:Double, and a grid
+         column needs a GridLength. A resource reference hands the value over WITHOUT a
+         type converter, so a column pointed at a Double builds and then does not apply -
+         the fault AppearanceTypeTests was written after, and the reason it now tells a
+         column apart from every other Width.
+
+         TWO RULES, NOT TWO SIZES. Fill takes whatever the row has left and FitContent
+         takes what its content asks for. Neither is a number, and that is the point: a
+         row built from them computes its layout instead of carrying a measured one, which
+         is what section 2.1 asks for. A weighted share would be a number, and it would
+         need its own sentence here before it could join. -->
+    <GridLength x:Key="ColumnFill">*</GridLength>
+    <GridLength x:Key="ColumnFitContent">Auto</GridLength>
 
     <sys:Double x:Key="OpacityDisabled">0.45</sys:Double>
     <sys:Double x:Key="OpacityFull">1</sys:Double>
@@ -454,7 +481,16 @@
          ⚠️ WHAT DISABLED COSTS, NAMED RATHER THAN DISCOVERED LATER: dragged narrower
          than its content's own minimum, a window clips at the right edge with no
          scrollbar offering the rest. The window minimum below is what keeps that from
-         being reachable-in-theory-only, and the two settings have to be read together. -->
+         being reachable-in-theory-only, and the two settings have to be read together.
+
+         🔴 UNTIL 2026-10-15 THE SENTENCE ABOVE WAS WRONG FOR ONE ROW, and it is corrected
+         here rather than quietly replaced. The window sizes itself to its content BEFORE
+         the vertical bar appears, and the bar then takes its width from the content. A
+         row of fixed width cannot give that back, so the scenario path row lost 9 pixels
+         of its button with no dragging at all - on opening with a plan, and on an
+         ordinary Load. OBS-72. The repair is on the content side, in ScenarioPathRow:
+         nothing on a screen may be wider than it can shrink to, because the bar's width
+         is never known when the window measures. -->
     <Style TargetType="ScrollViewer">
         <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
         <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />

@@ -63,6 +63,20 @@ public sealed class GalleryCoverageTests
     /// <summary>Controls that can go inert, and so have a disabled look to show.</summary>
     private static readonly string[] InputsWithADisabledLook = ["Button", "TextBox"];
 
+    /// <summary>
+    /// Components the screens are built from that the gallery does not show yet, each one
+    /// owned by an observation rather than forgotten.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A NAMED LIST, AND IT HAS TO STAY TRUE IN BOTH DIRECTIONS. A name here that the
+    /// gallery has since gained, or a component that no longer exists, reddens the test
+    /// below - otherwise the list would quietly turn into permission for whatever is on it.
+    ///
+    /// DevicePlanView: the plan both device screens show was never put on the gallery, and
+    /// that was found on 2026-10-15 while adding the scenario path row. OBS-75 holds it.
+    /// </remarks>
+    private static readonly string[] ComponentsNotYetInTheGallery = ["DevicePlanView"];
+
     [Fact]
     public void EveryNamedTextRoleADeviceScreenWearsIsInTheGallery()
     {
@@ -96,6 +110,52 @@ public sealed class GalleryCoverageTests
             missing.Length == 0,
             "A device screen shows a control the gallery does not: " + Join(missing)
             + ". The catalogue has to carry it before a screenshot of the catalogue proves anything.");
+    }
+
+    /// <summary>
+    /// 🔴 EVERY COMPONENT A SCREEN IS BUILT FROM IS ON THE GALLERY.
+    /// </summary>
+    /// <remarks>
+    /// The control kinds above cannot see this. A component is made of the same buttons and
+    /// text boxes the gallery already carries, so a screen can gain a whole new composite -
+    /// with a layout of its own that can come apart - and leave every set above unchanged.
+    /// That is how the plan view stayed off the gallery from the day it was written.
+    ///
+    /// A component is a view whose root is a UserControl. It counts as shown when the
+    /// gallery places it as an element, under whatever prefix.
+    /// </remarks>
+    [Fact]
+    public void EveryComponentTheScreensAreBuiltFromIsInTheGallery()
+    {
+        string gallery = File.ReadAllText(GalleryFile());
+        string[] components = Components();
+
+        // The floor: the scenario path row and the plan view exist today, so a scan finding
+        // fewer than two has stopped reading the views rather than found the gallery clean.
+        Assert.True(
+            components.Length >= 2,
+            "Fewer components were found than this project has: " + Join(components));
+
+        string[] missing = [.. components
+            .Where(component => !ComponentsNotYetInTheGallery.Contains(component, StringComparer.Ordinal))
+            .Where(component => !PlacesComponent(gallery, component))
+            .Order()];
+
+        Assert.True(
+            missing.Length == 0,
+            "A screen is built from a component the gallery does not show: " + Join(missing)
+            + ". Put it on the gallery in all its states, or name it in ComponentsNotYetInTheGallery "
+            + "with the observation that owns the gap.");
+
+        string[] stale = [.. ComponentsNotYetInTheGallery
+            .Where(component => !components.Contains(component, StringComparer.Ordinal)
+                || PlacesComponent(gallery, component))
+            .Order()];
+
+        Assert.True(
+            stale.Length == 0,
+            "ComponentsNotYetInTheGallery names something that is no longer a gap: " + Join(stale)
+            + ". Take it off the list, so the list keeps meaning what it says.");
     }
 
     [Fact]
@@ -198,6 +258,18 @@ public sealed class GalleryCoverageTests
 
         return found;
     }
+
+    /// <summary>Every view whose root element is a UserControl, by file name.</summary>
+    private static string[] Components() =>
+        [.. ViewScan.Files()
+            .Where(path => ComponentRoot.IsMatch(File.ReadAllText(path)))
+            .Select(path => Path.GetFileNameWithoutExtension(path))
+            .Order()];
+
+    private static bool PlacesComponent(string gallery, string component) =>
+        Regex.IsMatch(gallery, @"<[A-Za-z][A-Za-z0-9_]*:" + Regex.Escape(component) + @"[\s/>]");
+
+    private static readonly Regex ComponentRoot = new(@"<UserControl[\s>]", RegexOptions.Compiled);
 
     /// <summary>Every view except the catalogue itself.</summary>
     private static string[] DeviceScreens() =>

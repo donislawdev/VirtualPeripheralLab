@@ -45,7 +45,9 @@ public static class UiStrings
     public const string CaptionInputs = "gui.caption.inputs";
     public const string CaptionStates = "gui.caption.states";
     public const string CaptionResidue = "gui.caption.residue";
+    public const string CaptionPathRow = "gui.caption.pathRow";
     public const string SampleScenarioPath = "gui.sample.scenarioPath";
+    public const string SampleOverlongPath = "gui.sample.overlongPath";
     public const string SampleDisplay = "gui.sample.display";
     public const string SampleTitle = "gui.sample.title";
     public const string SampleBody = "gui.sample.body";
@@ -131,7 +133,11 @@ public static class UiStrings
         [CaptionInputs] = "Inputs: normal, disabled",
         [CaptionStates] = "In progress, then the two endings a run can have",
         [CaptionResidue] = "What a run could not tidy up",
+        [CaptionPathRow] = "Scenario path row: normal, disabled, empty, overlong path",
         [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
+        [SampleOverlongPath] =
+            "scenarios/library/removable/a-scenario-name-far-longer-than-any-field-"
+            + "can-show-at-once-so-the-row-has-to-give-way-without-pushing-the-button.yaml",
         [SampleDisplay] = "Display",
         [SampleTitle] = "Title",
         [SampleBody] = "Body text, the step everything else is measured against.",
@@ -295,9 +301,13 @@ public static class UiStrings
         [CaptionInputs] = "Pola tekstowe: zwykłe, wyłączone",
         [CaptionStates] = "Praca w toku, a potem dwa zakończenia, jakie przebieg może mieć",
         [CaptionResidue] = "Czego przebieg nie umiał posprzątać",
+        [CaptionPathRow] = "Wiersz ścieżki scenariusza: zwykły, wyłączony, pusty, za długa ścieżka",
         // A path is not prose and is not translated, exactly as fault names and
         // scenario field names are not: it is a value a person types into a file.
         [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
+        [SampleOverlongPath] =
+            "scenarios/library/removable/a-scenario-name-far-longer-than-any-field-"
+            + "can-show-at-once-so-the-row-has-to-give-way-without-pushing-the-button.yaml",
         [SampleDisplay] = "Nagłówek",
         [SampleTitle] = "Tytuł",
         [SampleBody] = "Tekst zwykły, stopień, względem którego mierzy się resztę.",

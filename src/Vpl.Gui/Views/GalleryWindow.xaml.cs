@@ -80,6 +80,12 @@ public partial class GalleryWindow : Window
         InputNormal.Text = Text(UiStrings.SampleScenarioPath);
         InputDisabled.Text = Text(UiStrings.SampleScenarioPath);
 
+        PathRowCaption.Text = Text(UiStrings.CaptionPathRow);
+        PathRowNormal.ScenarioPath = Text(UiStrings.SampleScenarioPath);
+        PathRowDisabled.ScenarioPath = Text(UiStrings.SampleScenarioPath);
+        PathRowEmpty.ScenarioPath = string.Empty;
+        PathRowOverlong.ScenarioPath = Text(UiStrings.SampleOverlongPath);
+
         StatesCaption.Text = Text(UiStrings.CaptionStates);
         StateWorking.Text = Text(UiStrings.CreateWorking);
         StateSucceeded.Text = Text(UiStrings.CreateSucceeded);
