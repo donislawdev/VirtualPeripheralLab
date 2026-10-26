@@ -310,7 +310,7 @@ internal static class Messages
             + "accepted no bytes has already reached zero, which is what 'start: true' "
             + "says - and one meaning needs one spelling.",
         [TimelineRefusalKeys.TriggerDoesNotAdvance] =
-            "  step {0}: fires no later than the step before it. 'bytesWritten' counts "
+            "  step {0}: fires no later than a step written before it. 'bytesWritten' counts "
             + "from the beginning of the run, not from the previous step, so this one "
             + "would already be due when the earlier one arrives and would replace it "
             + "without ever having been the device's state.",

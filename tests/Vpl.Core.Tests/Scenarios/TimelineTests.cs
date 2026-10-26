@@ -402,6 +402,115 @@ public sealed class TimelineTests
     }
 
     /// <summary>
+    /// A step refused for its name still moves the reference the next step is compared to.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE HALF OF THE NEIGHBOUR RULE THAT HAD NO TEST until W10, written before the
+    /// change that could have broken it. The author meant the unknown fault to happen at
+    /// 4000, so a step at 3000 written after it is out of order whatever the first step's
+    /// name turned out to be. A reader comparing against carriable steps only would accept
+    /// it and report one problem where the file has two.
+    /// </remarks>
+    [Fact]
+    public void AStepRefusedForItsNameStillPushesTheReferenceForward()
+    {
+        DocumentMap document = WithTimeline(
+            Step(BytesWrittenTrigger(4000), DocumentField.Of("apply", "not-a-real-fault-and-never-will-be")),
+            Step(BytesWrittenTrigger(3000), DocumentField.Of("apply", "write-error")));
+
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+
+        Assert.Contains(TimelineRefusalKeys.FaultNotSupported, steps[0].RefusalKeys);
+        Assert.Contains(TimelineRefusalKeys.TriggerDoesNotAdvance, steps[1].RefusalKeys);
+    }
+
+    /// <summary>
+    /// A step refused for going back does not drag the reference back with it.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 W10, AND UNTIL THEN THIS WAS A CRASH WITH A DEVICE ATTACHED. The reference used
+    /// to follow every parsed trigger, so 100, 50, 75 refused the 50 and then compared the
+    /// 75 against it - accepted, and the schedule became 100, 75. FaultSchedule.Of refuses
+    /// that by throwing, and `run` built the schedule after the device existed. The third
+    /// step is behind the first one, which is the only comparison that matters: by the
+    /// time 100 fires, 75 is long due.
+    /// </remarks>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AStepRefusedForGoingBackDoesNotPullTheReferenceBack(bool middleStepIsStart)
+    {
+        DocumentMap document = WithTimeline(
+            Step(BytesWrittenTrigger(100), DocumentField.Of("apply", "write-error")),
+            Step(
+                middleStepIsStart ? StartTrigger() : BytesWrittenTrigger(50),
+                DocumentField.Of("apply", "write-error")),
+            Step(BytesWrittenTrigger(75), DocumentField.Of("apply", "write-error")));
+
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+
+        Assert.True(steps[0].IsCarriable, string.Join(", ", steps[0].RefusalKeys));
+        Assert.Contains(TimelineRefusalKeys.TriggerDoesNotAdvance, steps[1].RefusalKeys);
+        Assert.Contains(TimelineRefusalKeys.TriggerDoesNotAdvance, steps[2].RefusalKeys);
+    }
+
+    /// <summary>
+    /// Whatever the reader accepts, the schedule can be built from, and it holds exactly the
+    /// steps that are ahead of everything written before them.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE INVARIANT RATHER THAN AN EXAMPLE OF IT. FaultSchedule.Of throws on thresholds
+    /// that do not strictly increase and says the reader guarantees they will. This table
+    /// is that guarantee asked directly, over shapes a person can write: going back once,
+    /// going back twice, start after a threshold, a refused name in the middle, equal
+    /// thresholds. Each row also pins WHICH thresholds survive, so a reader that kept the
+    /// schedule buildable by refusing too much would fail here as well.
+    ///
+    /// Notation, kept to one string per side so a row reads as the file would: a number is
+    /// a bytesWritten step applying write-error, `s` is a start step, a trailing `x` makes
+    /// the step name a fault nobody knows.
+    /// </remarks>
+    [Theory]
+    [InlineData("100,50,75", "100")]
+    [InlineData("100,s,50", "100")]
+    [InlineData("1000,500,750,2000", "1000,2000")]
+    [InlineData("4000x,3000,3500", "")]
+    [InlineData("4000x,3000,5000", "5000")]
+    [InlineData("s,100x,50,200", "0,200")]
+    [InlineData("s,s,100", "0,100")]
+    [InlineData("300,200,100", "300")]
+    [InlineData("100,100,200", "100,200")]
+    public void EveryTimelineTheReaderAcceptsBuildsASchedule(string written, string scheduled)
+    {
+        DocumentMap document = WithTimeline([.. written.Split(',').Select(StepFromNotation)]);
+
+        FaultSchedule schedule = Timeline.ScheduleFor(Timeline.Read(document), AnySeed);
+
+        string actual = string.Join(
+            ',',
+            schedule.Entries.Select(entry =>
+                entry.ThresholdBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+        Assert.Equal(scheduled, actual);
+    }
+
+    private static DocumentMap StepFromNotation(string token)
+    {
+        if (token == "s")
+        {
+            return Step(StartTrigger(), DocumentField.Of("apply", "write-error"));
+        }
+
+        bool unknownName = token.EndsWith('x');
+        long threshold = long.Parse(
+            unknownName ? token[..^1] : token, System.Globalization.CultureInfo.InvariantCulture);
+
+        return Step(
+            BytesWrittenTrigger(threshold),
+            DocumentField.Of("apply", unknownName ? "not-a-real-fault-and-never-will-be" : "write-error"));
+    }
+
+    /// <summary>
     /// write-protect with a bytesWritten trigger is carried like any other fault.
     /// </summary>
     /// <remarks>

@@ -784,6 +784,25 @@ internal static class Program
             return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Data));
         }
 
+        // 🔴 BOTH BUILT BEFORE THE DEVICE EXISTS - W10. They are pure functions of the
+        // document, and until 2026-10-26 they ran after creation: a timeline the reader let
+        // through out of order made FaultSchedule.Of throw with a device attached and
+        // nothing left to release it. The reader no longer lets one through, and this order
+        // means a schedule that cannot be built never costs a device either way.
+        //
+        // 🔴 EVERY CARRIABLE STEP, NOT THE FIRST ONE. Until 2026-09-07 only one fault
+        // could be armed and it was armed at once, because `start: true` was the only
+        // trigger there was. The schedule is what the device is told, and this list is kept
+        // beside it in the SAME ORDER so the report can name which step fired, since a
+        // schedule deliberately carries no names (ADR-48).
+        List<TimelineStep> carriableSteps = [.. timeline.Where(step => step.IsCarriable)];
+        // 🔴 THE SEED GOES IN HERE AND NOWHERE ELSE. Every draw a run makes is a function
+        // of it, and this is the one line that turns a scenario's seed into the numbers
+        // the device is handed - so nothing below this point can make a random decision
+        // that a rerun would not repeat. Meta is mandatory (ADR-52), so the seed is
+        // always there to give.
+        FaultSchedule schedule = Timeline.ScheduleFor(timeline, seed);
+
         var runId = new RunId(Guid.NewGuid());
         using var executor = new IscsiDeviceExecutor();
 
@@ -817,19 +836,6 @@ internal static class Program
         var guarded = new GuardedDeviceExecutor(executor, runId, [claim]);
 
         WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
-
-        // 🔴 EVERY CARRIABLE STEP, NOT THE FIRST ONE. Until 2026-09-07 only one fault
-        // could be armed and it was armed at once, because `start: true` was the only
-        // trigger there was. The schedule is what the device is told; this list is kept
-        // beside it in the SAME ORDER so the report can name which step fired, since a
-        // schedule deliberately carries no names (ADR-48).
-        List<TimelineStep> carriableSteps = [.. timeline.Where(step => step.IsCarriable)];
-        // 🔴 THE SEED GOES IN HERE AND NOWHERE ELSE. Every draw a run makes is a function
-        // of it, and this is the one line that turns a scenario's seed into the numbers
-        // the device is handed - so nothing below this point can make a random decision
-        // that a rerun would not repeat. Meta is mandatory (ADR-52), so the seed is
-        // always there to give.
-        FaultSchedule schedule = Timeline.ScheduleFor(timeline, seed);
 
         bool accepted = false;
 

@@ -88,9 +88,16 @@ public static class Timeline
                     // the author's intent is the order they wrote. A step refused for its
                     // fault name still says when it meant to happen, and comparing the next
                     // one against a step further back would report a second, invented fault.
+                    //
+                    // 🔴 ADVANCED, NEVER MOVED BACK - W10. Until 2026-10-26 this followed every
+                    // parsed trigger, including one refused for NOT advancing, so 100, 50, 75
+                    // refused the 50 and then accepted the 75 against it. The schedule became
+                    // 100, 75, FaultSchedule.Of threw, and `run` built it with a device
+                    // already attached. The 75 is behind the 100, which is the comparison
+                    // that decides whether a step can ever be the device's state.
                     if (step.Trigger is { } fired)
                     {
-                        previousThreshold = fired.ThresholdBytes;
+                        previousThreshold = Math.Max(previousThreshold, fired.ThresholdBytes);
                     }
                 }
 

@@ -114,6 +114,11 @@ public sealed class FaultSchedule
                 // built a schedule by hand, and an executor running it would apply the
                 // later entry and never the earlier one - silently, because a forward
                 // index cannot go back. Failing loudly is the only honest option left.
+                //
+                // ⚠️ UNTIL 2026-10-26 THE FIRST SENTENCE ABOVE WAS FALSE FOR ONE SHAPE: the
+                // reader let 100, 50, 75 through and this line was reached from a file (W10).
+                // TimelineTests.EveryTimelineTheReaderAcceptsBuildsASchedule now asks the
+                // reader for exactly this guarantee instead of trusting the sentence.
                 throw new ArgumentException(
                     "Fault schedule thresholds must strictly increase.", nameof(entries));
             }
