@@ -79,10 +79,29 @@ public static class Timeline
                 // refusing - so the step is refused and the person is told which one.
                 long previousThreshold = -1;
 
+                // 🔴 CARRIED ACROSS STEPS FOR THE SAME REASON AS THE THRESHOLD - ADR-58. Under
+                // write-protect the medium accepts no bytes, so a later bytesWritten threshold
+                // cannot arrive, and the only way such a step ever fired was inside the system
+                // call that protects the medium: a race with the machine's speed, after which
+                // the report called it active on a disk still read only.
+                //
+                // ⚠️ SET BY A STEP THAT NAMES THE FAULT, CARRIABLE OR NOT. A write-protect step
+                // refused for something else would stop the counter the moment it is fixed, and
+                // telling the person about the step after it only then is the one more run the
+                // "every reason at once" rule exists to save.
+                bool afterScheduleEnd = false;
+
                 foreach (DocumentNode item in steps.Items)
                 {
-                    TimelineStep step = ReadStep(item, previousThreshold);
+                    TimelineStep step = ReadStep(item, previousThreshold, afterScheduleEnd);
                     read.Add(step);
+
+                    if (step.FaultName is { } named
+                        && FaultNames.TryResolve(named, out FaultKind namedKind)
+                        && FaultBehaviour.EndsTheSchedule(namedKind))
+                    {
+                        afterScheduleEnd = true;
+                    }
 
                     // Advanced on every step whose trigger PARSED, carriable or not, because
                     // the author's intent is the order they wrote. A step refused for its
@@ -108,7 +127,7 @@ public static class Timeline
         return [];
     }
 
-    private static TimelineStep ReadStep(DocumentNode node, long previousThreshold)
+    private static TimelineStep ReadStep(DocumentNode node, long previousThreshold, bool afterScheduleEnd)
     {
         if (node is not DocumentMap step)
         {
@@ -164,6 +183,14 @@ public static class Timeline
         if (clears)
         {
             refusals.Add(TimelineRefusalKeys.ClearNotSupported);
+        }
+
+        // Reason at the call site: nothing written after write-protect can be the device's
+        // state in this version. Judged before the step's own contents, because it holds
+        // whatever the step says - a perfect step here is refused just the same.
+        if (afterScheduleEnd)
+        {
+            refusals.Add(TimelineRefusalKeys.StepAfterScheduleEnd);
         }
 
         bool nameResolved = false;
@@ -828,4 +855,19 @@ public static class TimelineRefusalKeys
     /// names most often.
     /// </remarks>
     public const string TriggerDoesNotAdvance = "error.timeline.triggerDoesNotAdvance";
+
+    /// <summary>This step comes after a fault that ends the schedule.</summary>
+    /// <remarks>
+    /// 🔴 THE SECOND REFUSAL THAT NEEDS AN EARLIER STEP, and the same argument as the one
+    /// above, one level down - ADR-58. Under write-protect the medium accepts no bytes, so
+    /// the counter a bytesWritten threshold is measured against stops. The step could fire
+    /// only inside the system call that protects the medium, which made it depend on the
+    /// speed of the machine, and the read only attribute stayed on while the report named
+    /// this step as the device's state.
+    ///
+    /// ⚠️ TEMPORARY, WITH ITS CONDITION NAMED. A trigger that moves while nothing is being
+    /// accepted - lifting a fault, time, the application exiting - would give such a step a
+    /// moment of its own, and this refusal goes when one arrives.
+    /// </remarks>
+    public const string StepAfterScheduleEnd = "error.timeline.stepAfterScheduleEnd";
 }

@@ -93,6 +93,26 @@ public sealed class FaultBehaviourTests
         Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.None));
     }
 
+    /// <summary>Exactly write-protect ends a schedule, and nothing else in the enum does.</summary>
+    /// <remarks>
+    /// 🔴 OVER THE WHOLE ENUM, NOT A HAND PICKED LIST - ADR-58. The refusal the reader prints
+    /// names write-protect in so many words ("comes after 'write-protect'"), because it is
+    /// the only fault this is true of. A fault added to this predicate later would get that
+    /// sentence about somebody else - so adding one has to fail here, and the person who
+    /// makes it fail is sent to the message in Vpl.Cli/Messages.cs.
+    ///
+    /// ⚠️ write-error IS THE NEIGHBOUR THAT MUST STAY OUT. It stops the counter too, but it
+    /// is switched on on the library's thread straight after the crossing command, so the
+    /// step after it is repeatable and replaces it honestly.
+    /// </remarks>
+    [Fact]
+    public void ExactlyWriteProtectEndsTheSchedule()
+    {
+        FaultKind[] ending = [.. Enum.GetValues<FaultKind>().Where(FaultBehaviour.EndsTheSchedule)];
+
+        Assert.Equal(new[] { FaultKind.WriteProtect }, ending);
+    }
+
     /// <summary>
     /// 🔴 The regression itself, written as its own assertion so it cannot be lost.
     /// </summary>

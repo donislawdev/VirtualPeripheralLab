@@ -710,6 +710,13 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return InjectOutcome.NotSupported(AdapterMessageKeys.WriteBackCacheNotAllocatable);
         }
 
+        // 🔴 COUNTED FROM THE SCHEDULE, BEFORE ANYTHING CAN MOVE - R01b, ADR-58. This used to
+        // ask the live target "is a switch due" and then "is one still ahead", and a write
+        // landing between the two answers made both false: no thread was started and
+        // write-protect waited for nobody, with nothing in the report. The schedule's own
+        // count cannot change under us.
+        int deferredOwed = FaultSwitchboard.DeferredSwitchesIn(schedule);
+
         // Arming reports back rather than being assumed to work. silent-corruption acts
         // on a range, and a device with no whole sector has none - arming it silently
         // would leave the run claiming a fault that could never fire.
@@ -728,6 +735,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // writing moves the very counter a threshold is measured against - 54 784 bytes
         // before the application wrote anything, measured 2026-09-07 (catalogue 3h.5). A
         // low threshold is therefore satisfied the moment the schedule is loaded.
+        int deferredFinished = 0;
+
         if (_target.DeferredArmingIsDue)
         {
             InjectOutcome first = FinishDeferredArming(_target);
@@ -736,11 +745,15 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             {
                 return first;
             }
+
+            deferredFinished = 1;
         }
 
         // 🔴 THE THREAD EXISTS ONLY WHERE SOMETHING STILL OWES A SYSTEM CALL. A run whose
-        // faults all arm on the target's own path starts nothing and waits on nothing.
-        if (_target.DeferredArmingIsAhead)
+        // faults all arm on the target's own path starts nothing and waits on nothing. A
+        // switch that comes due after the question above finds the thread already started
+        // and its signal standing, so nothing that crosses a threshold now can be missed.
+        if (deferredOwed > deferredFinished)
         {
             StartDeferredArming(_target);
         }

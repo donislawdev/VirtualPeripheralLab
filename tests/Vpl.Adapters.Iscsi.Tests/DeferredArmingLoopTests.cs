@@ -52,21 +52,22 @@ public sealed class DeferredArmingLoopTests
 
     /// <summary>
     /// 🔴 A finishing step that throws is reported as a switch that did not arm, the thread
-    /// lives on, and the schedule runs on for the steps after it.
+    /// lives on, and the device is left exactly as it was.
     /// </summary>
     /// <remarks>
     /// Three things, because the loop could get each wrong on its own: let the exception
     /// out (the task faults), swallow it without saying so (no problem reported), or leave
-    /// the switch hanging (the schedule never reaches the second step).
+    /// the switch hanging or half armed (still due, or refusing writes).
+    ///
+    /// ⚠️ UNTIL W13 THE THIRD CHECK WAS "THE STEP AFTER IT FIRES". Nothing may follow
+    /// write-protect since ADR-58, so the switch not hanging is now shown by the device
+    /// taking writes and having nothing left due.
     /// </remarks>
     [Fact]
-    public async Task AFinishingStepThatThrowsIsReportedAndTheScheduleRunsOn()
+    public async Task AFinishingStepThatThrowsIsReportedAndLeavesTheDeviceAsItWas()
     {
         VplScsiTarget target = NewTarget();
-        target.LoadSchedule(FaultSchedule.Of([
-            At(2 * SectorBytes, FaultKind.WriteProtect),
-            At(8 * SectorBytes, FaultKind.WriteError),
-        ]));
+        target.LoadSchedule(FaultSchedule.Of([At(2 * SectorBytes, FaultKind.WriteProtect)]));
 
         var problems = new ConcurrentQueue<string?>();
         Task serving = Task.Run(
@@ -90,10 +91,10 @@ public sealed class DeferredArmingLoopTests
         Assert.False(target.DeferredArmingIsDue);
         Assert.Equal(-1, target.FiredAtBytes[0]);
 
-        // Past the second threshold: the step after the failed one fires normally.
-        Write(target, sector: 4, blocks: 8);
-        Write(target, sector: 12, blocks: 1);
-        Assert.True(target.FiredAtBytes[1] >= 0, "The step after the failed one never fired.");
+        // Nothing half armed: the medium still takes writes and the target refuses none.
+        Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 4, blocks: 8));
+        Assert.Equal(0, target.RefusedOperations);
+        Assert.True(target.ScheduleIsExhausted);
 
         // And the thread still obeys the one way it is told to stop.
         target.Disarm();

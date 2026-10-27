@@ -77,6 +77,42 @@ public sealed class FaultScheduleTests
         Assert.Contains("may not be negative", thrown.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Nothing may follow write-protect, whatever it is.</summary>
+    /// <remarks>
+    /// 🔴 THE TYPE'S HALF OF ADR-58, behind the reader's refusal. A schedule built by hand
+    /// with a step after write-protect would reach an executor that could fire that step
+    /// only inside the system call protecting the medium - and then call it active on a
+    /// disk still read only. Every kind is tried after it, write-protect included, so a
+    /// second protection is refused for the same reason as anything else.
+    /// </remarks>
+    [Theory]
+    [InlineData(FaultKind.WriteError)]
+    [InlineData(FaultKind.Latency)]
+    [InlineData(FaultKind.SilentCorruption)]
+    [InlineData(FaultKind.UnflushedWriteCache)]
+    [InlineData(FaultKind.WriteProtect)]
+    public void NothingMayFollowWriteProtect(FaultKind after)
+    {
+        ArgumentException thrown = Assert.Throws<ArgumentException>(
+            () => FaultSchedule.Of([At(1000, FaultKind.WriteProtect), At(2000, after)]));
+
+        Assert.Contains("ends the schedule", thrown.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>write-protect last, after anything, is a schedule like any other.</summary>
+    /// <remarks>The shape of the signature preset, and the negative control for the theory above.</remarks>
+    [Fact]
+    public void WriteProtectLastIsAccepted()
+    {
+        FaultSchedule schedule = FaultSchedule.Of([
+            At(1000, FaultKind.Latency),
+            At(4000, FaultKind.WriteError),
+            At(8000, FaultKind.WriteProtect),
+        ]);
+
+        Assert.Equal(3, schedule.Entries.Count);
+    }
+
     /// <summary>
     /// The schedule keeps its own copy of the entries it was handed.
     /// </summary>

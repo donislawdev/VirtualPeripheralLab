@@ -197,4 +197,39 @@ public sealed class LatencyTargetTests
 
         Assert.Equal(3, target.DelayedOperations);
     }
+
+    /// <summary>
+    /// A command is judged by the fault armed when it arrived, even if a switch lands while
+    /// it is held back.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 R01c, ADR-58: a command reads the armed fault ONCE. The write below is held back by
+    /// latency, and write-error is armed from another thread while it sleeps. Read once, the
+    /// write is served - the device was slow when the command arrived and it finishes as
+    /// such. Read again after the sleep, it would be refused by a fault that was not armed
+    /// when it came in, judged by a kind and a frequency that could belong to two different
+    /// steps - the mixture the single read exists to prevent.
+    ///
+    /// ⚠️ THE ONE TIMING DEPENDENCE IS GENEROUS AND CHECKED: the switch lands a tenth of a
+    /// second into a one second hold, and the test asserts the hold had not ended by then -
+    /// otherwise it would prove nothing and says so.
+    /// </remarks>
+    [Fact]
+    public async Task ACommandIsJudgedByTheFaultArmedWhenItArrived()
+    {
+        byte[] writeOneBlock = [0x2A, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+        VplScsiTarget target = NewTarget();
+        target.Arm(FaultKind.Latency, new FaultParameters(DelayMs: 1000));
+
+        Task<SCSIStatusCodeName> held = Task.Run(
+            () => target.ExecuteCommand(writeOneBlock, new LUNStructure(0), new byte[SectorBytes], out _),
+            TestContext.Current.CancellationToken);
+
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        target.Arm(FaultKind.WriteError, FaultParameters.None);
+        Assert.False(held.IsCompleted, "The held write finished before the switch landed, so this proves nothing.");
+
+        Assert.Equal(SCSIStatusCodeName.Good, await held);
+        Assert.Equal(0, target.RefusedOperations);
+    }
 }

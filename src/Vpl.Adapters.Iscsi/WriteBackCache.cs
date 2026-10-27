@@ -21,6 +21,11 @@ namespace Vpl.Adapters.Iscsi;
 /// this fault exists to honour. The lock is taken only under this fault, so a device
 /// without it pays nothing, and it is held for a memory copy, never for a wait.
 ///
+/// ⚠️ "THE LIBRARY'S THREADS" IS ONE THREAD PER TARGET, read from the ISCSI 1.5.6 code
+/// (ADR-58), so writes and commits arrive one after another. The lock still has work: a
+/// switch out of this fault, or teardown, drops the cache from one of OUR threads while
+/// the library's thread may be writing into it.
+///
 /// COUNTS DIRTY SECTORS, NOT ACCEPTED BYTES. A sector written twice is 512 bytes the
 /// medium lacks, not 1024. Measured 2026-09-22: 23 writes carrying 1 062 400 bytes left
 /// 1 057 792 dirty, because exFAT rewrites two of its metadata sectors.

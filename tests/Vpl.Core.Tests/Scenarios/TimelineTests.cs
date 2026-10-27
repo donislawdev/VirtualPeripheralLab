@@ -468,7 +468,10 @@ public sealed class TimelineTests
     ///
     /// Notation, kept to one string per side so a row reads as the file would: a number is
     /// a bytesWritten step applying write-error, `s` is a start step, a trailing `x` makes
-    /// the step name a fault nobody knows.
+    /// the step name a fault nobody knows, a trailing `p` makes it apply write-protect.
+    ///
+    /// ⚠️ THE `p` ROWS SINCE W13 (ADR-58): FaultSchedule.Of throws on anything after
+    /// write-protect as well, so the same guarantee now covers that refusal too.
     /// </remarks>
     [Theory]
     [InlineData("100,50,75", "100")]
@@ -480,6 +483,10 @@ public sealed class TimelineTests
     [InlineData("s,s,100", "0,100")]
     [InlineData("300,200,100", "300")]
     [InlineData("100,100,200", "100,200")]
+    [InlineData("100p,200", "100")]
+    [InlineData("100,200p,300,400", "100,200")]
+    [InlineData("100,200p,150", "100,200")]
+    [InlineData("100,200,300p", "100,200,300")]
     public void EveryTimelineTheReaderAcceptsBuildsASchedule(string written, string scheduled)
     {
         DocumentMap document = WithTimeline([.. written.Split(',').Select(StepFromNotation)]);
@@ -502,12 +509,80 @@ public sealed class TimelineTests
         }
 
         bool unknownName = token.EndsWith('x');
+        bool protects = token.EndsWith('p');
         long threshold = long.Parse(
-            unknownName ? token[..^1] : token, System.Globalization.CultureInfo.InvariantCulture);
+            unknownName || protects ? token[..^1] : token, System.Globalization.CultureInfo.InvariantCulture);
 
-        return Step(
-            BytesWrittenTrigger(threshold),
-            DocumentField.Of("apply", unknownName ? "not-a-real-fault-and-never-will-be" : "write-error"));
+        string fault = unknownName ? "not-a-real-fault-and-never-will-be"
+            : protects ? "write-protect"
+            : "write-error";
+
+        return Step(BytesWrittenTrigger(threshold), DocumentField.Of("apply", fault));
+    }
+
+    /// <summary>
+    /// A step written after write-protect is refused with a reason of its own.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 R07, CLOSED AT THE READER - ADR-58. Under write-protect the medium accepts no
+    /// bytes, so this step's threshold can arrive only inside the system call that protects
+    /// the medium: whether it fired depended on the machine's speed, and when it did, the
+    /// report called it active on a disk still read only. The write-protect step itself is
+    /// not the problem and must not be blamed.
+    /// </remarks>
+    [Fact]
+    public void AStepAfterWriteProtectIsRefusedWithItsOwnReason()
+    {
+        DocumentMap document = WithTimeline(
+            Step(BytesWrittenTrigger(1000), DocumentField.Of("apply", "write-protect")),
+            Step(BytesWrittenTrigger(2000), DocumentField.Of("apply", "write-error")));
+
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+
+        Assert.True(steps[0].IsCarriable, string.Join(", ", steps[0].RefusalKeys));
+        Assert.False(steps[1].IsCarriable);
+        Assert.Equal(new[] { TimelineRefusalKeys.StepAfterScheduleEnd }, steps[1].RefusalKeys);
+    }
+
+    /// <summary>
+    /// A write-protect step refused for something else still stops what comes after it.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ EVERY REASON AT ONCE. Fixing the write-protect step would make the step after it
+    /// unreachable, and being told so only on the next run is the extra round trip the
+    /// reader's own rule exists to save.
+    /// </remarks>
+    [Fact]
+    public void AStepAfterARefusedWriteProtectIsRefusedAsWell()
+    {
+        DocumentMap document = WithTimeline(
+            Step(
+                BytesWrittenTrigger(1000),
+                DocumentField.Of("apply", "write-protect"),
+                Frequency(DocumentField.Of("oneIn", "5"))),
+            Step(BytesWrittenTrigger(2000), DocumentField.Of("apply", "write-error")));
+
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+
+        Assert.Contains(TimelineRefusalKeys.FrequencyNotApplicable, steps[0].RefusalKeys);
+        Assert.Contains(TimelineRefusalKeys.StepAfterScheduleEnd, steps[1].RefusalKeys);
+    }
+
+    /// <summary>A step after a fault nobody knows is not taken for a step after write-protect.</summary>
+    /// <remarks>
+    /// The negative control for the two above: the reason is about write-protect by name,
+    /// not about any step that happens to be refused before.
+    /// </remarks>
+    [Fact]
+    public void AStepAfterAnUnknownFaultIsNotRefusedForWriteProtect()
+    {
+        DocumentMap document = WithTimeline(
+            Step(BytesWrittenTrigger(1000), DocumentField.Of("apply", "write-protekt")),
+            Step(BytesWrittenTrigger(2000), DocumentField.Of("apply", "write-error")));
+
+        IReadOnlyList<TimelineStep> steps = Timeline.Read(document);
+
+        Assert.True(steps[1].IsCarriable, string.Join(", ", steps[1].RefusalKeys));
     }
 
     /// <summary>

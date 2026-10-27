@@ -169,7 +169,7 @@ public sealed class ScheduledFaultTargetTests
     /// One command carrying enough bytes applies EVERY switch it crossed, not just one.
     /// </summary>
     /// <remarks>
-    /// 🔴 THE REASON AdvanceSchedule IS A LOOP. Stopping after one would leave the device
+    /// 🔴 THE REASON THE SWITCHBOARD ADVANCES IN A LOOP. Stopping after one would leave the device
     /// behaving as a step the scenario had already moved past, and the next switch would
     /// wait for a write that may never come - on a run whose application had just finished
     /// its last big copy, that is every remaining step lost in silence.

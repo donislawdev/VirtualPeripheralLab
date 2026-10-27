@@ -21,6 +21,16 @@ namespace Vpl.Adapters.Iscsi.Tests;
 /// ⚠️ WHAT IS STILL NOT COVERED HERE, SAID PLAINLY: whether SetAttributes actually holds
 /// the disk, how long it takes, and which error code the application then gets. Those are
 /// measured on the test machine, catalogue sections 3f and 3h.3.
+///
+/// 🔴 TWO TESTS LEFT THIS FILE IN W13, AND BOTH ASSERTED A DEFECT. "A threshold crossed
+/// during the call is owed at once" and "a failed call does not stop the steps after it"
+/// built a schedule with a step AFTER write-protect and called its firing correct - which is
+/// R07: the step fired only inside the system call, on a disk still read only. Since ADR-58
+/// nothing may follow write-protect and FaultSchedule.Of refuses such a schedule
+/// (FaultScheduleTests), so what those tests watched cannot be built any more. The pause
+/// itself is guarded in FaultSwitchboardTests, where it shows as the threshold going to
+/// "never again". Three more were rewritten around write-protect being last, and the
+/// property "is a deferred switch still ahead" gave way to a count read from the schedule.
 /// </remarks>
 public sealed class DeferredArmingTargetTests
 {
@@ -114,38 +124,29 @@ public sealed class DeferredArmingTargetTests
     }
 
     /// <summary>
-    /// No later switch fires while one is waiting for its system call.
+    /// While a switch waits for its system call, more writes record nothing and arm nothing.
     /// </summary>
     /// <remarks>
-    /// 🔴 THIS IS THE RACE ADR-51 EXISTS FOR AND IT IS NOT HYPOTHETICAL. The call takes
-    /// time - the attribute landed 4612 ms into a write on the test machine - and at the
-    /// write rates measured there that is tens of megabytes of traffic, more than the
-    /// signature preset leaves between its thresholds. A schedule running on would let the
-    /// LATER entry arm first and then be overwritten by this one coming back: one step
-    /// cancelling another, in an order nobody wrote.
+    /// 🔴 THE CALL TAKES TIME AND THE APPLICATION DOES NOT WAIT FOR IT - about 100 ms through
+    /// the product, catalogue 3h.6, which at the measured write rates is megabytes. Writes in
+    /// that window must neither claim the switch has happened nor raise a second request.
     /// </remarks>
     [Fact]
-    public void TheScheduleStandsStillWhileASwitchWaits()
+    public void WritesWhileASwitchWaitsRecordNothingAndArmNothing()
     {
         VplScsiTarget target = NewTarget();
-        target.LoadSchedule(FaultSchedule.Of([
-            At(2 * SectorBytes, FaultKind.WriteProtect),
-            At(4 * SectorBytes, FaultKind.WriteError),
-        ]));
+        target.LoadSchedule(FaultSchedule.Of([At(2 * SectorBytes, FaultKind.WriteProtect)]));
 
         Write(target, sector: 0, blocks: 4);
         Assert.True(target.DeferredArmingIsDue);
 
-        // Well past the second threshold, twice, so that neither the crossing write nor
-        // the one after it can be the reason nothing happened.
-        Write(target, sector: 4, blocks: 8);
-        Write(target, sector: 12, blocks: 8);
+        // Well past the threshold, twice, so that neither the crossing write nor the one
+        // after it can be the reason nothing happened.
+        Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 4, blocks: 8));
+        Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 12, blocks: 8));
 
-        Assert.Equal(-1, target.FiredAtBytes[1]);
+        Assert.Equal(-1, target.FiredAtBytes[0]);
         Assert.Equal(0, target.RefusedOperations);
-        Assert.False(target.ScheduleIsExhausted);
-
-        // And the request is still the FIRST entry's, not something the second replaced.
         Assert.True(target.DeferredArmingIsDue);
         Assert.Equal(FaultKind.WriteProtect, target.PendingDeferredFault);
     }
@@ -211,64 +212,38 @@ public sealed class DeferredArmingTargetTests
     }
 
     /// <summary>
-    /// The steps after a failed one are not punished for it - the schedule runs on.
+    /// A step before write-protect hands over to it, and nothing is left to switch after.
     /// </summary>
     /// <remarks>
-    /// ⚠️ THE OTHER HALF OF THE TEST ABOVE, AND IT GUARDS THE OPPOSITE MISTAKE. Leaving
-    /// the schedule paused after a failure would be the tidy looking choice and would lose
-    /// every remaining step of somebody's scenario in silence, for a reason those steps had
-    /// no part in.
+    /// 🔴 THE SHAPE THE SIGNATURE PRESET HAS, and since ADR-58 the only shape a schedule with
+    /// write-protect may have: write-protect last. The earlier step is armed on the target's
+    /// own path, the deferred one waits for its call, and once the call comes back the
+    /// device refuses writes and the schedule is done - with the count taken at the effect.
     /// </remarks>
     [Fact]
-    public void AFailedCallDoesNotStopTheStepsAfterIt()
+    public void AStepBeforeWriteProtectHandsOverToItAndNothingComesAfter()
     {
         VplScsiTarget target = NewTarget();
         target.LoadSchedule(FaultSchedule.Of([
+            At(0, FaultKind.Latency),
             At(2 * SectorBytes, FaultKind.WriteProtect),
-            At(8 * SectorBytes, FaultKind.WriteError),
         ]));
 
-        Write(target, sector: 0, blocks: 4);
-        target.CompleteDeferredArming(armed: false);
-
-        // Past the second threshold, and the step after it fires normally.
-        Write(target, sector: 4, blocks: 8);
-        Write(target, sector: 12, blocks: 1);
-
-        Assert.True(target.FiredAtBytes[1] >= 0, "The step after the failed one never fired.");
-        Assert.True(target.ScheduleIsExhausted);
-    }
-
-    /// <summary>
-    /// A threshold crossed while the call was in flight is owed the moment it returns.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 WITHOUT THIS THE PAUSE WOULD CHANGE WHICH STEPS RUN, and it is only allowed to
-    /// change WHEN. The fault just armed refuses writes, so the counter stops with it - a
-    /// step whose threshold was passed during the call would then be waiting for a write
-    /// that can never arrive, and would be reported as never fired. Crossing means firing,
-    /// exactly as it does when one command carries past two thresholds at once.
-    /// </remarks>
-    [Fact]
-    public void AThresholdCrossedDuringTheCallIsOwedAtOnce()
-    {
-        VplScsiTarget target = NewTarget();
-        target.LoadSchedule(FaultSchedule.Of([
-            At(2 * SectorBytes, FaultKind.WriteProtect),
-            At(4 * SectorBytes, FaultKind.WriteError),
-        ]));
+        Assert.Equal(0, target.FiredAtBytes[0]);
 
         Write(target, sector: 0, blocks: 4);
+        Assert.True(target.DeferredArmingIsDue);
 
-        // The application crosses the second threshold while the call is still out.
+        // The application keeps writing while the call is out.
         Write(target, sector: 4, blocks: 8);
+        long beforeTheAnswer = target.MediumBytesWritten;
 
         target.CompleteDeferredArming(armed: true);
 
-        // Both switches have happened, without another command arriving to drive them.
-        Assert.True(target.FiredAtBytes[0] >= 0, "The deferred switch did not take.");
-        Assert.True(target.FiredAtBytes[1] >= 0, "The switch owed during the call was lost.");
+        Assert.Equal(beforeTheAnswer, target.FiredAtBytes[1]);
         Assert.True(target.ScheduleIsExhausted);
+        Assert.False(target.DeferredArmingIsDue);
+        Assert.Equal(SCSIStatusCodeName.CheckCondition, Write(target, sector: 12, blocks: 1));
     }
 
     /// <summary>
@@ -342,27 +317,26 @@ public sealed class DeferredArmingTargetTests
     /// </summary>
     /// <remarks>
     /// 🔴 THIS IS A DEFECT THAT EXISTED AND WAS FIXED BEFORE IT SHIPPED, kept as a test
-    /// because nothing else would have found it. The first entry can already be due when
-    /// the schedule is loaded - this run formats the medium, and that writing moves the
-    /// same counter - so the executor finishes it on its own thread. The signal it raised
-    /// is still standing at that point, and a thread started afterwards for the NEXT
-    /// deferred switch would wake at once, find nothing due, and go home. The remaining
-    /// switch would then wait forever with nobody listening.
+    /// because nothing else would have found it. The entry can already be due when the
+    /// schedule is loaded - this run formats the medium, and that writing moves the same
+    /// counter - so the executor finishes it on its own thread. The signal it raised used
+    /// to stay standing, and a thread waiting afterwards woke at once, found nothing due,
+    /// and went home.
+    ///
+    /// ⚠️ ONE ENTRY SINCE W13. The original had a second write-protect after the first,
+    /// which ADR-58 no longer allows. The executor starts no thread once the only deferred
+    /// switch is finished, so this guards the switchboard's own promise rather than a path
+    /// the executor takes today.
     /// </remarks>
     [Fact]
     public async Task FinishingASwitchClearsTheSignalItWasRaisedWith()
     {
         VplScsiTarget target = NewTarget();
-        target.LoadSchedule(FaultSchedule.Of([
-            At(0, FaultKind.WriteProtect),
-            At(4 * SectorBytes, FaultKind.WriteProtect),
-        ]));
+        target.LoadSchedule(FaultSchedule.Of([At(0, FaultKind.WriteProtect)]));
 
         // Due the moment it was loaded, and finished here the way the executor does it.
         Assert.True(target.DeferredArmingIsDue);
         target.CompleteDeferredArming(armed: true);
-
-        Assert.True(target.DeferredArmingIsAhead, "The second switch went missing.");
 
         Task<bool> waiting = WaitingFor(target);
 
@@ -382,40 +356,50 @@ public sealed class DeferredArmingTargetTests
 
     /// <summary>Nothing owes a system call when no fault in the schedule defers.</summary>
     /// <remarks>
-    /// The negative control for the property the executor starts a thread on. Without it
-    /// the answer could be true for every schedule and every run would pay for a thread
+    /// The negative control for the count the executor starts a thread on. Without it the
+    /// answer could be positive for every schedule and every run would pay for a thread
     /// that had nothing to wait for - and nothing would notice, because a thread waiting
     /// on an event that never fires looks exactly like one that is not needed.
     /// </remarks>
     [Fact]
     public void ASchedulePlanningNoSystemCallOwesNoThread()
     {
-        VplScsiTarget target = NewTarget();
-        target.LoadSchedule(FaultSchedule.Of([
+        FaultSchedule schedule = FaultSchedule.Of([
             At(0, FaultKind.WriteError),
             At(4 * SectorBytes, FaultKind.Latency),
-        ]));
+        ]);
 
-        Assert.False(target.DeferredArmingIsAhead);
+        Assert.Equal(0, FaultSwitchboard.DeferredSwitchesIn(schedule));
+
+        VplScsiTarget target = NewTarget();
+        target.LoadSchedule(schedule);
+
         Assert.False(target.DeferredArmingIsDue);
         Assert.Equal(FaultKind.None, target.PendingDeferredFault);
     }
 
-    /// <summary>A switch already behind the index is not counted as still owed.</summary>
+    /// <summary>The calls a schedule owes are counted from the schedule, whatever the device did.</summary>
     /// <remarks>
-    /// ⚠️ THE INDEX ONLY MOVES FORWARD, so a deferred entry already finished can never
-    /// come round again - and a property that looked at the whole schedule instead of what
-    /// is left would keep a thread alive for the rest of the run with nothing to do.
+    /// 🔴 THE COUNT CANNOT MOVE, WHICH IS ITS WHOLE PURPOSE - R01b, ADR-58. The executor used
+    /// to ask the live target twice, and a write between the two questions left write-protect
+    /// waiting for a thread nobody started. A number read from the schedule is the same
+    /// before the write and after it, and the executor subtracts the one it finished itself.
     /// </remarks>
     [Fact]
-    public void AFinishedSwitchIsNoLongerAhead()
+    public void TheCallsOwedAreCountedFromTheScheduleWhateverTheDeviceDid()
     {
-        VplScsiTarget target = NewTarget();
-        target.LoadSchedule(FaultSchedule.Of([At(0, FaultKind.WriteProtect)]));
+        FaultSchedule schedule = FaultSchedule.Of([
+            At(0, FaultKind.Latency),
+            At(2 * SectorBytes, FaultKind.WriteProtect),
+        ]);
 
-        Assert.True(target.DeferredArmingIsDue);
+        Assert.Equal(1, FaultSwitchboard.DeferredSwitchesIn(schedule));
+
+        VplScsiTarget target = NewTarget();
+        target.LoadSchedule(schedule);
+        Write(target, sector: 0, blocks: 4);
         target.CompleteDeferredArming(armed: true);
 
-        Assert.False(target.DeferredArmingIsAhead);
+        Assert.Equal(1, FaultSwitchboard.DeferredSwitchesIn(schedule));
     }
 }

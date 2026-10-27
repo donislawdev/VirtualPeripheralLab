@@ -317,6 +317,11 @@ internal static class Messages
             + "from the beginning of the run, not from the previous step, so this one "
             + "would already be due when the earlier one arrives and would replace it "
             + "without ever having been the device's state.",
+        [TimelineRefusalKeys.StepAfterScheduleEnd] =
+            "  step {0}: comes after 'write-protect', and nothing can follow it in this "
+            + "version. A write protected medium accepts no bytes, so the byte count this "
+            + "step waits for can never be reached. Put this step before 'write-protect' "
+            + "or remove it.",
         [TimelineRefusalKeys.ModifierNotSupported] =
             "  step {0}: this version applies one modifier, 'frequency'. The others "
             + "change which operations a fault touches, so running the step without "

@@ -86,6 +86,29 @@ public static class FaultBehaviour
     /// </remarks>
     public static bool NeedsDeferredArming(FaultKind fault) => fault == FaultKind.WriteProtect;
 
+    /// <summary>Whether nothing may follow this fault in a schedule.</summary>
+    /// <remarks>
+    /// 🔴 A QUESTION ABOUT THE SCHEDULE, NOT ABOUT ARMING, and it is not the same set as
+    /// NeedsDeferredArming above even though one fault answers yes to both today - ADR-58.
+    /// Under write-protect the medium accepts no bytes, so the counter every trigger of this
+    /// version is measured against stops, and no later threshold can arrive. A step written
+    /// after it used to fire only when its threshold fell inside the system call that
+    /// protects the medium - about 100 ms and 2.3 MB measured, catalogue 3h.6 - which made
+    /// it depend on how fast the machine was, and the read only attribute stayed on the disk
+    /// while the report called the next step active (R07).
+    ///
+    /// ⚠️ write-error STOPS THE COUNTER TOO AND IS DELIBERATELY NOT HERE. It is switched on
+    /// on the library's own thread straight after the command that crossed its threshold,
+    /// so every later command already meets it: a step after it fires only when one command
+    /// crosses both thresholds, which is repeatable, and it replaces write-error honestly
+    /// because that whole fault lives in the target.
+    ///
+    /// The day a trigger exists that moves while the medium accepts nothing - lifting a
+    /// fault, time, the application exiting - this stops being true for write-protect, and
+    /// leaving it has to become a second deferred system call. ADR-58 names that condition.
+    /// </remarks>
+    public static bool EndsTheSchedule(FaultKind fault) => fault == FaultKind.WriteProtect;
+
     /// <summary>Whether a scenario may ask this fault to strike only some operations.</summary>
     /// <remarks>
     /// 🔴 NAMED FOR WHAT IT GATES, NOT FOR A PROPERTY OF THE FAULT, and the first draft

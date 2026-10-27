@@ -344,12 +344,15 @@ internal sealed class VirtualDisk : Disk
 
     /// <summary>Raises the high water mark, safely against other writers.</summary>
     /// <remarks>
-    /// 🔴 COMPARE AND SWAP RATHER THAN READ, COMPARE, WRITE. Writes arrive on the
-    /// library's threads, several at a time, and the three separate steps this replaces
-    /// could interleave so that the higher sector was read, then overwritten by a lower
-    /// one that had read the older value. The result understates the mark, which is the
-    /// direction that matters: a run would report that its proving write never reached
-    /// the device it had in fact reached.
+    /// 🔴 COMPARE AND SWAP RATHER THAN READ, COMPARE, WRITE. The three separate steps this
+    /// replaces could interleave between two writers so that the higher sector was read,
+    /// then overwritten by a lower one that had read the older value. The result
+    /// understates the mark, which is the direction that matters: a run would report that
+    /// its proving write never reached the device it had in fact reached.
+    ///
+    /// ⚠️ THE LIBRARY SERVES A TARGET'S COMMANDS ON ONE THREAD, read from the ISCSI 1.5.6
+    /// code (ADR-58), so two writers need a library version that changes that. The swap
+    /// stays because it costs nothing and this comment used to assume several threads.
     ///
     /// The loop gives up as soon as somebody else has already recorded something higher,
     /// because the mark only ever moves one way.

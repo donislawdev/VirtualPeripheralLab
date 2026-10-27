@@ -93,7 +93,9 @@ public sealed class FaultSchedule
     public bool StartsArmed => Entries.Count > 0 && Entries[0].ThresholdBytes == 0;
 
     /// <summary>Builds a schedule from switches already known to be in order.</summary>
-    /// <exception cref="ArgumentException">The thresholds do not strictly increase.</exception>
+    /// <exception cref="ArgumentException">
+    /// The thresholds do not strictly increase, or an entry follows one that ends the schedule.
+    /// </exception>
     public static FaultSchedule Of(IReadOnlyList<FaultScheduleEntry> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
@@ -121,6 +123,17 @@ public sealed class FaultSchedule
                 // reader for exactly this guarantee instead of trusting the sentence.
                 throw new ArgumentException(
                     "Fault schedule thresholds must strictly increase.", nameof(entries));
+            }
+
+            if (i > 0 && FaultBehaviour.EndsTheSchedule(entries[i - 1].Kind))
+            {
+                // 🔴 THROWN FOR THE SAME REASON AS THE LINE ABOVE - ADR-58. The reader refuses
+                // a step after write-protect with a sentence naming it, so reaching here means
+                // a schedule built by hand inside the product. An executor running it would
+                // either never reach the later entry or reach it inside the system call that
+                // protects the medium, and then report it active on a disk still read only.
+                throw new ArgumentException(
+                    "Nothing may follow a fault that ends the schedule.", nameof(entries));
             }
         }
 
