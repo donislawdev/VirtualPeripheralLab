@@ -175,6 +175,9 @@ internal static class Messages
 
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
 
+    /// <summary>A release made on the way out of a failure, rather than at the end of a run.</summary>
+    public const string DeviceReleasedAfterFailure = "device.releasedAfterFailure";
+
     /// <summary>The raw status the storage provider gave for a drive letter.</summary>
     public const string DriveLetterStatusWas = "device.driveLetterStatusWas";
 
@@ -550,6 +553,9 @@ internal static class Messages
             + "how it behaves. The profile itself was understood - what failed was "
             + "carrying it out, so the program is missing, unreachable, or not something "
             + "this machine can run.",
+        [LaunchMessageKeys.OutputNotRelayed] =
+            "Some of the application's output could not be passed on, because writing it "
+            + "failed: {0}",
 
         [FaultControlReadDisagrees] =
             "This run proved nothing about the fault '{0}'. The verifying read disagreed "
@@ -757,6 +763,45 @@ internal static class Messages
         [DeviceCreatedAndReleased] =
             "The device was created, proven and released again. This version does not keep it "
             + "attached - a scenario run will.",
+        [DeviceReleasedAfterFailure] =
+            "The device was released before the run ended.",
+
+        // ----- interruption and unexpected failure (W11, ADR-57) ---------------
+        //
+        // 🔴 EACH SENTENCE SAYS WHAT HAPPENS TO THE DEVICE, because that is the one thing a
+        // person pressing Ctrl+C needs to know before deciding whether to press it again or
+        // close the window. The phase decides which sentence - the core chooses the key.
+        [RunMessageKeys.InterruptedBeforeDevice] =
+            "Interrupted. Nothing had been created, so there is nothing to release and no "
+            + "report was written.",
+        [RunMessageKeys.InterruptedWhileCreating] =
+            "Interrupted while the device was being created. Creation is finished first and "
+            + "the device is then released, because stopping halfway would leave it attached.",
+        [RunMessageKeys.InterruptedWhileHolding] =
+            "Interrupted. Ending the application under test, if one is running, and releasing "
+            + "the device.",
+        [RunMessageKeys.InterruptedWhileReleasing] =
+            "The device is being released and the release goes on. Closing this window or "
+            + "ending this process now would leave the device attached.",
+        [RunMessageKeys.InterruptedAgain] =
+            "Already stopping. The device is released before this run ends.",
+        [RunMessageKeys.ApplicationEndedByInterruption] =
+            "The application under test was ended because the run was interrupted. It ended "
+            + "with code {0}. The interruption reached it first, so that code says nothing "
+            + "about how it would have finished on its own.",
+        [RunMessageKeys.ApplicationNotStartedByInterruption] =
+            "The application under test was not started, because the run was interrupted "
+            + "just before it.",
+        [RunMessageKeys.ApplicationEndedAroundInterruption] =
+            "The run was interrupted while the application under test was running, and the "
+            + "application ended before this tool could end it. The code it ended with may "
+            + "have come from the interruption rather than from its own work.",
+        [RunMessageKeys.ReleaseThrew] =
+            "The release stopped with an error partway through, so the device may still be "
+            + "attached. The error follows.",
+        [RunMessageKeys.UnexpectedFailure] =
+            "The tool failed in a way it does not expect. This is a defect in the tool, so the "
+            + "run ends with code 1 and no report. Please report it with the text that follows.",
         [DeviceSectionMissing] =
             "The scenario has no 'device' section, so there is no device to preview.",
         [DeviceFieldNotUnderstood] =

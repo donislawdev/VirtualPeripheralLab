@@ -716,19 +716,12 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// The target is passed in rather than read from the field, which teardown clears.
     /// Reading it per iteration would race the very shutdown this loop is meant to obey,
     /// and the loop already has a proper way to be told to stop.
+    ///
+    /// The loop itself lives in DeferredArmingLoop since W11, so that its thread boundary -
+    /// nothing may escape this thread - has a test that needs no device.
     /// </remarks>
-    private void RunDeferredArming(VplScsiTarget target)
-    {
-        while (target.WaitForDeferredArming())
-        {
-            InjectOutcome outcome = FinishDeferredArming(target);
-
-            if (!outcome.Armed)
-            {
-                _deferredArmingProblem = outcome.MessageKey;
-            }
-        }
-    }
+    private void RunDeferredArming(VplScsiTarget target) =>
+        DeferredArmingLoop.Serve(target, FinishDeferredArming, problem => _deferredArmingProblem = problem);
 
     /// <summary>Makes the system call one waiting switch owes, and tells the target.</summary>
     /// <remarks>

@@ -148,4 +148,41 @@ public sealed class ExitCodePrecedenceTests
         Assert.Equal(ExitCode.UnsafeTarget, ExitCodePrecedence.Resolve(outcome));
         Assert.True((int)ExitCode.Interrupted > (int)ExitCode.UnsafeTarget);
     }
+
+    /// <summary>
+    /// 🔴 ADR-57: an interruption sits after a safety refusal and a tool failure, and
+    /// before everything else.
+    /// </summary>
+    /// <remarks>
+    /// Every code the run can stop with, against both interruptions. The two halves that
+    /// matter are the ends: a release that failed after Ctrl+C keeps 1, because the device
+    /// stayed behind and 130 would say there is nothing to repair - and a run that would
+    /// have ended 0, 10, 11 or 12 ends interrupted, because it did not finish.
+    /// </remarks>
+    [Theory]
+    [InlineData(ExitCode.Ok, ExitCode.Interrupted, ExitCode.Interrupted)]
+    [InlineData(ExitCode.AssertionFailed, ExitCode.Interrupted, ExitCode.Interrupted)]
+    [InlineData(ExitCode.NotEvaluable, ExitCode.Interrupted, ExitCode.Interrupted)]
+    [InlineData(ExitCode.FaultNotInjected, ExitCode.Interrupted, ExitCode.Interrupted)]
+    [InlineData(ExitCode.Runtime, ExitCode.Interrupted, ExitCode.Runtime)]
+    [InlineData(ExitCode.Data, ExitCode.Interrupted, ExitCode.Data)]
+    [InlineData(ExitCode.UnsafeTarget, ExitCode.Interrupted, ExitCode.UnsafeTarget)]
+    [InlineData(ExitCode.Ok, ExitCode.Terminated, ExitCode.Terminated)]
+    [InlineData(ExitCode.FaultNotInjected, ExitCode.Terminated, ExitCode.Terminated)]
+    [InlineData(ExitCode.Runtime, ExitCode.Terminated, ExitCode.Runtime)]
+    public void AnInterruptionWinsOverEverythingButASafetyRefusalAndAToolFailure(
+        ExitCode stop, ExitCode interruption, ExitCode expected)
+    {
+        Assert.Equal(expected, ExitCodePrecedence.WithInterruption(stop, interruption));
+    }
+
+    /// <summary>No interruption leaves the code exactly as it was.</summary>
+    [Theory]
+    [InlineData(ExitCode.Ok)]
+    [InlineData(ExitCode.FaultNotInjected)]
+    [InlineData(ExitCode.Runtime)]
+    public void WithoutAnInterruptionTheCodeIsUntouched(ExitCode stop)
+    {
+        Assert.Equal(stop, ExitCodePrecedence.WithInterruption(stop, interruption: null));
+    }
 }

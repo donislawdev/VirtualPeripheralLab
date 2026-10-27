@@ -1,10 +1,10 @@
-using Vpl.Gui;
+using Vpl.Core.Runs;
 using Xunit;
 
-namespace Vpl.Gui.Tests;
+namespace Vpl.Core.Tests.Runs;
 
 /// <summary>
-/// The release a window leaves behind for a failure it will not survive.
+/// The release a holder leaves behind for a failure it will not survive.
 /// </summary>
 /// <remarks>
 /// 🔴 EVERY ASSERTION HERE IS ABOUT A REAL DISK STAYING ATTACHED. The create screen

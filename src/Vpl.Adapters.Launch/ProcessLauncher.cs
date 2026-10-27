@@ -20,15 +20,19 @@ namespace Vpl.Adapters.Launch;
 /// decision, in the one place no test can reach without starting a program.
 ///
 /// ⚠️ WAITING IS UNBOUNDED, and that is recorded rather than hidden - OBS-38. An
-/// application that hangs hangs the run, and the run then leaves a device attached
-/// because it never reaches its own cleanup. The repair is a time limit on this role,
-/// and a time limit is a contract for somebody else's pipeline rather than a constant,
-/// so it waits for the slice that can measure a real application.
+/// application that hangs hangs the run. Since W11 a person can end it - Ctrl+C cancels
+/// the wait, this ends the application's tree and the run releases its device (ADR-57) -
+/// but a pipeline with nobody at the keyboard still waits for ever. The repair is a time
+/// limit on this role, and a time limit is a contract for somebody else's pipeline rather
+/// than a constant, so it waits for the slice that can measure a real application.
 /// </remarks>
 public sealed class ProcessLauncher : IApplicationLauncher
 {
     private readonly TextWriter applicationOutput;
     private readonly Lock forwarding = new();
+
+    /// <summary>Why relaying stopped, or null while it works. Guarded by the lock above.</summary>
+    private string? relayFailure;
 
     /// <summary>Builds a launcher that relays the application's output somewhere.</summary>
     /// <param name="applicationOutput">
@@ -44,11 +48,24 @@ public sealed class ProcessLauncher : IApplicationLauncher
     }
 
     /// <inheritdoc/>
-    public LaunchOutcome StartAndWait(LaunchProfile profile)
+    public LaunchOutcome StartAndWait(LaunchProfile profile, CancellationToken stop)
     {
         ArgumentNullException.ThrowIfNull(profile);
 
         ProcessStartInfo request = LaunchRequest.For(profile);
+
+        // Asked before starting rather than discovered after. A run interrupted in the
+        // moment between holding its device and reaching this line has nothing to gain from
+        // a program that would be ended a millisecond later.
+        if (stop.IsCancellationRequested)
+        {
+            return LaunchOutcome.Interrupted(started: false, applicationExitCode: null);
+        }
+
+        lock (this.forwarding)
+        {
+            this.relayFailure = null;
+        }
 
         try
         {
@@ -67,13 +84,27 @@ public sealed class ProcessLauncher : IApplicationLauncher
             started.BeginOutputReadLine();
             started.BeginErrorReadLine();
 
-            // The parameterless wait, and the difference matters: it is the one that also
-            // waits for the redirected streams to finish. Waiting with a timeout returns
-            // as soon as the process ends and can leave the application's last lines
-            // unread - evidence lost at exactly the moment it becomes interesting.
-            started.WaitForExit();
+            // 🔴 REGISTERED AFTER THE START, AND A TOKEN CANCELLED IN BETWEEN STILL COUNTS:
+            // registering on a cancelled token runs the callback at once, so the program is
+            // ended right after it started rather than left running under a stopped run.
+            using (stop.Register(() => EndTheTree(started)))
+            {
+                // The parameterless wait, and the difference matters: it is the one that
+                // also waits for the redirected streams to finish. Waiting with a timeout
+                // returns as soon as the process ends and can leave the application's last
+                // lines unread - evidence lost at exactly the moment it becomes interesting.
+                started.WaitForExit();
+            }
 
-            return LaunchOutcome.Ran(started.ExitCode);
+            string notRelayed;
+            lock (this.forwarding)
+            {
+                notRelayed = this.relayFailure ?? string.Empty;
+            }
+
+            return stop.IsCancellationRequested
+                ? LaunchOutcome.Interrupted(started: true, started.ExitCode, notRelayed)
+                : LaunchOutcome.Ran(started.ExitCode, notRelayed);
         }
         catch (Win32Exception refused)
         {
@@ -111,7 +142,50 @@ public sealed class ProcessLauncher : IApplicationLauncher
 
         lock (this.forwarding)
         {
-            this.applicationOutput.WriteLine(text);
+            // Once relaying has failed, the rest is dropped rather than tried line by line:
+            // the channel that refused one line will refuse the next, and the reason is
+            // already kept for the run to state.
+            if (this.relayFailure is not null)
+            {
+                return;
+            }
+
+            try
+            {
+                this.applicationOutput.WriteLine(text);
+            }
+            catch (Exception failure) when (failure is IOException or ObjectDisposedException)
+            {
+                // 🔴 R05. This runs on a reader thread, where an exception nobody catches ends
+                // the process and leaves the device attached. A broken pipe never gets here -
+                // measured, the console swallows it - but a full disk under a redirected
+                // channel throws (read in the .NET source), and so would a writer closed
+                // under us. Kept, stated after the application ends, never thrown.
+                this.relayFailure = failure.Message;
+            }
+        }
+    }
+
+    /// <summary>Ends the application and everything it started.</summary>
+    /// <remarks>
+    /// 🔴 THE WHOLE TREE - ADR-57. An application under test may hand its work to a
+    /// child, and a child left alive keeps writing into a device the run is about to put
+    /// down, or keeps our pipes open so the wait above never returns.
+    ///
+    /// Nothing here is allowed to throw: it runs on whichever thread cancelled the token,
+    /// and a process that already ended or refuses to be ended leaves nothing more to do.
+    /// </remarks>
+    private static void EndTheTree(Process started)
+    {
+        try
+        {
+            started.Kill(entireProcessTree: true);
+        }
+        catch (Exception refused) when (refused is InvalidOperationException or Win32Exception
+            or NotSupportedException)
+        {
+            // Already gone, or not ours to end. Either way the wait above decides what
+            // happened, and it will.
         }
     }
 }
@@ -125,4 +199,7 @@ public sealed class ProcessLauncher : IApplicationLauncher
 public static class LaunchMessageKeys
 {
     public const string CouldNotStart = "error.launch.couldNotStart";
+
+    /// <summary>Some of the application's output could not be relayed. Takes the reason.</summary>
+    public const string OutputNotRelayed = "error.launch.outputNotRelayed";
 }

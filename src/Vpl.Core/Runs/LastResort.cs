@@ -1,22 +1,28 @@
-namespace Vpl.Gui;
+namespace Vpl.Core.Runs;
 
 /// <summary>
-/// The release a window leaves behind for the failure it will not survive.
+/// The release a holder leaves behind for the failure it will not survive.
 /// </summary>
 /// <remarks>
-/// 🔴 THIS EXISTS BECAUSE A WINDOW THAT HOLDS A DEVICE CAN DIE WITHOUT CLOSING. The
-/// create screen releases what it holds while it is still on screen, which covers every
-/// ordinary way of leaving. It does not cover an exception nothing catches: the process
-/// ends, the close never happens, and a real disk stays attached to somebody's machine
-/// with nothing left pointing at it. Inviolable rule 17 is about not touching a physical
-/// device; rule 1 is about not leaving quietly, and this is the second one.
+/// 🔴 THIS EXISTS BECAUSE WHATEVER HOLDS A DEVICE CAN DIE WITHOUT FINISHING. The create
+/// screen releases what it holds while it is still on screen, and a command releases at the
+/// end of its run, which covers every ordinary way of leaving. Neither covers an exception
+/// nothing catches on a thread nobody owns: the process ends, the ordinary path never runs,
+/// and a real disk stays attached to somebody's machine with nothing left pointing at it.
+/// Inviolable rule 17 is about not touching a physical device; rule 1 is about not leaving
+/// quietly, and this is the second one.
+///
+/// ⚠️ IN THE CORE SINCE W11 (2026-10-26), AND IN THE INTERFACE BEFORE THAT. The command line
+/// had nothing of the kind, and a probe measured what that cost: an exception on any thread
+/// other than the main one ended the command with no cleanup at all. One copy for both
+/// surfaces rather than a second one written for the command line.
 ///
 /// A STATIC REGISTRATION RATHER THAN A PARAMETER, and the reason is the shape of the
-/// hole. The handler that runs on an unhandled exception is on the application, which
-/// knows nothing about which window is open or what it is holding - and it must not,
-/// because the core knows nothing about the interface and the application object is the
-/// only thing above both. So the window holding a device says so here, and takes it back
-/// when it no longer does.
+/// hole. The handler that runs on an unhandled exception belongs to the process, which
+/// knows nothing about which window is open or which command is running - and it must
+/// not, because the core knows nothing about the surfaces and the process handler is the
+/// only thing above all of them. So whatever holds a device says so here, and takes it
+/// back when it no longer does.
 ///
 /// ⚠️ RELEASE NEVER THROWS, AND THAT IS THE WHOLE CONTRACT. It runs while a failure is
 /// already being handled. An exception escaping from here would replace a report about
@@ -35,7 +41,7 @@ public static class LastResort
     /// <remarks>
     /// The action returns the sentences a person should see - what was released and what
     /// could not be. Returning them rather than printing them keeps this free of any
-    /// opinion about where a message goes, which is a decision the application makes and
+    /// opinion about where a message goes, which is a decision the surface makes and
     /// this type must not repeat.
     /// </remarks>
     public static void Register(Func<IReadOnlyList<string>> action)

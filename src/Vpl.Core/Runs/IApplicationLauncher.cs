@@ -28,8 +28,14 @@ public interface IApplicationLauncher
     /// Takes the profile rather than a command line string. Joining a program and its
     /// arguments into one string is where a quoting mistake becomes argument injection,
     /// so the joined form exists only for showing to a person and never travels here.
+    ///
+    /// 🔴 CANCELLING ENDS THE APPLICATION'S WHOLE PROCESS TREE - ADR-57. The device lives
+    /// exactly as long as the application, so an interrupted run cannot release it while
+    /// the application still writes, and a program with a window never receives Ctrl+C at
+    /// all. Ending the tree is the adapter's job because only the adapter holds the process.
+    /// Already cancelled on entry means nothing is started.
     /// </remarks>
-    LaunchOutcome StartAndWait(LaunchProfile profile);
+    LaunchOutcome StartAndWait(LaunchProfile profile, CancellationToken stop);
 }
 
 /// <summary>What an attempt to start the application under test produced.</summary>
@@ -54,14 +60,38 @@ public sealed record LaunchOutcome
         int? applicationExitCode,
         string? messageKey,
         string detail,
-        ExitCode exitCode)
+        ExitCode exitCode,
+        bool wasInterrupted = false,
+        string outputNotRelayed = "")
     {
         Started = started;
         ApplicationExitCode = applicationExitCode;
         MessageKey = messageKey;
         Detail = detail;
         this.exitCode = exitCode;
+        WasInterrupted = wasInterrupted;
+        OutputNotRelayed = outputNotRelayed;
     }
+
+    /// <summary>Whether the launch ended because the run was asked to stop.</summary>
+    /// <remarks>
+    /// Kept apart from the exit code, because the code a killed process ends with says
+    /// nothing true about the application: it is whatever ending a tree leaves behind.
+    /// </remarks>
+    public bool WasInterrupted { get; }
+
+    /// <summary>
+    /// Why some of the application's output could not be passed on, or empty when all of it was.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 R05, MEASURED 2026-10-26: a broken pipe on our diagnostic channel does not throw -
+    /// the console swallows it - but a full disk under a redirected one does (read in the
+    /// .NET source). Relaying happens on a reader thread, where an exception ends the
+    /// process with the device attached, so the launcher stops relaying instead and the
+    /// run says so once the application has finished. Losing evidence quietly would be the
+    /// silence inviolable rule 1 forbids.
+    /// </remarks>
+    public string OutputNotRelayed { get; }
 
     private readonly ExitCode exitCode;
 
@@ -100,8 +130,30 @@ public sealed record LaunchOutcome
     public ExitCode FailureExitCode => this.exitCode;
 
     /// <summary>The application ran to completion and ended with this code.</summary>
-    public static LaunchOutcome Ran(int applicationExitCode) =>
-        new(started: true, applicationExitCode, messageKey: null, string.Empty, ExitCode.Ok);
+    public static LaunchOutcome Ran(int applicationExitCode, string outputNotRelayed = "") =>
+        new(started: true, applicationExitCode, messageKey: null, string.Empty, ExitCode.Ok,
+            wasInterrupted: false, outputNotRelayed);
+
+    /// <summary>
+    /// The run was asked to stop, so the application was ended or never started.
+    /// </summary>
+    /// <remarks>
+    /// The exit code is the one the ended process left, or null when nothing was started.
+    /// The run's own code comes from the interruption, never from here.
+    ///
+    /// Two sentences, because "the application was ended" said about a program that never
+    /// ran is a claim about evidence that does not exist - found on the test machine,
+    /// where the first wording also pointed at a code nobody printed.
+    /// </remarks>
+    public static LaunchOutcome Interrupted(bool started, int? applicationExitCode, string outputNotRelayed = "") =>
+        new(
+            started,
+            applicationExitCode,
+            started ? RunMessageKeys.ApplicationEndedByInterruption : RunMessageKeys.ApplicationNotStartedByInterruption,
+            string.Empty,
+            ExitCode.Interrupted,
+            wasInterrupted: true,
+            outputNotRelayed);
 
     /// <summary>
     /// The program could not be started at all - missing, not runnable, or refused.

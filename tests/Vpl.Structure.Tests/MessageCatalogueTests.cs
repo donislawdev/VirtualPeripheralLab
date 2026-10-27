@@ -83,6 +83,7 @@ public sealed class MessageCatalogueTests
         "LaunchMessageKeys",
         "MetaRefusalKeys",
         "ProofNarrationKeys",
+        "RunMessageKeys",
         "ScenarioShapeRefusalKeys",
         "TargetRefusalKeys",
         "TimelineRefusalKeys",

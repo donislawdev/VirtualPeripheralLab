@@ -47,7 +47,8 @@ public sealed class ProcessLauncherTests : IDisposable
 
     private LaunchOutcome Run(params string[] arguments) =>
         new ProcessLauncher(this.relayed).StartAndWait(
-            new LaunchProfile { Executable = CommandProcessor(), Arguments = arguments });
+            new LaunchProfile { Executable = CommandProcessor(), Arguments = arguments },
+            CancellationToken.None);
 
     /// <summary>
     /// 🔴 The application's exit code arrives whole and is not the tool's own.
@@ -64,6 +65,8 @@ public sealed class ProcessLauncherTests : IDisposable
 
         Assert.True(outcome.Started);
         Assert.Equal(7, outcome.ApplicationExitCode);
+        Assert.False(outcome.WasInterrupted);
+        Assert.Empty(outcome.OutputNotRelayed);
     }
 
     /// <summary>An application that ends cleanly is still an application that ran.</summary>
@@ -92,7 +95,8 @@ public sealed class ProcessLauncherTests : IDisposable
             new LaunchProfile
             {
                 Executable = Path.Combine(this.directory, "there-is-no-such-program.exe"),
-            });
+            },
+            CancellationToken.None);
 
         Assert.False(outcome.Started);
         Assert.Null(outcome.ApplicationExitCode);
@@ -115,7 +119,8 @@ public sealed class ProcessLauncherTests : IDisposable
                 Executable = CommandProcessor(),
                 Arguments = ["/c", "exit", "0"],
                 WorkingDirectory = Path.Combine(this.directory, "no-such-directory"),
-            });
+            },
+            CancellationToken.None);
 
         Assert.False(outcome.Started);
         Assert.Null(outcome.ApplicationExitCode);
@@ -163,5 +168,127 @@ public sealed class ProcessLauncherTests : IDisposable
 
         Assert.True(outcome.Started);
         Assert.Equal(7, outcome.ApplicationExitCode);
+    }
+
+    /// <summary>
+    /// 🔴 Cancelling ends the application AND what it started - ADR-57.
+    /// </summary>
+    /// <remarks>
+    /// The application here is a command processor that starts a second program and waits
+    /// on it for about a minute. That second program inherits the error channel, and the
+    /// launcher's wait is the one that also waits for the channels to close - so if only
+    /// the command processor were ended, the wait would go on for the whole minute. The
+    /// time limit below is what tells the two apart, which makes it the assertion rather
+    /// than a convenience: a launcher that ended only the top of the tree fails here.
+    /// </remarks>
+    [Fact]
+    public async Task CancellingEndsTheApplicationAndEverythingItStarted()
+    {
+        using var output = new StringWriter();
+        TextWriter shared = TextWriter.Synchronized(output);
+        using var stop = new CancellationTokenSource();
+
+        var launcher = new ProcessLauncher(shared);
+        Task<LaunchOutcome> running = Task.Run(
+            () => launcher.StartAndWait(
+                new LaunchProfile
+                {
+                    Executable = CommandProcessor(),
+                    Arguments = ["/c", "echo started& ping -n 60 127.0.0.1 >nul"],
+                },
+                stop.Token),
+            TestContext.Current.CancellationToken);
+
+        // Cancelled only once the application has visibly started, so the test is about
+        // ending a running tree rather than refusing to start one.
+        //
+        // ⚠️ READ FROM THE INNER WRITER, UNDER THE WRAPPER'S OWN LOCK. The synchronized
+        // wrapper does not forward ToString - it answers with its type name, which never
+        // contains "started" - and it serialises its writes by locking itself.
+        string Seen()
+        {
+            lock (shared)
+            {
+                return output.ToString();
+            }
+        }
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!Seen().Contains("started", StringComparison.Ordinal))
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(20), "The application never said it started.");
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        await stop.CancelAsync();
+
+        Task first = await Task.WhenAny(
+            running, Task.Delay(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
+
+        Assert.True(
+            first == running,
+            "The launch was still waiting 20 s after the stop, so part of the application's "
+            + "tree was left running and holding its channels.");
+
+        LaunchOutcome outcome = await running;
+        Assert.True(outcome.WasInterrupted);
+        Assert.True(outcome.Started);
+        Assert.Equal(RunMessageKeys.ApplicationEndedByInterruption, outcome.MessageKey);
+    }
+
+    /// <summary>A stop asked for before the start means nothing is started at all.</summary>
+    [Fact]
+    public void AStopAskedBeforeTheStartStartsNothing()
+    {
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+
+        LaunchOutcome outcome = new ProcessLauncher(this.relayed).StartAndWait(
+            new LaunchProfile { Executable = CommandProcessor(), Arguments = ["/c", "echo ran"] },
+            stop.Token);
+
+        Assert.True(outcome.WasInterrupted);
+        Assert.False(outcome.Started);
+        Assert.Null(outcome.ApplicationExitCode);
+        Assert.Equal(RunMessageKeys.ApplicationNotStartedByInterruption, outcome.MessageKey);
+        Assert.DoesNotContain("ran", this.relayed.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 🔴 R05: a writer that fails stops the relay and is reported, never thrown.
+    /// </summary>
+    /// <remarks>
+    /// Relaying runs on a reader thread. An exception escaping there would end this test
+    /// process outright - which is exactly what it would do to a run holding a device. The
+    /// application still runs to its own end and its code still arrives.
+    /// </remarks>
+    [Fact]
+    public void AWriterThatFailsStopsTheRelayAndIsReportedRatherThanThrown()
+    {
+        using var failing = new WriterThatFails();
+
+        LaunchOutcome outcome = new ProcessLauncher(failing).StartAndWait(
+            new LaunchProfile
+            {
+                Executable = CommandProcessor(),
+                Arguments = ["/c", "echo one& echo two& exit 7"],
+            },
+            CancellationToken.None);
+
+        Assert.True(outcome.Started);
+        Assert.Equal(7, outcome.ApplicationExitCode);
+        Assert.Contains(WriterThatFails.Reason, outcome.OutputNotRelayed, StringComparison.Ordinal);
+    }
+
+    /// <summary>A diagnostic channel that refuses every line, like a full disk under a redirect.</summary>
+    private sealed class WriterThatFails : TextWriter
+    {
+        public const string Reason = "There is not enough space on the disk (simulated).";
+
+        public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+
+        public override void Write(char value) => throw new IOException(Reason);
+
+        public override void WriteLine(string? value) => throw new IOException(Reason);
     }
 }

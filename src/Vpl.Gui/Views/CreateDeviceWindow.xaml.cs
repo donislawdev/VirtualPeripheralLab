@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using Vpl.Adapters.Iscsi;
 using Vpl.Core.Devices;
+using Vpl.Core.Runs;
 
 namespace Vpl.Gui.Views;
 

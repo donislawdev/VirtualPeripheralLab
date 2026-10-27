@@ -1,0 +1,42 @@
+namespace Vpl.Core.Runs;
+
+/// <summary>Translation keys for what happens to a run as a whole.</summary>
+/// <remarks>
+/// Declared in the core beside the decisions that produce them, the same way the timeline
+/// and the proof narration keep theirs, so a surface renders a finding in its own words
+/// without owning the vocabulary.
+/// </remarks>
+public static class RunMessageKeys
+{
+    /// <summary>The release itself threw, so what it managed to undo is unknown.</summary>
+    public const string ReleaseThrew = "run.releaseThrew";
+
+    /// <summary>Interrupted before any device existed. Nothing to release, no report.</summary>
+    public const string InterruptedBeforeDevice = "run.interrupted.beforeDevice";
+
+    /// <summary>Interrupted while a device was being created. It is finished, then released.</summary>
+    public const string InterruptedWhileCreating = "run.interrupted.whileCreating";
+
+    /// <summary>Interrupted while a device was held. The application ends, the device is released.</summary>
+    public const string InterruptedWhileHolding = "run.interrupted.whileHolding";
+
+    /// <summary>Interrupted while the device was being released. The release goes on.</summary>
+    public const string InterruptedWhileReleasing = "run.interrupted.whileReleasing";
+
+    /// <summary>A second request in a phase that already answered the first.</summary>
+    public const string InterruptedAgain = "run.interrupted.again";
+
+    /// <summary>The application was ended because the run was interrupted. Takes the code it left.</summary>
+    public const string ApplicationEndedByInterruption = "run.applicationEndedByInterruption";
+
+    /// <summary>The run was interrupted just before the application would have started.</summary>
+    public const string ApplicationNotStartedByInterruption = "run.applicationNotStartedByInterruption";
+
+    /// <summary>
+    /// The application ended on its own while a request to stop was arriving, so its code may be the request's.
+    /// </summary>
+    public const string ApplicationEndedAroundInterruption = "run.applicationEndedAroundInterruption";
+
+    /// <summary>Something failed that nothing was written to expect. Ends the run with 1.</summary>
+    public const string UnexpectedFailure = "run.unexpectedFailure";
+}

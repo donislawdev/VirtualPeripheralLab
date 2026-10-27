@@ -65,4 +65,32 @@ public static class ExitCodePrecedence
         //    pipeline red, or the team switches the tool off instead of reading it.
         return ExitCode.Ok;
     }
+
+    /// <summary>
+    /// The code a run ends with once it was interrupted from outside - ADR-57.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 AFTER A SAFETY REFUSAL AND A TOOL FAILURE, BEFORE EVERYTHING ELSE. A release that
+    /// failed after Ctrl+C left a device on the machine, and 130 would tell the person
+    /// there is nothing to repair - so the tool failure keeps its code. Over 12, 10, 11 and
+    /// 0 the interruption wins, because a run that did not finish proved nothing, and that
+    /// is the strongest "do not draw conclusions" there is.
+    ///
+    /// A function of its own rather than a sixth field on the outcome, because the run
+    /// learns about an interruption on a different path from the one that counts verdicts:
+    /// it stops, and the code it stops with is the one this decides.
+    /// </remarks>
+    public static ExitCode WithInterruption(ExitCode code, ExitCode? interruption)
+    {
+        if (interruption is not { } interrupted)
+        {
+            return code;
+        }
+
+        int value = (int)code;
+        bool refusedForSafety = value is >= 20 and <= 29;
+        bool toolFailed = value is >= 1 and <= 9;
+
+        return refusedForSafety || toolFailed ? code : interrupted;
+    }
 }

@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Runtime.InteropServices;
+using System.Text;
 using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
 using Vpl.Adapters.Storage;
@@ -29,7 +30,51 @@ namespace Vpl.Cli;
 /// </remarks>
 internal static class Program
 {
+    /// <summary>The one request to end this run from outside - ADR-57.</summary>
+    /// <remarks>
+    /// Shared by the signal handlers, which write it on a thread of the system's choosing,
+    /// and by the commands, which move it through the phases of their device. The decision
+    /// about what each phase does lives in the type, not here.
+    /// </remarks>
+    private static readonly RunInterruption Interruption = new();
+
+    /// <summary>The signal registrations, kept for the life of the process.</summary>
+    /// <remarks>
+    /// Held in a field because a registration that is collected is withdrawn - its
+    /// finalizer unregisters it - and the process would go back to dying on Ctrl+C at
+    /// whatever moment the collector chose.
+    /// </remarks>
+    private static PosixSignalRegistration[] signalRegistrations = [];
+
     private static int Main(string[] args)
+    {
+        // 🔴 WIRED BEFORE ANYTHING ELSE - W11. Until 2026-10-26 nothing here caught an
+        // exception or answered a signal, and a probe measured the cost: Ctrl+C ended the
+        // process with 0xC000013A and no cleanup, an exception on a thread other than this
+        // one ran no `finally` anywhere, and an exception on this one ran only Dispose,
+        // which stops our server and leaves the session alive. Every one of those left a
+        // phantom disk once a device existed.
+        ListenForInterruptions();
+        AppDomain.CurrentDomain.UnhandledException += (_, failure) =>
+            EndAfterAFailureElsewhere(failure.ExceptionObject as Exception);
+
+        try
+        {
+            return RunCommand(args);
+        }
+        catch (Exception failure)
+        {
+            // 🔴 REACHED ONLY AFTER EVERY `finally` BELOW HAS RUN, which is the point. A
+            // command holding a device releases it on the way out, so by the time this
+            // speaks the device is gone or named as left behind. The catch is everything
+            // because anything that reaches it was not expected - 1 RUNTIME, which D22
+            // declared and nothing returned until now.
+            return ReportUnexpectedFailure(failure);
+        }
+    }
+
+    /// <summary>Reads the command line and runs the command it names.</summary>
+    private static int RunCommand(string[] args)
     {
         // Checked before anything else. Asking for help is a success, so it must not
         // fall through into the branch that reports a badly written invocation.
@@ -83,6 +128,162 @@ internal static class Program
         }
 
         return command.Run(options);
+    }
+
+    /// <summary>Answers Ctrl+C, Ctrl+Break, the console closing and the system shutting down.</summary>
+    /// <remarks>
+    /// Four signals, two sources: a person (130) and the system (143), as ADR-57 maps them.
+    /// Logging off has no signal in .NET 10 and stays out of reach.
+    /// </remarks>
+    private static void ListenForInterruptions()
+    {
+        signalRegistrations =
+        [
+            PosixSignalRegistration.Create(
+                PosixSignal.SIGINT, context => OnInterruption(context, InterruptionSource.Person)),
+            PosixSignalRegistration.Create(
+                PosixSignal.SIGQUIT, context => OnInterruption(context, InterruptionSource.Person)),
+            PosixSignalRegistration.Create(
+                PosixSignal.SIGHUP, context => OnInterruption(context, InterruptionSource.System)),
+            PosixSignalRegistration.Create(
+                PosixSignal.SIGTERM, context => OnInterruption(context, InterruptionSource.System)),
+        ];
+    }
+
+    /// <summary>Carries out what the interruption decided for the phase the run is in.</summary>
+    /// <remarks>
+    /// 🔴 ENDING THE PROCESS HERE IS RIGHT ONLY BEFORE A DEVICE EXISTS. The run may be
+    /// waiting at the consent question, and Console.ReadLine does not come back when a
+    /// signal is cancelled (measured), so nothing would ever notice the request. With
+    /// nothing created there is nothing to undo, and the sentence says no report was written.
+    ///
+    /// 🔴 FOR THE CONSOLE CLOSING, THIS BLOCKS FOR GOOD. Returning ends the process at once
+    /// whatever the handler said - measured 13 to 14 ms - so the only way to let the run
+    /// release its device is to keep this thread here while it does. The run's own return
+    /// from Main ends the process with its code (measured), and the system ends it after
+    /// 5 s otherwise (measured 5021 to 5037 ms). Those 5 s are the system's, not ours.
+    /// </remarks>
+    private static void OnInterruption(PosixSignalContext context, InterruptionSource source)
+    {
+        InterruptionResponse response = Interruption.Request(source);
+        TryWriteLine(Messages.Render(RunInterruption.MessageKeyFor(response)));
+
+        if (response == InterruptionResponse.EndNow)
+        {
+            Environment.Exit((int)Interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted));
+        }
+
+        context.Cancel = true;
+
+        if (source == InterruptionSource.System)
+        {
+            Thread.Sleep(Timeout.Infinite);
+        }
+    }
+
+    /// <summary>Says that something nothing expected has failed, and ends with 1.</summary>
+    /// <remarks>
+    /// The sentence first, then the exception whole - type, message and stack - because the
+    /// repair D22 names for this code is "report it to us", and a report without the stack
+    /// is a report nobody can act on. There is no machine report: the run did not get far
+    /// enough to describe itself honestly, and the sentence says so.
+    /// </remarks>
+    private static int ReportUnexpectedFailure(Exception failure)
+    {
+        TryWriteLine(Messages.Render(RunMessageKeys.UnexpectedFailure));
+        TryWriteLine(failure.ToString());
+        return (int)ExitCode.Runtime;
+    }
+
+    /// <summary>Releases what is held after a failure on a thread nobody owns, then ends with 1.</summary>
+    /// <remarks>
+    /// 🔴 THE RELEASE COMES FIRST AND THE SENTENCE SECOND, as in the interface. The process
+    /// ends the moment this returns, and the sentence is worth nothing beside a disk left
+    /// attached. LastResort reaches the run's single release, so a failure in the middle
+    /// of an ordinary release waits for it rather than starting a second one.
+    ///
+    /// Ending with 1 rather than letting the runtime end the process is measured to work
+    /// from here, and it is what D22 promises - the runtime's own code is 0xE0434352.
+    /// </remarks>
+    private static void EndAfterAFailureElsewhere(Exception? failure)
+    {
+        IReadOnlyList<string> released = LastResort.Release();
+
+        TryWriteLine(Messages.Render(RunMessageKeys.UnexpectedFailure));
+        TryWriteLine(failure?.ToString() ?? string.Empty);
+
+        foreach (string sentence in released)
+        {
+            TryWriteLine(sentence);
+        }
+
+        Environment.Exit((int)ExitCode.Runtime);
+    }
+
+    /// <summary>Writes a line to the diagnostic channel unless that channel is what failed.</summary>
+    /// <remarks>
+    /// For the paths that speak while something is already going wrong. A full disk under
+    /// a redirected channel throws (read in the .NET source), and so may a console that is
+    /// closing - and an exception here would replace the report it was trying to make.
+    /// </remarks>
+    private static void TryWriteLine(string text)
+    {
+        try
+        {
+            Console.Error.WriteLine(text);
+        }
+        catch (IOException)
+        {
+            // Nowhere left to say it.
+        }
+    }
+
+    /// <summary>Releases the device if the run is leaving without having done so.</summary>
+    /// <remarks>
+    /// Called from `finally` in both commands that create a device, so it runs on the way
+    /// out of an exception as well as after an ordinary end. On the ordinary path the
+    /// release has already happened and this only withdraws the last resort.
+    /// </remarks>
+    private static void ReleaseIfStillHeld(SingleRelease release)
+    {
+        if (!release.HasReleased)
+        {
+            _ = Interruption.TryEnter(RunPhase.ReleasingDevice);
+
+            foreach (string sentence in SentencesAbout(release))
+            {
+                TryWriteLine(sentence);
+            }
+        }
+
+        LastResort.Forget();
+    }
+
+    /// <summary>Releases, if nobody has yet, and says what the release left behind.</summary>
+    private static IReadOnlyList<string> SentencesAbout(SingleRelease release)
+    {
+        ReleaseOutcome outcome = release.Release();
+        var sentences = new List<string>();
+
+        foreach (string residue in outcome.ResidueMessageKeys)
+        {
+            sentences.Add(Messages.Render(residue));
+        }
+
+        if (release.FailureDetail.Length > 0)
+        {
+            sentences.Add(release.FailureDetail);
+        }
+
+        // A failed release already names itself in the residue, so only success needs a
+        // sentence of its own - otherwise the person would read about a release and not
+        // learn whether it happened.
+        if (outcome.Succeeded)
+        {
+            sentences.Add(Messages.Render(Messages.DeviceReleasedAfterFailure));
+        }
+
+        return sentences;
     }
 
     /// <summary>
@@ -217,6 +418,30 @@ internal static class Program
 
             (hold, launch) = HoldADeviceAndRun(
                 plan.Profile!, read.Properties!, timeline, scenario.Meta?.Seed ?? 0);
+
+            // 🔴 ASKED AFTER THE RELEASE, NOT ONLY WHEN THE SIGNAL CAME - ADR-57. The
+            // application shares our console and can end from the same Ctrl+C before our
+            // handler runs (measured on the test machine), in which case everything above
+            // went down the ordinary path. A tool failure keeps its code, because a device
+            // that stayed behind needs a repair 130 would deny.
+            if (Interruption.ExitCode is { } interrupted)
+            {
+                // The same race from the application's side: it ended of the signal before
+                // our handler ran, so the launcher reported an ordinary end and the sentence
+                // above called the code its own. Measured with the console closed (W11, P5).
+                // Said only when the request found the device held - one arriving after the
+                // application had finished says nothing about the code it finished with.
+                if (launch.Performed && !launch.EndedByInterruption
+                    && Interruption.RequestedDuring == RunPhase.HoldingDevice)
+                {
+                    Console.Error.WriteLine(Messages.Render(RunMessageKeys.ApplicationEndedAroundInterruption));
+                }
+
+                launch = launch with
+                {
+                    Stop = ExitCodePrecedence.WithInterruption(launch.Stop ?? ExitCode.Ok, interrupted),
+                };
+            }
 
             if (launch.Stop is { } stop)
             {
@@ -366,6 +591,14 @@ internal static class Program
             return (int)ExitCode.Data;
         }
 
+        // 🔴 REFUSED ONCE A REQUEST TO END HAS ARRIVED - ADR-57. The handler decided there
+        // was nothing to undo and is ending the process, so starting to create something
+        // now would race it with a device half made.
+        if (!Interruption.TryEnter(RunPhase.CreatingDevice))
+        {
+            return (int)Interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted);
+        }
+
         var runId = new RunId(Guid.NewGuid());
         using var executor = new IscsiDeviceExecutor();
 
@@ -383,13 +616,55 @@ internal static class Program
                 string.Join(", ", device.MissingForCreation)));
 
             ReportCreationEvidence(executor);
-            return (int)created.ExitCode;
+            return (int)ExitCodePrecedence.WithInterruption(created.ExitCode, Interruption.ExitCode);
         }
 
         // The claim is minted HERE, from what the system reported, and the guard is
         // built around it. Everything below this line is checked against it.
         var claim = new DeviceClaim(runId, created.Device);
         var guarded = new GuardedDeviceExecutor(executor, runId, [claim]);
+
+        // 🔴 FROM HERE THE DEVICE EXISTS, AND IT IS RELEASED ON EVERY WAY OUT - W11. The
+        // ordinary path releases inside ProveAndRelease. An exception releases in the
+        // `finally` before Main reports it. A failure on another thread releases through
+        // the last resort. All three go through one SingleRelease, so whichever comes
+        // second waits for the first and nothing is torn down twice.
+        var release = new SingleRelease(() => guarded.Release(created.Device));
+        LastResort.Register(() => SentencesAbout(release));
+
+        try
+        {
+            ExitCode ending = ProveAndRelease(executor, guarded, created, device, read, release);
+            return (int)ExitCodePrecedence.WithInterruption(ending, Interruption.ExitCode);
+        }
+        finally
+        {
+            ReleaseIfStillHeld(release);
+        }
+    }
+
+    /// <summary>
+    /// Proves a fault reaches the device the create command made, then releases it.
+    /// </summary>
+    /// <remarks>
+    /// The body CreateDevice had until W11, split off so that the lifetime around it - the
+    /// single release and the `finally` - reads as one screen rather than wrapping two
+    /// hundred lines in a block.
+    /// </remarks>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static ExitCode ProveAndRelease(
+        IscsiDeviceExecutor executor,
+        GuardedDeviceExecutor guarded,
+        CreateOutcome created,
+        DeviceProperties device,
+        DeviceReadOutcome read,
+        SingleRelease release)
+    {
+        // ⚠️ ENTERED EVEN WHEN A REQUEST ARRIVED DURING CREATION, and deliberately. This
+        // command has no application to end and holds the device for a few seconds of its
+        // own writes, so the proof is allowed to finish and the report shows a whole proof
+        // rather than a hole. The request still decides the code and refuses nothing else.
+        _ = Interruption.TryEnter(RunPhase.HoldingDevice);
 
         WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
 
@@ -462,7 +737,8 @@ internal static class Program
         // commands is the shape ADR-43 had to repair once already.
         string? deferredProblem = guarded.DeferredArmingProblem;
 
-        ReleaseOutcome released = guarded.Release(created.Device);
+        _ = Interruption.TryEnter(RunPhase.ReleasingDevice);
+        ReleaseOutcome released = release.Release();
 
         WriteCreateReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
@@ -479,6 +755,13 @@ internal static class Program
             Console.Error.WriteLine(Messages.Render(residue));
         }
 
+        // Evidence after the sentence: a release that threw names itself in the residue
+        // above, and this is the part only the exception knows.
+        if (release.FailureDetail.Length > 0)
+        {
+            Console.Error.WriteLine(release.FailureDetail);
+        }
+
         if (!cleared.Succeeded)
         {
             // The specific reason first, because it is the one that can name a guard
@@ -493,14 +776,14 @@ internal static class Program
             Console.Error.WriteLine(Messages.Render(
                 Messages.LayoutClearFailed, cleared.DeliveredErrorCode));
 
-            return (int)cleared.ExitCode;
+            return cleared.ExitCode;
         }
 
         // A release that did not release ends the run as a failure. Reporting success
         // here would be the tool leaving a device behind and saying it did not.
         if (!released.Succeeded)
         {
-            return (int)released.ExitCode;
+            return released.ExitCode;
         }
 
         Console.Error.WriteLine(Messages.Render(Messages.DeviceCreatedAndReleased));
@@ -517,11 +800,11 @@ internal static class Program
         if (faultVerdict != ExitCode.Ok)
         {
             NarrateTheProof(proof);
-            return (int)faultVerdict;
+            return faultVerdict;
         }
 
         NarrateTheProof(proof);
-        return (int)ExitCode.Ok;
+        return ExitCode.Ok;
     }
 
     /// <summary>Says what this proof showed, in the words its shape of evidence earns.</summary>
@@ -575,7 +858,7 @@ internal static class Program
     /// started, which hands whoever reads the report the opposite cause - OBS-74.
     /// </remarks>
     private readonly record struct LaunchStep(
-        bool Requested, bool Performed, int? ApplicationExitCode, ExitCode? Stop)
+        bool Requested, bool Performed, int? ApplicationExitCode, ExitCode? Stop, bool EndedByInterruption = false)
     {
         /// <summary>Nobody named a profile, so nothing about launching arises.</summary>
         public static LaunchStep NotRequested => new(false, false, null, null);
@@ -590,6 +873,14 @@ internal static class Program
         /// <summary>The application started and ended with its own code.</summary>
         public static LaunchStep Ran(int applicationExitCode) =>
             new(true, true, applicationExitCode, null);
+
+        /// <summary>The run was interrupted, so the application was ended or never started.</summary>
+        /// <remarks>
+        /// What is known stays: whether it started and the code its ended process left.
+        /// The stop is the interruption's, decided in the core - ADR-57.
+        /// </remarks>
+        public static LaunchStep Interrupted(bool performed, int? applicationExitCode, ExitCode stop) =>
+            new(true, performed, applicationExitCode, stop, EndedByInterruption: true);
     }
 
     /// <summary>What the run did with a device while the application was alive.</summary>
@@ -751,11 +1042,15 @@ internal static class Program
     /// application has gone is the tool breaking its own first rule with an artifact
     /// rather than with a sentence.
     ///
-    /// 🔴 THERE IS NO EARLY RETURN BETWEEN CREATION AND RELEASE, and that is enforced by
-    /// the shape rather than by remembering. Everything that can go wrong after the
-    /// device exists - the layout, the fault, the application - is carried in a value
-    /// and answered after the release, because a return in the middle would leave
-    /// somebody's machine holding an iSCSI session that nothing will come back for.
+    /// 🔴 EVERY WAY OUT AFTER CREATION RELEASES THE DEVICE, AND SINCE W11 THAT IS A
+    /// MECHANISM. Everything that can go wrong AS A VALUE after the device exists - the
+    /// layout, the fault, the application - is carried in that value and answered after
+    /// the release. Until 2026-10-26 this paragraph said that was "enforced by the shape",
+    /// which was true of returns and false of everything else: an exception, Ctrl+C and a
+    /// failure on another thread all left without releasing (measured, OBS-40 named the
+    /// overstatement and OBS-76 the repair). Now a SingleRelease and a `finally` hold the
+    /// lifetime, the last resort covers other threads, and an interruption ends the
+    /// application and comes back here to release - ADR-57.
     ///
     /// Consent was settled before this was called. A refused launch therefore costs
     /// nothing: no device is created, no session is opened, and there is nothing to
@@ -803,6 +1098,14 @@ internal static class Program
         // always there to give.
         FaultSchedule schedule = Timeline.ScheduleFor(timeline, seed);
 
+        // 🔴 REFUSED ONCE A REQUEST TO END HAS ARRIVED - ADR-57, the same gate the create
+        // command has. The handler is ending the process because nothing exists yet.
+        if (!Interruption.TryEnter(RunPhase.CreatingDevice))
+        {
+            return (DeviceHold.None,
+                LaunchStep.StoppedAt(Interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted)));
+        }
+
         var runId = new RunId(Guid.NewGuid());
         using var executor = new IscsiDeviceExecutor();
 
@@ -835,35 +1138,82 @@ internal static class Program
         var claim = new DeviceClaim(runId, created.Device);
         var guarded = new GuardedDeviceExecutor(executor, runId, [claim]);
 
-        WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
+        // 🔴 FROM HERE THE DEVICE EXISTS, AND IT IS RELEASED ON EVERY WAY OUT - W11. The
+        // ordinary path releases inside UseTheDevice. An exception releases in the
+        // `finally` before Main reports it. A failure on another thread releases through
+        // the last resort. All three go through one SingleRelease, so whichever comes
+        // second waits for the first and nothing is torn down twice.
+        var release = new SingleRelease(() => guarded.Release(created.Device));
+        LastResort.Register(() => SentencesAbout(release));
 
-        bool accepted = false;
-
-        if (cleared.Succeeded && !schedule.IsEmpty)
+        try
         {
-            InjectOutcome injected = guarded.ArmSchedule(created.Device, schedule);
-            accepted = injected.Armed;
-
-            if (!accepted)
-            {
-                Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
-            }
+            return UseTheDevice(
+                profile, device, carriableSteps, schedule, executor, created, guarded, release);
         }
+        finally
+        {
+            ReleaseIfStillHeld(release);
+        }
+    }
 
-        // 🔴 THE DEVICE IS NOW ALIVE AND ARMED. From here to the release, nothing returns.
+    /// <summary>
+    /// Lays the held device out, arms it, runs the application, reads what happened and
+    /// releases the device.
+    /// </summary>
+    /// <remarks>
+    /// The body HoldADeviceAndRun had until W11, split off so that the lifetime around it -
+    /// the single release and the `finally` - reads as one screen rather than wrapping three
+    /// hundred lines in a block.
+    /// </remarks>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static (DeviceHold Hold, LaunchStep Launch) UseTheDevice(
+        LaunchProfile profile,
+        DeviceProperties device,
+        List<TimelineStep> carriableSteps,
+        FaultSchedule schedule,
+        IscsiDeviceExecutor executor,
+        CreateOutcome created,
+        GuardedDeviceExecutor guarded,
+        SingleRelease release)
+    {
         LaunchStep launch;
 
-        if (cleared.Succeeded)
+        // 🔴 REFUSED WHEN A REQUEST ARRIVED WHILE THE DEVICE WAS BEING CREATED - ADR-57.
+        // Creation could not be stopped halfway, so it finished; now nothing is laid out,
+        // armed or started, and the run goes straight to the release below with the
+        // interruption as its stop.
+        if (!Interruption.TryEnter(RunPhase.HoldingDevice))
         {
-            Console.Error.WriteLine(Messages.Render(
-                Messages.DeviceHeldForApplication, created.Device.Value));
-
-            launch = StartTheApplication(profile);
+            launch = LaunchStep.StoppedAt(Interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted));
         }
         else
         {
-            Console.Error.WriteLine(Messages.Render(cleared.MessageKey ?? string.Empty));
-            launch = LaunchStep.StoppedAt(cleared.ExitCode);
+            WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
+
+            if (cleared.Succeeded && !schedule.IsEmpty)
+            {
+                InjectOutcome injected = guarded.ArmSchedule(created.Device, schedule);
+
+                if (!injected.Armed)
+                {
+                    Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
+                }
+            }
+
+            // 🔴 THE DEVICE IS NOW ALIVE AND ARMED. From here to the release, nothing returns.
+            if (cleared.Succeeded)
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.DeviceHeldForApplication, created.Device.Value));
+
+                launch = StartTheApplication(profile);
+            }
+            else
+            {
+                Console.Error.WriteLine(Messages.Render(cleared.MessageKey ?? string.Empty));
+                launch = LaunchStep.StoppedAt(cleared.ExitCode);
+            }
         }
 
         // 🔴 READ BEFORE THE RELEASE. Afterwards there is no target left to ask and every
@@ -930,11 +1280,19 @@ internal static class Program
         // at, which makes it the one a report may least afford to guess.
         char? driveLetter = executor.AssignedDriveLetter;
 
-        ReleaseOutcome released = guarded.Release(created.Device);
+        _ = Interruption.TryEnter(RunPhase.ReleasingDevice);
+        ReleaseOutcome released = release.Release();
 
         foreach (string residue in released.ResidueMessageKeys)
         {
             Console.Error.WriteLine(Messages.Render(residue));
+        }
+
+        // Evidence after the sentence: a release that threw names itself in the residue
+        // above, and this is the part only the exception knows.
+        if (release.FailureDetail.Length > 0)
+        {
+            Console.Error.WriteLine(release.FailureDetail);
         }
 
         if (deferredProblem is not null)
@@ -1119,7 +1477,27 @@ internal static class Program
         // Letting it inherit ours would put a child process's words in the middle of the
         // machine report, and the report is what somebody's pipeline parses.
         IApplicationLauncher launcher = new ProcessLauncher(Console.Error);
-        LaunchOutcome outcome = launcher.StartAndWait(profile);
+
+        // 🔴 THE INTERRUPTION'S TOKEN, SO THAT Ctrl+C ENDS THE APPLICATION - ADR-57. A
+        // console application gets the same Ctrl+C from the console it shares with us, a
+        // program with a window gets nothing, and the run cannot release a device the
+        // application is still writing to.
+        LaunchOutcome outcome = launcher.StartAndWait(profile, Interruption.StopRequested);
+
+        if (outcome.WasInterrupted)
+        {
+            // The code goes into the sentence, because the report that also carries it is
+            // on the other channel and a person reading this one would otherwise be told
+            // about a number they never see.
+            Console.Error.WriteLine(outcome.ApplicationExitCode is { } endedWith
+                ? Messages.Render(outcome.MessageKey ?? string.Empty, endedWith)
+                : Messages.Render(outcome.MessageKey ?? string.Empty));
+            ReportOutputNotRelayed(outcome);
+            return LaunchStep.Interrupted(
+                outcome.Started,
+                outcome.ApplicationExitCode,
+                Interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted));
+        }
 
         if (!outcome.Started || outcome.ApplicationExitCode is not { } applicationCode)
         {
@@ -1137,7 +1515,22 @@ internal static class Program
         }
 
         Console.Error.WriteLine(Messages.Render(Messages.LaunchApplicationEnded, applicationCode));
+        ReportOutputNotRelayed(outcome);
         return LaunchStep.Ran(applicationCode);
+    }
+
+    /// <summary>Says that some of the application's output never reached the person.</summary>
+    /// <remarks>
+    /// R05. The launcher stopped relaying rather than let a failing write end the process
+    /// from a reader thread, and the evidence it could not pass on is named here once.
+    /// Written through the guarded path, because the channel that failed may be this one.
+    /// </remarks>
+    private static void ReportOutputNotRelayed(LaunchOutcome outcome)
+    {
+        if (outcome.OutputNotRelayed.Length > 0)
+        {
+            TryWriteLine(Messages.Render(LaunchMessageKeys.OutputNotRelayed, outcome.OutputNotRelayed));
+        }
     }
 
     /// <summary>Shows the command in three forms before anything is done with it.</summary>
