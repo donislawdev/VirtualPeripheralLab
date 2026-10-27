@@ -695,6 +695,13 @@ internal static class Messages
         [AdapterMessageKeys.DeviceNeverAppeared] =
             "The target was created and the initiator logged in, and no disk carrying this run's "
             + "serial number appeared. The device cannot be identified, so nothing was written to it.",
+        [AdapterMessageKeys.CreationThrew] =
+            "Creating the device ended with an error rather than an answer, so this run took "
+            + "down what it had built. Anything still on this machine is named in its own "
+            + "message, and the error itself follows.",
+        [AdapterMessageKeys.CreationCleanupIncomplete] =
+            "Taking the device down after that error did not finish, so the device may still "
+            + "be attached to this machine.",
         [AdapterMessageKeys.DeviceNotHeld] =
             "That device is not held by this run.",
         [AdapterMessageKeys.DeviceStillAttached] =

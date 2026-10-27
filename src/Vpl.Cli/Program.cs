@@ -1637,6 +1637,14 @@ internal static class Program
         {
             Console.Error.WriteLine(Messages.Render(Messages.DriveLetterStatusWas, status));
         }
+
+        // The whole exception, stack included, as Main printed it before the executor
+        // learned to catch it (W12). Only the stack says which call threw, and a failure
+        // nobody expected is the one where that matters most.
+        if (executor.CreationFailure is { } failure)
+        {
+            Console.Error.WriteLine(failure.ToString());
+        }
     }
 
     /// <summary>Says why a device block was refused, in the words that refusal earns.</summary>

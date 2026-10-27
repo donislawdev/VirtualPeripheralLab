@@ -113,6 +113,17 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// </remarks>
     public string? CreatedFileSystem { get; private set; }
 
+    /// <summary>The exception that ended the last attempt to create, or null when none did.</summary>
+    /// <remarks>
+    /// EVIDENCE beside the sentence, like InitiatorTranscript. The key says what happened in
+    /// this tool's words, and only the exception knows which call threw - for a failure
+    /// nobody expected, that is the part a repair starts from. Kept as the exception rather
+    /// than text so that each surface decides how much of it a person sees.
+    /// </remarks>
+    public Exception? CreationFailure { get; private set; }
+
+    private TeardownProgress _teardown;
+
     private static string Condense(string output) =>
         string.Join(' ', output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
@@ -135,6 +146,28 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return CreateOutcome.Failed(AdapterMessageKeys.ExecutorAlreadyHolds, ExitCode.Runtime);
         }
 
+        BeginAttempt();
+
+        // 🔴 NOTHING THIS ATTEMPT BUILT MAY OUTLIVE AN EXCEPTION FROM IT - W12, OBS-83. Every
+        // failure this method REPORTS tears down what it did; one it did not expect escaped
+        // instead, and both surfaces then had nothing to release with: the command line
+        // stopped the server in its `using` and left the session, and the create screen
+        // never learned the device's name. The catch is everything for the reason LastResort
+        // gives for its own, and it is not a habit to copy: here an escaping exception is
+        // what turns a live session into a disk nobody will take down.
+        try
+        {
+            return CreateOnAFreshAttempt(properties);
+        }
+        catch (Exception failure)
+        {
+            return AfterAThrow(failure);
+        }
+    }
+
+    /// <summary>Everything creating does once the executor knows it holds nothing.</summary>
+    private CreateOutcome CreateOnAFreshAttempt(DeviceProperties properties)
+    {
         // Asked before anything is attempted. Measured: below this bar the system
         // reports that its own iSCSI service DOES NOT EXIST, so a tool that discovered
         // the barrier by failing would repeat a false statement to the user.
@@ -253,14 +286,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             // process - and then explained itself as somebody else's interrupted run.
             _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(
-                AdapterMessageKeys.PortUnavailable, ExitCode.Runtime, _leftovers);
+                AdapterMessageKeys.PortUnavailable, ExitCode.Runtime, [.. _leftovers]);
         }
 
         if (!WindowsStorage.StartInitiatorService(ServiceStartTimeout))
         {
             _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(
-                AdapterMessageKeys.InitiatorServiceUnavailable, ExitCode.NotEvaluable, _leftovers);
+                AdapterMessageKeys.InitiatorServiceUnavailable, ExitCode.NotEvaluable, [.. _leftovers]);
         }
 
         _serviceStarted = true;
@@ -290,7 +323,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             // same class detects and reports as somebody else's interrupted run.
             _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(
-                AdapterMessageKeys.DeviceNeverAppeared, ExitCode.Runtime, _leftovers);
+                AdapterMessageKeys.DeviceNeverAppeared, ExitCode.Runtime, [.. _leftovers]);
         }
 
         // The file system is created only when the scenario asked for one. Silence
@@ -310,7 +343,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
                 // teardown has the most to undo of any of them.
                 _leftovers.AddRange(TearDown());
                 return CreateOutcome.Failed(
-                    AdapterMessageKeys.FileSystemNotCreated, ExitCode.Runtime, _leftovers);
+                    AdapterMessageKeys.FileSystemNotCreated, ExitCode.Runtime, [.. _leftovers]);
             }
 
             // Succeeded, and possibly not with what was asked for. FAT12 and FAT16
@@ -342,7 +375,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             // arrived with the drive letter slice after that reading. Counting the paths
             // is worth doing again whenever one is added, rather than trusting a list.
             _leftovers.AddRange(TearDown());
-            return CreateOutcome.Failed(refusal, ExitCode.Runtime, _leftovers);
+            return CreateOutcome.Failed(refusal, ExitCode.Runtime, [.. _leftovers]);
         }
 
         // 🔴 SAID OUT LOUD RATHER THAN ASSUMED. Everything above can succeed while the
@@ -372,7 +405,56 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             _leftovers.Add(AdapterMessageKeys.LayoutNotAdopted);
         }
 
-        return CreateOutcome.Success(new DeviceId(_serial), _leftovers);
+        return CreateOutcome.Success(new DeviceId(_serial), [.. _leftovers]);
+    }
+
+    /// <summary>Clears what an earlier attempt on this executor left in its evidence.</summary>
+    /// <remarks>
+    /// 🔴 THE LIST WAS NEVER CLEARED AND EVERY OUTCOME HELD THE LIST ITSELF - OBS-83. The
+    /// create screen reuses one executor, so a second attempt after a failed one reported
+    /// the first attempt's leftovers as its own. Each outcome now gets a copy and each
+    /// attempt starts empty, along with the rest of what one attempt records about itself.
+    /// </remarks>
+    private void BeginAttempt()
+    {
+        _leftovers.Clear();
+        _teardown = TeardownProgress.NotStarted;
+        CreationFailure = null;
+        InitiatorTranscript = string.Empty;
+        CreatedFileSystem = null;
+        ObservedLayout = ObservedLayout.Unknown;
+        DriveLetterBeforeAssignment = null;
+        LastDriveLetterStatus = null;
+    }
+
+    /// <summary>Takes down what a creation that threw had built, and says so.</summary>
+    /// <remarks>
+    /// A teardown that had already started is not started again. If it finished, what it
+    /// left is already listed; if it stopped halfway, the device may still be attached and
+    /// the residue says exactly that. The second catch is everything for the same reason
+    /// as the first: it runs while a failure is already being handled.
+    /// </remarks>
+    private CreateOutcome AfterAThrow(Exception failure)
+    {
+        CreationFailure = failure;
+
+        if (_teardown == TeardownProgress.NotStarted)
+        {
+            try
+            {
+                _leftovers.AddRange(TearDown());
+            }
+            catch (Exception)
+            {
+                _leftovers.Add(AdapterMessageKeys.CreationCleanupIncomplete);
+            }
+        }
+        else if (_teardown == TeardownProgress.Started)
+        {
+            _leftovers.Add(AdapterMessageKeys.CreationCleanupIncomplete);
+        }
+
+        return CreateOutcome.Failed(AdapterMessageKeys.CreationThrew, ExitCode.Runtime, [.. _leftovers]);
     }
 
     public WriteOutcome Write(DeviceId target, long offset, ReadOnlyMemory<byte> data)
@@ -945,6 +1027,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// </returns>
     private List<string> TearDown()
     {
+        _teardown = TeardownProgress.Started;
+
         // 🔴 WHAT IS OWED IS DECIDED BY A TYPE THE TESTS CAN REACH, and only the doing
         // of it happens here. The decision is the half that was wrong, and it was wrong
         // in a place no test could see.
@@ -1062,7 +1146,21 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // they go away when the initiator service restarts. This one does not go away at
         // all, and it breaks the next run rather than this one.
         residue.AddRange(owed.Residue);
+        _teardown = TeardownProgress.Finished;
         return residue;
+    }
+
+    /// <summary>How far the teardown of the current attempt got.</summary>
+    /// <remarks>
+    /// Read only by the guard around creating. A teardown that started and did not finish
+    /// is never started again - the same rule SingleRelease keeps for releasing, because
+    /// a second attempt cannot know which steps the first one completed.
+    /// </remarks>
+    private enum TeardownProgress
+    {
+        NotStarted,
+        Started,
+        Finished,
     }
 
     public void Dispose()
@@ -1232,6 +1330,23 @@ public static class AdapterMessageKeys
 
     /// <summary>ADR-35: backable in principle, not backable on this machine.</summary>
     public const string DeviceTooLargeForThisMachine = "error.device.tooLargeForThisMachine";
+
+    /// <summary>Creating ended with an exception rather than an answer, and was taken down.</summary>
+    /// <remarks>
+    /// Not the interface's "gui.create.threw", which is the screen's own sentence for an
+    /// exception that escaped this method. This one says the method caught it and undid
+    /// what the attempt had built, so the person learns that the machine was looked after.
+    /// </remarks>
+    public const string CreationThrew = "error.device.creationThrew";
+
+    /// <summary>The teardown after a creation that threw did not finish.</summary>
+    /// <remarks>
+    /// A residue rather than a failure key, because it travels beside CreationThrew and
+    /// names what may still be on the machine. Nobody can say which steps of a teardown
+    /// stopped halfway had happened, so it says "may" and nothing more confident.
+    /// </remarks>
+    public const string CreationCleanupIncomplete = "device.creationCleanupIncomplete";
+
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";
     public const string InitiatorServiceLeftRunning = "device.initiatorServiceLeftRunning";

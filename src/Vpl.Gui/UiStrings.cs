@@ -1,4 +1,5 @@
 using Vpl.Adapters.Iscsi;
+using Vpl.Core.Runs;
 
 namespace Vpl.Gui;
 
@@ -98,6 +99,15 @@ public static class UiStrings
     public const string ReleaseSucceeded = "gui.create.releaseSucceeded";
     public const string ReleaseFailed = "gui.create.releaseFailed";
     public const string ReleaseHasSomethingToRead = "gui.create.releaseHasSomethingToRead";
+
+    /// <summary>The status line while the window holds its device, and after it let go.</summary>
+    /// <remarks>
+    /// Until W12 the status line kept whatever the last wait had put there, so a device
+    /// already made sat under "Creating the device... can take up to a minute" (OBS-83).
+    /// Every phase of the window's custody now names its own sentence.
+    /// </remarks>
+    public const string CreateHolding = "gui.create.holding";
+    public const string CreateSpent = "gui.create.spent";
     public const string UnhandledFailureTitle = "gui.app.unhandledFailureTitle";
     public const string UnhandledFailure = "gui.app.unhandledFailure";
 
@@ -189,6 +199,13 @@ public static class UiStrings
         [ReleaseHasSomethingToRead] =
             "This window stayed open because there is something above to read. Close it "
             + "again to leave.",
+        [CreateHolding] =
+            "The device is attached and stays attached while this window is open. Closing "
+            + "the window releases it.",
+        [CreateSpent] = "This window has released its device and does not create a second one.",
+        [RunMessageKeys.ReleaseThrew] =
+            "The release stopped with an error partway through, so the device may still be "
+            + "attached. The error follows.",
         [UnhandledFailureTitle] = "Virtual Peripheral Lab stopped unexpectedly",
         [UnhandledFailure] =
             "The interface stopped with a failure it could not handle. Because a device "
@@ -222,6 +239,12 @@ public static class UiStrings
         [AdapterMessageKeys.DeviceNeverAppeared] =
             "No disk carrying this run's serial number appeared, so the device cannot be "
             + "identified and nothing was written to it.",
+        [AdapterMessageKeys.CreationThrew] =
+            "Creating the device ended with an error rather than an answer, so what it had "
+            + "built was taken down again. Anything still on this machine is named separately.",
+        [AdapterMessageKeys.CreationCleanupIncomplete] =
+            "Taking the device down after that error did not finish, so it may still be "
+            + "attached to this machine.",
         [AdapterMessageKeys.DeviceNotHeld] = "That device is not held by this run.",
         [AdapterMessageKeys.DeviceStillAttached] =
             "The device was asked to go away and is still attached. It will show as a disk "
@@ -359,6 +382,13 @@ public static class UiStrings
         [ReleaseHasSomethingToRead] =
             "To okno zostało otwarte, bo wyżej jest coś do przeczytania. Zamknij je ponownie, "
             + "żeby wyjść.",
+        [CreateHolding] =
+            "Urządzenie jest podpięte i zostaje podpięte, dopóki to okno jest otwarte. "
+            + "Zamknięcie okna je zwalnia.",
+        [CreateSpent] = "To okno zwolniło swoje urządzenie i nie tworzy drugiego.",
+        [RunMessageKeys.ReleaseThrew] =
+            "Zwalnianie zatrzymało się w połowie na błędzie, więc urządzenie może być nadal "
+            + "podpięte. Treść błędu stoi niżej.",
         [UnhandledFailureTitle] = "Virtual Peripheral Lab zatrzymał się nieoczekiwanie",
         [UnhandledFailure] =
             "Interfejs zatrzymał się na błędzie, którego nie umiał obsłużyć. Ponieważ mogło "
@@ -389,6 +419,12 @@ public static class UiStrings
         [AdapterMessageKeys.DeviceNeverAppeared] =
             "Nie pojawił się żaden dysk z numerem seryjnym tego przebiegu, więc urządzenia "
             + "nie da się rozpoznać i nic nie zostało na nim zapisane.",
+        [AdapterMessageKeys.CreationThrew] =
+            "Tworzenie urządzenia skończyło się błędem zamiast odpowiedzią, więc to, co zdążyło "
+            + "powstać, zostało zdjęte. To, co zostało na tej maszynie, ma osobny komunikat.",
+        [AdapterMessageKeys.CreationCleanupIncomplete] =
+            "Zdejmowanie urządzenia po tym błędzie nie skończyło się, więc może ono nadal być "
+            + "podpięte do tej maszyny.",
         [AdapterMessageKeys.DeviceNotHeld] = "To urządzenie nie należy do tego przebiegu.",
         [AdapterMessageKeys.DeviceStillAttached] =
             "Urządzenie dostało polecenie odejścia i nadal jest podpięte. Będzie widoczne "

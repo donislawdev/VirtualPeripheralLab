@@ -73,6 +73,14 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, failure) =>
             ReportAFailureNothingElseCaught(failure.ExceptionObject as Exception);
 
+        // 🔴 LOGGING OFF OR SHUTTING DOWN CLOSES NO WINDOW THE ORDINARY WAY - W12, OBS-83.
+        // Window.Closing is not raised when the session ends (WPF documentation, read
+        // 2026-10-27), so the create screen's release on close never runs, and until W12 a
+        // person who logged off with a device held left it attached. The last resort reaches
+        // the screen's own single release. Its sentences go nowhere on purpose: the session is
+        // ending, nobody will read a dialog, and the next run names whatever was left.
+        SessionEnding += (_, _) => _ = LastResort.Release();
+
         string screen = GalleryScreen;
         string scenario = string.Empty;
 

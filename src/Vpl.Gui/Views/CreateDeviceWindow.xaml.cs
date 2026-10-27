@@ -47,6 +47,11 @@ namespace Vpl.Gui.Views;
 /// application, through <see cref="LastResort"/>, and it ends in a system dialog rather
 /// than in our own theme. The cost is real and it is the only carrier that survives the
 /// window.
+///
+/// 🔴 WHAT THIS WINDOW HOLDS LIVES IN <see cref="DeviceCustody"/>, NOT HERE - W12. Two
+/// fields of this class used to carry it, disagreed after the first release, and let a
+/// second device close without being released (OBS-77). The window now only wires buttons
+/// to the custody, runs the waits off this thread and renders sentences.
 /// </remarks>
 public partial class CreateDeviceWindow : Window
 {
@@ -62,34 +67,14 @@ public partial class CreateDeviceWindow : Window
     /// </remarks>
     private IscsiDeviceExecutor? _executor;
 
-    /// <summary>The device this window made, while it still holds it.</summary>
-    private DeviceId? _created;
+    /// <summary>What this window holds and what follows from it. The one source of truth.</summary>
+    private readonly DeviceCustody _custody;
 
     /// <summary>The device the loaded scenario describes, or null when there is not one.</summary>
     private DeviceProperties? _device;
 
-    /// <summary>
-    /// Which wait is happening right now, as a message key, or null when none is.
-    /// </summary>
-    /// <remarks>
-    /// Read by the close handler as well as by the buttons. A close arriving while a
-    /// device is being built would drop the only reference to something about to exist,
-    /// so it is refused rather than raced.
-    ///
-    /// ⚠️ THE KEY RATHER THAN A FLAG, because there are two waits and the close handler
-    /// has to name the right one. A boolean made it say "creating the device" to somebody
-    /// who clicked again during the release, which is a sentence about the wrong half of
-    /// the window's life.
-    /// </remarks>
-    private string? _workingKey;
-
-    /// <summary>Whether the release has already run and had its say.</summary>
-    /// <remarks>
-    /// The close is cancelled exactly once. Without this the second close would cancel
-    /// itself again, and a window that will not shut is worse than one that shuts too
-    /// eagerly.
-    /// </remarks>
-    private bool _released;
+    /// <summary>What reading the scenario said, for the status line while nothing is held.</summary>
+    private string _scenarioStatusKey = UiStrings.NothingLoadedYet;
 
     /// <summary>Dark chrome, asked for as soon as the window manager can hear it.</summary>
     protected override void OnSourceInitialized(EventArgs e)
@@ -108,6 +93,9 @@ public partial class CreateDeviceWindow : Window
     {
         InitializeComponent();
 
+        string culture = _culture;
+        _custody = new DeviceCustody(key => UiStrings.Render(key, culture));
+
         // The title names THIS screen - see UiStrings.WindowTitleFor for why that is a
         // repair rather than a nicety.
         Title = UiStrings.WindowTitleFor(UiStrings.CreateHeading, _culture);
@@ -117,7 +105,7 @@ public partial class CreateDeviceWindow : Window
         CreateButton.Content = Text(UiStrings.ActionCreate);
 
         PathRow.ScenarioPath = scenarioPath;
-        Status.Text = Text(UiStrings.NothingLoadedYet);
+        Refresh();
 
         if (!string.IsNullOrWhiteSpace(scenarioPath))
         {
@@ -125,28 +113,62 @@ public partial class CreateDeviceWindow : Window
         }
     }
 
-    private void OnLoad(object sender, RoutedEventArgs e) =>
-        Show(DeviceScreenModel.Read(PathRow.ScenarioPath));
+    private void OnLoad(object sender, RoutedEventArgs e)
+    {
+        // The row is disabled while anything is held, so this is a second line rather than
+        // the first: a plan replaced beside a device made from another one would describe
+        // the wrong device.
+        if (_custody.CanLoad)
+        {
+            Show(DeviceScreenModel.Read(PathRow.ScenarioPath));
+        }
+    }
 
     private void Show(DeviceScreenOutcome outcome)
     {
-        Status.Text = Text(outcome.StatusKey);
+        _scenarioStatusKey = outcome.StatusKey;
         Plan.Show(outcome.Properties);
 
         _device = outcome.Properties;
 
-        // Enabled only when the core says every property a device needs is stated. The
-        // same list the command refuses over, read from the same record, so the button
-        // and the command cannot come to different conclusions.
-        CreateButton.IsEnabled = _device is not null && _device.MissingForCreation.Count == 0;
-
         // A result from an earlier attempt is cleared rather than left standing beside a
         // newly loaded scenario, where it would read as belonging to it.
+        ClearResults();
+
+        Refresh();
+    }
+
+    /// <summary>Takes down everything an earlier attempt left on screen.</summary>
+    /// <remarks>
+    /// Called on a load and when a new attempt starts. Until W12 a second attempt ran under
+    /// the first one's "the device was not created" and its leftovers, so the screen said
+    /// "creating" and "not created" at once until the new answer arrived (OBS-83).
+    /// </remarks>
+    private void ClearResults()
+    {
         CreateResult.Visibility = Visibility.Collapsed;
         CreateResult.Text = string.Empty;
         ReleaseResult.Visibility = Visibility.Collapsed;
         ReleaseResult.Text = string.Empty;
         LeftoverMessages.ItemsSource = null;
+    }
+
+    /// <summary>Makes every input and the status line say what the custody says.</summary>
+    /// <remarks>
+    /// One place for all four, called after every change. The status line used to keep
+    /// whatever the last wait had written, and the create button used to come back on
+    /// after a load while a device was held - both because each was set on its own path.
+    /// </remarks>
+    private void Refresh()
+    {
+        Status.Text = Text(_custody.StatusKey(_scenarioStatusKey));
+        CreateButton.IsEnabled = _custody.CanCreate(_device);
+        PathRow.IsEnabled = _custody.CanLoad;
+
+        // No spinner, and the view file says why: the freeze this replaces is gone because
+        // the work left this thread, and a progress control would mean styling one for the
+        // dark theme.
+        Cursor = _custody.IsWorking ? Cursors.Wait : null;
     }
 
     /// <summary>
@@ -162,32 +184,54 @@ public partial class CreateDeviceWindow : Window
     /// </remarks>
     private async void OnCreate(object sender, RoutedEventArgs e)
     {
-        if (_device is not { } device || _workingKey is not null)
+        if (!_custody.CanCreate(_device) || _device is not { } device || !_custody.TryBeginCreating())
         {
             return;
         }
 
-        BeginWorking(UiStrings.CreateWorking);
+        ClearResults();
+        Refresh();
 
         // Captured rather than read from the field inside the lambda. A field read at
         // the moment a callback happens is the shape W2 had to repair in the adapter:
         // by then the field can hold something else, or nothing.
         _executor ??= new IscsiDeviceExecutor();
         IscsiDeviceExecutor executor = _executor;
+        DeviceCustody custody = _custody;
 
         try
         {
-            CreateOutcome created = await Task.Run(() => executor.Create(device));
+            CreateOutcome created = await Task.Run(() =>
+            {
+                CreateOutcome outcome = executor.Create(device);
+
+                // 🔴 HELD ON THIS THREAD, THE MOMENT THE EXECUTOR ANSWERS. Waiting for the
+                // continuation on the interface thread left a gap with a device attached
+                // and no last resort registered - DeviceCustody says why that matters.
+                if (outcome.Succeeded)
+                {
+                    DeviceId made = outcome.Device;
+                    custody.Hold(() => executor.Release(made));
+                }
+
+                return outcome;
+            });
+
+            if (!created.Succeeded)
+            {
+                _custody.CreationEnded();
+            }
 
             ShowCreation(created, device, executor);
         }
         catch (Exception failure)
         {
+            _custody.CreationEnded();
             ShowThrownWhileCreating(failure);
         }
         finally
         {
-            EndWorking();
+            Refresh();
         }
     }
 
@@ -201,14 +245,6 @@ public partial class CreateDeviceWindow : Window
         var lines = new List<string>();
         if (created.Succeeded)
         {
-            _created = created.Device;
-
-            // From this point a real device is attached, so the process must not be able
-            // to end without at least trying to let go of it.
-            string culture = _culture;
-            DeviceId held = created.Device;
-            LastResort.Register(() => ReleaseWithoutAScreen(executor, held, culture));
-
             lines.Add(Text(UiStrings.CreateSucceeded));
 
             // What was really made, rather than what was asked for. The two can differ
@@ -225,6 +261,14 @@ public partial class CreateDeviceWindow : Window
             if (created.MessageKey is { } key)
             {
                 lines.Add(Text(key));
+            }
+
+            // What the executor caught and took down after - its own sentence is above,
+            // and only the exception knows which call threw. Type and message, as for a
+            // release that threw: a stack trace on a screen helps nobody who reads it.
+            if (executor.CreationFailure is { } caught)
+            {
+                lines.Add($"{caught.GetType().FullName}: {caught.Message}");
             }
         }
 
@@ -243,6 +287,10 @@ public partial class CreateDeviceWindow : Window
     /// ⚠️ The wording says the device MAY exist, because that is the truth: the throw can
     /// have come from anywhere on that path, including after the device appeared.
     /// Claiming either way would be a statement nobody measured.
+    ///
+    /// Rarer since W12: the executor now catches what is thrown once it has started
+    /// building and takes it down itself, reporting CreationThrew through the ordinary
+    /// path above. What still arrives here escaped before that guard or around it.
     /// </remarks>
     private void ShowThrownWhileCreating(Exception failure)
     {
@@ -265,6 +313,11 @@ public partial class CreateDeviceWindow : Window
     /// A close arriving while the storage layer is being waited on is refused outright.
     /// Letting it through would drop the only reference to a device that is in the middle
     /// of being built.
+    ///
+    /// ⚠️ NOT EVERY CLOSE COMES THROUGH HERE, and OnClosed covers the two that do not
+    /// (Window.Closing in the WPF documentation, read 2026-10-27): during an application
+    /// shutdown this runs but the cancel is ignored, and when the session ends it does
+    /// not run at all.
     /// </remarks>
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -272,81 +325,59 @@ public partial class CreateDeviceWindow : Window
 
         base.OnClosing(e);
 
-        if (_workingKey is { } waiting)
+        switch (_custody.AnswerClose())
         {
-            e.Cancel = true;
+            case CloseAnswer.RefuseWhileWorking:
+                e.Cancel = true;
 
-            // The sentence names the wait that is really happening. Creating and
-            // releasing both hold this window open and they are not interchangeable to
-            // somebody deciding whether to wait.
-            ReleaseResult.Text = Text(waiting);
-            ReleaseResult.Visibility = Visibility.Visible;
-            return;
+                // The sentence names the wait that is really happening. Creating and
+                // releasing both hold this window open and they are not interchangeable to
+                // somebody deciding whether to wait.
+                ReleaseResult.Text = Text(_custody.WorkingKey ?? UiStrings.ReleaseWorking);
+                ReleaseResult.Visibility = Visibility.Visible;
+                return;
+
+            case CloseAnswer.ReleaseFirst:
+                e.Cancel = true;
+                ReleaseThenClose();
+                return;
+
+            default:
+                return;
         }
-
-        if (_released || _created is null)
-        {
-            return;
-        }
-
-        e.Cancel = true;
-        ReleaseThenClose();
     }
 
+    /// <summary>Releases off this thread, then closes or stays to show what it found.</summary>
+    /// <remarks>
+    /// No catch here, unlike the creating path: the custody releases through
+    /// SingleRelease, which turns a throw into an outcome with the exception's words beside
+    /// it, so there is nothing left that could escape and end the application.
+    /// </remarks>
     private async void ReleaseThenClose()
     {
-        if (_executor is not { } executor || _created is not { } device)
-        {
-            _released = true;
-            Close();
-            return;
-        }
+        Refresh();
 
-        BeginWorking(UiStrings.ReleaseWorking);
+        DeviceCustody custody = _custody;
+        ReleaseReport? report = await Task.Run(custody.Release);
 
-        var lines = new List<string>();
-        IReadOnlyList<string> residue = [];
+        Refresh();
 
-        try
-        {
-            ReleaseOutcome released = await Task.Run(() => executor.Release(device));
-
-            lines.Add(Text(released.Succeeded ? UiStrings.ReleaseSucceeded : UiStrings.ReleaseFailed));
-            if (!released.Succeeded && released.MessageKey is { } failure)
-            {
-                lines.Add(Text(failure));
-            }
-
-            residue = [.. released.ResidueMessageKeys.Select(Text)];
-        }
-        catch (Exception failure)
-        {
-            // Same reasoning as the catch on the creating path, and one step more
-            // pressing: a throw here would end the application while the device is still
-            // attached, on the way out of the one screen that could have said so.
-            lines.Add(Text(UiStrings.ReleaseFailed));
-            lines.Add(failure.Message);
-        }
-
-        _released = true;
-        _created = null;
-        LastResort.Forget();
-        EndWorking();
-
-        LeftoverMessages.ItemsSource = residue.Count > 0 ? residue : null;
-
-        // 🔴 NOTHING TO READ MEANS THE CLICK WORKS. Staying open to announce a clean
-        // release would make every close take two clicks, and a window that always needs
-        // a second click is a window nobody reads the first time.
-        bool cleanAndQuiet =
-            residue.Count == 0
-            && lines.Count == 1
-            && string.Equals(lines[0], Text(UiStrings.ReleaseSucceeded), StringComparison.Ordinal);
-
-        if (cleanAndQuiet)
+        // 🔴 NOTHING TO READ MEANS THE CLICK WORKS. Today that never happens after a
+        // successful creation - ReleaseReport.NothingToRead says why - so closing a window
+        // that held a device takes two clicks, and the second one reads two true leftovers.
+        if (report is null || report.NothingToRead)
         {
             Close();
             return;
+        }
+
+        LeftoverMessages.ItemsSource =
+            report.ResidueKeys.Count > 0 ? report.ResidueKeys.Select(Text).ToList() : null;
+
+        var lines = report.LineKeys.Select(Text).ToList();
+        if (report.FailureDetail.Length > 0)
+        {
+            lines.Add(report.FailureDetail);
         }
 
         lines.Add(Text(UiStrings.ReleaseHasSomethingToRead));
@@ -354,73 +385,23 @@ public partial class CreateDeviceWindow : Window
         ReleaseResult.Visibility = Visibility.Visible;
     }
 
-    /// <summary>
-    /// Releases a device with no window left to report to, for the application's use.
-    /// </summary>
+    /// <summary>Lets go of the device if the window went without a close, then of the executor.</summary>
     /// <remarks>
-    /// Static, and takes everything it needs, because it runs when this instance may be
-    /// in any state at all - including part way through the failure that caused it to be
-    /// called. It touches no control: whatever it returns is somebody else's to display.
-    /// </remarks>
-    private static IReadOnlyList<string> ReleaseWithoutAScreen(
-        IscsiDeviceExecutor executor, DeviceId device, string culture)
-    {
-        ReleaseOutcome released = executor.Release(device);
-
-        var lines = new List<string>
-        {
-            UiStrings.Render(
-                released.Succeeded ? UiStrings.ReleaseSucceeded : UiStrings.ReleaseFailed,
-                culture),
-        };
-
-        if (!released.Succeeded && released.MessageKey is { } failure)
-        {
-            lines.Add(UiStrings.Render(failure, culture));
-        }
-
-        lines.AddRange(released.ResidueMessageKeys.Select(key => UiStrings.Render(key, culture)));
-
-        return lines;
-    }
-
-    /// <summary>Puts the screen into the state that says work is happening.</summary>
-    /// <remarks>
-    /// Every input goes inert and the pointer says wait. There is no spinner, and the
-    /// view file says why: the freeze this replaces is gone because the work left this
-    /// thread, and a progress control would mean styling one for the dark theme.
-    /// </remarks>
-    private void BeginWorking(string statusKey)
-    {
-        _workingKey = statusKey;
-        Status.Text = Text(statusKey);
-        CreateButton.IsEnabled = false;
-        PathRow.IsEnabled = false;
-        Cursor = Cursors.Wait;
-    }
-
-    private void EndWorking()
-    {
-        _workingKey = null;
-        PathRow.IsEnabled = true;
-        Cursor = null;
-
-        // One device at a time. While this window holds one, a second press would replace
-        // the field naming the first and leave it attached with nothing pointing at it.
-        // After a failure there is nothing held, so the button comes back.
-        CreateButton.IsEnabled =
-            _created is null && _device is not null && _device.MissingForCreation.Count == 0;
-    }
-
-    /// <summary>Lets go of the executor once the window is really gone.</summary>
-    /// <remarks>
-    /// The device itself was released before the close was allowed through, so this is
-    /// only the executor's own handles. The registration is withdrawn here as well as on
-    /// the release path, because a window closed without ever creating anything never
-    /// reaches that path.
+    /// 🔴 RELEASED HERE WHEN STILL HELD, BEFORE ANYTHING IS LET GO - W12, OBS-83. An
+    /// application shutdown closes this window even though OnClosing cancelled, and until
+    /// W12 this method then withdrew the last resort and disposed the executor, which stops
+    /// our server and logs nothing out. The release blocks this thread, and that is the
+    /// right price: the window is gone, nobody is clicking, and the alternative is a disk
+    /// nobody takes down. When the release already happened - on the close path, or through
+    /// the last resort before a shutdown - this returns what it found at once.
+    ///
+    /// What it found is not shown, because there is no screen left. The next run names
+    /// anything left behind (NoteLeftoversFromEarlierRuns in the executor).
     /// </remarks>
     protected override void OnClosed(EventArgs e)
     {
+        _ = _custody.Release();
+
         LastResort.Forget();
 
         if (_executor is { } executor)
