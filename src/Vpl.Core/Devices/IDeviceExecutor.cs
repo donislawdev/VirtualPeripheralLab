@@ -148,6 +148,22 @@ public interface IDeviceExecutor
     IReadOnlyList<long> FaultFiredAtBytes { get; }
 
     /// <summary>
+    /// Stops the schedule and returns everything the run may report about the device, in one moment.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE MOMENT THE EVIDENCE CLOSES - ADR-59, R09. Called once the application has ended:
+    /// after it the device serves only the system - lazy writes, encryption, the dismount - and
+    /// none of that may switch a step or change a number in the report. Until W14 the run read
+    /// the counters one after another and the switch positions from a live array, so a switch
+    /// landing in between changed the array after it had been counted.
+    ///
+    /// NOT GUARDED, like the counters: it names no target, it reads and stops the one device this
+    /// executor holds, and an executor holding none answers <see cref="ClosedEvidence.Nothing"/>.
+    /// The device itself lives on until it is released.
+    /// </remarks>
+    ClosedEvidence CloseEvidence();
+
+    /// <summary>
     /// What stopped a switch that owed a system call, or null when nothing did.
     /// </summary>
     /// <remarks>

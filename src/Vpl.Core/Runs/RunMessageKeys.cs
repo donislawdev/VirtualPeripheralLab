@@ -39,4 +39,25 @@ public static class RunMessageKeys
 
     /// <summary>Something failed that nothing was written to expect. Ends the run with 1.</summary>
     public const string UnexpectedFailure = "run.unexpectedFailure";
+
+    /// <summary>The file asks for faults with "apply" outside the timeline. Takes how many.</summary>
+    public const string ApplyOutsideTimeline = "run.applyOutsideTimeline";
+
+    /// <summary>How many requested faults took effect. Takes that count and the requested one.</summary>
+    public const string StepsTookEffect = "run.steps.tookEffect";
+
+    /// <summary>A step never switched: the medium accepted fewer bytes than it waited for.</summary>
+    public const string StepThresholdNotReached = "run.step.thresholdNotReached";
+
+    /// <summary>A step's threshold was reached and its switch did not complete before the evidence closed.</summary>
+    public const string StepSwitchNotCompleted = "run.step.switchNotCompleted";
+
+    /// <summary>A step switched and the next one replaced it before any operation reached the device.</summary>
+    public const string StepReplacedBeforeAnyOperation = "run.step.replacedBeforeAnyOperation";
+
+    /// <summary>A step switched and nothing it could do showed on the device while it held.</summary>
+    public const string StepNoEffect = "run.step.noEffect";
+
+    /// <summary>A device existed and the schedule never reached it.</summary>
+    public const string StepNotArmed = "run.step.notArmed";
 }

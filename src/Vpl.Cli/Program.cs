@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
@@ -324,6 +325,18 @@ internal static class Program
         IReadOnlyList<TimelineStep> timeline = Timeline.Read(document);
         ReportTimelineRefusals(timeline);
 
+        // 🔴 SAID HERE, BEFORE ANYTHING STARTS, FOR THE SAME REASON - ADR-59. An "apply" outside
+        // the timeline is a field the format does not have, so it arms nothing, and it still
+        // counts as asked for: a run that then claimed it injected everything the file asked
+        // for would be keeping quiet about it.
+        int appliesOutsideTimeline = RequestedFaults.OutsideTimeline(document);
+
+        if (appliesOutsideTimeline > 0)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                RunMessageKeys.ApplyOutsideTimeline, appliesOutsideTimeline));
+        }
+
         // 🔴 THE RULES THE SCENARIO RAISED, READ BEFORE ANY DEVICE EXISTS. A name that
         // is not in the catalogue ends the run here rather than being skipped: rule
         // names are a closed vocabulary, so a scenario asking to assert
@@ -356,9 +369,14 @@ internal static class Program
         // only known after the application has finished - and the refusal paths below
         // need the same counters before it ever starts. Two hand written copies of this
         // shape would drift the first time a field is added.
+        //
+        // 🔴 BOTH NUMBERS COUNT STEPS SINCE W14 - ADR-59. Requested is every timeline step plus
+        // every stray "apply", injected is every step that took effect on its own counters.
+        // Until then injected was 0 or 1 against a count of every "apply" in the file, so a
+        // timeline with three working steps ended with code 12 (OBS-79).
         RunOutcome OutcomeOf(int faultsInjected, IReadOnlyList<Verdict> verdicts) => new()
         {
-            FaultsRequested = RequestedFaults.Count(document),
+            FaultsRequested = RequestedFaults.Count(document, timeline),
             FaultsInjected = faultsInjected,
 
             // Counted from the verdicts rather than stated, so the numbers and the list
@@ -371,6 +389,11 @@ internal static class Program
             RulesNotApplicable = verdicts.Count(
                 verdict => verdict.Status == VerdictStatus.NotApplicable),
         };
+
+        // Every step judged, with or without a device. A run that held none still owes the
+        // report one entry per step, each saying why nothing could carry it.
+        IReadOnlyList<FaultStepEvidence> StepsOf(DeviceHold held) =>
+            held.Created ? held.Steps : FaultStepEvidence.Judge(timeline, evidence: null);
 
         // 🔴 THE PROFILE IS READ ONLY BECAUSE THE USER NAMED IT, never found. Searching
         // beside the scenario would let an archive carry one along, and then unpacking
@@ -394,7 +417,7 @@ internal static class Program
                 IReadOnlyList<Verdict> refusedVerdicts = VerdictsFor(FaultProof.NothingAsked());
                 WriteMachineReport(
                     OutcomeOf(0, refusedVerdicts), refused, LaunchStep.StoppedAt(refused), hold,
-                    refusedVerdicts, scenario.Meta);
+                    StepsOf(hold), refusedVerdicts, scenario.Meta);
                 return (int)refused;
             }
 
@@ -447,15 +470,25 @@ internal static class Program
             {
                 IReadOnlyList<Verdict> stoppedVerdicts = VerdictsFor(hold.Proof);
                 WriteMachineReport(
-                    OutcomeOf(hold.FaultTookEffect ? 1 : 0, stoppedVerdicts), stop, launch, hold,
-                    stoppedVerdicts, scenario.Meta);
+                    OutcomeOf(hold.FaultsInjected, stoppedVerdicts), stop, launch, hold,
+                    StepsOf(hold), stoppedVerdicts, scenario.Meta);
                 return (int)stop;
             }
         }
 
         IReadOnlyList<Verdict> verdicts = VerdictsFor(hold.Proof);
-        RunOutcome outcome = OutcomeOf(hold.FaultTookEffect ? 1 : 0, verdicts);
+        RunOutcome outcome = OutcomeOf(hold.FaultsInjected, verdicts);
         ExitCode code = ExitCodePrecedence.Resolve(outcome);
+        IReadOnlyList<FaultStepEvidence> steps = StepsOf(hold);
+
+        // 🔴 HOW MANY OF THE REQUESTED FAULTS TOOK EFFECT, AND WHY EACH OTHER ONE DID NOT -
+        // ADR-59, ADR-14. Code 12 now says "some step did not work", and the sentence that goes
+        // with it has to say which, or the reader is sent looking through a file that may be
+        // fine. Steps the reader refused were named when the scenario was read.
+        if (hold.Created && outcome.FaultsRequested > 0)
+        {
+            ReportStepsThatTookEffect(outcome, steps, hold.MediumBytesWritten);
+        }
 
         // The single sentence names every category of incomplete success, not only the
         // one the exit code carries. A sentence listing just the loudest category is
@@ -466,15 +499,62 @@ internal static class Program
         // inject one - now a run can arm a fault that really bites somebody's application,
         // and telling that run it proved nothing would be the tool understating its own
         // evidence.
-        Console.Error.WriteLine(Messages.Render(hold.FaultTookEffect
-            ? Messages.FaultReachedTheApplication
+        //
+        // 🔴 THE FIRST SENTENCE SPEAKS OF THE DEVICE SINCE W14 - B03. It used to say the device
+        // did what the scenario asked to "the operations the application performed", while
+        // the counters behind it also hold formatting, the system's own writes and any other
+        // program. Until the input-output monitor can tell those apart (P7-0) the sentence
+        // claims what the evidence carries and no more.
+        Console.Error.WriteLine(Messages.Render(outcome.FaultsInjected > 0
+            ? Messages.FaultTookEffectOnTheDevice
             : Messages.ScenarioProvedNothing));
 
         ReportBlockedRules(verdicts);
 
-        WriteMachineReport(outcome, code, launch, hold, verdicts, scenario.Meta);
+        WriteMachineReport(outcome, code, launch, hold, steps, verdicts, scenario.Meta);
 
         return (int)code;
+    }
+
+    /// <summary>Says how many requested faults took effect, and one sentence for each step that did not.</summary>
+    /// <remarks>
+    /// Refused steps get no second sentence here - the reader named each of them, with every
+    /// reason, before the device existed. Neither do steps that took effect: the count says
+    /// them, and faultSteps in the report carries their numbers.
+    /// </remarks>
+    private static void ReportStepsThatTookEffect(
+        RunOutcome outcome, IReadOnlyList<FaultStepEvidence> steps, long mediumBytesWritten)
+    {
+        Console.Error.WriteLine(Messages.Render(
+            RunMessageKeys.StepsTookEffect, outcome.FaultsInjected, outcome.FaultsRequested));
+
+        foreach (FaultStepEvidence step in steps)
+        {
+            string fault = step.FaultName ?? "-";
+            string threshold = step.ThresholdBytes?.ToString(CultureInfo.InvariantCulture) ?? "-";
+            string firedAt = step.FiredAtBytes?.ToString(CultureInfo.InvariantCulture) ?? "-";
+
+            string? sentence = step.Finding switch
+            {
+                FaultStepFinding.ThresholdNotReached => Messages.Render(
+                    RunMessageKeys.StepThresholdNotReached, step.Step, fault, threshold,
+                    mediumBytesWritten.ToString(CultureInfo.InvariantCulture)),
+                FaultStepFinding.SwitchNotCompleted => Messages.Render(
+                    RunMessageKeys.StepSwitchNotCompleted, step.Step, fault, threshold),
+                FaultStepFinding.ReplacedBeforeAnyOperation => Messages.Render(
+                    RunMessageKeys.StepReplacedBeforeAnyOperation, step.Step, fault, firedAt),
+                FaultStepFinding.NoEffect => Messages.Render(
+                    RunMessageKeys.StepNoEffect, step.Step, fault, firedAt),
+                FaultStepFinding.NotArmed => Messages.Render(
+                    RunMessageKeys.StepNotArmed, step.Step, fault),
+                _ => null,
+            };
+
+            if (sentence is not null)
+            {
+                Console.Error.WriteLine(sentence);
+            }
+        }
     }
 
     /// <summary>
@@ -1008,6 +1088,15 @@ internal static class Program
         /// </remarks>
         IReadOnlyList<long> FiredAtBytes,
 
+        /// <summary>What each timeline step did while it held, and why it did or did not take effect.</summary>
+        /// <remarks>
+        /// 🔴 THE SOURCE OF faultsInjected - ADR-59. One entry per timeline step, refused ones
+        /// included, each judged on the counters of its own period. Until W14 the run carried
+        /// one boolean about the last step instead, and every timeline with more than one step
+        /// ended with code 12 (OBS-79).
+        /// </remarks>
+        IReadOnlyList<FaultStepEvidence> Steps,
+
         char? DriveLetter,
         bool Released,
 
@@ -1024,8 +1113,11 @@ internal static class Program
     {
         /// <summary>No device was asked for, so none was created and none is owed.</summary>
         public static DeviceHold None =>
-            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [],
+            new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],
                 null, false, FaultProof.NothingAsked());
+
+        /// <summary>How many timeline steps took effect on the device.</summary>
+        public int FaultsInjected => Steps.Count(step => step.TookEffect);
     }
 
     /// <summary>A profile that may be started, or the code to end the run with.</summary>
@@ -1079,18 +1171,17 @@ internal static class Program
             return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Data));
         }
 
-        // 🔴 BOTH BUILT BEFORE THE DEVICE EXISTS - W10. They are pure functions of the
-        // document, and until 2026-10-26 they ran after creation: a timeline the reader let
-        // through out of order made FaultSchedule.Of throw with a device attached and
-        // nothing left to release it. The reader no longer lets one through, and this order
-        // means a schedule that cannot be built never costs a device either way.
+        // 🔴 BUILT BEFORE THE DEVICE EXISTS - W10. A pure function of the document, and until
+        // 2026-10-26 it ran after creation: a timeline the reader let through out of order made
+        // FaultSchedule.Of throw with a device attached and nothing left to release it. The
+        // reader no longer lets one through, and this order means a schedule that cannot be
+        // built never costs a device either way.
         //
-        // 🔴 EVERY CARRIABLE STEP, NOT THE FIRST ONE. Until 2026-09-07 only one fault
-        // could be armed and it was armed at once, because `start: true` was the only
-        // trigger there was. The schedule is what the device is told, and this list is kept
-        // beside it in the SAME ORDER so the report can name which step fired, since a
-        // schedule deliberately carries no names (ADR-48).
-        List<TimelineStep> carriableSteps = [.. timeline.Where(step => step.IsCarriable)];
+        // 🔴 EVERY CARRIABLE STEP, NOT THE FIRST ONE. Until 2026-09-07 only one fault could be
+        // armed and it was armed at once, because `start: true` was the only trigger there was.
+        // The timeline travels on beside the schedule so the report can name each step, since a
+        // schedule deliberately carries no names (ADR-48) - FaultStepEvidence pairs the two.
+        //
         // 🔴 THE SEED GOES IN HERE AND NOWHERE ELSE. Every draw a run makes is a function
         // of it, and this is the one line that turns a scenario's seed into the numbers
         // the device is handed - so nothing below this point can make a random decision
@@ -1149,7 +1240,7 @@ internal static class Program
         try
         {
             return UseTheDevice(
-                profile, device, carriableSteps, schedule, executor, created, guarded, release);
+                profile, device, timeline, schedule, executor, created, guarded, release);
         }
         finally
         {
@@ -1170,7 +1261,7 @@ internal static class Program
     private static (DeviceHold Hold, LaunchStep Launch) UseTheDevice(
         LaunchProfile profile,
         DeviceProperties device,
-        List<TimelineStep> carriableSteps,
+        IReadOnlyList<TimelineStep> timeline,
         FaultSchedule schedule,
         IscsiDeviceExecutor executor,
         CreateOutcome created,
@@ -1216,64 +1307,43 @@ internal static class Program
             }
         }
 
-        // 🔴 READ BEFORE THE RELEASE. Afterwards there is no target left to ask and every
-        // one of these answers zero, which reads as an application that never came near
-        // the device.
-        long refused = guarded.RefusedOperations;
-        long served = guarded.ServedOperations;
-        long altered = guarded.AlteredBytes;
-        long delayed = guarded.DelayedOperations;
-        long bytesWritten = guarded.MediumBytesWritten;
+        // 🔴 THE EVIDENCE CLOSES HERE, IN ONE CALL - ADR-59, R09. The application has ended, so
+        // from now on the device serves only the system: lazy writes, encryption, the dismount.
+        // The call stops the schedule, so none of that can switch a step, and copies every
+        // number the report needs in the same moment. Until W14 they were read one by one and
+        // the switch positions came from a live array, so a switch landing between the line
+        // that counted them and the line that printed them made the report disagree with
+        // itself.
+        //
+        // ⚠️ STILL BEFORE THE RELEASE, for the reason this line has always given: afterwards
+        // there is no target left to ask and every number answers zero, which reads as an
+        // application that never came near the device. The release drops the write back
+        // cache, and the port counts held plus dropped so that this read is the truth about
+        // the whole run (OBS-62 was the same mistake made in a call argument).
+        ClosedEvidence closed = guarded.CloseEvidence();
+        FaultCounters counters = closed.Counters;
 
-        // Read here with the rest, and for the reason the comment above gives rather than
-        // for tidiness: these two are the pair a frequency modifier leaves behind, and
-        // after the release they would answer zero - which reads as a modifier that never
-        // judged anything rather than as a device that is gone. OBS-62 was exactly this
-        // mistake, made in a call argument three lines from the rule forbidding it.
-        long frequencyCandidates = guarded.FrequencyCandidates;
-        long frequencyStrikes = guarded.FrequencyStrikes;
+        // 🔴 EVERY STEP JUDGED ON ITS OWN PERIOD - ADR-59. faultsInjected counts the steps that
+        // took effect, so a timeline whose every step worked is no longer reported as a fault
+        // that was not injected (R08, OBS-79).
+        IReadOnlyList<FaultStepEvidence> steps = FaultStepEvidence.Judge(timeline, closed);
 
-        // 🔴 READ HERE, AND THE FIRST OF THEM IS THE ONE THAT WOULD BE WRONG ANYWHERE
-        // ELSE. The release below drops the write back cache, which is the moment the
-        // medium goes away - so "bytes the medium does not hold" is exactly right one
-        // line before the release and zero one line after. The port defines it as held
-        // plus dropped so that this read is the truth about the whole run, not about
-        // whichever step happened to be last.
-        long unflushed = guarded.UnflushedBytes;
-        long flushed = guarded.FlushedBytes;
-        long flushRequests = guarded.FlushRequests;
-
-        // 🔴 WHICH SWITCHES ACTUALLY HAPPENED, READ HERE WITH THE REST. A schedule being
-        // accepted says the device was told what to do; this says what it did. The two are
-        // different whenever a threshold was never reached, which is the ordinary outcome
-        // of an application that writes less than the scenario expected.
-        IReadOnlyList<long> firedAt = guarded.FaultFiredAtBytes;
-        int fired = firedAt.Count(at => at >= 0);
+        // 🔴 ARMED MEANS A SWITCH ACTUALLY HAPPENED, NOT THAT ONE WAS ACCEPTED. Reporting
+        // acceptance under this name would say the device was made faulty whenever the
+        // scenario asked, including on every run whose thresholds the application never
+        // reached - and inviolable rule 1 puts that squarely on the wrong side.
+        int fired = closed.FiredAtBytes.Count(at => at >= 0);
+        bool armed = fired > 0;
 
         // The step that was last in force, so the report names the fault the device was
         // actually behaving as. Null when nothing fired, which is not the same as no fault
         // having been asked for - ScheduledSwitches says which of those it was.
-        TimelineStep? lastFired = null;
-        for (int i = 0; i < firedAt.Count && i < carriableSteps.Count; i++)
-        {
-            if (firedAt[i] >= 0)
-            {
-                lastFired = carriableSteps[i];
-            }
-        }
+        FaultStepEvidence? lastFired = steps.LastOrDefault(step => step.FiredAtBytes is not null);
 
-        // The one piece of evidence that is a STATE rather than a count. Read here with
-        // the others so that all four come from the same moment - a medium asked about
-        // after the release answers as though nothing had been armed.
-        bool mediumProtected = guarded.MediumReportedProtected;
-
-        // 🔴 WHAT STOPPED A SWITCH THAT OWED A SYSTEM CALL, and the only place it can be
-        // collected. Arming answered long before this, while the application was still to
-        // be launched, so a switch that failed at its threshold has no return value left
-        // to travel on. Silence here would leave a run showing a step that never fired and
-        // no reason anywhere - inviolable rule 1, in the one case where the failure lands
-        // after the answer was given.
-        string? deferredProblem = guarded.DeferredArmingProblem;
+        // 🔴 WHAT STOPPED A SWITCH THAT OWED A SYSTEM CALL. Arming answered long before this,
+        // so a switch that failed at its threshold has no return value left to travel on, and
+        // silence here would leave a step that never fired with no reason anywhere.
+        string? deferredProblem = closed.DeferredArmingProblem;
 
         // The letter goes with the partition when the device is released, so this is the
         // last moment it can be asked for. It is the field the application was pointed
@@ -1300,24 +1370,16 @@ internal static class Program
             Console.Error.WriteLine(Messages.Render(deferredProblem));
         }
 
-        // 🔴 WHICH EVIDENCE COUNTS DEPENDS ON THE FAULT, and asking only about refusals
-        // here would be the defect FaultBehaviour was created to fix, one level up:
-        // silent-corruption refuses nothing by definition, so a run watching refusals
-        // would report the most thorough corruption imaginable as a fault that never
-        // fired. The core answers the question, this only reports the answer.
+        // 🔴 WHICH EVIDENCE COUNTS DEPENDS ON THE FAULT, and the core answered it per step:
+        // silent-corruption refuses nothing by definition, so a run watching refusals would
+        // report the most thorough corruption imaginable as a fault that never fired.
         //
-        // ⚠️ ASKED OF THE STEP THAT WAS LAST IN FORCE, NOT OF THE FIRST ONE SCHEDULED. A
-        // timeline can move the device through several faults, and the counters belong to
-        // whichever was active when the application met them.
-        bool tookEffect = lastFired is { } fault
-            && FaultBehaviour.TookEffect(
-                fault.Kind, refused, altered, mediumProtected, delayed, unflushed, flushed);
-
-        // 🔴 ARMED MEANS A SWITCH ACTUALLY HAPPENED, NOT THAT ONE WAS ACCEPTED. Reporting
-        // acceptance under this name would say the device was made faulty whenever the
-        // scenario asked, including on every run whose thresholds the application never
-        // reached - and inviolable rule 1 puts that squarely on the wrong side.
-        bool armed = fired > 0;
+        // ⚠️ THE LAST STEP'S OWN PERIOD, NOT THE WHOLE RUN. Until W14 this asked the last step
+        // about the run's counters, so a step of the same kind as an earlier one inherited its
+        // refusals (ADR-59). The report's device wide counters below stay what they always
+        // were - the whole run - and faultSteps carries each step's own.
+        bool tookEffect = lastFired?.TookEffect ?? false;
+        FaultCounters lastPeriod = lastFired?.Counters ?? default;
 
         var hold = new DeviceHold(
             Requested: true,
@@ -1326,20 +1388,21 @@ internal static class Program
             lastFired?.FaultName,
             armed,
             tookEffect,
-            refused,
-            served,
-            altered,
-            mediumProtected,
-            delayed,
-            frequencyCandidates,
-            frequencyStrikes,
-            unflushed,
-            flushed,
-            flushRequests,
-            bytesWritten,
+            counters.RefusedOperations,
+            counters.ServedOperations,
+            counters.AlteredBytes,
+            closed.MediumReportedProtected,
+            counters.DelayedOperations,
+            counters.FrequencyCandidates,
+            counters.FrequencyStrikes,
+            counters.UnflushedBytes,
+            counters.FlushedBytes,
+            counters.FlushRequests,
+            closed.MediumBytesWritten,
             ScheduledSwitches: schedule.Entries.Count,
             FiredSwitches: fired,
-            FiredAtBytes: firedAt,
+            FiredAtBytes: closed.FiredAtBytes,
+            steps,
             driveLetter,
             released.Succeeded,
 
@@ -1356,10 +1419,10 @@ internal static class Program
                 // ⚠️ ASKED, NOT FIRED. A scenario naming a fault the device never reached
                 // still ASKED for one, and a verdict engine told otherwise would judge the
                 // run as though the file had been empty.
-                AnyFaultRequested: carriableSteps.Count > 0,
+                AnyFaultRequested: timeline.Any(step => step.IsCarriable),
                 armed,
                 tookEffect,
-                refused,
+                lastPeriod.RefusedOperations,
                 DeliveredErrorCode: 0,
                 ReadPath.Missing,
                 DifferingBytes: 0,
@@ -1371,10 +1434,10 @@ internal static class Program
                 // application and reads counters afterwards - so the shape of the
                 // evidence follows from the fault rather than from what we did.
                 lastFired is { } shape ? FaultProof.EvidenceFor(shape.Kind) : ProofEvidence.None,
-                delayed,
-                unflushed,
-                flushed,
-                flushRequests));
+                lastPeriod.DelayedOperations,
+                lastPeriod.UnflushedBytes,
+                lastPeriod.FlushedBytes,
+                lastPeriod.FlushRequests));
 
         if (!released.Succeeded)
         {
@@ -1400,7 +1463,7 @@ internal static class Program
         // Said only when the device really was served nothing. It is the difference
         // between "the fault did not bite" and "the application never opened this
         // device", and those two send a person to opposite repairs.
-        if (served == 0)
+        if (counters.ServedOperations == 0)
         {
             Console.Error.WriteLine(Messages.Render(Messages.DeviceNeverUsedByApplication));
         }
@@ -2000,22 +2063,21 @@ internal static class Program
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
+        // The count is read on both sides of the one write, so the proof can ask whether THIS
+        // write raised it - B06. A failure without our fault's trace proves nothing.
+        long refusedBefore = guarded.RefusedOperations;
         WriteOutcome afterInjection = guarded.Write(target, range.Offset, new byte[range.Length]);
 
-        return new FaultProof(
+        return FaultProof.FromRefusedWrite(
             carriable.FaultName,
-            AnyFaultRequested: true,
-            Armed: true,
-            Provoked: !afterInjection.Succeeded,
-            guarded.RefusedOperations,
+            carriable.Kind,
+            afterInjection.Succeeded,
             afterInjection.DeliveredErrorCode,
-            // No read is owed. The error code IS the evidence, and marking this Missing
-            // would send an answered question to the not evaluable pile.
-            ReadPath.NotNeeded,
-            DifferingBytes: 0,
+            refusedBefore,
+            guarded.RefusedOperations,
+            guarded.MediumReportedProtected,
             range.Offset,
-            range.Length,
-            ProofEvidence.Refusal);
+            range.Length);
     }
 
     /// <summary>
@@ -2807,6 +2869,7 @@ internal static class Program
         ExitCode code,
         LaunchStep launch,
         DeviceHold hold,
+        IReadOnlyList<FaultStepEvidence> steps,
         IReadOnlyList<Verdict> verdicts,
 
         // What the scenario said about itself. Only the seed reaches the report - the
@@ -2909,6 +2972,8 @@ internal static class Program
         // carries the cost of a system call made off the serving path.
         Console.Out.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(hold.FiredAtBytes)},");
 
+        WriteFaultSteps(steps);
+
         // 🔴 THE ONE INPUT A RUN CANNOT BE REPEATED WITHOUT - ADR-52. The format makes a
         // seed mandatory even in a scenario with nothing random in it, and a report that
         // did not say which one produced it would describe a run nobody can reproduce
@@ -2974,6 +3039,65 @@ internal static class Program
 
         Console.Out.WriteLine("  ]");
     }
+
+    /// <summary>Every timeline step, with what it did while it held and why it did or did not take effect.</summary>
+    /// <remarks>
+    /// 🔴 THE DATA BEHIND faultsInjected - ADR-59. Code 12 says some step did not work, and a
+    /// pipeline must be able to find which one without parsing prose. One entry per step,
+    /// refused ones included, so the list is as long as what the timeline asked for.
+    ///
+    /// The counters are the step's OWN, over its period. The device wide counters above stay
+    /// the whole run's, so the two can be read side by side without one redefining the other.
+    /// </remarks>
+    private static void WriteFaultSteps(IReadOnlyList<FaultStepEvidence> steps)
+    {
+        Console.Out.WriteLine("  \"faultSteps\": [");
+
+        for (int index = 0; index < steps.Count; index++)
+        {
+            FaultStepEvidence step = steps[index];
+            FaultCounters counters = step.Counters;
+            string comma = index == steps.Count - 1 ? string.Empty : ",";
+
+            Console.Out.WriteLine("    {");
+            Console.Out.WriteLine($"      \"step\": {step.Step},");
+            Console.Out.WriteLine($"      \"fault\": {Quoted(step.FaultName)},");
+            Console.Out.WriteLine($"      \"thresholdBytes\": {Number(step.ThresholdBytes)},");
+            Console.Out.WriteLine($"      \"firedAtBytes\": {Number(step.FiredAtBytes)},");
+            Console.Out.WriteLine($"      \"tookEffect\": {Lower(step.TookEffect)},");
+            Console.Out.WriteLine($"      \"reason\": {Quoted(FindingName(step.Finding))},");
+            Console.Out.WriteLine($"      \"servedOperations\": {counters.ServedOperations},");
+            Console.Out.WriteLine($"      \"refusedOperations\": {counters.RefusedOperations},");
+            Console.Out.WriteLine($"      \"alteredBytes\": {counters.AlteredBytes},");
+            Console.Out.WriteLine($"      \"delayedOperations\": {counters.DelayedOperations},");
+            Console.Out.WriteLine($"      \"unflushedBytes\": {counters.UnflushedBytes},");
+            Console.Out.WriteLine($"      \"flushedBytes\": {counters.FlushedBytes},");
+            Console.Out.WriteLine($"      \"flushRequests\": {counters.FlushRequests},");
+            Console.Out.WriteLine($"      \"frequencyCandidates\": {counters.FrequencyCandidates},");
+            Console.Out.WriteLine($"      \"frequencyStrikes\": {counters.FrequencyStrikes}");
+            Console.Out.WriteLine($"    }}{comma}");
+        }
+
+        Console.Out.WriteLine("  ],");
+    }
+
+    /// <summary>A step's finding as the report spells it, never as the enum happens to.</summary>
+    /// <remarks>
+    /// Written out for the reason StatusName is: these words travel in other people's pipelines,
+    /// and a rename of the enum must not change the contract without anybody deciding to.
+    /// </remarks>
+    private static string FindingName(FaultStepFinding finding) => finding switch
+    {
+        FaultStepFinding.TookEffect => "tookEffect",
+        FaultStepFinding.RefusedByReader => "refusedByReader",
+        FaultStepFinding.NoDevice => "noDevice",
+        FaultStepFinding.ThresholdNotReached => "thresholdNotReached",
+        FaultStepFinding.SwitchNotCompleted => "switchNotCompleted",
+        FaultStepFinding.ReplacedBeforeAnyOperation => "replacedBeforeAnyOperation",
+        FaultStepFinding.NoEffect => "noEffect",
+        FaultStepFinding.NotArmed => "notArmed",
+        _ => "noEffect",
+    };
 
     /// <summary>
     /// The status as the glossary spells it, never as the enum happens to.

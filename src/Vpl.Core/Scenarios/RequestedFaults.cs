@@ -4,35 +4,66 @@ namespace Vpl.Core.Scenarios;
 /// Counts how many faults a scenario asks for, without interpreting any of them.
 /// </summary>
 /// <remarks>
-/// The walking skeleton needs this number and nothing more. Saying "none of the
-/// three requested faults was injected" requires knowing there were three, and
-/// that is a different question from knowing what they are.
+/// 🔴 EVERY TIMELINE STEP ONCE, PLUS EVERY "apply" OUTSIDE THE TIMELINE - ADR-59. Until W14 this
+/// counted every "apply" anywhere in the document, so a step written without one asked for
+/// nothing and a stray "apply" asked for a fault, while the comment here said the difference
+/// between the two counts was information - and nothing ever read it. Now the timeline's own
+/// reading decides what a step is, and only what that reading never looks at is walked here.
 ///
-/// Deliberately not a scenario model. A model would have to decide what a fault
-/// means, which belongs to the slice that can actually inject one. Counting is the
-/// smallest honest thing that makes the run able to report its own emptiness.
-///
-/// 🔴 THIS AND Timeline MEASURE DIFFERENT THINGS, and collapsing them would lose a
-/// measurement rather than remove a duplicate. This counts every "apply" ANYWHERE in
-/// the document, including one sitting outside the timeline where the format has no
-/// such field. Timeline reads only the timeline and judges each step against what the
-/// executor can carry out.
-///
-/// The gap between the two numbers is itself information: more requests than steps
-/// means the file asks for a fault somewhere the format does not put one, and a
-/// reader that only walked the timeline would report that file as asking for nothing.
-/// The project already keeps a pair like this on purpose - one guard reads usage, the
-/// other reads declarations.
+/// A step the reader refused is still a request: the file asked for it, the run cannot do it,
+/// and code 12 is the honest answer. An "apply" outside the timeline is a field the format does
+/// not have, so section 3b lets the reader ignore it - but a run that would then claim it
+/// injected everything asked of it would be keeping quiet about it, so it stays a request that
+/// cannot be met, and the run names it.
 /// </remarks>
 public static class RequestedFaults
 {
-    /// <summary>The field a scenario uses to ask for a fault.</summary>
-    private const string ApplyField = "apply";
+    /// <summary>How many faults the scenario asks for: its timeline steps and every stray "apply".</summary>
+    /// <param name="document">The scenario as read.</param>
+    /// <param name="timeline">The steps <see cref="Timeline.Read"/> found in that document.</param>
+    public static int Count(DocumentNode document, IReadOnlyList<TimelineStep> timeline)
+    {
+        ArgumentNullException.ThrowIfNull(timeline);
+        return timeline.Count + OutsideTimeline(document);
+    }
 
-    public static int Count(DocumentNode document)
+    /// <summary>How many "apply" fields sit where the timeline reader never looks.</summary>
+    /// <remarks>
+    /// Skips exactly the field <see cref="Timeline.Read"/> reads - the first top level
+    /// "timeline" whose value is a list - and nothing else. A timeline written as a map is not
+    /// read as one, so an "apply" inside it is counted here rather than lost between the two.
+    /// </remarks>
+    public static int OutsideTimeline(DocumentNode document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Walk(document);
+
+        if (document is not DocumentMap map)
+        {
+            return Walk(document);
+        }
+
+        int found = 0;
+        bool timelineSkipped = false;
+
+        foreach (DocumentField field in map.Fields)
+        {
+            if (!timelineSkipped
+                && string.Equals(field.Name, Timeline.TimelineField, StringComparison.Ordinal)
+                && field.Value is DocumentSequence)
+            {
+                timelineSkipped = true;
+                continue;
+            }
+
+            if (string.Equals(field.Name, Timeline.ApplyField, StringComparison.Ordinal))
+            {
+                found++;
+            }
+
+            found += Walk(field.Value);
+        }
+
+        return found;
     }
 
     private static int Walk(DocumentNode node)
@@ -44,7 +75,7 @@ public static class RequestedFaults
                 int found = 0;
                 foreach (DocumentField field in map.Fields)
                 {
-                    if (string.Equals(field.Name, ApplyField, StringComparison.Ordinal))
+                    if (string.Equals(field.Name, Timeline.ApplyField, StringComparison.Ordinal))
                     {
                         found++;
                     }

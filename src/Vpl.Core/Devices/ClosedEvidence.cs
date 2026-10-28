@@ -1,0 +1,38 @@
+namespace Vpl.Core.Devices;
+
+/// <summary>
+/// Everything a run knows about its device, taken in one call once the application has ended.
+/// </summary>
+/// <remarks>
+/// 🔴 ONE MOMENT FOR THE WHOLE REPORT - ADR-59, R09. Until W14 the run read its counters one
+/// after another and kept the switch positions as a LIVE array, so a switch landing after the
+/// application ended - the system's lazy writer, a deferred write-protect coming back - could
+/// change the array between the line that counted it and the line that printed it. Here the
+/// schedule is stopped first and everything is copied in the same call, so nothing the device
+/// does during teardown reaches the evidence.
+///
+/// Immutable and copied. The lists are the executor's own copies, never its working arrays.
+/// </remarks>
+/// <param name="Counters">The device's counters at the moment the evidence closed.</param>
+/// <param name="MediumBytesWritten">The medium's accepted byte count at that moment.</param>
+/// <param name="FiredAtBytes">
+/// The byte count at which each scheduled switch happened, or -1 where it did not - one per
+/// schedule entry, in schedule order.
+/// </param>
+/// <param name="CountersAtSwitch">
+/// The counters recorded at the moment of each switch, one per schedule entry. An entry that
+/// never switched carries zeroes, and FiredAtBytes says which those are.
+/// </param>
+/// <param name="MediumReportedProtected">Whether the system, asked back, holds the medium read only.</param>
+/// <param name="DeferredArmingProblem">What stopped a switch that owed a system call, if anything.</param>
+public sealed record ClosedEvidence(
+    FaultCounters Counters,
+    long MediumBytesWritten,
+    IReadOnlyList<long> FiredAtBytes,
+    IReadOnlyList<FaultCounters> CountersAtSwitch,
+    bool MediumReportedProtected,
+    string? DeferredArmingProblem)
+{
+    /// <summary>The evidence of an executor that holds no device.</summary>
+    public static ClosedEvidence Nothing { get; } = new(default, 0, [], [], false, null);
+}

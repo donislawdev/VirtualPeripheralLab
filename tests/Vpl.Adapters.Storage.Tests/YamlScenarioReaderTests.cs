@@ -231,15 +231,25 @@ public sealed class YamlScenarioReaderTests
         Assert.True(ScenarioShapeGuard.Inspect(document).IsAccepted);
     }
 
+    /// <summary>Every timeline step counts once, and so does every "apply" outside the timeline.</summary>
+    /// <remarks>
+    /// 🔴 ADR-59. Until W14 the count was every "apply" anywhere, so a step written without one
+    /// asked for nothing. The fourth row is that step, and the fifth is a timeline written as a
+    /// map - the reader does not read it as a timeline, so its "apply" must not vanish between
+    /// the two counts.
+    /// </remarks>
     [Theory]
     [InlineData("apply: write-error\n", 1)]
     [InlineData("timeline:\n  - apply: a\n  - apply: b\n  - apply: c\n", 3)]
     [InlineData("device:\n  sizeBytes: 1\n", 0)]
-    public void RequestedFaults_AreCountedWhereverTheySit(string yaml, int expected)
+    [InlineData("timeline:\n  - on: { bytesWritten: 1 }\n", 1)]
+    [InlineData("timeline:\n  apply: write-error\n", 1)]
+    [InlineData("apply: x\ntimeline:\n  - apply: a\n", 2)]
+    public void RequestedFaults_CountEveryStepAndEveryApplyOutsideTheTimeline(string yaml, int expected)
     {
         DocumentNode? document = YamlScenarioReader.TryRead(yaml);
 
         Assert.NotNull(document);
-        Assert.Equal(expected, RequestedFaults.Count(document));
+        Assert.Equal(expected, RequestedFaults.Count(document, Timeline.Read(document)));
     }
 }

@@ -44,10 +44,20 @@ public sealed class FaultSwitchboardTests
         public Rig(FaultKind? blockOn, long bytesWritten = 0)
         {
             _blockOn = blockOn;
-            Switchboard = new FaultSwitchboard(Arm, () => bytesWritten);
+            BytesWritten = bytesWritten;
+            Switchboard = new FaultSwitchboard(Arm, () => BytesWritten, () => Counters);
         }
 
         public FaultSwitchboard Switchboard { get; }
+
+        /// <summary>What the device's byte count answers when the switchboard asks.</summary>
+        public long BytesWritten { get; set; }
+
+        /// <summary>What the device's counters answer when the switchboard asks.</summary>
+        public FaultCounters Counters { get; set; }
+
+        /// <summary>What arming does to the counters, so a test can tell "before" from "after" it.</summary>
+        public Func<FaultCounters, FaultCounters> ArmingChanges { get; set; } = counters => counters;
 
         /// <summary>The faults armed, in the order their arming FINISHED.</summary>
         public ConcurrentQueue<FaultKind> Armed { get; } = new();
@@ -64,10 +74,14 @@ public sealed class FaultSwitchboardTests
                 Assert.True(Release.Wait(Patience), "The test never released the blocked arming.");
             }
 
+            Counters = ArmingChanges(Counters);
             Armed.Enqueue(entry.Kind);
             return true;
         }
     }
+
+    private static FaultCounters Served(long operations) =>
+        new(operations, 0, 0, 0, 0, 0, 0, 0, 0);
 
     private static async Task<bool> Settled(Task task, TimeSpan within)
     {
@@ -203,5 +217,101 @@ public sealed class FaultSwitchboardTests
         Assert.Empty(rig.Armed);
         Assert.Equal(100, rig.Switchboard.NextThreshold);
         Assert.Equal(new long[] { -1 }, rig.Switchboard.FiredAtBytes);
+    }
+
+    /// <summary>Each switch records the device's counters as they stood just before its arming.</summary>
+    /// <remarks>
+    /// 🔴 BEFORE, NOT AFTER - ADR-59. Everything the device did up to the switch belongs to the
+    /// step being replaced, so a snapshot taken after the arming would hand the new step
+    /// whatever the arming itself moved - a write back cache dropped, for one. The rig's arming
+    /// adds a thousand served operations to make the two moments impossible to confuse.
+    /// </remarks>
+    [Fact]
+    public void EachSwitchRecordsTheCountersBeforeItsArming()
+    {
+        var rig = new Rig(blockOn: null) { ArmingChanges = counters => counters with { ServedOperations = counters.ServedOperations + 1000 } };
+        rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteError), At(200, FaultKind.Latency)]));
+
+        rig.Counters = Served(5);
+        rig.Switchboard.Advance(150);
+
+        rig.Counters = Served(1012);
+        rig.Switchboard.Advance(250);
+
+        SwitchboardRecord record = rig.Switchboard.Close();
+
+        Assert.Equal(new[] { Served(5), Served(1012) }, record.CountersAtSwitch);
+        Assert.Equal(new long[] { 150, 250 }, record.FiredAtBytes);
+    }
+
+    /// <summary>A deferred switch records its counters when its call comes back, like any switch.</summary>
+    [Fact]
+    public void ADeferredSwitchRecordsItsCountersWhenItFinishes()
+    {
+        var rig = new Rig(blockOn: null) { ArmingChanges = counters => counters with { ServedOperations = counters.ServedOperations + 1000 } };
+        rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteProtect)]));
+        rig.Switchboard.Advance(150);
+
+        rig.Counters = Served(40);
+        rig.BytesWritten = 2_300_000;
+        rig.Switchboard.CompleteDeferredArming(armed: true);
+
+        SwitchboardRecord record = rig.Switchboard.Close();
+
+        Assert.Equal(new[] { Served(40) }, record.CountersAtSwitch);
+        Assert.Equal(new long[] { 2_300_000 }, record.FiredAtBytes);
+    }
+
+    /// <summary>Closing stops the schedule, and the record it hands back does not move after.</summary>
+    /// <remarks>
+    /// 🔴 THIS IS R09 - ADR-59. A threshold crossed after the evidence closed - the system writing
+    /// once the application has ended - switches nothing and changes nothing in what the run
+    /// reports. The counters in the record are read AFTER the stop's arming of None, which is the
+    /// moment the last period ended.
+    /// </remarks>
+    [Fact]
+    public void ClosingStopsTheScheduleAndTheRecordStaysAsItWas()
+    {
+        var rig = new Rig(blockOn: null) { ArmingChanges = counters => counters with { ServedOperations = counters.ServedOperations + 1 } };
+        rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteError), At(200, FaultKind.Latency)]));
+        rig.Switchboard.Advance(150);
+
+        SwitchboardRecord record = rig.Switchboard.Close();
+        rig.Switchboard.Advance(250);
+
+        Assert.Equal(new[] { FaultKind.WriteError, FaultKind.None }, rig.Armed.ToArray());
+        Assert.Equal(new long[] { 150, -1 }, record.FiredAtBytes);
+        Assert.Equal(new long[] { 150, -1 }, rig.Switchboard.FiredAtBytes);
+        Assert.Equal(Served(2), record.Counters);
+    }
+
+    /// <summary>A system call coming back after the evidence closed switches nothing.</summary>
+    [Fact]
+    public void ADeferredSwitchFinishingAfterTheCloseIsNotRecorded()
+    {
+        var rig = new Rig(blockOn: null);
+        rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteProtect)]));
+        rig.Switchboard.Advance(150);
+
+        SwitchboardRecord record = rig.Switchboard.Close();
+        rig.Switchboard.CompleteDeferredArming(armed: true);
+
+        Assert.Equal(new[] { FaultKind.None }, rig.Armed.ToArray());
+        Assert.Equal(new long[] { -1 }, record.FiredAtBytes);
+        Assert.Equal(new long[] { -1 }, rig.Switchboard.FiredAtBytes);
+    }
+
+    /// <summary>The switch positions handed out are a copy, not the array the switchboard writes.</summary>
+    [Fact]
+    public void TheSwitchPositionsHandedOutDoNotChangeUnderTheReader()
+    {
+        var rig = new Rig(blockOn: null);
+        rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteError)]));
+
+        IReadOnlyList<long> seen = rig.Switchboard.FiredAtBytes;
+        rig.Switchboard.Advance(150);
+
+        Assert.Equal(new long[] { -1 }, seen);
+        Assert.Equal(new long[] { 150 }, rig.Switchboard.FiredAtBytes);
     }
 }

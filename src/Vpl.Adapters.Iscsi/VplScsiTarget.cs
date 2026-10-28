@@ -81,8 +81,25 @@ internal sealed class VplScsiTarget : SCSITarget
         Revision = properties.Revision;
         AdvertisesWriteCache = properties.AdvertisesWriteCache;
 
-        _switchboard = new FaultSwitchboard(ArmUnderSwitchboard, () => MediumBytesWritten);
+        _switchboard = new FaultSwitchboard(ArmUnderSwitchboard, () => MediumBytesWritten, ReadCounters);
     }
+
+    /// <summary>Every counter a step's effect can rest on, read in one place.</summary>
+    /// <remarks>
+    /// Called by the switchboard under its lock, once per switch and once when the evidence
+    /// closes - never per command (ADR-59). The write cache's two numbers take that cache's own
+    /// lock, which is the order arming already takes the two in.
+    /// </remarks>
+    private FaultCounters ReadCounters() => new(
+        ServedOperations,
+        RefusedOperations,
+        AlteredBytes,
+        DelayedOperations,
+        UnflushedBytes,
+        FlushedBytes,
+        FlushRequests,
+        FrequencyCandidates,
+        FrequencyStrikes);
 
     private bool Removable { get; }
 
@@ -477,6 +494,13 @@ internal sealed class VplScsiTarget : SCSITarget
     /// what fired does not change when the device goes away.
     /// </remarks>
     public void Disarm() => _switchboard.Stop();
+
+    /// <summary>Stops the schedule and returns everything it recorded, in one moment - ADR-59.</summary>
+    /// <remarks>
+    /// The same stop Disarm makes, made earlier and with a copy of the record taken under the
+    /// same lock. Teardown's Disarm then finds the schedule already stopped.
+    /// </remarks>
+    internal SwitchboardRecord CloseSchedule() => _switchboard.Close();
 
     /// <summary>Whether this device could carry the given fault at all.</summary>
     /// <remarks>

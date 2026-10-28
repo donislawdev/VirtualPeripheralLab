@@ -102,6 +102,36 @@ public sealed class ScheduledFaultTargetTests
         Assert.Equal(0, target.MediumBytesWritten);
     }
 
+    /// <summary>
+    /// A switch records the target's own counters, and closing the schedule stops it with a
+    /// record that later writes do not move.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ADR-59, AND THE TARGET'S HALF OF IT. FaultSwitchboardTests prove the moments with
+    /// counters a test supplies; this proves the counters handed in are the target's - the
+    /// write that crossed the threshold was served before the switch, so the snapshot holds it,
+    /// and the refusal after the switch belongs to the step's period, not to the snapshot.
+    /// </remarks>
+    [Fact]
+    public void ASwitchRecordsTheTargetsCountersAndTheCloseStopsTheSchedule()
+    {
+        VplScsiTarget target = NewTarget();
+        Assert.True(target.LoadSchedule(ScheduleOf(At(2 * SectorBytes, FaultKind.WriteError))));
+
+        Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 0, blocks: 2));
+        long servedAtSwitch = target.ServedOperations;
+        Assert.Equal(SCSIStatusCodeName.CheckCondition, Write(target, sector: 2, blocks: 1));
+
+        SwitchboardRecord record = target.CloseSchedule();
+
+        Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 4, blocks: 1));
+        Assert.Equal(new long[] { 2 * SectorBytes }, record.FiredAtBytes);
+        Assert.Equal(servedAtSwitch, record.CountersAtSwitch[0].ServedOperations);
+        Assert.Equal(0, record.CountersAtSwitch[0].RefusedOperations);
+        Assert.Equal(1, record.Counters.RefusedOperations);
+        Assert.Equal(servedAtSwitch, record.Counters.ServedOperations);
+    }
+
     /// <summary>A schedule whose first entry sits at zero is armed before anything runs.</summary>
     [Fact]
     public void AScheduleStartingAtZeroIsArmedBeforeTheFirstWrite()

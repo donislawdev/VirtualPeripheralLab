@@ -37,6 +37,7 @@ internal sealed class FaultSwitchboard
 {
     private readonly Func<FaultScheduleEntry, bool> _arm;
     private readonly Func<long> _bytesWritten;
+    private readonly Func<FaultCounters> _counters;
     private readonly Lock _gate = new();
 
     /// <summary>Raised when a switch is due that the hot path may not finish itself.</summary>
@@ -58,6 +59,15 @@ internal sealed class FaultSwitchboard
     private FaultScheduleEntry[] _entries = [];
 
     private long[] _firedAtBytes = [];
+
+    /// <summary>The device's counters at the moment of each switch, one per entry.</summary>
+    /// <remarks>
+    /// 🔴 RECORDED BESIDE _firedAtBytes AND FOR THE SAME REASON - ADR-59. A step's effect is the
+    /// difference between its own switch and the next one, and the moment of a switch exists only
+    /// here, under this lock. One snapshot per step, never one per command: the hot path pays
+    /// nothing it did not pay before.
+    /// </remarks>
+    private FaultCounters[] _countersAtSwitch = [];
 
     private int _nextEntry;
 
@@ -86,13 +96,17 @@ internal sealed class FaultSwitchboard
     /// Makes the device behave as one entry. Called under the lock, and only from here.
     /// </param>
     /// <param name="bytesWritten">The medium's accepted byte count, read at the moment of effect.</param>
-    public FaultSwitchboard(Func<FaultScheduleEntry, bool> arm, Func<long> bytesWritten)
+    /// <param name="counters">The device's cumulative counters, read at the moment of effect.</param>
+    public FaultSwitchboard(
+        Func<FaultScheduleEntry, bool> arm, Func<long> bytesWritten, Func<FaultCounters> counters)
     {
         ArgumentNullException.ThrowIfNull(arm);
         ArgumentNullException.ThrowIfNull(bytesWritten);
+        ArgumentNullException.ThrowIfNull(counters);
 
         _arm = arm;
         _bytesWritten = bytesWritten;
+        _counters = counters;
     }
 
     /// <summary>The byte count at which the next switch happens. MaxValue means never again.</summary>
@@ -101,7 +115,12 @@ internal sealed class FaultSwitchboard
     /// <summary>
     /// The byte count at which each switch actually happened, or -1 if it has not happened yet.
     /// </summary>
-    public IReadOnlyList<long> FiredAtBytes => Volatile.Read(ref _firedAtBytes);
+    /// <remarks>
+    /// 🔴 A COPY, NEVER THE WORKING ARRAY - R09. Handing out the array itself let a reader count
+    /// the switches in one moment and print them in another, with a switch landing in between.
+    /// Read a few times per run, so the allocation costs nothing that matters.
+    /// </remarks>
+    public IReadOnlyList<long> FiredAtBytes => [.. Volatile.Read(ref _firedAtBytes)];
 
     /// <summary>Whether every switch has happened.</summary>
     public bool IsExhausted => Volatile.Read(ref _nextEntry) >= Volatile.Read(ref _entries).Length;
@@ -171,6 +190,7 @@ internal sealed class FaultSwitchboard
 
             Volatile.Write(ref _entries, entries);
             Volatile.Write(ref _firedAtBytes, firedAtBytes);
+            _countersAtSwitch = new FaultCounters[entries.Length];
             Volatile.Write(ref _nextEntry, 0);
             Volatile.Write(ref _deferredEntry, -1);
             _stopped = false;
@@ -237,7 +257,10 @@ internal sealed class FaultSwitchboard
             // Recorded one instruction before the switch, which for every fault armed on this
             // path is the moment it takes effect. ADR-51 puts the count at the moment of
             // EFFECT rather than of decision, and here the two are the same pair of writes.
+            // The counters go with it, BEFORE the arming: everything up to here belongs to the
+            // step this one replaces (ADR-59).
             Volatile.Write(ref _firedAtBytes[next], written);
+            _countersAtSwitch[next] = _counters();
             Volatile.Write(ref _nextThreshold, ThresholdAfter(next));
 
             // Arming cannot fail here: every entry was checked against CanCarry before the
@@ -306,6 +329,7 @@ internal sealed class FaultSwitchboard
             if (armed)
             {
                 Volatile.Write(ref _firedAtBytes[waiting], _bytesWritten());
+                _countersAtSwitch[waiting] = _counters();
                 _arm(_entries[waiting]);
             }
 
@@ -345,13 +369,7 @@ internal sealed class FaultSwitchboard
     {
         lock (_gate)
         {
-            _stopped = true;
-            Volatile.Write(ref _nextThreshold, long.MaxValue);
-            Volatile.Write(ref _nextEntry, _entries.Length);
-
-            // Arm(None) is the port's own contract - a second fault replaces the first - used
-            // for its identity rather than for a new mechanism.
-            _arm(new FaultScheduleEntry(0, FaultKind.None, FaultParameters.None));
+            StopUnderGate();
         }
 
         // Woken last, once there is nothing left for it to do. It reads the flag above and
@@ -359,6 +377,57 @@ internal sealed class FaultSwitchboard
         _deferredDue.Set();
     }
 
+    /// <summary>Stops the schedule and hands back everything it recorded, in one moment.</summary>
+    /// <remarks>
+    /// 🔴 THE EVIDENCE CLOSES HERE - ADR-59, R09. Stopping and copying under one lock means no
+    /// switch can land between them: one that finished before is in the copy, one that arrives
+    /// after finds the schedule stopped. The arrays handed back are copies, so nothing that
+    /// happens to this device during teardown can change what the run reports.
+    ///
+    /// ⚠️ THE COUNTERS ARE READ AFTER THE STOP, NOT BEFORE IT. Stopping arms None, which ends an
+    /// unflushed-write-cache period by dropping the cache - and the port counts held plus dropped,
+    /// so that moves bytes inside the sum without changing it. Read the other way round, the
+    /// snapshot would describe a device still behaving as its last step.
+    ///
+    /// Teardown stops the switchboard again later, and stopping twice changes nothing.
+    /// </remarks>
+    public SwitchboardRecord Close()
+    {
+        SwitchboardRecord record;
+
+        lock (_gate)
+        {
+            StopUnderGate();
+            record = new SwitchboardRecord(
+                [.. _firedAtBytes], [.. _countersAtSwitch], _counters(), _bytesWritten());
+        }
+
+        _deferredDue.Set();
+        return record;
+    }
+
+    private void StopUnderGate()
+    {
+        _stopped = true;
+        Volatile.Write(ref _nextThreshold, long.MaxValue);
+        Volatile.Write(ref _nextEntry, _entries.Length);
+
+        // Arm(None) is the port's own contract - a second fault replaces the first - used
+        // for its identity rather than for a new mechanism.
+        _arm(new FaultScheduleEntry(0, FaultKind.None, FaultParameters.None));
+    }
+
     private long ThresholdAfter(int entry) =>
         entry + 1 < _entries.Length ? _entries[entry + 1].ThresholdBytes : long.MaxValue;
 }
+
+/// <summary>What a switchboard had recorded at the moment it was closed.</summary>
+/// <param name="FiredAtBytes">A copy of the byte count at each switch, -1 where none happened.</param>
+/// <param name="CountersAtSwitch">A copy of the counters at each switch, zero where none happened.</param>
+/// <param name="Counters">The device's counters at the moment of closing.</param>
+/// <param name="MediumBytesWritten">The medium's accepted byte count at that moment.</param>
+internal readonly record struct SwitchboardRecord(
+    IReadOnlyList<long> FiredAtBytes,
+    IReadOnlyList<FaultCounters> CountersAtSwitch,
+    FaultCounters Counters,
+    long MediumBytesWritten);

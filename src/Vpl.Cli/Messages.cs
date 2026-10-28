@@ -192,8 +192,13 @@ internal static class Messages
     /// </remarks>
     public const string DeviceNeverUsedByApplication = "device.neverUsedByApplication";
 
-    /// <summary>A fault was armed and really affected the application's own operations.</summary>
-    public const string FaultReachedTheApplication = "run.faultReachedTheApplication";
+    /// <summary>At least one requested fault took effect on the operations the device served.</summary>
+    /// <remarks>
+    /// 🔴 ABOUT THE DEVICE, NOT THE APPLICATION - B03, W14. Until then this key was
+    /// faultReachedTheApplication and its sentence credited the application with every
+    /// operation the device served, formatting and the system's own writes included.
+    /// </remarks>
+    public const string FaultTookEffectOnTheDevice = "run.faultTookEffectOnTheDevice";
 
     /// <summary>
     /// The description key for one exit code. Built from the number rather than
@@ -535,11 +540,13 @@ internal static class Messages
             + "Nothing can be concluded about the fault from that: it is not evidence "
             + "that the injection failed, it means the application was working "
             + "somewhere else. Check which drive it was pointed at.",
-        [FaultReachedTheApplication] =
-            "The fault reached the application: the device really did what the scenario "
-            + "asked of it - refused, delayed, altered or withheld the operations the "
-            + "application performed, or reported the medium read only. No rule is judged "
-            + "yet, so this run carries evidence rather than a verdict.",
+        [FaultTookEffectOnTheDevice] =
+            "A fault took effect on the device: it refused, delayed, altered or withheld "
+            + "operations it served, or reported the medium read only, as a step asked. "
+            + "Those operations come from every program that used the device - the application "
+            + "under test, the file system and the system itself - and this version cannot yet "
+            + "tell which were the application's. No rule is judged yet, so this run carries "
+            + "evidence rather than a verdict.",
         [LaunchStarting] =
             "Starting it now. Everything the application prints appears below, on this "
             + "channel - its own output never reaches the data channel, which carries "
@@ -814,6 +821,32 @@ internal static class Messages
         [RunMessageKeys.UnexpectedFailure] =
             "The tool failed in a way it does not expect. This is a defect in the tool, so the "
             + "run ends with code 1 and no report. Please report it with the text that follows.",
+
+        // ----- steps of the timeline (W14, ADR-59) -----------------------------
+        //
+        // 🔴 ONE SENTENCE PER STEP THAT DID NOT TAKE EFFECT, NAMING WHAT HAPPENED TO IT. Code 12
+        // says some step did not work, and without these the reader would search a file that
+        // may be correct for a mistake that is the application's or the machine's.
+        [RunMessageKeys.ApplyOutsideTimeline] =
+            "The scenario uses 'apply' outside the timeline ({0} in all). This version reads "
+            + "faults only from timeline steps, so those were ignored, and they count as asked "
+            + "for and not injected.",
+        [RunMessageKeys.StepsTookEffect] =
+            "{0} of the {1} faults this scenario asks for took effect on the device.",
+        [RunMessageKeys.StepThresholdNotReached] =
+            "  step {0} ('{1}'): never switched on. It waited for {2} bytes and the medium "
+            + "accepted {3} in all.",
+        [RunMessageKeys.StepSwitchNotCompleted] =
+            "  step {0} ('{1}'): its threshold of {2} bytes was reached, but the switch did not "
+            + "complete before the application ended.",
+        [RunMessageKeys.StepReplacedBeforeAnyOperation] =
+            "  step {0} ('{1}'): switched on at {2} bytes and was replaced by the next step "
+            + "before the device served a single operation, so nothing met it.",
+        [RunMessageKeys.StepNoEffect] =
+            "  step {0} ('{1}'): switched on at {2} bytes, but nothing it could refuse, delay, "
+            + "alter or withhold showed on the device while it held.",
+        [RunMessageKeys.StepNotArmed] =
+            "  step {0} ('{1}'): the device never received it, for the reason given above.",
         [DeviceSectionMissing] =
             "The scenario has no 'device' section, so there is no device to preview.",
         [DeviceFieldNotUnderstood] =

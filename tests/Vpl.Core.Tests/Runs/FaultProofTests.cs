@@ -27,6 +27,34 @@ public sealed class FaultProofTests
         Assert.Equal(ExitCode.Ok, FaultProof.NothingAsked().Verdict);
     }
 
+    /// <summary>A failed write proves a refusal only when it carries our fault's own trace.</summary>
+    /// <remarks>
+    /// 🔴 B06, W14. Until then any failed proving write proved the fault: a device that had gone
+    /// away read as a refusal we delivered. The first two rows are that defect - a failed write
+    /// with no refusal counted, and a failed write on a medium the system does not hold read
+    /// only. write-protect is proven by the state, never by the count, because Windows turns the
+    /// write away before it reaches the device (catalogue 3h.6).
+    /// </remarks>
+    [Theory]
+    [InlineData(FaultKind.WriteError, false, 3L, 3L, false, false)]
+    [InlineData(FaultKind.WriteProtect, false, 0L, 0L, false, false)]
+    [InlineData(FaultKind.WriteError, false, 3L, 4L, false, true)]
+    [InlineData(FaultKind.WriteProtect, false, 0L, 0L, true, true)]
+    [InlineData(FaultKind.WriteError, true, 3L, 4L, false, false)]
+    [InlineData(FaultKind.Latency, false, 0L, 9L, true, false)]
+    public void AFailedWriteProvesARefusalOnlyWithOurFaultsTrace(
+        FaultKind kind, bool writeSucceeded, long refusedBefore, long refusedAfter, bool protectedMedium, bool provoked)
+    {
+        FaultProof proof = FaultProof.FromRefusedWrite(
+            "fault", kind, writeSucceeded, deliveredErrorCode: writeSucceeded ? 0 : 19,
+            refusedBefore, refusedAfter, protectedMedium, offset: 4096, length: 512);
+
+        Assert.Equal(provoked, proof.Provoked);
+        Assert.Equal(provoked ? ExitCode.Ok : ExitCode.FaultNotInjected, proof.Verdict);
+        Assert.Equal(ProofEvidence.Refusal, proof.Evidence);
+        Assert.Equal(refusedAfter, proof.RefusedOperations);
+    }
+
     [Fact]
     public void AskedAndRefusedBeforeArmingStillProvesNothing()
     {

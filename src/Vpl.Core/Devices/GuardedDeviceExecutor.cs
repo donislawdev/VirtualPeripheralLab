@@ -127,6 +127,9 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     public IReadOnlyList<long> FaultFiredAtBytes => _inner.FaultFiredAtBytes;
 
     /// <inheritdoc />
+    public ClosedEvidence CloseEvidence() => _inner.CloseEvidence();
+
+    /// <inheritdoc />
     public string? DeferredArmingProblem => _inner.DeferredArmingProblem;
 
     public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)

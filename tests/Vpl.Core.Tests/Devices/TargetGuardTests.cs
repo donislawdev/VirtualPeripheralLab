@@ -86,6 +86,8 @@ public sealed class TargetGuardTests
 
         public IReadOnlyList<long> FaultFiredAtBytes { get; set; } = [];
 
+        public ClosedEvidence CloseEvidence() => ClosedEvidence.Nothing;
+
         public string? DeferredArmingProblem { get; set; }
 
         /// <summary>What the last injection asked the fault to be.</summary>

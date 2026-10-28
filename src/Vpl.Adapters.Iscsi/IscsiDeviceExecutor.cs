@@ -659,6 +659,36 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// <inheritdoc />
     public IReadOnlyList<long> FaultFiredAtBytes => _target?.FiredAtBytes ?? [];
 
+    /// <inheritdoc />
+    /// <remarks>
+    /// The schedule's record and the counters come from one lock in the switchboard. The two
+    /// facts kept here - whether the system holds the medium read only, and what stopped a
+    /// deferred switch - are read right after it, once.
+    ///
+    /// ⚠️ A SYSTEM CALL STILL IN FLIGHT WHEN THE EVIDENCE CLOSES IS NOT WAITED FOR. It may come
+    /// back later and set either fact, but its switch can no longer complete - the schedule is
+    /// stopped - so the record says that step reached its threshold and did not switch, which is
+    /// what happened before the evidence closed. Waiting instead would make the moment the
+    /// evidence closes depend on how long that call takes - the machine's speed again (D24).
+    /// </remarks>
+    public ClosedEvidence CloseEvidence()
+    {
+        if (_target is not { } target)
+        {
+            return ClosedEvidence.Nothing;
+        }
+
+        SwitchboardRecord record = target.CloseSchedule();
+
+        return new ClosedEvidence(
+            record.Counters,
+            record.MediumBytesWritten,
+            record.FiredAtBytes,
+            record.CountersAtSwitch,
+            _mediumReportedProtected,
+            _deferredArmingProblem);
+    }
+
     public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)
     {
         ArgumentNullException.ThrowIfNull(schedule);

@@ -111,6 +111,57 @@ public readonly record struct FaultProof(
     public static FaultProof AskedAndFailed(string? faultName) =>
         new(faultName, true, false, false, 0, 0, ReadPath.NotNeeded, 0, 0, 0);
 
+    /// <summary>The proof of a fault whose evidence is a write the device turned away.</summary>
+    /// <remarks>
+    /// 🔴 A FAILED WRITE IS NOT ENOUGH, IT HAS TO BE OUR FAULT THAT FAILED IT - B06, ADR-59. Until
+    /// W14 any write that came back failed proved the fault: a device that had gone away, or an
+    /// input-output error with nothing to do with the injection, read as a refusal we delivered.
+    /// Now the failure has to carry the fault's own trace, asked of FaultBehaviour exactly as a
+    /// run asks it of a step - write-error raised the target's refusal count on this write, and
+    /// write-protect left the medium read only by the system's own account. The second has no
+    /// refusal to count: Windows turns the write away before any command leaves the machine
+    /// (catalogue 3h.6).
+    ///
+    /// A fault with no refusal shape answers not provoked, which under claims - the safe side.
+    /// </remarks>
+    /// <param name="refusedBefore">The target's refusal count just before the proving write.</param>
+    /// <param name="refusedAfter">The same count just after it.</param>
+    public static FaultProof FromRefusedWrite(
+        string? faultName,
+        FaultKind kind,
+        bool writeSucceeded,
+        int deliveredErrorCode,
+        long refusedBefore,
+        long refusedAfter,
+        bool mediumReportedProtected,
+        long offset,
+        long length)
+    {
+        bool oursRefused = FaultBehaviour.TookEffect(
+            kind,
+            refusedAfter - refusedBefore,
+            alteredBytes: 0,
+            mediumReportedProtected,
+            delayedOperations: 0,
+            unflushedBytes: 0,
+            flushedBytes: 0);
+
+        return new FaultProof(
+            faultName,
+            AnyFaultRequested: true,
+            Armed: true,
+            Provoked: !writeSucceeded && oursRefused,
+            refusedAfter,
+            deliveredErrorCode,
+            // No read is owed. The error code IS the evidence, and marking this Missing
+            // would send an answered question to the not evaluable pile.
+            ReadPath.NotNeeded,
+            DifferingBytes: 0,
+            offset,
+            length,
+            ProofEvidence.Refusal);
+    }
+
     /// <summary>
     /// The proof of a fault whose evidence is CONTENT rather than an error code.
     /// </summary>

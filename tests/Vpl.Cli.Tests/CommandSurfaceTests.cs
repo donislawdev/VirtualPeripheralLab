@@ -180,6 +180,77 @@ public sealed class CommandSurfaceTests
         Assert.Contains("\"faultFiredAtBytes\": []", result.StandardOutput, StringComparison.Ordinal);
     }
 
+    /// <summary>The run report lists every timeline step, each saying why nothing carried it.</summary>
+    /// <remarks>
+    /// 🔴 ADR-59. faultsRequested counts the preset's three steps and faultSteps holds three
+    /// entries, so a pipeline can match the count to the list. Without a launch profile no
+    /// device exists, so every step's reason is noDevice and nothing is injected - asserted
+    /// with the values, because a dropped field would pass a test that looked for the key.
+    /// </remarks>
+    [Fact]
+    public void LibraryScenario_ListsEveryStepWithTheReasonNothingCarriedIt()
+    {
+        CommandResult result = CommandRunner.Run("run", LibraryScenario);
+
+        Assert.Contains("\"faultsRequested\": 3", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"faultSteps\": [", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Equal(3, CountOf(result.StandardOutput, "\"reason\": \"noDevice\""));
+        Assert.Contains("\"thresholdBytes\": 8000000", result.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains("\"firedAtBytes\": null", result.StandardOutput, StringComparison.Ordinal);
+    }
+
+    /// <summary>An "apply" outside the timeline is named, and counted as asked for and not injected.</summary>
+    /// <remarks>
+    /// 🔴 ADR-59. The format ignores a field it does not have (section 3b), but a run claiming it
+    /// injected everything asked of it would then be keeping quiet about it. Two requested,
+    /// nothing injected: the step and the stray "apply".
+    /// </remarks>
+    [Fact]
+    public void AnApplyOutsideTheTimelineIsNamedAndCountedAsAskedFor()
+    {
+        string path = WriteTemporaryScenario(
+            "vpl-stray-apply.yaml",
+            [
+                "scenarioSchema: 1",
+                "meta:",
+                "  name: stray-apply",
+                "  description: an apply outside the timeline",
+                "  seed: 1",
+                "device:",
+                "  sizeBytes: 1000000",
+                "apply: write-error",
+                "timeline:",
+                "  - on: { start: true }",
+                "    apply: write-error",
+            ]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("run", path);
+
+            Assert.Equal((int)ExitCode.FaultNotInjected, result.ExitCode);
+            Assert.Contains("'apply' outside the timeline (1 in all)", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("\"faultsRequested\": 2", result.StandardOutput, StringComparison.Ordinal);
+            Assert.Equal(1, CountOf(result.StandardOutput, "\"step\": "));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static int CountOf(string text, string fragment)
+    {
+        int count = 0;
+
+        for (int at = text.IndexOf(fragment, StringComparison.Ordinal); at >= 0;
+            at = text.IndexOf(fragment, at + fragment.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
     [Fact]
     public void LibraryScenario_KeepsProseOutOfTheDataChannel()
     {

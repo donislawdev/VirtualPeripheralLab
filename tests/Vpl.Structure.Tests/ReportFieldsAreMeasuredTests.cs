@@ -54,6 +54,7 @@ public sealed class ReportFieldsAreMeasuredTests
         "WriteDevicePreview",
         "WriteMachineReport",
         "WriteVerdicts",
+        "WriteFaultSteps",
     ];
 
     /// <summary>
@@ -68,8 +69,12 @@ public sealed class ReportFieldsAreMeasuredTests
     /// ⚠️ This list is also the way somebody could silence this guard: adding a real
     /// field to it passes. That is deliberate and it is why it is a list - the edit is
     /// visible in a diff, which a rule about bracket characters would not have been.
+    ///
+    /// "faultSteps" joined on 2026-10-28 (W14, ADR-59) for the reason "verdicts" stands here:
+    /// it opens the array of timeline steps, and every field of every step is judged below
+    /// under its own writer, WriteFaultSteps.
     /// </remarks>
-    private static readonly string[] KeysThatOpenAContainer = ["verdicts"];
+    private static readonly string[] KeysThatOpenAContainer = ["verdicts", "faultSteps"];
 
     /// <summary>
     /// Fields this scan must find, each pinned to the report it belongs to.
@@ -123,6 +128,13 @@ public sealed class ReportFieldsAreMeasuredTests
         // pin moved to the one preview line still spelled out here.
         ("WriteDevicePreview", "unspecified"),
         ("WriteVerdicts", "status"),
+
+        // 🔴 THE DATA BEHIND faultsInjected (W14, ADR-59). The reason and the switch position
+        // are the two fields a pipeline reads to learn which step did not work and where the
+        // others took hold - a report keeping the count and dropping these would say "12"
+        // and nothing a person can act on.
+        ("WriteFaultSteps", "reason"),
+        ("WriteFaultSteps", "firedAtBytes"),
     ];
 
     /// <summary>A report key as it appears in the source of an interpolated string.</summary>
@@ -203,9 +215,9 @@ public sealed class ReportFieldsAreMeasuredTests
     /// </summary>
     /// <remarks>
     /// The writer is decided by position: the last writer declared above this line. That
-    /// holds because all four are declared before the first report line and the file
-    /// ends inside the last of them - and a line landing before the first declaration
-    /// comes back with no writer, which the orphan test refuses.
+    /// holds because every report line sits inside the body of the writer declared last
+    /// above it - and a line landing before the first declaration comes back with no
+    /// writer, which the orphan test refuses.
     /// </remarks>
     private static List<ReportLine> ReportLines()
     {

@@ -25,9 +25,9 @@ namespace Vpl.Core.Scenarios;
 /// </remarks>
 public static class Timeline
 {
-    private const string TimelineField = "timeline";
+    internal const string TimelineField = "timeline";
     private const string TriggerField = "on";
-    private const string ApplyField = "apply";
+    internal const string ApplyField = "apply";
     private const string ClearField = "clear";
     private const string ParametersField = "with";
     private const string ModifiersField = "modifiers";
