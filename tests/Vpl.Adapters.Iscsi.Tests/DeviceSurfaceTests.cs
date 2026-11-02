@@ -33,15 +33,113 @@ public sealed class DeviceSurfaceTests
 
     private static VirtualDisk NewDisk() => new(DiskBytes, SectorBytes);
 
-    private static VplScsiTarget NewTarget() => new(
+    private static VplScsiTarget NewTarget(bool advertisesWriteCache = false) => new(
         NewDisk(),
         new DeviceProperties
         {
             SizeBytes = DiskBytes,
             SectorSize = SectorSizeKind.Native512,
             Removable = true,
+            AdvertisesWriteCache = advertisesWriteCache,
         },
         Serial);
+
+    /// <summary>MODE SENSE(6) for every page, as Windows sends it, cut to each shorter length.</summary>
+    /// <remarks>
+    /// Every length from one byte to one short of whole. Measured 2026-10-28 against the
+    /// library itself (tools probe w16-k01-biblioteka): all five throw IndexOutOfRangeException
+    /// inside it.
+    /// </remarks>
+    public static TheoryData<byte[]> TruncatedModeSense()
+    {
+        byte[] whole = [0x1A, 0x00, 0x3F, 0x00, 0xFF, 0x00];
+        var data = new TheoryData<byte[]>();
+        for (int length = 1; length < whole.Length; length++)
+        {
+            data.Add(whole[..length]);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// 🔴 K01: A SHORT MODE SENSE ON A DEVICE THAT ADVERTISES A WRITE CACHE IS REFUSED, NOT THROWN ON.
+    /// </summary>
+    /// <remarks>
+    /// The write cache bit is patched into EVERY mode sense answer of such a device, so the
+    /// command went to the library through its own branch - outside the guard the other
+    /// commands go through. Any local process holding a session could end the run with six
+    /// bytes, or fewer.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(TruncatedModeSense))]
+    public void ATruncatedModeSenseOnADeviceAdvertisingAWriteCacheIsRefused(byte[] commandBytes)
+    {
+        VplScsiTarget target = NewTarget(advertisesWriteCache: true);
+
+        AssertRefusedWithoutAThrow(target, commandBytes, []);
+    }
+
+    /// <summary>The same short MODE SENSE while write-protect is armed, the other way into that branch.</summary>
+    [Theory]
+    [MemberData(nameof(TruncatedModeSense))]
+    public void ATruncatedModeSenseOnAProtectedMediumIsRefused(byte[] commandBytes)
+    {
+        VplScsiTarget target = NewTarget();
+        target.Arm(FaultKind.WriteProtect, FaultParameters.None);
+
+        AssertRefusedWithoutAThrow(target, commandBytes, []);
+    }
+
+    /// <summary>
+    /// The control arm: a short MODE SENSE on a device with neither reason to edit the answer.
+    /// </summary>
+    /// <remarks>
+    /// This one went through the guarded path before K01 too, so it passes on both sides of
+    /// the change - and if it ever fails, the two tests above are failing for a reason that
+    /// is not the branch they name.
+    /// </remarks>
+    [Theory]
+    [MemberData(nameof(TruncatedModeSense))]
+    public void ATruncatedModeSenseOnAPlainDeviceIsRefused(byte[] commandBytes)
+    {
+        AssertRefusedWithoutAThrow(NewTarget(), commandBytes, []);
+    }
+
+    /// <summary>
+    /// 🔴 K01, THE SECOND HALF: A SHORT WRITE CARRYING FORCE UNIT ACCESS UNDER unflushed-write-cache.
+    /// </summary>
+    /// <remarks>
+    /// Two bytes are enough to carry the bit, and the branch that honours it handed the
+    /// command to the library unguarded. Measured against the library: WRITE(10) cut to two
+    /// to nine bytes and WRITE(16) cut to two to fifteen all throw.
+    /// </remarks>
+    [Theory]
+    [InlineData(new byte[] { 0x2A, 0x08 })]
+    [InlineData(new byte[] { 0x2A, 0x08, 0x00, 0x00, 0x00, 0x01 })]
+    [InlineData(new byte[] { 0x8A, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01 })]
+    public void ATruncatedForcedWriteUnderAWithheldCacheIsRefused(byte[] commandBytes)
+    {
+        VplScsiTarget target = NewTarget();
+        Assert.True(target.TryPrepareWriteBackCache());
+        Assert.True(target.LoadSchedule(FaultSchedule.Of(
+            [new FaultScheduleEntry(0, FaultKind.UnflushedWriteCache, FaultParameters.None)])));
+
+        AssertRefusedWithoutAThrow(target, commandBytes, new byte[SectorBytes]);
+        Assert.Equal(0, target.UnflushedBytes);
+    }
+
+    /// <summary>The command comes back as a refusal, and nothing escapes on the way.</summary>
+    private static void AssertRefusedWithoutAThrow(VplScsiTarget target, byte[] commandBytes, byte[] data)
+    {
+        SCSIStatusCodeName status = SCSIStatusCodeName.Good;
+
+        Exception? thrown = Record.Exception(
+            () => status = target.ExecuteCommand(commandBytes, new LUNStructure(0), data, out _));
+
+        Assert.Null(thrown);
+        Assert.Equal(SCSIStatusCodeName.CheckCondition, status);
+    }
 
     /// <summary>
     /// 🔴 AN EMPTY COMMAND BLOCK IS ANSWERED, NOT THROWN ON.

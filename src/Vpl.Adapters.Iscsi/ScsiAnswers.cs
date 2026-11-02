@@ -126,7 +126,9 @@ public static class ScsiAnswers
     /// opcode a Windows initiator sent across a full attach, format and write: 0x1A
     /// arrived three times, 0x5A never. The ten byte form is here because the command
     /// exists and another initiator may use it, and saying so is cheaper than a device
-    /// that answers one form honestly and the other not at all.
+    /// that answers one form honestly and the other not at all. ⚠️ The library underneath
+    /// refuses the ten byte form outright - measured 2026-10-28 - so today it never comes
+    /// back Good and nothing gets patched for it.
     ///
     /// On the hot path in the same sense IsWrite is - it is asked once per operation
     /// while a fault is armed - so it stays a comparison over a byte.

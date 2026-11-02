@@ -110,6 +110,91 @@ public sealed class WindowsToolRunTests
         Assert.NotEqual(string.Empty, output);
     }
 
+    /// <summary>
+    /// A file that IS in the system directory and cannot be started comes back as a result too.
+    /// </summary>
+    /// <remarks>
+    /// Since S04 a missing tool never reaches the start, so the test above no longer proves
+    /// that a failed start is caught. This one does: the hosts file is where every Windows
+    /// keeps it and is not a program, so starting it fails inside the system call.
+    /// </remarks>
+    [Fact]
+    public void AFileInTheSystemDirectoryThatCannotStartIsAFailedResultRatherThanAThrow()
+    {
+        (int exitCode, string output) = WindowsStorage.Run(Path.Combine("drivers", "etc", "hosts"));
+
+        Assert.Equal(-1, exitCode);
+        Assert.NotEqual(string.Empty, output);
+        Assert.NotEqual(WindowsStorage.NotInSystemDirectoryMarker, output);
+    }
+
+    /// <summary>
+    /// 🔴 S04: A TOOL MISSING FROM THE SYSTEM DIRECTORY IS NOT STARTED FROM ANYWHERE ELSE.
+    /// </summary>
+    /// <remarks>
+    /// A bare name is searched for in the program's own directory and the current one before
+    /// the system's, and the process asking is elevated. So a program planted next to this
+    /// test under a tool's name must come back unstarted - the copy of cmd.exe used here
+    /// would print its marker if it ran.
+    ///
+    /// The copy lives in the test's own output directory for the length of the test and no
+    /// longer. It is a copy of a system program and does nothing but echo.
+    /// </remarks>
+    [Fact]
+    public void AToolMissingFromTheSystemDirectoryIsNotStartedFromAnywhereElse()
+    {
+        const string PlantedName = "vpl-planted-tool.exe";
+        string planted = Path.Combine(AppContext.BaseDirectory, PlantedName);
+        File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), planted, overwrite: true);
+
+        try
+        {
+            (int exitCode, string output) = WindowsStorage.Run(PlantedName, "/c", "echo VPL_PLANTED_TOOL_RAN");
+
+            Assert.DoesNotContain("VPL_PLANTED_TOOL_RAN", output, StringComparison.Ordinal);
+            Assert.Equal(-1, exitCode);
+            Assert.Equal(WindowsStorage.NotInSystemDirectoryMarker, output);
+        }
+        finally
+        {
+            File.Delete(planted);
+        }
+    }
+
+    /// <summary>
+    /// 🔴 K02: A TOOL WHOSE CHILD KEEPS THE PIPE OPEN DOES NOT HOLD THE CALLER PAST THE LIMIT.
+    /// </summary>
+    /// <remarks>
+    /// cmd.exe exits at once and leaves ping running with our pipes inherited, so the output
+    /// stays open for half a minute after the tool is gone. Waiting for it to end used to have
+    /// no limit at all. The call runs on another thread for the reason the deadlock test gives:
+    /// a broken version must produce a red test, not a run that never finishes.
+    /// </remarks>
+    [Fact]
+    public async Task AToolWhoseChildKeepsThePipeOpenDoesNotHoldTheCallerPastTheLimit()
+    {
+        TimeSpan limit = TimeSpan.FromSeconds(2);
+        TimeSpan patience = TimeSpan.FromSeconds(10);
+
+        Task<(int ExitCode, string Output)> call = Task.Run(
+            () => WindowsStorage.Run(limit, "cmd.exe", "/c", "start /b ping -n 31 127.0.0.1"));
+
+        Task finished = await Task.WhenAny(
+            call,
+            Task.Delay(patience, TestContext.Current.CancellationToken));
+
+        Assert.True(
+            ReferenceEquals(finished, call),
+            "Run did not come back within " + patience.TotalSeconds + " s although its limit was "
+            + limit.TotalSeconds + " s. The output is being read to its end without the limit, "
+            + "so a child holding the pipe holds the caller.");
+
+        (int exitCode, string output) = await call;
+
+        Assert.Equal(-1, exitCode);
+        Assert.Equal(WindowsStorage.TimedOutMarker, output);
+    }
+
     /// <summary>The exit code of the child is reported rather than flattened.</summary>
     /// <remarks>
     /// The negative control for the test above: -1 has to mean "could not run it" and

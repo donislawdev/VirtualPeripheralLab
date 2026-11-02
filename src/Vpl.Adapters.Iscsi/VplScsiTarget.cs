@@ -688,7 +688,9 @@ internal sealed class VplScsiTarget : SCSITarget
         // ⚠️ MODE SENSE(6) IS THE ONE WINDOWS SENDS. The ten byte form is handled too
         // because the command exists and an initiator may use it, not because it was
         // observed - measured, only 0x1A arrived. Its header is longer, so the flag sits
-        // one byte further along.
+        // one byte further along. ⚠️ THE LIBRARY DOES NOT ANSWER THE TEN BYTE FORM AT ALL -
+        // measured 2026-10-28, a well formed one comes back as a check condition - so the
+        // patch never meets a Good answer for it today. It stays for a library that does.
         //
         // 🔴 TWO REASONS TO EDIT A MODE SENSE ANSWER SINCE 2026-09-22, and they are
         // asked together so the library composes the answer once. The write cache bit
@@ -699,7 +701,7 @@ internal sealed class VplScsiTarget : SCSITarget
 
         if ((reportsProtected || AdvertisesWriteCache) && ScsiAnswers.IsModeSense(operation))
         {
-            SCSIStatusCodeName answered = _inner.ExecuteCommand(commandBytes, lun, data, out response);
+            SCSIStatusCodeName answered = InnerOrRefusal(commandBytes, lun, data, out response);
 
             if (answered == SCSIStatusCodeName.Good)
             {
@@ -742,7 +744,7 @@ internal sealed class VplScsiTarget : SCSITarget
 
             if (ScsiAnswers.IsForcedUnitAccess(commandBytes))
             {
-                SCSIStatusCodeName written = _inner.ExecuteCommand(commandBytes, lun, data, out response);
+                SCSIStatusCodeName written = InnerOrRefusal(commandBytes, lun, data, out response);
 
                 if (written == SCSIStatusCodeName.Good)
                 {
@@ -802,32 +804,46 @@ internal sealed class VplScsiTarget : SCSITarget
             return SCSIStatusCodeName.Good;
         }
 
-        // 🔴 THE LIBRARY DOES NOT CHECK THE LENGTH EITHER, AND THAT IS MEASURED RATHER
-        // THAN FEARED. On 2026-09-03 a command block carrying only the INQUIRY opcode
-        // reached SCSI.InquiryCommand's constructor and came back as an
-        // IndexOutOfRangeException. Guarding only the bytes THIS class reads would have
-        // left the process exactly as easy to end - the refusal would simply have moved
-        // one frame deeper.
-        //
-        // ⚠️ CATCHING BROADLY HERE IS DELIBERATE AND IS NOT A HABIT TO COPY. This method
-        // runs on the library's own threads, where an escaping exception ends the process
-        // instead of the request, and the bytes reaching it come from any process on the
-        // machine. A refusal is an answer; a dead process is somebody's test run lost.
-        // Everywhere else in this product a narrow catch is the rule.
-        SCSIStatusCodeName served;
+        SCSIStatusCodeName served = InnerOrRefusal(commandBytes, lun, data, out response);
 
+        CountAcceptedWrite(operation, served, data);
+        return served;
+    }
+
+    /// <summary>Hands a command to the inner target, turning anything it throws into a refusal.</summary>
+    /// <remarks>
+    /// 🔴 THE LIBRARY DOES NOT CHECK THE LENGTH EITHER, AND THAT IS MEASURED RATHER THAN
+    /// FEARED. On 2026-09-03 a command block carrying only the INQUIRY opcode reached
+    /// SCSI.InquiryCommand's constructor and came back as an IndexOutOfRangeException.
+    /// Guarding only the bytes THIS class reads would have left the process exactly as easy
+    /// to end - the refusal would simply have moved one frame deeper.
+    ///
+    /// 🔴 ONE METHOD FOR EVERY CALL INTO THE LIBRARY, AND HAVING THREE CALLS WAS THE DEFECT -
+    /// K01, measured 2026-10-28 against the library itself. The guard stood around the last
+    /// of them only. MODE SENSE(6) cut to one to five bytes and a WRITE carrying the force
+    /// unit access bit cut short both throw the same IndexOutOfRangeException, and both went
+    /// to the library unguarded: the first on EVERY device whose plan advertises a write
+    /// cache, the second under unflushed-write-cache. A call added here later goes through
+    /// this method or it reopens the same hole.
+    ///
+    /// ⚠️ CATCHING BROADLY HERE IS DELIBERATE AND IS NOT A HABIT TO COPY. This runs on the
+    /// library's own threads, where an escaping exception ends the process instead of the
+    /// request, and the bytes reaching it come from any process on the machine. A refusal is
+    /// an answer, and a dead process is somebody's test run lost. Everywhere else in this
+    /// product a narrow catch is the rule.
+    /// </remarks>
+    private SCSIStatusCodeName InnerOrRefusal(
+        byte[] commandBytes, LUNStructure lun, byte[] data, out byte[] response)
+    {
         try
         {
-            served = _inner.ExecuteCommand(commandBytes, lun, data, out response);
+            return _inner.ExecuteCommand(commandBytes, lun, data, out response);
         }
         catch (Exception failure) when (WorthRefusingRatherThanDyingOn(failure))
         {
             response = [];
             return SCSIStatusCodeName.CheckCondition;
         }
-
-        CountAcceptedWrite(operation, served, data);
-        return served;
     }
 
     /// <summary>Moves the byte counter for a write the device accepted, and the schedule with it.</summary>

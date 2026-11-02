@@ -60,8 +60,10 @@ internal static class WindowsStorage
 
     /// <summary>Highest physical drive number this adapter will look at.</summary>
     /// <remarks>
-    /// A bound rather than an enumeration, because enumerating disks properly needs a
-    /// dependency this adapter does not have. Named here rather than left implicit:
+    /// A bound rather than an enumeration. The reason once given here - that enumerating
+    /// disks needs a dependency this adapter lacks - stopped being true when the storage
+    /// management classes arrived, and whether to enumerate instead waits for a measurement
+    /// of what each costs (stabilisation plan, W19). Named here rather than left implicit:
     /// a device that lands above this number is NOT FOUND rather than silently missed,
     /// and not found is refused by the guard.
     /// </remarks>
@@ -146,11 +148,18 @@ internal static class WindowsStorage
     public static string? TryReadSerial(int driveNumber)
     {
         using SafeFileHandle handle = Open($@"\\.\PhysicalDrive{driveNumber}", GenericRead);
-        if (handle.IsInvalid)
-        {
-            return null;
-        }
+        return handle.IsInvalid ? null : ReadSerial(handle);
+    }
 
+    /// <summary>The unit serial number reported through an open handle, or null.</summary>
+    /// <remarks>
+    /// Asked of a HANDLE rather than of a number, so that an operation can ask the very handle
+    /// it is about to act through - W16. A volume handle answers for the disk beneath it:
+    /// measured 2026-10-28 on the test machine and on the owner's, every volume reported its
+    /// disk's serial, opened with no access rights and opened for reading and writing alike.
+    /// </remarks>
+    private static string? ReadSerial(SafeFileHandle handle)
+    {
         // STORAGE_PROPERTY_QUERY: property id 0 is the device property, query type 0
         // is the standard query. Twelve bytes covers both plus the one byte of
         // additional parameters the structure declares.
@@ -164,50 +173,72 @@ internal static class WindowsStorage
             query.Length,
             descriptor,
             descriptor.Length,
-            out _,
+            out uint written,
             IntPtr.Zero);
 
-        if (!ok)
-        {
-            return null;
-        }
-
-        // Offset 24 in STORAGE_DEVICE_DESCRIPTOR is SerialNumberOffset, and zero there
-        // means the device reports no serial at all. That is a real answer and not an
-        // error - it is what every device we did not create looks like.
-        uint serialOffset = BitConverter.ToUInt32(descriptor, 24);
-        if (serialOffset == 0 || serialOffset >= descriptor.Length)
-        {
-            return null;
-        }
-
-        int end = (int)serialOffset;
-        while (end < descriptor.Length && descriptor[end] != 0)
-        {
-            end++;
-        }
-
-        return Encoding.ASCII.GetString(descriptor, (int)serialOffset, end - (int)serialOffset).Trim();
+        return ok ? DriveIdentity.SerialFrom(descriptor, (int)written) : null;
     }
 
-    /// <summary>Writes bytes to a physical drive at a sector aligned offset.</summary>
+    /// <summary>
+    /// Opens this run's disk by number, and hands the handle back only if it reports this
+    /// run's serial.
+    /// </summary>
     /// <remarks>
-    /// Reached ONLY through the guarded executor. This method itself checks nothing,
-    /// and that is deliberate rather than an oversight: a second check here would
-    /// invite the first one to be removed as redundant. The rule 17 mechanism is one
-    /// object standing between the caller and this call, and it stays that way.
+    /// 🔴 THE SERIAL IS READ ON THE HANDLE THAT IS RETURNED, NOT ON ONE OPENED BEFORE IT.
+    /// Checking a number and then opening it again leaves the gap W16 measured: the number
+    /// can pass to another disk in between, and a second handle opened by number would
+    /// reach that disk. A handle does not change which device it refers to once it is open.
+    ///
+    /// This is not a second rule 17 guard and must not be read as one. The guard decides
+    /// whether the caller may touch the device at all, by asking our own claim. This can
+    /// only refuse, and it answers something the guard cannot know: whether the number this
+    /// run remembered still points at the device it found.
     /// </remarks>
-    public static void WriteRaw(int driveNumber, long offset, byte[] data)
+    /// <exception cref="IOException">The disk could not be opened, carrying the system's code.</exception>
+    /// <exception cref="NotOurDriveException">The disk under this number is not this run's.</exception>
+    private static SafeFileHandle OpenOurDrive(
+        int driveNumber, string expectedSerial, uint access, uint flags, string openFailure)
+    {
+        SafeFileHandle handle = Open($@"\\.\PhysicalDrive{driveNumber}", access, flags);
+
+        if (handle.IsInvalid)
+        {
+            // Built before the handle is released, because releasing it can overwrite the
+            // error the open left behind.
+            IOException failure = LastWin32AsIoException(openFailure);
+            handle.Dispose();
+            throw failure;
+        }
+
+        if (!DriveIdentity.IsOurs(ReadSerial(handle), expectedSerial))
+        {
+            handle.Dispose();
+            throw new NotOurDriveException();
+        }
+
+        return handle;
+    }
+
+    /// <summary>Writes bytes to this run's disk at a sector aligned offset.</summary>
+    /// <remarks>
+    /// Reached ONLY through the guarded executor. The rule 17 mechanism is one object
+    /// standing between the caller and this call, and it stays that way - what happens here
+    /// first is <see cref="OpenOurDrive"/> refusing a disk that is no longer ours, which can
+    /// narrow what the guard allowed and never widen it.
+    ///
+    /// A stream over the confirmed handle rather than over a path, because a stream opened
+    /// by path would be a second, unconfirmed open of whatever holds the number by then.
+    /// </remarks>
+    /// <exception cref="NotOurDriveException">The disk under this number is not this run's.</exception>
+    public static void WriteRaw(int driveNumber, string expectedSerial, long offset, byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        using var stream = new FileStream(
-            $@"\\.\PhysicalDrive{driveNumber}",
-            FileMode.Open,
-            FileAccess.ReadWrite,
-            FileShare.ReadWrite,
-            bufferSize: 1,
-            useAsync: false);
+        using SafeFileHandle handle = OpenOurDrive(
+            driveNumber, expectedSerial, GenericRead | GenericWrite, flags: 0,
+            "Opening the device for writing failed.");
+
+        using var stream = new FileStream(handle, FileAccess.ReadWrite, bufferSize: 1);
 
         stream.Seek(offset, SeekOrigin.Begin);
         stream.Write(data, 0, data.Length);
@@ -222,17 +253,17 @@ internal static class WindowsStorage
     /// SYNCHRONIZE CACHE for a device that advertises a write cache. Measured 2026-09-22
     /// on a freshly opened handle, which is what this is.
     ///
-    /// Reached ONLY through the guarded executor, like the two calls above it.
+    /// Reached ONLY through the guarded executor, like the write above it, and through a
+    /// handle confirmed the same way.
     /// </remarks>
-    public static void FlushRaw(int driveNumber)
+    /// <exception cref="NotOurDriveException">The disk under this number is not this run's.</exception>
+    public static void FlushRaw(int driveNumber, string expectedSerial)
     {
-        using var stream = new FileStream(
-            $@"\\.\PhysicalDrive{driveNumber}",
-            FileMode.Open,
-            FileAccess.ReadWrite,
-            FileShare.ReadWrite,
-            bufferSize: 1,
-            useAsync: false);
+        using SafeFileHandle handle = OpenOurDrive(
+            driveNumber, expectedSerial, GenericRead | GenericWrite, flags: 0,
+            "Opening the device for a flush failed.");
+
+        using var stream = new FileStream(handle, FileAccess.ReadWrite, bufferSize: 1);
 
         stream.Flush(flushToDisk: true);
     }
@@ -257,17 +288,14 @@ internal static class WindowsStorage
     /// invite the caller's own alignment to be dropped as redundant.
     /// </remarks>
     /// <exception cref="IOException">The device refused the read, carrying its code.</exception>
-    public static byte[] ReadRaw(int driveNumber, long offset, int length)
+    /// <exception cref="NotOurDriveException">The disk under this number is not this run's.</exception>
+    public static byte[] ReadRaw(int driveNumber, string expectedSerial, long offset, int length)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
 
-        using SafeFileHandle handle = Open(
-            $@"\\.\PhysicalDrive{driveNumber}", GenericRead, FileFlagNoBuffering);
-
-        if (handle.IsInvalid)
-        {
-            throw LastWin32AsIoException("Opening the device for an unbuffered read failed.");
-        }
+        using SafeFileHandle handle = OpenOurDrive(
+            driveNumber, expectedSerial, GenericRead, FileFlagNoBuffering,
+            "Opening the device for an unbuffered read failed.");
 
         if (!SetFilePointerEx(handle, offset, IntPtr.Zero, FileBegin))
         {
@@ -413,9 +441,13 @@ internal static class WindowsStorage
     /// Volumes are enumerated and matched by DISK NUMBER through the storage stack,
     /// so a volume belonging to somebody else's disk answers with their number and is
     /// skipped. Nothing here trusts a name, a size or a shape.
+    ///
+    /// 🔴 AND THE NUMBER ALONE IS NOT ENOUGH - W16. A number our device let go of passes to
+    /// the next disk attached, measured 2026-10-28, so a volume is ours only when its own
+    /// handle also reports this run's serial (<see cref="DriveIdentity"/>).
     /// </remarks>
-    public static string? FindVolumePath(int driveNumber) =>
-        FindVolumePath(driveNumber, out _);
+    public static string? FindVolumePath(int driveNumber, string expectedSerial) =>
+        FindVolumePath(driveNumber, expectedSerial, out _);
 
     /// <summary>
     /// The volume path on this drive, and whether looking for it failed outright.
@@ -429,7 +461,7 @@ internal static class WindowsStorage
     /// The caller that waits also needs it: waiting thirty seconds for a volume to appear
     /// makes sense while volumes can be listed at all, and is pure delay once they cannot.
     /// </remarks>
-    public static string? FindVolumePath(int driveNumber, out bool enumerationFailed)
+    public static string? FindVolumePath(int driveNumber, string expectedSerial, out bool enumerationFailed)
     {
         enumerationFailed = false;
 
@@ -453,7 +485,7 @@ internal static class WindowsStorage
             do
             {
                 string path = name.ToString();
-                if (VolumeSitsOnDisk(path, driveNumber))
+                if (VolumeSitsOnDisk(path, driveNumber, expectedSerial))
                 {
                     return path;
                 }
@@ -485,13 +517,16 @@ internal static class WindowsStorage
     /// <summary>Characters reserved for one volume name.</summary>
     private const int VolumeNameCapacity = 260;
 
-    /// <summary>Whether this volume's storage lives on the given physical drive.</summary>
+    /// <summary>Whether this volume's storage lives on the given physical drive, and that drive is ours.</summary>
     /// <remarks>
     /// The trailing separator has to come off before opening: the path with it is a
     /// directory, the path without it is the device. Opening the wrong one fails in a
     /// way that reads as "no such volume".
+    ///
+    /// The serial is asked last and only of a volume that already matched by number, so a
+    /// lookup costs one more query rather than one per volume on the machine.
     /// </remarks>
-    private static bool VolumeSitsOnDisk(string volumePath, int driveNumber)
+    private static bool VolumeSitsOnDisk(string volumePath, int driveNumber, string expectedSerial)
     {
         string device = volumePath.TrimEnd('\\');
 
@@ -524,7 +559,8 @@ internal static class WindowsStorage
         // with our disk number and an extent of zero bytes at offset zero. The real
         // volume, with the partition's offset and size, appears about a second later.
         // Taking the first answer means formatting something that is not there.
-        return extentCount > 0 && diskNumber == driveNumber && extentLength > 0;
+        return extentCount > 0 && diskNumber == driveNumber && extentLength > 0
+            && DriveIdentity.IsOurs(ReadSerial(handle), expectedSerial);
     }
 
     /// <summary>
@@ -688,13 +724,18 @@ internal static class WindowsStorage
     /// release that follows VERIFIES whether the device actually went away, and that
     /// check is the one that tells the truth. Reporting a failed dismount as well
     /// would name the same fact twice.
+    ///
+    /// 🔴 A FORCED DISMOUNT INVALIDATES EVERY HANDLE OPEN ON THE VOLUME, which makes this the
+    /// most dangerous call in the teardown if it lands on the wrong disk - and the teardown
+    /// runs after the application, which is the longest a number has to pass to another disk.
+    /// So the serial is asked of the handle the dismount then goes through (W16).
     /// </remarks>
-    public static bool DismountVolume(string volumePath)
+    public static bool DismountVolume(string volumePath, string expectedSerial)
     {
         string device = volumePath.TrimEnd('\\');
 
         using SafeFileHandle handle = Open(device, GenericRead | GenericWrite);
-        if (handle.IsInvalid)
+        if (handle.IsInvalid || !DriveIdentity.IsOurs(ReadSerial(handle), expectedSerial))
         {
             return false;
         }
@@ -759,9 +800,9 @@ internal static class WindowsStorage
     /// The provider's status code, or null when the partition could not be found at all -
     /// which is a different failure from any code it could have returned.
     /// </returns>
-    public static uint? AssignDriveLetter(int driveNumber, char? letter)
+    public static uint? AssignDriveLetter(int driveNumber, string expectedSerial, char? letter)
     {
-        using ManagementObject? partition = FindPartition(driveNumber);
+        using ManagementObject? partition = FindPartition(driveNumber, expectedSerial);
         if (partition is null)
         {
             return null;
@@ -821,9 +862,9 @@ internal static class WindowsStorage
     /// own documented list would have left this as an unexplained number.
     /// </remarks>
     /// <returns>The provider's status code, or null when the partition was not found.</returns>
-    public static uint? RemoveDriveLetter(int driveNumber, char letter)
+    public static uint? RemoveDriveLetter(int driveNumber, string expectedSerial, char letter)
     {
-        using ManagementObject? partition = FindPartition(driveNumber);
+        using ManagementObject? partition = FindPartition(driveNumber, expectedSerial);
         if (partition is null)
         {
             return null;
@@ -860,9 +901,9 @@ internal static class WindowsStorage
     /// a number, or as nothing at all depending on how the provider marshals it, so all
     /// three are handled and a zero character counts as no letter.
     /// </remarks>
-    public static char? ReadDriveLetter(int driveNumber)
+    public static char? ReadDriveLetter(int driveNumber, string expectedSerial)
     {
-        using ManagementObject? partition = FindPartition(driveNumber);
+        using ManagementObject? partition = FindPartition(driveNumber, expectedSerial);
 
         object? value = partition?["DriveLetter"];
 
@@ -876,58 +917,71 @@ internal static class WindowsStorage
         return letter == '\0' ? null : letter;
     }
 
-    /// <summary>The storage management object for a disk's first partition, or null.</summary>
-    private static ManagementObject? FindPartition(int driveNumber)
+    /// <summary>The storage management object for the first partition of this run's disk, or null.</summary>
+    /// <remarks>
+    /// Null for a failed query and for a disk that is not ours alike, which its callers read
+    /// as "no partition" - the right answer for both, since neither leaves a letter to touch.
+    /// </remarks>
+    private static ManagementObject? FindPartition(int driveNumber, string expectedSerial)
     {
         try
         {
             var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
             scope.Connect();
 
-            using var searcher = new ManagementObjectSearcher(
-                scope, new ObjectQuery("SELECT * FROM MSFT_Partition"));
-
-            // The collection is disposable too and was never released. One leaked
-            // enumeration per lookup, on a path called once per created device and again
-            // per release, is small and is exactly the kind of small that adds up on a
-            // machine somebody leaves a test suite running on.
-            using ManagementObjectCollection matches = searcher.Get();
-
-            foreach (ManagementBaseObject found in matches)
-            {
-                var candidate = (ManagementObject)found;
-
-                if (candidate["DiskNumber"] is uint number && number == (uint)driveNumber)
-                {
-                    return candidate;
-                }
-
-                candidate.Dispose();
-            }
+            using ManagementObject? disk = FindDisk(scope, driveNumber, expectedSerial);
+            return disk is null ? null : FindPartitionOf(scope, driveNumber, disk);
         }
         catch (Exception failure) when (IsManagementFailure(failure))
         {
             return null;
         }
+    }
+
+    /// <summary>The first partition on a disk already confirmed as ours, or null when it has none.</summary>
+    /// <remarks>
+    /// 🔴 MATCHED TO THE DISK OBJECT, NOT ONLY TO ITS NUMBER - W16. A partition carries the
+    /// number of the disk it sits on and the path of that disk, and the path is the one this
+    /// run's disk object answered with when its serial was confirmed. Measured 2026-10-28:
+    /// only the partition of our disk carried our disk's path, and asking the disk object for
+    /// its partitions directly cost about three times as much (109 to 116 ms warm, 574 cold,
+    /// against 34 to 41 ms for this one query) for the same binding.
+    ///
+    /// Throws when the query fails rather than answering null. Both callers catch, and only
+    /// one of them collapses the failure - the other one has to tell it apart.
+    /// </remarks>
+    private static ManagementObject? FindPartitionOf(ManagementScope scope, int driveNumber, ManagementObject disk)
+    {
+        if (disk["Path"] is not string diskPath || diskPath.Length == 0)
+        {
+            return null;
+        }
+
+        using var searcher = new ManagementObjectSearcher(
+            scope, new ObjectQuery("SELECT * FROM MSFT_Partition"));
+
+        // The collection is disposable too and was never released. One leaked
+        // enumeration per lookup, on a path called once per created device and again
+        // per release, is small and is exactly the kind of small that adds up on a
+        // machine somebody leaves a test suite running on.
+        using ManagementObjectCollection matches = searcher.Get();
+
+        foreach (ManagementBaseObject found in matches)
+        {
+            var candidate = (ManagementObject)found;
+
+            if (candidate["DiskNumber"] is uint number && number == (uint)driveNumber
+                && string.Equals(candidate["DiskId"] as string, diskPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
+
+            candidate.Dispose();
+        }
 
         return null;
     }
 
-    /// <summary>What the system reports for a disk, or that it could not be asked.</summary>
-    /// <remarks>
-    /// 🔴 DOES NOT REUSE FindPartition, AND THAT IS THE POINT OF THIS METHOD. That helper
-    /// collapses a failed query into null, which its callers correctly read as "no
-    /// partition". Here the difference matters: a device with no partition is a finding
-    /// about the device, while a query that failed is a finding about this tool, and the
-    /// caller has three answers precisely so the two never merge. This is the same
-    /// distinction W5 drew for the volume list.
-    ///
-    /// THE STYLE IS NAMED THE WAY AN OPERATOR SEES IT. The stored value is a number and
-    /// zero is documented as Unknown, but every tool a reader will compare this against
-    /// prints RAW for it. A report using the other word would send somebody looking for
-    /// a difference that is not there. An unrecognised number stays null rather than
-    /// being guessed at.
-    /// </remarks>
     /// <summary>Turns the system's read only attribute on or off for one disk.</summary>
     /// <remarks>
     /// 🔴 THIS IS THE HALF OF write-protect THAT ACTUALLY BITES, and the split is
@@ -946,18 +1000,20 @@ internal static class WindowsStorage
     /// read back True, an application write refused with ERROR_WRITE_PROTECT 19, and
     /// reversible.
     ///
-    /// Reached ONLY through the guarded executor, like the raw write above, and for the
-    /// same reason: it checks nothing itself so that the one guard stays the one guard.
+    /// Reached ONLY through the guarded executor, like the raw write above, and like it the
+    /// disk object it acts through has to report this run's serial first. 🔴 THIS IS THE
+    /// CALL W16 CAUGHT ON A FOREIGN DISK: the teardown took the attribute off a disk that had
+    /// taken our number after our device went, because the object was found by number alone.
     /// </remarks>
     /// <returns><c>true</c> when the system accepted the change.</returns>
-    public static bool SetDiskReadOnly(int driveNumber, bool readOnly)
+    public static bool SetDiskReadOnly(int driveNumber, string expectedSerial, bool readOnly)
     {
         try
         {
             var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
             scope.Connect();
 
-            using ManagementObject? disk = FindDisk(scope, driveNumber);
+            using ManagementObject? disk = FindDisk(scope, driveNumber, expectedSerial);
             if (disk is null)
             {
                 return false;
@@ -993,14 +1049,14 @@ internal static class WindowsStorage
     /// for different sentences, and collapsing them would let an unreachable service
     /// read as a fault that failed to arm.
     /// </remarks>
-    public static bool? ReadDiskIsReadOnly(int driveNumber)
+    public static bool? ReadDiskIsReadOnly(int driveNumber, string expectedSerial)
     {
         try
         {
             var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
             scope.Connect();
 
-            using ManagementObject? disk = FindDisk(scope, driveNumber);
+            using ManagementObject? disk = FindDisk(scope, driveNumber, expectedSerial);
             if (disk is null)
             {
                 return null;
@@ -1014,14 +1070,20 @@ internal static class WindowsStorage
         }
     }
 
-    /// <summary>The storage object for one disk number, or null when there is none.</summary>
+    /// <summary>The storage object for this run's disk, or null when the number holds no disk of ours.</summary>
     /// <remarks>
-    /// Shared by the two methods above so that they cannot come to disagree about which
-    /// disk they mean. Reaching the end of the enumeration without a match is an answer,
-    /// and it is told apart from a failure to enumerate by the caller's catch rather
-    /// than by a value that means both.
+    /// Shared by every method that acts on a disk object so that they cannot come to
+    /// disagree about which disk they mean. Reaching the end of the enumeration without a
+    /// match is an answer, and it is told apart from a failure to enumerate by the caller's
+    /// catch rather than by a value that means both.
+    ///
+    /// 🔴 THE NUMBER FINDS A CANDIDATE AND THE SERIAL DECIDES - W16. A disk that took our
+    /// number after our device went answers to the number exactly as ours did, and an
+    /// operation on it is an operation on somebody else's disk. Measured 2026-10-28: the
+    /// management classes report our serial exactly as the descriptor does, and pad other
+    /// devices' serials with spaces, which <see cref="DriveIdentity.IsOurs"/> allows for.
     /// </remarks>
-    private static ManagementObject? FindDisk(ManagementScope scope, int driveNumber)
+    private static ManagementObject? FindDisk(ManagementScope scope, int driveNumber, string expectedSerial)
     {
         using var searcher = new ManagementObjectSearcher(
             scope, new ObjectQuery("SELECT * FROM MSFT_Disk"));
@@ -1032,7 +1094,8 @@ internal static class WindowsStorage
         {
             var candidate = (ManagementObject)disk;
 
-            if (candidate["Number"] is uint number && number == (uint)driveNumber)
+            if (candidate["Number"] is uint number && number == (uint)driveNumber
+                && DriveIdentity.IsOurs(candidate["SerialNumber"] as string, expectedSerial))
             {
                 return candidate;
             }
@@ -1043,48 +1106,47 @@ internal static class WindowsStorage
         return null;
     }
 
-    public static ObservedLayout ReadObservedLayout(int driveNumber)
+    /// <summary>What the system reports for a disk, or that it could not be asked.</summary>
+    /// <remarks>
+    /// 🔴 DOES NOT GO THROUGH FindPartition, AND THAT IS THE POINT OF THIS METHOD. That
+    /// helper collapses a failed query into null, which its callers correctly read as "no
+    /// partition". Here the difference matters: a device with no partition is a finding
+    /// about the device, while a query that failed is a finding about this tool, and the
+    /// caller has three answers precisely so the two never merge. This is the same
+    /// distinction W5 drew for the volume list.
+    ///
+    /// THE STYLE IS NAMED THE WAY AN OPERATOR SEES IT. The stored value is a number and
+    /// zero is documented as Unknown, but every tool a reader will compare this against
+    /// prints RAW for it. A report using the other word would send somebody looking for
+    /// a difference that is not there. An unrecognised number stays null rather than
+    /// being guessed at.
+    ///
+    /// A number that holds no disk of ours is "could not be asked" rather than an empty
+    /// layout: the layout of whatever disk answers instead would be evidence about the wrong
+    /// medium (W16).
+    /// </remarks>
+    public static ObservedLayout ReadObservedLayout(int driveNumber, string expectedSerial)
     {
         try
         {
             var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
             scope.Connect();
 
-            string? style = null;
-
-            using (var disks = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM MSFT_Disk")))
-            using (ManagementObjectCollection found = disks.Get())
+            using ManagementObject? disk = FindDisk(scope, driveNumber, expectedSerial);
+            if (disk is null)
             {
-                foreach (ManagementBaseObject disk in found)
-                {
-                    using var candidate = (ManagementObject)disk;
-
-                    if (candidate["Number"] is uint number && number == (uint)driveNumber)
-                    {
-                        style = StyleName(candidate["PartitionStyle"]);
-                        break;
-                    }
-                }
+                return ObservedLayout.Unknown;
             }
 
-            using (var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM MSFT_Partition")))
-            using (ManagementObjectCollection matches = searcher.Get())
-            {
-                foreach (ManagementBaseObject found in matches)
-                {
-                    using var candidate = (ManagementObject)found;
+            string? style = StyleName(disk["PartitionStyle"]);
 
-                    if (candidate["DiskNumber"] is uint number && number == (uint)driveNumber)
-                    {
-                        return ObservedLayout.Read(
-                            style, AsLong(candidate["Offset"]), AsLong(candidate["Size"]));
-                    }
-                }
-            }
+            using ManagementObject? partition = FindPartitionOf(scope, driveNumber, disk);
 
-            // The enumeration ran to its end without a match, which is an answer rather
-            // than a failure: this disk carries no partition the system will admit to.
-            return ObservedLayout.Read(style, null, null);
+            // No match is an answer rather than a failure: this disk carries no partition
+            // the system will admit to.
+            return partition is null
+                ? ObservedLayout.Read(style, null, null)
+                : ObservedLayout.Read(style, AsLong(partition["Offset"]), AsLong(partition["Size"]));
         }
         catch (Exception failure) when (IsManagementFailure(failure))
         {
@@ -1196,11 +1258,36 @@ internal static class WindowsStorage
     /// through - least of all the cleanup path, where an exception would abandon the
     /// remaining steps.
     /// </remarks>
-    public static (int ExitCode, string Output) Run(string fileName, params string[] arguments)
+    public static (int ExitCode, string Output) Run(string fileName, params string[] arguments) =>
+        Run(ToolTimeout, fileName, arguments);
+
+    /// <summary>The same, with the limit named by the caller.</summary>
+    /// <remarks>
+    /// Exists for the tests: the limit is what K02 is about, and a test waiting thirty seconds
+    /// for it would be a test nobody runs. Every caller in the product goes through the
+    /// overload above.
+    ///
+    /// 🔴 THE LIMIT COVERS THE OUTPUT TOO, NOT ONLY THE EXIT - K02. A tool that leaves a child
+    /// of its own holding our pipes has exited while its output has not ended, and reading
+    /// that output to its end waited for the child, with no limit at all. Neither tool called
+    /// here starts such a child, so this bounds a failure nobody has seen rather than one
+    /// that happens - the same footing the limit itself stands on.
+    /// </remarks>
+    internal static (int ExitCode, string Output) Run(TimeSpan limit, string fileName, params string[] arguments)
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
-        var info = new ProcessStartInfo(ResolveSystemTool(fileName))
+        // 🔴 REFUSED RATHER THAN SEARCHED FOR - S04. The caller is elevated and the search
+        // path a bare name goes through starts with the directories a planted file can sit
+        // in, so a tool missing from the system directory is a tool this run does not start.
+        if (ResolveSystemTool(fileName) is not { } fullPath)
+        {
+            return (-1, NotInSystemDirectoryMarker);
+        }
+
+        Stopwatch elapsed = Stopwatch.StartNew();
+
+        var info = new ProcessStartInfo(fullPath)
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -1239,7 +1326,7 @@ internal static class WindowsStorage
             Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
             Task<string> standardError = process.StandardError.ReadToEndAsync();
 
-            if (!process.WaitForExit(ToolTimeout))
+            if (!process.WaitForExit(limit))
             {
                 // Killed with its children, because the tools called here start helpers
                 // of their own and an orphan holding our pipes would keep the reads
@@ -1261,13 +1348,21 @@ internal static class WindowsStorage
                 return (-1, TimedOutMarker);
             }
 
-            // Only after the process has exited, so neither read can outlive it. Both
-            // tasks are already complete at this point in every normal case.
+            // The output gets what is left of the same limit. Both reads end the moment the
+            // tool exits in every normal case, so this waits for nothing then - and a pipe
+            // still held open by a child the tool left behind is a tool this run stops
+            // waiting for, exactly like one that never exited.
+            TimeSpan left = limit - elapsed.Elapsed;
+            if (!Task.WaitAll([standardOutput, standardError], left > TimeSpan.Zero ? left : TimeSpan.Zero))
+            {
+                return (-1, TimedOutMarker);
+            }
+
             return (process.ExitCode, standardOutput.Result + standardError.Result);
         }
     }
 
-    /// <summary>What the combined output says when a tool was stopped for taking too long.</summary>
+    /// <summary>What the combined output says when this run stopped waiting for a tool.</summary>
     /// <remarks>
     /// A marker rather than a translated sentence, because this string is EVIDENCE that
     /// travels into the initiator transcript, not a message shown on its own. The tool's
@@ -1275,29 +1370,35 @@ internal static class WindowsStorage
     /// </remarks>
     internal const string TimedOutMarker = "(timed out)";
 
-    /// <summary>The full path to a Windows tool, when it can be found where it belongs.</summary>
+    /// <summary>What the combined output says when a tool was not started because it is not where it belongs.</summary>
+    /// <remarks>Evidence for the transcript, like the marker above.</remarks>
+    internal const string NotInSystemDirectoryMarker = "(not in the system directory, not started)";
+
+    /// <summary>The full path to a Windows tool, or null when it is not in the system directory.</summary>
     /// <remarks>
     /// 🔴 A BARE NAME IS RESOLVED THROUGH THE SEARCH PATH, AND THE WORKING DIRECTORY IS
     /// ON IT. That makes a file dropped next to a scenario a candidate for being run as
     /// sc.exe, which is a door this tool has no reason to leave open when the real
     /// location is known.
     ///
-    /// Falls back to the bare name when the file is not in the system directory rather
-    /// than refusing, and the direction of that choice is deliberate: this method exists
-    /// to close a hole, not to invent a new way for the tool to stop working on a
-    /// machine that lays its system files out unusually.
+    /// 🔴 NO FALLBACK TO THE BARE NAME SINCE W16 (S04), and that reverses a choice this
+    /// comment used to defend. The fallback was meant for a machine laying its system files
+    /// out unusually, and it reopened the same door on exactly that machine, in a process
+    /// with administrator rights. Every tool called here ships in the system directory of
+    /// every supported Windows, so a missing one is reported as a failed call - which every
+    /// caller already handles - rather than looked for somewhere a stranger can put it.
     /// </remarks>
-    private static string ResolveSystemTool(string fileName)
+    private static string? ResolveSystemTool(string fileName)
     {
         string directory = Environment.SystemDirectory;
 
         if (directory.Length == 0)
         {
-            return fileName;
+            return null;
         }
 
         string full = Path.Combine(directory, fileName);
-        return File.Exists(full) ? full : fileName;
+        return File.Exists(full) ? full : null;
     }
 
     /// <summary>Opens a device handle, or an invalid one when it cannot be opened.</summary>

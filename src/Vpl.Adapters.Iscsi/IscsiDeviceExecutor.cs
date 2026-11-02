@@ -61,6 +61,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     private string? _targetName;
     private int _driveNumber = -1;
 
+    /// <summary>This run's serial for confirming the disk an operation acts through.</summary>
+    /// <remarks>
+    /// Empty once the serial is gone, and empty matches nothing (<see cref="DriveIdentity"/>),
+    /// so an operation that arrives after the teardown cleared it refuses rather than acting
+    /// on whatever holds the number - W16.
+    /// </remarks>
+    private string Serial => _serial ?? string.Empty;
+
     /// <summary>Whether this run got as far as starting the initiator service.</summary>
     /// <remarks>
     /// 🔴 THESE THREE FLAGS EXIST SO THAT CLEANING UP UNDOES WHAT THIS RUN DID AND
@@ -350,7 +358,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             // share one API name and the width is chosen by volume size, so this is
             // the only place the difference can be noticed at all.
             CreatedFileSystem = _driveNumber >= 0
-                && WindowsStorage.FindVolumePath(_driveNumber) is { } created
+                && WindowsStorage.FindVolumePath(_driveNumber, Serial) is { } created
                 ? WindowsStorage.ReadFileSystemName(created)
                 : null;
 
@@ -396,7 +404,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // not adopted" next to a layout that matches, and a reader could not tell which
         // half to believe.
         ObservedLayout = _driveNumber >= 0
-            ? WindowsStorage.ReadObservedLayout(_driveNumber)
+            ? WindowsStorage.ReadObservedLayout(_driveNumber, Serial)
             : ObservedLayout.Unknown;
 
         // Null means the system could not be asked, which accuses nobody.
@@ -468,8 +476,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
         try
         {
-            WindowsStorage.WriteRaw(_driveNumber, offset, data.ToArray());
+            WindowsStorage.WriteRaw(_driveNumber, target.Value, offset, data.ToArray());
             return WriteOutcome.Success();
+        }
+        catch (NotOurDriveException)
+        {
+            // The number no longer holds our device, so this is the refusal above arriving
+            // late rather than a write our device turned down - W16.
+            return WriteOutcome.Failed(0, AdapterMessageKeys.DeviceNotHeld, ExitCode.UnsafeTarget);
         }
         catch (IOException exception)
         {
@@ -530,7 +544,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// answer as "no letter was ever assigned".
     /// </remarks>
     public char? AssignedDriveLetter =>
-        _driveNumber >= 0 ? WindowsStorage.ReadDriveLetter(_driveNumber) : null;
+        _driveNumber >= 0 ? WindowsStorage.ReadDriveLetter(_driveNumber, Serial) : null;
 
     /// <summary>What the system reports about this device's layout, read rather than assumed.</summary>
     /// <remarks>
@@ -570,7 +584,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // system had already given the fresh volume a letter of its own choosing before
         // the tool asked for one. A version that only ever ADDS an access path can
         // therefore never honour a scenario that names a letter.
-        char? already = WindowsStorage.ReadDriveLetter(_driveNumber);
+        char? already = WindowsStorage.ReadDriveLetter(_driveNumber, Serial);
         DriveLetterBeforeAssignment = already;
 
         if (already is { } existing)
@@ -586,7 +600,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             // A named letter that differs has to REPLACE what is there. The scenario
             // named it, and a device answering on a different letter is a device the
             // application under test will not find.
-            uint? removed = WindowsStorage.RemoveDriveLetter(_driveNumber, existing);
+            uint? removed = WindowsStorage.RemoveDriveLetter(_driveNumber, Serial, existing);
 
             if (removed != 0)
             {
@@ -595,7 +609,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             }
         }
 
-        uint? code = WindowsStorage.AssignDriveLetter(_driveNumber, named);
+        uint? code = WindowsStorage.AssignDriveLetter(_driveNumber, Serial, named);
 
         // 🔴 KEPT WHATEVER IT WAS, and this line exists because of a real measurement.
         // The first version reported "the storage layer did not say why" for a code the
@@ -905,14 +919,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             return InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
         }
 
-        if (!WindowsStorage.SetDiskReadOnly(_driveNumber, true))
+        if (!WindowsStorage.SetDiskReadOnly(_driveNumber, Serial, true))
         {
             return InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
         }
 
         // Null means the question could not be asked at all, which is not the same as an
         // answer of no - and neither one earns a claim that the medium is protected.
-        _mediumReportedProtected = WindowsStorage.ReadDiskIsReadOnly(_driveNumber) == true;
+        _mediumReportedProtected = WindowsStorage.ReadDiskIsReadOnly(_driveNumber, Serial) == true;
 
         return _mediumReportedProtected
             ? InjectOutcome.Success()
@@ -953,7 +967,11 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         try
         {
             return ReadOutcome.Success(
-                WindowsStorage.ReadRaw(_driveNumber, offset, length), ReadPath.DeviceDirect);
+                WindowsStorage.ReadRaw(_driveNumber, target.Value, offset, length), ReadPath.DeviceDirect);
+        }
+        catch (NotOurDriveException)
+        {
+            return ReadOutcome.Failed(0, AdapterMessageKeys.DeviceNotHeld, ExitCode.UnsafeTarget);
         }
         catch (IOException exception)
         {
@@ -984,8 +1002,12 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
         try
         {
-            WindowsStorage.FlushRaw(_driveNumber);
+            WindowsStorage.FlushRaw(_driveNumber, target.Value);
             return FlushOutcome.Success();
+        }
+        catch (NotOurDriveException)
+        {
+            return FlushOutcome.Failed(0, AdapterMessageKeys.DeviceNotHeld, ExitCode.UnsafeTarget);
         }
         catch (IOException exception)
         {
@@ -1148,17 +1170,23 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         //
         // A false alarm here is not a harmless surplus. This sentence tells somebody
         // their machine is broken for every future run.
+        //
+        // 🔴 ON THIS RUN'S DISK AND NO OTHER - W16, and this is the line that did otherwise.
+        // Measured 2026-10-28: our device's session was logged out while the application ran,
+        // a disk attached afterwards took the same number, and this call took the read only
+        // attribute off THAT disk. The teardown runs after the application, which is the
+        // longest window this product leaves for a number to change hands.
         if (owed.ClearsTheReadOnlyAttribute)
         {
-            if (!WindowsStorage.SetDiskReadOnly(_driveNumber, false))
+            if (!WindowsStorage.SetDiskReadOnly(_driveNumber, Serial, false))
             {
                 residue.Add(AdapterMessageKeys.MediumLeftProtected);
             }
         }
 
-        if (owed.LooksForAVolume && WindowsStorage.FindVolumePath(_driveNumber) is { } mounted)
+        if (owed.LooksForAVolume && WindowsStorage.FindVolumePath(_driveNumber, Serial) is { } mounted)
         {
-            WindowsStorage.DismountVolume(mounted);
+            WindowsStorage.DismountVolume(mounted, Serial);
         }
 
         if (owed.LogsOut && _targetName is { } name
@@ -1270,9 +1298,16 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// Formats the drive this run created, once Windows has given it a letter.
     /// </summary>
     /// <remarks>
-    /// The letter is looked up by DRIVE NUMBER, which this run knows because it found
-    /// its own device by a serial only it knows. That chain is what keeps the format
-    /// pointed at our device: at no point is a drive chosen because of how it looks.
+    /// The volume is looked up by DRIVE NUMBER, which this run knows because it found
+    /// its own device by a serial only it knows - and at no point is a drive chosen because
+    /// of how it looks.
+    ///
+    /// 🔴 THE NUMBER ALONE USED TO BE CALLED THE CHAIN THAT KEPT THE FORMAT ON OUR DEVICE,
+    /// and it held only at the moment the device was found (OBS-81). Since W16 the volume is
+    /// ours only when its own handle reports this run's serial, and the format then addresses
+    /// it by its volume path. That path does not follow the number: measured 2026-10-28 it was
+    /// the same across two runs of our device, which ties it to the device rather than to the
+    /// number, and every other volume on the machine had a path of its own.
     ///
     /// The wait exists because a letter does not appear at the same moment the disk
     /// does. This project has already measured one service call that returns before
@@ -1289,7 +1324,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
 
         while (elapsed.Elapsed < AttachTimeout)
         {
-            if (WindowsStorage.FindVolumePath(_driveNumber, out bool cannotList) is { } volume)
+            if (WindowsStorage.FindVolumePath(_driveNumber, Serial, out bool cannotList) is { } volume)
             {
                 return WindowsStorage.FormatVolume(volume, fileSystem, label);
             }
