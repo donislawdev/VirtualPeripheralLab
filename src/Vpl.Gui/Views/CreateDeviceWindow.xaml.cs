@@ -76,6 +76,13 @@ public partial class CreateDeviceWindow : Window
     /// <summary>What reading the scenario said, for the status line while nothing is held.</summary>
     private string _scenarioStatusKey = UiStrings.NothingLoadedYet;
 
+    /// <summary>Reads off the interface thread, one read at a time - W18, R11.</summary>
+    /// <remarks>
+    /// Beside the custody rather than inside it. A read happens only while nothing is held, and
+    /// what this window holds is the device - the file it is reading is not part of that.
+    /// </remarks>
+    private readonly ScenarioReading _reading = new();
+
     /// <summary>Dark chrome, asked for as soon as the window manager can hear it.</summary>
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -109,7 +116,7 @@ public partial class CreateDeviceWindow : Window
 
         if (!string.IsNullOrWhiteSpace(scenarioPath))
         {
-            Show(DeviceScreenModel.Read(scenarioPath));
+            ReadScenario(scenarioPath);
         }
     }
 
@@ -120,8 +127,30 @@ public partial class CreateDeviceWindow : Window
         // the wrong device.
         if (_custody.CanLoad)
         {
-            Show(DeviceScreenModel.Read(PathRow.ScenarioPath));
+            ReadScenario(PathRow.ScenarioPath);
         }
+    }
+
+    /// <summary>Reads the scenario off this thread and shows it when it arrives.</summary>
+    /// <remarks>
+    /// The plan of the previous file stays on screen until the answer comes, with the create
+    /// button out of reach and a status line saying the read is under way. Taking it down
+    /// first would make every local read, which takes milliseconds, blink the plan away and
+    /// back.
+    /// </remarks>
+    private async void ReadScenario(string? path)
+    {
+        IInputElement? focused = FocusReturn.Take(this);
+        Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
+        Refresh();
+
+        if (await pending is not { } outcome)
+        {
+            return;
+        }
+
+        Show(outcome);
+        FocusReturn.GiveBack(focused, this);
     }
 
     private void Show(DeviceScreenOutcome outcome)
@@ -161,14 +190,16 @@ public partial class CreateDeviceWindow : Window
     /// </remarks>
     private void Refresh()
     {
-        Status.Text = Text(_custody.StatusKey(_scenarioStatusKey));
-        CreateButton.IsEnabled = _custody.CanCreate(_device);
-        PathRow.IsEnabled = _custody.CanLoad;
+        bool reading = _reading.IsReading;
+
+        Status.Text = Text(_custody.StatusKey(_reading.StatusKey(_scenarioStatusKey)));
+        CreateButton.IsEnabled = !reading && _custody.CanCreate(_device);
+        PathRow.IsEnabled = !reading && _custody.CanLoad;
 
         // No spinner, and the view file says why: the freeze this replaces is gone because
         // the work left this thread, and a progress control would mean styling one for the
         // dark theme.
-        Cursor = _custody.IsWorking ? Cursors.Wait : null;
+        Cursor = _custody.IsWorking || reading ? Cursors.Wait : null;
     }
 
     /// <summary>
@@ -184,10 +215,16 @@ public partial class CreateDeviceWindow : Window
     /// </remarks>
     private async void OnCreate(object sender, RoutedEventArgs e)
     {
-        if (!_custody.CanCreate(_device) || _device is not { } device || !_custody.TryBeginCreating())
+        // A read under way is about to replace the plan this button would build from.
+        if (_reading.IsReading || !_custody.CanCreate(_device) || _device is not { } device
+            || !_custody.TryBeginCreating())
         {
             return;
         }
+
+        // Taken before the button goes inert, so a creation that fails hands the keyboard
+        // back to it - W12 measured the next Space press going nowhere (lesson C4).
+        IInputElement? focused = FocusReturn.Take(this);
 
         ClearResults();
         Refresh();
@@ -232,6 +269,10 @@ public partial class CreateDeviceWindow : Window
         finally
         {
             Refresh();
+
+            // Only a failure leaves the button usable. A device that is held keeps it inert,
+            // and the focus stays where it is.
+            FocusReturn.GiveBack(focused, this);
         }
     }
 
@@ -400,6 +441,9 @@ public partial class CreateDeviceWindow : Window
     /// </remarks>
     protected override void OnClosed(EventArgs e)
     {
+        // A read still under way has no screen left to answer on, and nothing is held yet.
+        _reading.Abandon();
+
         _ = _custody.Release();
 
         LastResort.Forget();

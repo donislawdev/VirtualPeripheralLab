@@ -1,0 +1,81 @@
+namespace Vpl.Gui;
+
+/// <summary>
+/// Reads a scenario off the interface thread for one device screen, one read at a time.
+/// </summary>
+/// <remarks>
+/// 🔴 BOTH DEVICE SCREENS READ THE FILE ON THE INTERFACE THREAD UNTIL W18 (R11), in the
+/// constructor and on every load. A local file takes milliseconds. A path on a share the
+/// machine cannot reach is a network connection, and the threat model quotes a foreign
+/// measurement of about 21 seconds for one existence check against an unreachable host
+/// (section 5a) - a window frozen that long says nothing about why, and Windows offers to
+/// end it.
+///
+/// ONE READ AT A TIME. The screens put their inputs out of reach while a read is under
+/// way, so a second one cannot be asked for, and this refuses one anyway: a later answer
+/// arriving before an earlier one would show the plan of a file the path no longer names.
+///
+/// AN ABANDONED READ ANSWERS NOTHING. A window closed while its file is still being read
+/// has no screen left for the answer, and nothing is held yet, so the answer is dropped
+/// rather than written into a window that has gone.
+///
+/// ⚠️ WHAT THIS DOES NOT DO: keep the read off the network. A path on a share is still
+/// opened - the threat model's guard for recognising a remote path before opening it does
+/// not exist yet (section 11, A2). This moves the wait off the screen and nothing more.
+///
+/// It touches no WPF type, so it is testable without a desktop.
+/// </remarks>
+public sealed class ScenarioReading
+{
+    private readonly Func<string?, DeviceScreenOutcome> read;
+    private int underWay;
+    private volatile bool abandoned;
+
+    /// <summary>Reads through the model both device screens share.</summary>
+    public ScenarioReading()
+        : this(DeviceScreenModel.Read)
+    {
+    }
+
+    /// <summary>Reads through the given function - a seam for tests that need a slow file.</summary>
+    public ScenarioReading(Func<string?, DeviceScreenOutcome> read)
+    {
+        ArgumentNullException.ThrowIfNull(read);
+        this.read = read;
+    }
+
+    /// <summary>Whether a read is under way, so inputs go inert and the status line says so.</summary>
+    public bool IsReading => Volatile.Read(ref this.underWay) == 1;
+
+    /// <summary>The sentence for the status line: reading while a read is under way, otherwise the settled one.</summary>
+    /// <param name="settledKey">What the last finished read, or the screen itself, has to say.</param>
+    public string StatusKey(string settledKey) => this.IsReading ? UiStrings.ReadingScenario : settledKey;
+
+    /// <summary>
+    /// Reads the scenario at that path on a pool thread and hands the answer back to the caller's
+    /// context - the interface thread, when a window asks.
+    /// </summary>
+    /// <returns>
+    /// The answer, or null when a read was already under way or the screen was abandoned first.
+    /// </returns>
+    public async Task<DeviceScreenOutcome?> ReadAsync(string? path)
+    {
+        if (this.abandoned || Interlocked.CompareExchange(ref this.underWay, 1, 0) != 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            DeviceScreenOutcome outcome = await Task.Run(() => this.read(path));
+            return this.abandoned ? null : outcome;
+        }
+        finally
+        {
+            Volatile.Write(ref this.underWay, 0);
+        }
+    }
+
+    /// <summary>Drops whatever a read under way will answer. Called when the screen closes.</summary>
+    public void Abandon() => this.abandoned = true;
+}

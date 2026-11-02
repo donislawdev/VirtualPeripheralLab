@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 
 namespace Vpl.Gui.Views;
 
@@ -17,6 +18,12 @@ namespace Vpl.Gui.Views;
 public partial class PreviewDeviceWindow : Window
 {
     private readonly string _culture = App.Language;
+
+    /// <summary>Reads off the interface thread, one read at a time - W18, R11.</summary>
+    private readonly ScenarioReading _reading = new();
+
+    /// <summary>What the last finished read said, for the status line between reads.</summary>
+    private string _statusKey = UiStrings.NothingLoadedYet;
 
     /// <summary>Dark chrome, asked for as soon as the window manager can hear it.</summary>
     protected override void OnSourceInitialized(EventArgs e)
@@ -49,21 +56,52 @@ public partial class PreviewDeviceWindow : Window
 
         // Never blank on arrival. A screen showing an empty status area reads as one
         // that failed quietly, which is the shape inviolable rule 1 exists to prevent.
-        Status.Text = Text(UiStrings.NothingLoadedYet);
+        Refresh();
 
         if (!string.IsNullOrWhiteSpace(scenarioPath))
         {
-            Show(DeviceScreenModel.Read(scenarioPath));
+            ReadScenario(scenarioPath);
         }
     }
 
-    private void OnLoad(object sender, RoutedEventArgs e) =>
-        Show(DeviceScreenModel.Read(PathRow.ScenarioPath));
+    private void OnLoad(object sender, RoutedEventArgs e) => ReadScenario(PathRow.ScenarioPath);
 
-    private void Show(DeviceScreenOutcome outcome)
+    /// <summary>Reads the scenario off this thread and shows it when it arrives.</summary>
+    /// <remarks>
+    /// The plan of the previous file stays on screen until the answer comes, under a status
+    /// line saying the read is under way. Taking it down first would make every local read,
+    /// which takes milliseconds, blink the plan away and back.
+    /// </remarks>
+    private async void ReadScenario(string? path)
     {
-        Status.Text = Text(outcome.StatusKey);
+        IInputElement? focused = FocusReturn.Take(this);
+        Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
+        Refresh();
+
+        if (await pending is not { } outcome)
+        {
+            return;
+        }
+
+        _statusKey = outcome.StatusKey;
         Plan.Show(outcome.Properties);
+        Refresh();
+        FocusReturn.GiveBack(focused, this);
+    }
+
+    /// <summary>Makes the status line, the path row and the pointer say what the read says.</summary>
+    private void Refresh()
+    {
+        Status.Text = Text(_reading.StatusKey(_statusKey));
+        PathRow.IsEnabled = !_reading.IsReading;
+        Cursor = _reading.IsReading ? Cursors.Wait : null;
+    }
+
+    /// <summary>A read still under way has no screen left to answer on.</summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        _reading.Abandon();
+        base.OnClosed(e);
     }
 
     private string Text(string key) => UiStrings.Render(key, _culture);

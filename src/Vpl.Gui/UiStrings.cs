@@ -70,6 +70,9 @@ public static class UiStrings
     public const string MissingForCreation = "gui.device.missingForCreation";
     public const string NothingLoadedYet = "gui.device.nothingLoadedYet";
 
+    /// <summary>W18, R11: the file is being read off the interface thread.</summary>
+    public const string ReadingScenario = "gui.device.readingScenario";
+
     public const string PreviewHeading = "gui.preview.heading";
     public const string PreviewExplanation = "gui.preview.explanation";
 
@@ -165,6 +168,9 @@ public static class UiStrings
         [Unspecified] = "The scenario does not say:",
         [MissingForCreation] = "Creating a device needs these stated:",
         [NothingLoadedYet] = "No scenario loaded yet.",
+        [ReadingScenario] =
+            "Reading the scenario. A file on a slow or remote drive can take a while, and "
+            + "this window stays usable while it happens.",
 
         [PreviewHeading] = "Device preview",
         [PreviewExplanation] =
@@ -353,6 +359,9 @@ public static class UiStrings
         [Unspecified] = "Scenariusz nie mówi o:",
         [MissingForCreation] = "Utworzenie urządzenia wymaga podania:",
         [NothingLoadedYet] = "Nie wczytano jeszcze żadnego scenariusza.",
+        [ReadingScenario] =
+            "Wczytuję scenariusz. Plik na wolnym albo zdalnym dysku może czytać się dłużej, "
+            + "a to okno pozostaje w tym czasie używalne.",
 
         [PreviewHeading] = "Podgląd urządzenia",
         [PreviewExplanation] =

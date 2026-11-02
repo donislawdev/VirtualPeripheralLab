@@ -87,6 +87,7 @@ public partial class GalleryWindow : Window
         PathRowOverlong.ScenarioPath = Text(UiStrings.SampleOverlongPath);
 
         StatesCaption.Text = Text(UiStrings.CaptionStates);
+        StateReading.Text = Text(UiStrings.ReadingScenario);
         StateWorking.Text = Text(UiStrings.CreateWorking);
         StateSucceeded.Text = Text(UiStrings.CreateSucceeded);
         StateFailed.Text = Text(UiStrings.CreateThrew);

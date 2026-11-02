@@ -212,9 +212,11 @@
              only thing telling them apart is the sentence. That is compliant - section 9
              asks that meaning never hang on colour ALONE, and here it hangs on the words,
              which every reader and every textual surface carries. Seeing the two
-             together is how somebody decides whether that is enough for this screen. -->
+             together is how somebody decides whether that is enough for this screen.
+             Two waits come first since W18: reading a scenario, then creating a device. -->
         <TextBlock x:Name="StatesCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <TextBlock x:Name="StateReading" Style="{StaticResource TextReadingBlock}" />
         <TextBlock x:Name="StateWorking" Style="{StaticResource TextReadingBlock}" />
         <TextBlock x:Name="StateSucceeded" Style="{StaticResource TextReadingBlock}" />
         <TextBlock x:Name="StateFailed" Style="{StaticResource TextReadingBlock}" />
