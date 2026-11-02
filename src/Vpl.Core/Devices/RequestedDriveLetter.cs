@@ -69,6 +69,27 @@ public readonly record struct RequestedDriveLetter
     public bool WantsOne => Kind != DriveLetterKind.None;
 
     /// <summary>
+    /// Whether a device carrying this letter, or none when null, is what was asked for.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 NONE IS A REQUEST TOO, AND UNTIL W18 NOTHING ASKED WHETHER IT HELD. Windows gives a
+    /// fresh volume a letter of its own, so a scenario that said none, or said nothing, came
+    /// up with one and the report said so (B07). Asking this question of every request,
+    /// rather than only of the ones that want a letter, is what makes none mean none.
+    ///
+    /// The letter is compared without regard to case. The parser accepts upper case only,
+    /// but the letter read back from the system is not ours to constrain.
+    /// </remarks>
+    public bool IsSatisfiedBy(char? present) => Kind switch
+    {
+        DriveLetterKind.None => present is null,
+        DriveLetterKind.Auto => present is not null,
+        DriveLetterKind.Specific => present is { } letter
+            && char.ToUpperInvariant(letter) == char.ToUpperInvariant(Letter),
+        _ => throw new ArgumentOutOfRangeException(nameof(Kind)),
+    };
+
+    /// <summary>
     /// Reads the value a scenario wrote, or says it is not one this contract knows.
     /// </summary>
     /// <remarks>

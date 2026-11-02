@@ -338,7 +338,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // means an unformatted device, not missing information - ADR-27 - and RAW is
         // in the format's own vocabulary, so this is a state a scenario can ask for
         // on purpose rather than a gap.
-        if (FileSystemNames.ToApiName(properties.FileSystem) is { } apiName)
+        string? apiName = FileSystemNames.ToApiName(properties.FileSystem);
+        if (apiName is not null)
         {
             if (!FormatOurDrive(apiName, properties.VolumeLabel))
             {
@@ -368,11 +369,31 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
             }
         }
 
-        // 🔴 AFTER THE FILE SYSTEM AND NEVER BEFORE. A letter is an access path to a
-        // volume, and the volume only exists once something has been formatted onto the
-        // partition. Asking earlier is asking the operating system to mount nothing.
-        if (properties.DriveLetter is { } wanted && wanted.WantsOne
-            && AssignTheDriveLetter(wanted) is { } refusal)
+        // 🔴 THE LETTER ARRIVES WITH THE VOLUME, NOT WITH THE DISK - measured for W18. On
+        // `test` the disk was visible 440 ms before its volume, and the letter Windows gives
+        // came in the same sample as the volume, every time. Formatting has already waited
+        // for the volume. A device left unformatted had not, so its letter was asked about
+        // while Windows was still on its way to giving one - and a none read there found
+        // nothing to take away.
+        //
+        // ⚠️ THE COST LIES ON ONE PATH, AND IT IS NAMED: a partition the system never
+        // mounts waits out the whole attach limit here before the run goes on.
+        if (apiName is null && PartitionTableBytes.FitsAPartition(properties))
+        {
+            _ = WaitForOurVolume();
+        }
+
+        // 🔴 AFTER THE FILE SYSTEM AND NEVER BEFORE, so that formatting, which works through
+        // the volume path, is done with the volume before its access paths change.
+        // ⚠️ The reason given here until W18 - that the volume exists only once something
+        // has been formatted onto it - was wrong: the W18 probe measured an unformatted
+        // volume, letter and all, the moment the disk came up.
+        //
+        // 🔴 EVERY REQUEST GOES THROUGH HERE, NONE INCLUDED - W18, B07. Until then only a
+        // request for a letter was acted on, and Windows had already given the volume one
+        // of its own, so a scenario saying none - or saying nothing, which means the same
+        // (ADR-34) - came up with a letter.
+        if (SettleTheDriveLetter(properties.DriveLetter ?? RequestedDriveLetter.None) is { } refusal)
         {
             // The device exists and cannot be reached the way the scenario asked. That
             // is a failure rather than a success with a note: an application pointed at
@@ -433,6 +454,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         ObservedLayout = ObservedLayout.Unknown;
         DriveLetterBeforeAssignment = null;
         LastDriveLetterStatus = null;
+        LastDriveLetterRemovalStatus = null;
     }
 
     /// <summary>Takes down what a creation that threw had built, and says so.</summary>
@@ -560,7 +582,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     public ObservedLayout ObservedLayout { get; private set; } = ObservedLayout.Unknown;
 
     /// <summary>
-    /// Gives the device the letter the scenario asked for, or names why it could not.
+    /// Leaves the device with the letter the scenario asked for, or with none when it asked
+    /// for none, or names why it could not.
     /// </summary>
     /// <remarks>
     /// The status codes come from the storage provider and each one is a different
@@ -572,9 +595,22 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// this is still here: between that answer and this call, any process on the machine
     /// can take it. The early check buys a cheap refusal and a good message, this one
     /// buys correctness, and neither replaces the other.
+    ///
+    /// 🔴 A LETTER THAT WILL NOT COME OFF A NONE DEVICE IS A NOTE, NOT A FAILURE - owner's
+    /// decision for W18. Nothing is pointed at that letter, so the application under test
+    /// and the fault evidence are untouched, and the report names the letter the device
+    /// really carries. A named letter that cannot be given stays a failure, because an
+    /// application pointed at it would write somewhere else entirely.
+    ///
+    /// ⚠️ WHAT TAKING IT AWAY LEAVES ON THE MACHINE, measured for W18: a removable device of
+    /// ours comes back as the same volume every run, and Windows remembers that it was left
+    /// without a letter - the next run of ANY version then gets none from Windows. A fixed
+    /// device comes back as a new volume every run and is given a letter again each time.
+    /// Neither touches anything but our own device, and a request for a letter is still
+    /// answered, because it asks for one rather than waiting to be given one.
     /// </remarks>
-    /// <returns>A message key when it failed, or null when the letter was assigned.</returns>
-    private string? AssignTheDriveLetter(RequestedDriveLetter wanted)
+    /// <returns>A message key when it failed, or null when the device carries what was asked for.</returns>
+    private string? SettleTheDriveLetter(RequestedDriveLetter wanted)
     {
         char? named = wanted.Kind == DriveLetterKind.Specific ? wanted.Letter : null;
 
@@ -583,30 +619,41 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         // with status 42012, "cannot assign multiple drive letters to a partition": the
         // system had already given the fresh volume a letter of its own choosing before
         // the tool asked for one. A version that only ever ADDS an access path can
-        // therefore never honour a scenario that names a letter.
+        // therefore never honour a scenario that names a letter - nor one that names none.
         char? already = WindowsStorage.ReadDriveLetter(_driveNumber, Serial);
         DriveLetterBeforeAssignment = already;
 
+        // "auto" with any letter, a named letter that is already there, none with nothing
+        // there. Taking a letter away to put an identical request in its place would be
+        // work with no observable difference and one more way to fail.
+        if (wanted.IsSatisfiedBy(already))
+        {
+            return null;
+        }
+
         if (already is { } existing)
         {
-            // "auto" is satisfied by any letter, and one is already there. Taking it away
-            // to put an identical request in its place would be work with no observable
-            // difference and one more way to fail.
-            if (named is null || char.ToUpperInvariant(existing) == char.ToUpperInvariant(named.Value))
-            {
-                return null;
-            }
-
-            // A named letter that differs has to REPLACE what is there. The scenario
-            // named it, and a device answering on a different letter is a device the
-            // application under test will not find.
+            // What is there has to go: none asked for nothing, and a named letter that
+            // differs has to REPLACE it. The scenario named it, and a device answering on a
+            // different letter is a device the application under test will not find.
             uint? removed = WindowsStorage.RemoveDriveLetter(_driveNumber, Serial, existing);
+            LastDriveLetterRemovalStatus = removed;
 
             if (removed != 0)
             {
-                LastDriveLetterStatus = removed;
+                if (!wanted.WantsOne)
+                {
+                    _leftovers.Add(AdapterMessageKeys.DriveLetterNotRemoved);
+                    return null;
+                }
+
                 return AdapterMessageKeys.DriveLetterNotAssigned;
             }
+        }
+
+        if (!wanted.WantsOne)
+        {
+            return null;
         }
 
         uint? code = WindowsStorage.AssignDriveLetter(_driveNumber, Serial, named);
@@ -632,15 +679,29 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     }
 
     /// <summary>
-    /// The status the storage provider last gave for a drive letter, or null when it
-    /// was never asked.
+    /// The status the storage provider last gave for ADDING a drive letter, or null when
+    /// it was never asked.
     /// </summary>
     /// <remarks>
     /// Raw evidence, in the same spirit as the initiator transcript: our sentence says
     /// what happened in words a person can act on, and this says exactly what the system
     /// answered so that the words can be checked against the documentation.
+    ///
+    /// 🔴 ONLY THE ADDING, SINCE W18. A failed removal used to land here too, and the
+    /// sentence printed beside it sends the reader to the AddAccessPath table - the wrong
+    /// table for that number. The removal has its own property below.
     /// </remarks>
     public uint? LastDriveLetterStatus { get; private set; }
+
+    /// <summary>
+    /// The status the storage provider last gave for TAKING a drive letter away, or null
+    /// when nothing was taken away.
+    /// </summary>
+    /// <remarks>
+    /// Kept apart from <see cref="LastDriveLetterStatus"/> because the two calls answer from
+    /// two different tables, and a number is only evidence beside the right one.
+    /// </remarks>
+    public uint? LastDriveLetterRemovalStatus { get; private set; }
 
     /// <summary>
     /// The letter Windows had already given the volume before we asked, or null.
@@ -650,6 +711,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// assigns a letter to a freshly formatted removable volume on its own, and it does
     /// it before the tool gets a chance to. A report that only showed the final letter
     /// would hide whether the tool chose it or merely accepted it.
+    ///
+    /// Read for every request since W18, none included, so on a none device this is the
+    /// letter that was taken away.
     /// </remarks>
     public char? DriveLetterBeforeAssignment { get; private set; }
 
@@ -1295,7 +1359,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     }
 
     /// <summary>
-    /// Formats the drive this run created, once Windows has given it a letter.
+    /// Formats the drive this run created, once Windows has given it a volume.
     /// </summary>
     /// <remarks>
     /// The volume is looked up by DRIVE NUMBER, which this run knows because it found
@@ -1309,11 +1373,20 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// the same across two runs of our device, which ties it to the device rather than to the
     /// number, and every other volume on the machine had a path of its own.
     ///
-    /// The wait exists because a letter does not appear at the same moment the disk
+    /// The wait exists because a volume does not appear at the same moment the disk
     /// does. This project has already measured one service call that returns before
     /// its work is visible, and treated the same shape as a certainty then.
     /// </remarks>
-    private bool FormatOurDrive(string fileSystem, string? label)
+    private bool FormatOurDrive(string fileSystem, string? label) =>
+        WaitForOurVolume() is { } volume && WindowsStorage.FormatVolume(volume, fileSystem, label);
+
+    /// <summary>The volume path of this run's device once it appears, or null.</summary>
+    /// <remarks>
+    /// One wait for the two steps that need the volume: formatting it, and settling the
+    /// letter of a device left unformatted (W18). Null when the attach limit ran out or
+    /// volumes cannot be listed at all.
+    /// </remarks>
+    private string? WaitForOurVolume()
     {
         // 🔴 A MONOTONIC CLOCK, NEVER THE WALL CLOCK. Time of day jumps - a machine
         // syncing at boot is the ordinary case and QA machines reboot often - and a
@@ -1326,20 +1399,20 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         {
             if (WindowsStorage.FindVolumePath(_driveNumber, Serial, out bool cannotList) is { } volume)
             {
-                return WindowsStorage.FormatVolume(volume, fileSystem, label);
+                return volume;
             }
 
             // Waiting makes sense while volumes can be listed at all. Once they cannot,
             // the remaining seconds are pure delay in front of the same answer.
             if (cannotList)
             {
-                return false;
+                return null;
             }
 
             Thread.Sleep(500);
         }
 
-        return false;
+        return null;
     }
 
     private static int WaitForOurDrive(string serial)
@@ -1402,6 +1475,10 @@ public static class AdapterMessageKeys
 
     /// <summary>The assignment failed for a reason the provider did not name.</summary>
     public const string DriveLetterNotAssigned = "error.device.driveLetterNotAssigned";
+
+    /// <summary>W18: Windows gave a none device a letter, and it would not come off.</summary>
+    /// <remarks>A note rather than a failure - SettleTheDriveLetter says why.</remarks>
+    public const string DriveLetterNotRemoved = "device.driveLetterNotRemoved";
     public const string FileSystemDiffers = "device.fileSystemDiffers";
     /// <summary>The system did not adopt the partition layout that was written.</summary>
     public const string LayoutNotAdopted = "device.layoutNotAdopted";

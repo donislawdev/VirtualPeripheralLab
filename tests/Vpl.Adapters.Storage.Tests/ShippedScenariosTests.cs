@@ -115,6 +115,24 @@ public sealed class ShippedScenariosTests
         Assert.True(problems.Count == 0, string.Join("; ", problems));
     }
 
+    /// <summary>🔴 The signature pendrive asks for a drive letter - W18.</summary>
+    /// <remarks>
+    /// It used to say nothing and got a letter anyway, because Windows gave its volume one of
+    /// its own (B07). Since a device that asks for none is left with none, an application
+    /// looking for the pendrive by its letter would find nothing - and every live proof of the
+    /// preset finds the device exactly that way.
+    /// </remarks>
+    [Fact]
+    public void TheSignaturePendriveAsksForADriveLetter()
+    {
+        ScenarioLoadResult loaded = ScenarioFile.Load(Path.Combine(ScenarioDirectory(), "dying-pendrive.yaml"));
+        Assert.True(loaded.IsLoaded);
+
+        DeviceReadResult read = DeviceSection.Read(loaded.Document!);
+
+        Assert.True(read.Properties?.WantsADriveLetter);
+    }
+
     private static string ScenarioDirectory()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

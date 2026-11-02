@@ -211,6 +211,9 @@ internal static class Messages
     /// <summary>The raw status the storage provider gave for a drive letter.</summary>
     public const string DriveLetterStatusWas = "device.driveLetterStatusWas";
 
+    /// <summary>The raw status the storage provider gave for taking a drive letter away - W18.</summary>
+    public const string DriveLetterRemovalStatusWas = "device.driveLetterRemovalStatusWas";
+
     /// <summary>The device exists and will stay for as long as the application does.</summary>
     public const string DeviceHeldForApplication = "device.heldForApplication";
 
@@ -1017,6 +1020,16 @@ internal static class Messages
             + "number is from the AddAccessPath table and can be looked up: 5 means the "
             + "request itself was malformed, 42002 that the letter is taken, 42007 that "
             + "it is not a letter, and 40001 that this process may not assign one.",
+
+        [DriveLetterRemovalStatusWas] =
+            "The storage layer answered status {0} when asked to take the drive letter away. "
+            + "That number is from the RemoveAccessPath table, or from the common return codes "
+            + "of the storage API one page away, and can be looked up there.",
+
+        [AdapterMessageKeys.DriveLetterNotRemoved] =
+            "Windows gave the device a drive letter of its own and it could not be taken away, "
+            + "although the scenario asked for none. The device works and the fault evidence "
+            + "stands. The report names the letter the device really carries.",
 
         [DeviceRefusalKeys.SizeBeyondWhatCanBeBacked] =
             "The value {1} given for '{0}' is larger than any device this tool can put "

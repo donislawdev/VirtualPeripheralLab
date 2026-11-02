@@ -474,9 +474,23 @@ public sealed class CommandSurfaceTests
         // Saying nothing means no letter, and the preview still prints null - the same
         // as every other unstated property. A preview printing "none" would stop being
         // able to say what the scenario actually asked for.
-        CommandResult result = CommandRunner.Run("device", "preview", LibraryScenario);
+        //
+        // A scenario of the test's own since W18, when the library pendrive started asking
+        // for a letter: an application has to be able to find it.
+        string path = WriteTemporaryScenario(
+            "vpl-preview-no-letter.yaml",
+            [.. ScenarioFixture.Header, "device:", "  sizeBytes: 1000"]);
+        try
+        {
+            CommandResult result = CommandRunner.Run("device", "preview", path);
 
-        Assert.Contains("\"driveLetter\": null", result.StandardOutput, StringComparison.Ordinal);
+            Assert.Equal((int)ExitCode.Ok, result.ExitCode);
+            Assert.Contains("\"driveLetter\": null", result.StandardOutput, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>

@@ -292,6 +292,8 @@ public static class UiStrings
             "There is no partition to attach a drive letter to.",
         [AdapterMessageKeys.DriveLetterNotAssigned] =
             "The drive letter could not be assigned and the storage layer did not say why.",
+        [AdapterMessageKeys.DriveLetterNotRemoved] =
+            "Windows gave the device a drive letter of its own and it could not be taken away.",
 
         // The fault family. All three say the run proved nothing, and they say it
         // differently on purpose - rule 1 forbids a run that did less than it promised
@@ -471,6 +473,8 @@ public static class UiStrings
             "Nie ma partycji, do której dałoby się przypiąć literę dysku.",
         [AdapterMessageKeys.DriveLetterNotAssigned] =
             "Nie udało się przypisać litery dysku, a warstwa magazynu nie podała powodu.",
+        [AdapterMessageKeys.DriveLetterNotRemoved] =
+            "Windows nadał urządzeniu własną literę dysku i nie udało się jej zdjąć.",
         [AdapterMessageKeys.FaultNotSupported] =
             "Ta wersja nie umie wstrzyknąć awarii, o którą prosi scenariusz. Nic nie zostało wstrzyknięte.",
         [AdapterMessageKeys.NoDeviceToFault] =

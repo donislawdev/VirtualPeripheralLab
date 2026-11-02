@@ -120,4 +120,45 @@ public sealed class RequestedDriveLetterTests
     [InlineData("Z")]
     public void WhatWasReadIsWrittenBackTheSameWay(string text) =>
         Assert.Equal(text, RequestedDriveLetter.TryParse(text)?.ToScenarioValue());
+
+    /// <summary>
+    /// 🔴 None is held only by a device with no letter at all - W18, B07.
+    /// </summary>
+    /// <remarks>
+    /// Windows gives a fresh volume a letter of its own. A none that counted as held
+    /// whatever the device carried is exactly the request nothing used to check, and the
+    /// report then named a letter the scenario had refused.
+    /// </remarks>
+    [Fact]
+    public void NoneIsHeldOnlyWithoutALetter()
+    {
+        Assert.True(RequestedDriveLetter.None.IsSatisfiedBy(null));
+        Assert.False(RequestedDriveLetter.None.IsSatisfiedBy('E'));
+    }
+
+    /// <summary>Auto is held by any letter and only by a letter.</summary>
+    [Fact]
+    public void AutoIsHeldByAnyLetter()
+    {
+        Assert.True(RequestedDriveLetter.Auto.IsSatisfiedBy('E'));
+        Assert.True(RequestedDriveLetter.Auto.IsSatisfiedBy('Z'));
+        Assert.False(RequestedDriveLetter.Auto.IsSatisfiedBy(null));
+    }
+
+    /// <summary>A named letter is held by that letter, in either case, and by nothing else.</summary>
+    /// <remarks>
+    /// Lower case is here because the letter read back from the system is not ours to
+    /// constrain, even though the parser refuses it in a scenario.
+    /// </remarks>
+    [Theory]
+    [InlineData('T', true)]
+    [InlineData('t', true)]
+    [InlineData('E', false)]
+    [InlineData('U', false)]
+    public void ANamedLetterIsHeldOnlyByThatLetter(char present, bool held) =>
+        Assert.Equal(held, RequestedDriveLetter.Exactly('T').IsSatisfiedBy(present));
+
+    [Fact]
+    public void ANamedLetterIsNotHeldWithoutALetter() =>
+        Assert.False(RequestedDriveLetter.Exactly('T').IsSatisfiedBy(null));
 }

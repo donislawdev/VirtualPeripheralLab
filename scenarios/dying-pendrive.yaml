@@ -18,6 +18,9 @@ device:
   sectorSize: 512
   fileSystem: exFAT
   removable: true
+  # A pendrive the application under test can find. Without this field the device
+  # gets no drive letter at all, and an application looking for one finds nothing.
+  driveLetter: auto
 
 timeline:
   - on: { bytesWritten: 1000000 }

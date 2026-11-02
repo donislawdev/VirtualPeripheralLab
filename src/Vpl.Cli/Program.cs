@@ -688,10 +688,7 @@ internal static class Program
 
         CreateOutcome created = executor.Create(device);
 
-        foreach (string leftover in created.LeftoverMessageKeys)
-        {
-            Console.Error.WriteLine(Messages.Render(leftover));
-        }
+        ReportLeftovers(created, executor);
 
         if (!created.Succeeded)
         {
@@ -1206,10 +1203,7 @@ internal static class Program
 
         CreateOutcome created = executor.Create(device);
 
-        foreach (string leftover in created.LeftoverMessageKeys)
-        {
-            Console.Error.WriteLine(Messages.Render(leftover));
-        }
+        ReportLeftovers(created, executor);
 
         if (!created.Succeeded)
         {
@@ -1804,6 +1798,41 @@ internal static class Program
     private static bool SomebodyCanBeAsked() =>
         !Console.IsInputRedirected && !Console.IsErrorRedirected;
 
+    /// <summary>Prints what creating left behind or could not do.</summary>
+    /// <remarks>
+    /// One copy for the two commands that create a device - the loop stood written out in
+    /// both. On a success the removal status follows the notes, because the note about a
+    /// letter that would not come off a none device is the one note a number explains (W18).
+    /// On a failure <see cref="ReportCreationEvidence"/> prints it with the rest.
+    /// </remarks>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void ReportLeftovers(CreateOutcome created, IscsiDeviceExecutor executor)
+    {
+        foreach (string leftover in created.LeftoverMessageKeys)
+        {
+            Console.Error.WriteLine(Messages.Render(leftover));
+        }
+
+        if (created.Succeeded)
+        {
+            ReportDriveLetterRemovalStatus(executor);
+        }
+    }
+
+    /// <summary>The status of taking a drive letter away, when it was not a success.</summary>
+    /// <remarks>
+    /// Zero is a letter that came off as asked, and printing it would be noise beside a run
+    /// that did what it said.
+    /// </remarks>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void ReportDriveLetterRemovalStatus(IscsiDeviceExecutor executor)
+    {
+        if (executor.LastDriveLetterRemovalStatus is { } removal and not 0)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.DriveLetterRemovalStatusWas, removal));
+        }
+    }
+
     /// <summary>Prints what the system itself said about a creation that failed.</summary>
     /// <remarks>
     /// 🔴 EVIDENCE AFTER THE SENTENCE, NEVER INSTEAD OF IT. A failure that says only "it
@@ -1829,6 +1858,8 @@ internal static class Program
         {
             Console.Error.WriteLine(Messages.Render(Messages.DriveLetterStatusWas, status));
         }
+
+        ReportDriveLetterRemovalStatus(executor);
 
         // The whole exception, stack included, as Main printed it before the executor
         // learned to catch it (W12). Only the stack says which call threw, and a failure

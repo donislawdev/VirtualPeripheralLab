@@ -855,7 +855,8 @@ internal static class WindowsStorage
     /// assign multiple drive letters to a partition" - which means Windows had already
     /// given the volume one of its own choosing before we asked. A tool that only ever
     /// ADDS an access path cannot honour a scenario naming a letter, because by the time
-    /// it asks, the partition is already spoken for.
+    /// it asks, the partition is already spoken for. Since W18 it also takes away the letter
+    /// Windows gave a device whose scenario asked for none.
     ///
     /// ⚠️ 42012 IS NOT IN THE AddAccessPath RETURN TABLE. It is in the storage
     /// management API's common return codes, one page away. Reading only the method's
