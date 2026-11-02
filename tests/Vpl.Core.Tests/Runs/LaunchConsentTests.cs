@@ -140,23 +140,121 @@ public sealed class LaunchProfileTests
         Assert.Empty(profile.MissingForLaunch);
     }
 
-    [Fact]
-    public void TheDisplayLineKeepsTheArgumentsInOrder()
+    /// <summary>
+    /// 🔴 ADR-61: every program Windows would choose by itself, rather than run as written.
+    /// </summary>
+    /// <remarks>
+    /// Each row is a way the program that starts could differ from the one the screen
+    /// shows, and the measured ones are named. A bare name and a relative path are looked
+    /// up from this tool's own folder and the folder it was started from, never from the
+    /// working directory. A path with no extension runs the .exe beside it, against what
+    /// the documentation says. A batch file goes to cmd.exe, which read one argument as two
+    /// commands. Leading and trailing spaces are trimmed by .NET before Windows sees the
+    /// name, and an environment variable is never expanded, so neither runs as written.
+    /// </remarks>
+    [Theory]
+    [InlineData("app.exe")]
+    [InlineData("app")]
+    [InlineData("sub\\app.exe")]
+    [InlineData("..\\app.exe")]
+    [InlineData("C:app.exe")]
+    [InlineData("\\Tools\\app.exe")]
+    [InlineData("C:\\Tools\\app")]
+    [InlineData("C:\\Tools\\run.cmd")]
+    [InlineData("C:\\Tools\\run.bat")]
+    [InlineData("C:\\Tools\\run.CMD")]
+    [InlineData("C:\\Tools\\app.exe.")]
+    [InlineData("C:\\Tools\\app.exe ")]
+    [InlineData(" C:\\Tools\\app.exe")]
+    [InlineData("\"C:\\Tools\\app.exe\"")]
+    [InlineData("%ProgramFiles%\\App\\app.exe")]
+    [InlineData("C:\\Tools\\run.cmd::$DATA")]
+    [InlineData("C:\\Tools\\app.exe.txt")]
+    public void AProgramWindowsWouldChooseItselfIsNotWrittenInFull(string executable)
     {
-        var profile = new LaunchProfile { Executable = "app.exe", Arguments = ["copy", "E:\\"] };
+        var profile = new LaunchProfile { Executable = executable };
 
-        Assert.Equal("app.exe copy E:\\", profile.CommandForDisplay);
+        Assert.Equal([ProfileFields.Executable], profile.NotWrittenInFull);
+    }
+
+    /// <summary>The positive half: a full path to a .exe file is what runs, so it passes.</summary>
+    /// <remarks>
+    /// Without it the theory above is satisfied by a check that refuses everything. The
+    /// extension is compared without regard to case because Windows compares it that way,
+    /// and a network path is a full path - the screen shows it whole.
+    /// </remarks>
+    [Theory]
+    [InlineData("C:\\Tools\\app.exe")]
+    [InlineData("C:\\Tools\\APP.EXE")]
+    [InlineData("C:\\Program Files\\App\\app.exe")]
+    [InlineData("C:/Tools/app.exe")]
+    [InlineData("\\\\server\\share\\app.exe")]
+    [InlineData("\\\\?\\C:\\Tools\\app.exe")]
+    public void AFullPathToAProgramIsWrittenInFull(string executable)
+    {
+        var profile = new LaunchProfile { Executable = executable };
+
+        Assert.Empty(profile.NotWrittenInFull);
+    }
+
+    [Theory]
+    [InlineData("work")]
+    [InlineData("..\\work")]
+    [InlineData("C:work")]
+    [InlineData("\\work")]
+    public void ARelativeWorkingDirectoryIsNotWrittenInFull(string workingDirectory)
+    {
+        // Measured: a relative one is taken from the folder this tool was started from, so
+        // the same profile starts the program in a different place from every prompt.
+        var profile = new LaunchProfile
+        {
+            Executable = "C:\\Tools\\app.exe",
+            WorkingDirectory = workingDirectory,
+        };
+
+        Assert.Equal([ProfileFields.WorkingDirectory], profile.NotWrittenInFull);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("C:\\work dir")]
+    public void AWorkingDirectoryLeftOutOrGivenInFullPasses(string? workingDirectory)
+    {
+        // Left out is an ordinary case, not a gap - the screen says where the program will
+        // start instead. Blank counts as left out, the way the launcher reads it.
+        var profile = new LaunchProfile
+        {
+            Executable = "C:\\Tools\\app.exe",
+            WorkingDirectory = workingDirectory,
+        };
+
+        Assert.Empty(profile.NotWrittenInFull);
     }
 
     [Fact]
-    public void TheDisplayLineAddsNoQuotingOfItsOwn()
+    public void BothFieldsAreNamedAtOnceAndInProfileOrder()
     {
-        // Looking wrong is the correct outcome here. The person is being asked to check
-        // what is about to run, so a tidied line that hides where one argument ends
-        // would serve them worse than the raw pieces.
-        var profile = new LaunchProfile { Executable = "a b.exe", Arguments = ["c d"] };
+        // Naming every gap at once saves a person a rerun per field, the same reason
+        // MissingForLaunch gives.
+        var profile = new LaunchProfile { Executable = "app.exe", WorkingDirectory = "work" };
 
-        Assert.Equal("a b.exe c d", profile.CommandForDisplay);
+        Assert.Equal(
+            [ProfileFields.Executable, ProfileFields.WorkingDirectory],
+            profile.NotWrittenInFull);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData(" \t ", false)]
+    [InlineData("C:\\work", true)]
+    public void AWorkingDirectoryIsNamedOnlyWhenItSaysSomething(string? workingDirectory, bool named)
+    {
+        // One answer for the launcher, the consent screen and the check above. If the screen
+        // and the launcher disagreed here, the screen would describe a start that never happens.
+        Assert.Equal(named, new LaunchProfile { WorkingDirectory = workingDirectory }.NamesAWorkingDirectory);
     }
 
     /// <summary>

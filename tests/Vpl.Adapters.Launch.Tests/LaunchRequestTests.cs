@@ -38,9 +38,9 @@ public sealed class LaunchRequestTests
     /// <remarks>
     /// The values here are the ones that break a joined command line: a space splits an
     /// argument in two, a quote ends one early, and a trailing backslash before a quote
-    /// is the classic Windows escaping trap. LaunchProfile.CommandForDisplay joins these
-    /// for a person to read, and this test is the assertion that the joined form never
-    /// travels any further than their eyes.
+    /// is the classic Windows escaping trap. Nothing in the product joins them any more -
+    /// the consent screen shows each on its own since W17 - and this test is the assertion
+    /// that the launcher does not start doing it either.
     /// </remarks>
     [Fact]
     public void EveryArgumentTravelsAsOneItemWhateverItContains()

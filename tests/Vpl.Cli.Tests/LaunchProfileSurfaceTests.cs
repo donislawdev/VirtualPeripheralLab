@@ -82,19 +82,166 @@ public sealed class LaunchProfileSurfaceTests : IDisposable
         "scenario.yaml",
         "scenarioSchema: 1\nmeta:\n  name: fixture\n  description: written for this test\n  seed: 1\ndevice:\n  volumeLabel: NOTHING\n");
 
+    /// <summary>A program the profile names in full, which nothing here ever starts.</summary>
+    /// <remarks>
+    /// ADR-61 refuses anything shorter before the command is shown, so every test about the
+    /// screen needs one. It does not have to exist: without consent the run ends at the gate.
+    /// </remarks>
+    private const string AProgram = "C:\\Tools\\app.exe";
+
     [Fact]
     public void AProfileIsShownInThreeFormsBeforeAnythingElseIsSaidAboutIt()
+    {
+        string profile = this.Write("profile.yaml", $"executable: {AProgram}\narguments:\n  - --go\n");
+
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", profile);
+
+        Assert.Contains("as written : " + AProgram, result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("argument 1 of 1", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("as written : --go", result.StandardError, StringComparison.Ordinal);
+
+        // The byte form is the one that settles an argument, so its absence would make
+        // the other two unfalsifiable. 2D 2D 67 6F is "--go".
+        Assert.Contains("bytes      : 2D 2D 67 6F", result.StandardError, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 🔴 S02, THE CASE FROM THE AUDIT: one argument with a space and two arguments look different.
+    /// </summary>
+    /// <remarks>
+    /// Before W17 both profiles showed the same line in all three forms, the byte form
+    /// included, because the boundary was lost when the line was joined. Asserted on the
+    /// whole screen differing and on each one saying how many arguments it has.
+    /// </remarks>
+    [Fact]
+    public void OneArgumentWithASpaceAndTwoArgumentsAreShownDifferently()
+    {
+        string one = this.Write("one.yaml", $"executable: {AProgram}\narguments:\n  - \"a b\"\n");
+        string two = this.Write("two.yaml", $"executable: {AProgram}\narguments:\n  - a\n  - b\n");
+
+        string shownForOne = CommandRunner.Run("run", this.AScenario(), "--launch-profile", one).StandardError;
+        string shownForTwo = CommandRunner.Run("run", this.AScenario(), "--launch-profile", two).StandardError;
+
+        Assert.Contains("argument 1 of 1", shownForOne, StringComparison.Ordinal);
+        Assert.Contains("as written : a b", shownForOne, StringComparison.Ordinal);
+        Assert.DoesNotContain("argument 2 of", shownForOne, StringComparison.Ordinal);
+
+        Assert.Contains("argument 1 of 2", shownForTwo, StringComparison.Ordinal);
+        Assert.Contains("argument 2 of 2", shownForTwo, StringComparison.Ordinal);
+        Assert.DoesNotContain("as written : a b", shownForTwo, StringComparison.Ordinal);
+
+        Assert.NotEqual(
+            shownForOne.Replace(one, string.Empty, StringComparison.Ordinal),
+            shownForTwo.Replace(two, string.Empty, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TheWorkingDirectoryIsShownWhenTheProfileNamesOne()
+    {
+        string profile = this.Write(
+            "profile.yaml", $"executable: {AProgram}\nworkingDirectory: C:\\work dir\n");
+
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", profile);
+
+        Assert.Matches("(?m)^  working directory\r?$", result.StandardError);
+        Assert.Contains("as written : C:\\work dir", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("no arguments", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWorkingDirectoryLeftOutIsSaidOutLoud()
+    {
+        // Measured: the program then starts wherever this tool was started from, and that
+        // is a choice somebody should see before agreeing to it rather than infer after.
+        string profile = this.Write("profile.yaml", $"executable: {AProgram}\n");
+
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", profile);
+
+        Assert.Contains(
+            "working directory: not named, so the program starts in the directory this tool was started from",
+            result.StandardError,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEmptyArgumentIsNamedRatherThanShownAsNothing()
+    {
+        string profile = this.Write(
+            "profile.yaml", $"executable: {AProgram}\narguments:\n  - --name\n  - \"\"\n");
+
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", profile);
+
+        Assert.Contains("argument 2 of 2, empty", result.StandardError, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 🔴 ADR-61: a program Windows would choose is refused before the command is shown.
+    /// </summary>
+    /// <remarks>
+    /// A screen showing a bare name would ask a person to approve a file that has not been
+    /// chosen yet. Refused with 3 rather than reaching the consent gate's 21, and before a
+    /// device, so the run costs nothing.
+    /// </remarks>
+    [Fact]
+    public void AProgramNamedWithoutAFullPathIsRefusedBeforeTheCommandIsShown()
     {
         string profile = this.Write("profile.yaml", "executable: app.exe\narguments:\n  - --go\n");
 
         CommandResult result = CommandRunner.Run(
             "run", this.AScenario(), "--launch-profile", profile);
 
-        Assert.Contains("app.exe --go", result.StandardError, StringComparison.Ordinal);
+        Assert.Equal((int)ExitCode.Config, result.ExitCode);
+        Assert.Contains("names the program as 'app.exe'", result.StandardError, StringComparison.Ordinal);
+        Assert.DoesNotContain("This is what the profile would start", result.StandardError, StringComparison.Ordinal);
+        Assert.Contains("\"deviceHeld\": false", result.StandardOutput, StringComparison.Ordinal);
+    }
 
-        // The byte form is the one that settles an argument, so its absence would make
-        // the other two unfalsifiable. 61 70 70 is "app".
-        Assert.Contains("61 70 70", result.StandardError, StringComparison.Ordinal);
+    /// <summary>🔴 The measured injection: a batch file reads one argument as two commands.</summary>
+    [Fact]
+    public void ABatchFileIsRefusedEvenWithAFullPath()
+    {
+        string batch = Path.Combine(this.directory, "run.cmd");
+        string profile = this.Write(
+            "profile.yaml", $"executable: {batch}\narguments:\n  - \"x&echo,second\"\n");
+
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", profile);
+
+        Assert.Equal((int)ExitCode.Config, result.ExitCode);
+        Assert.Contains("cmd.exe", result.StandardError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARelativeWorkingDirectoryIsRefusedBeforeTheCommandIsShown()
+    {
+        string profile = this.Write(
+            "profile.yaml", $"executable: {AProgram}\nworkingDirectory: work\n");
+
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", profile);
+
+        Assert.Equal((int)ExitCode.Config, result.ExitCode);
+        Assert.Contains("names the working directory as 'work'", result.StandardError, StringComparison.Ordinal);
+        Assert.DoesNotContain("This is what the profile would start", result.StandardError, StringComparison.Ordinal);
+    }
+
+    /// <summary>A refused program is quoted from a file, so it gets the S03 treatment.</summary>
+    [Fact]
+    public void ARefusedProgramCarryingAHiddenCharacterIsSpelledOutRatherThanPassedThrough()
+    {
+        var override0 = (char)0x202E;
+        string profile = this.Write("profile.yaml", $"executable: \"app{override0}txt.exe\"\n");
+
+        CommandResult result = CommandRunner.Run(
+            "run", this.AScenario(), "--launch-profile", profile);
+
+        Assert.Equal((int)ExitCode.Config, result.ExitCode);
+        Assert.DoesNotContain(override0, result.StandardError);
+        Assert.Contains("\\u202E", result.StandardError, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -111,7 +258,7 @@ public sealed class LaunchProfileSurfaceTests : IDisposable
     {
         var override0 = (char)0x202E;
         string profile = this.Write(
-            "hostile.yaml", $"executable: app.exe\narguments:\n  - \"raport{override0}exe.txt\"\n");
+            "hostile.yaml", $"executable: {AProgram}\narguments:\n  - \"raport{override0}exe.txt\"\n");
 
         CommandResult result = CommandRunner.Run(
             "run", this.AScenario(), "--launch-profile", profile);
@@ -209,8 +356,13 @@ public sealed class LaunchProfileSurfaceTests : IDisposable
     }
 
     /// <summary>The system's command processor, found rather than assumed.</summary>
+    /// <remarks>
+    /// The fallback is a full path too. A bare "cmd.exe" is refused by ADR-61 before the
+    /// gate, and the tests below would then stop at the wrong place for the wrong reason.
+    /// </remarks>
     private static string CommandProcessor() =>
-        Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+        Environment.GetEnvironmentVariable("ComSpec")
+        ?? Path.Combine(Environment.SystemDirectory, "cmd.exe");
 
     /// <summary>A profile that runs the command processor with the given arguments.</summary>
     /// <remarks>

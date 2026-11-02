@@ -1548,6 +1548,14 @@ internal static class Program
             return new LaunchPlan(null, ExitCode.Config);
         }
 
+        // 🔴 ADR-61, AND BEFORE THE COMMAND IS SHOWN. A screen showing "app.exe" asks a person
+        // to approve a file that Windows has not chosen yet, so there is nothing true to show.
+        if (profile.NotWrittenInFull.Count > 0)
+        {
+            ReportNotWrittenInFull(path, profile);
+            return new LaunchPlan(null, ExitCode.Config);
+        }
+
         ShowTheCommand(profile);
 
         return Agreed(consentGivenInAdvance)
@@ -1626,22 +1634,113 @@ internal static class Program
         }
     }
 
-    /// <summary>Shows the command in three forms before anything is done with it.</summary>
+    /// <summary>Names every profile field that ADR-61 refuses, with the value it holds.</summary>
+    /// <remarks>
+    /// The value is quoted from a file, so it goes out in its safe form, and a value carrying
+    /// hidden characters is spelled out on a line of its own - the S03 treatment.
+    ///
+    /// The switch throws rather than falling through: a field added to the check and given
+    /// no sentence here would otherwise be refused without saying why.
+    /// </remarks>
+    private static void ReportNotWrittenInFull(string path, LaunchProfile profile)
+    {
+        foreach (string field in profile.NotWrittenInFull)
+        {
+            (string key, string? value) = field switch
+            {
+                ProfileFields.Executable => (Messages.LaunchProfileProgramNotInFull, profile.Executable),
+                ProfileFields.WorkingDirectory =>
+                    (Messages.LaunchProfileWorkingDirectoryNotInFull, profile.WorkingDirectory),
+                _ => throw new InvalidOperationException(
+                    "A launch profile field was refused with no sentence to explain it: " + field),
+            };
+
+            Console.Error.WriteLine(Messages.Render(key, path, VerbatimDisplay.Of(value).Source));
+
+            if (VerbatimDisplay.LooksHostile(value))
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.ScenarioValueLooksHostile, field, VerbatimDisplay.Of(value).Revealed));
+            }
+        }
+    }
+
+    /// <summary>Shows every part of the command on its own, in three forms, before anything runs.</summary>
+    /// <remarks>
+    /// 🔴 S02 - ONE PART AT A TIME, NEVER ONE LINE. A line joined with spaces showed the
+    /// profile ["a b"] and the profile ["a", "b"] identically, and no form of a joined line,
+    /// the byte form included, can bring back a boundary lost before it. So the program,
+    /// each argument by number and the working directory are each a value of their own, and
+    /// what the screen says is exactly what LaunchRequest hands to the system: the same
+    /// values, in the same order, with nothing in between (D19 point 3, ADR-30).
+    ///
+    /// A working directory the profile does not name is said out loud, because then the
+    /// application starts in whatever directory this tool was started from - measured, and
+    /// that is a choice the person should see rather than infer.
+    /// </remarks>
     private static void ShowTheCommand(LaunchProfile profile)
     {
-        VerbatimDisplay.ThreeForms forms = VerbatimDisplay.Of(profile.CommandForDisplay);
-
         Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandHeading));
-        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandSource, forms.Source));
-        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandRevealed, forms.Revealed));
-        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandBytes, forms.Bytes));
 
-        if (VerbatimDisplay.LooksHostile(profile.CommandForDisplay))
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandProgram));
+        ShowInThreeForms(profile.Executable);
+
+        int count = profile.Arguments.Count;
+
+        if (count == 0)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandNoArguments));
+        }
+
+        for (int index = 0; index < count; index++)
+        {
+            string argument = profile.Arguments[index];
+
+            // An empty argument is a real one - the program receives it - and three empty
+            // forms under a plain heading would read like a fault in this screen.
+            Console.Error.WriteLine(Messages.Render(
+                argument.Length == 0 ? Messages.LaunchCommandArgumentEmpty : Messages.LaunchCommandArgument,
+                index + 1,
+                count));
+            ShowInThreeForms(argument);
+        }
+
+        if (profile.NamesAWorkingDirectory)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandWorkingDirectory));
+            ShowInThreeForms(profile.WorkingDirectory);
+        }
+        else
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandNoWorkingDirectory));
+        }
+
+        // The working directory counts only when it is shown. A blank one made of tabs is
+        // not named, and a warning about a value nobody can see would send the reader
+        // looking for it.
+        string?[] parts =
+        [
+            profile.Executable,
+            .. profile.Arguments,
+            profile.NamesAWorkingDirectory ? profile.WorkingDirectory : null,
+        ];
+
+        if (parts.Any(VerbatimDisplay.LooksHostile))
         {
             // Said out loud rather than left for the reader to notice by comparing three
             // lines. Somebody scanning output is exactly who this is aimed at.
             Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandLooksHostile));
         }
+    }
+
+    /// <summary>The three forms of one part of the command, under its heading.</summary>
+    private static void ShowInThreeForms(string? value)
+    {
+        VerbatimDisplay.ThreeForms forms = VerbatimDisplay.Of(value);
+
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandSource, forms.Source));
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandRevealed, forms.Revealed));
+        Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandBytes, forms.Bytes));
     }
 
     /// <summary>Whether this run may start the program it has just shown.</summary>

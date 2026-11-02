@@ -52,23 +52,64 @@ public sealed record LaunchProfile
     /// <summary>Whether this profile carries enough to start anything at all.</summary>
     public bool CanStartAnything => MissingForLaunch.Count == 0;
 
+    /// <summary>Whether the profile names a working directory at all.</summary>
+    /// <remarks>
+    /// One answer for the launcher, the consent screen and the check below. Blank counts
+    /// as not named, the way a blank executable counts as missing, and the screen has to
+    /// say exactly what the launcher will do with it.
+    /// </remarks>
+    public bool NamesAWorkingDirectory => !string.IsNullOrWhiteSpace(WorkingDirectory);
+
     /// <summary>
-    /// The command as one line, for showing to a person before anything happens.
+    /// The fields Windows would interpret rather than use as written, in profile order.
     /// </summary>
     /// <remarks>
-    /// 🔴 FOR DISPLAY, NEVER FOR EXECUTION. Joining a program and its arguments into
-    /// one string is exactly how quoting bugs turn into command injection, so nothing
-    /// may ever hand this back to a shell. The launcher takes the executable and the
-    /// argument list separately, and this exists so that VerbatimDisplay has one value
-    /// to render in its three forms.
+    /// 🔴 ADR-61. The consent screen shows what the profile says, and this list is every way
+    /// the program that starts could still differ from that. Measured on .NET 10
+    /// (tools/sondy/w17-zgoda): a bare name is looked up in this tool's own folder, the
+    /// folder it was started from, the system folders and PATH, never in the working
+    /// directory. A relative path and a relative working directory are both taken from the
+    /// folder this tool was started from. A batch file is handed to cmd.exe, which reads the
+    /// arguments by rules of its own, so one argument shown on the screen ran a second
+    /// command. The tool runs elevated, so each of those is somebody else's program.
     ///
-    /// No quoting is added, deliberately. A value with a space in it looks wrong here,
-    /// and looking wrong is the correct outcome - the person is being asked to check
-    /// what is about to run, so the raw pieces serve them better than a tidied line
-    /// that hides where one argument ends.
+    /// The question is a closed one about what the value IS - a full path ending in .exe -
+    /// rather than a list of extensions that are dangerous. A list loses to the first one
+    /// nobody thought of, and the measured trap of an extension Windows adds on its own
+    /// (C:\Tools\app runs C:\Tools\app.exe, whatever the documentation says) is closed by
+    /// the same rule.
+    ///
+    /// ⚠️ WHAT IT DOES NOT ASK: whether the file is there, and whether the program named is
+    /// itself an interpreter. A missing file is reported by the launcher, and cmd.exe named
+    /// as the program is a choice the screen shows plainly.
     /// </remarks>
-    public string CommandForDisplay =>
-        string.Join(' ', new[] { Executable ?? string.Empty }.Concat(Arguments)).Trim();
+    public IReadOnlyList<string> NotWrittenInFull
+    {
+        get
+        {
+            var fields = new List<string>(2);
+
+            if (!IsAFullPathToAProgram(Executable))
+            {
+                fields.Add(ProfileFields.Executable);
+            }
+
+            if (NamesAWorkingDirectory && !Path.IsPathFullyQualified(WorkingDirectory!))
+            {
+                fields.Add(ProfileFields.WorkingDirectory);
+            }
+
+            return fields;
+        }
+    }
+
+    /// <summary>The one extension this tool starts, compared without regard to case.</summary>
+    public const string ProgramExtension = ".exe";
+
+    private static bool IsAFullPathToAProgram(string? executable) =>
+        executable is not null
+        && Path.IsPathFullyQualified(executable)
+        && executable.EndsWith(ProgramExtension, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>The field names a launch profile is read from.</summary>

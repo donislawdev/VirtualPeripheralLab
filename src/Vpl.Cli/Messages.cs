@@ -101,16 +101,40 @@ internal static class Messages
     /// <summary>A profile field written as a node kind this version does not read. Takes the path and the field. ADR-60.</summary>
     public const string LaunchProfileFieldOfTheWrongNodeKind = "error.launch.profileFieldOfTheWrongNodeKind";
 
-    /// <summary>Header above the three forms of the command.</summary>
+    /// <summary>The program is not a full path to a .exe file. Takes the path and the value. ADR-61.</summary>
+    public const string LaunchProfileProgramNotInFull = "error.launch.profileProgramNotInFull";
+
+    /// <summary>The working directory is not a full path. Takes the path and the value. ADR-61.</summary>
+    public const string LaunchProfileWorkingDirectoryNotInFull = "error.launch.profileWorkingDirectoryNotInFull";
+
+    /// <summary>Header above the parts of the command, each shown in three forms.</summary>
     public const string LaunchCommandHeading = "launch.commandHeading";
 
-    /// <summary>The command as it reads, with control characters made visible.</summary>
+    /// <summary>Heading over the program's three forms.</summary>
+    public const string LaunchCommandProgram = "launch.commandProgram";
+
+    /// <summary>Heading over one argument. Takes its number and the count.</summary>
+    public const string LaunchCommandArgument = "launch.commandArgument";
+
+    /// <summary>Heading over an argument that is empty. Takes its number and the count.</summary>
+    public const string LaunchCommandArgumentEmpty = "launch.commandArgumentEmpty";
+
+    /// <summary>Said in place of the arguments when the profile gives none.</summary>
+    public const string LaunchCommandNoArguments = "launch.commandNoArguments";
+
+    /// <summary>Heading over the working directory's three forms.</summary>
+    public const string LaunchCommandWorkingDirectory = "launch.commandWorkingDirectory";
+
+    /// <summary>Said in place of the working directory when the profile names none.</summary>
+    public const string LaunchCommandNoWorkingDirectory = "launch.commandNoWorkingDirectory";
+
+    /// <summary>One part of the command as it reads, with control characters made visible.</summary>
     public const string LaunchCommandSource = "launch.commandSource";
 
-    /// <summary>The command with its control characters spelled out.</summary>
+    /// <summary>One part of the command with its control characters spelled out.</summary>
     public const string LaunchCommandRevealed = "launch.commandRevealed";
 
-    /// <summary>The command as bytes, for settling arguments.</summary>
+    /// <summary>One part of the command as bytes, for settling arguments.</summary>
     public const string LaunchCommandBytes = "launch.commandBytes";
 
     /// <summary>The command carries characters that can rewrite what a terminal shows.</summary>
@@ -516,19 +540,48 @@ internal static class Messages
         // character that reverses writing direction scrambles the display of whatever
         // shows it - including the terminal reading this. Then the first two forms can
         // both be wrong at once and only the bytes settle it (rule 14 section 2.8).
+        [LaunchProfileProgramNotInFull] =
+            "The launch profile at {0} names the program as '{1}', so nothing was started. "
+            + "executable has to be the full path to a .exe file, for example "
+            + "C:\\Program Files\\App\\app.exe. Anything shorter is looked up by Windows in "
+            + "places of its own choosing, never in the working directory, and a batch file "
+            + "is read again by cmd.exe, which splits the arguments by rules of its own. To "
+            + "run a batch file, name cmd.exe as the program and pass /c and the file as "
+            + "arguments, so the screen shows who reads them.",
+        [LaunchProfileWorkingDirectoryNotInFull] =
+            "The launch profile at {0} names the working directory as '{1}', which is not a "
+            + "full path, so nothing was started. Windows would take it from the directory "
+            + "this tool was started from, which changes with every place it is run. Write "
+            + "the full path, or leave the field out.",
+
         [LaunchCommandHeading] =
-            "This is the command the profile describes. It is shown in three forms "
-            + "because what you see and what would run have to be the same thing:",
+            "This is what the profile would start. Every part is shown on its own and in "
+            + "three forms, because what you see and what would run have to be the same "
+            + "thing:",
+        [LaunchCommandProgram] =
+            "  program",
+        [LaunchCommandArgument] =
+            "  argument {0} of {1}",
+        [LaunchCommandArgumentEmpty] =
+            "  argument {0} of {1}, empty - the program receives it as an empty value",
+        [LaunchCommandNoArguments] =
+            "  no arguments",
+        [LaunchCommandWorkingDirectory] =
+            "  working directory",
+        [LaunchCommandNoWorkingDirectory] =
+            "  working directory: not named, so the program starts in the directory this "
+            + "tool was started from",
         [LaunchCommandSource] =
-            "  as written : {0}",
+            "    as written : {0}",
         [LaunchCommandRevealed] =
-            "  revealed   : {0}",
+            "    revealed   : {0}",
         [LaunchCommandBytes] =
-            "  bytes      : {0}",
+            "    bytes      : {0}",
         [LaunchCommandLooksHostile] =
             "🔴 This command carries characters that can change what a terminal shows "
-            + "without changing what runs. Compare the three forms above before trusting "
-            + "any of them, and treat the byte form as the one that settles it.",
+            + "without changing what runs. Compare the three forms of every part above "
+            + "before trusting any of them, and treat the byte form as the one that settles "
+            + "it.",
         [LaunchConsentQuestion] =
             "Start it? Answering anything other than yes refuses [y/N] ",
         [ScenarioValueLooksHostile] =

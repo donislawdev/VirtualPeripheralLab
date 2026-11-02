@@ -43,12 +43,13 @@ public static class LaunchRequest
             RedirectStandardError = true,
         };
 
-        // 🔴 ONE ARGUMENT PER ITEM, ALL THE WAY DOWN. LaunchProfile.CommandForDisplay
-        // joins these into a line for a person to read and nothing is ever allowed to
-        // hand that line back to the system: a value containing a space would become two
-        // arguments, and one containing a quote would become something nobody wrote.
-        // The profile format asks for a list precisely so the boundaries belong to the
-        // author rather than to a parser.
+        // 🔴 ONE ARGUMENT PER ITEM, ALL THE WAY DOWN. Nothing joins these into a line, not
+        // even for display - the consent screen shows each one on its own (W17), because a
+        // joined line is exactly where a value containing a space becomes two arguments and
+        // one containing a quote becomes something nobody wrote. The profile format asks for
+        // a list precisely so the boundaries belong to the author rather than to a parser.
+        // ⚠️ They hold only for a real program: a batch file hands them to cmd.exe, which
+        // reads them again by its own rules, and ADR-61 refuses one before it gets here.
         foreach (string argument in profile.Arguments)
         {
             request.ArgumentList.Add(argument);
@@ -58,7 +59,7 @@ public static class LaunchRequest
         // the tool's own directory. A default here would be this tool choosing where
         // somebody else's program runs, which changes what relative paths inside that
         // program mean - and it would do it invisibly.
-        if (!string.IsNullOrWhiteSpace(profile.WorkingDirectory))
+        if (profile.NamesAWorkingDirectory)
         {
             request.WorkingDirectory = profile.WorkingDirectory;
         }
