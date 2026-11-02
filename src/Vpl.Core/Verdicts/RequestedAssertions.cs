@@ -37,7 +37,19 @@ public sealed record AssertionsReading
     /// </remarks>
     public required IReadOnlyList<string> SoftRulesRaised { get; init; }
 
+    /// <summary>Positions, counted from one, of entries that are not a rule name at all.</summary>
+    /// <remarks>
+    /// 🔴 ADR-60. A list or a block inside the list, or an entry left empty, used to be
+    /// skipped without a word - so a file that meant to raise a rule raised nothing and its
+    /// run ended green. Refused like an unknown name and reported together with the unknown
+    /// names, so that one run says everything wrong with the section.
+    /// </remarks>
+    public required IReadOnlyList<int> EntriesThatAreNotNames { get; init; }
+
     public bool AnythingUnknown => Unknown.Count > 0;
+
+    /// <summary>Whether the section has to be refused: an unknown name, or an entry that is no name.</summary>
+    public bool AnythingWrong => AnythingUnknown || EntriesThatAreNotNames.Count > 0;
 }
 
 /// <summary>A name the catalogue does not have, and the closest one it does.</summary>
@@ -53,8 +65,6 @@ public readonly record struct UnknownRuleName(string Typed, string? Nearest);
 /// </remarks>
 public static class RequestedAssertions
 {
-    private const string AssertionsField = "assertions";
-
     /// <summary>Reads the section, or reads an absent one as raising nothing.</summary>
     /// <remarks>
     /// A missing section means an empty list rather than an error, and that is D5 in
@@ -68,9 +78,19 @@ public static class RequestedAssertions
         var raised = new List<string>();
         var unknown = new List<UnknownRuleName>();
         var soft = new List<string>();
+        var notNames = new List<int>();
+        int position = 0;
 
-        foreach (string name in Names(document))
+        foreach (DocumentNode entry in Entries(document))
         {
+            position++;
+
+            if (entry is not DocumentScalar { Value: { } name } || string.IsNullOrWhiteSpace(name))
+            {
+                notNames.Add(position);
+                continue;
+            }
+
             if (VerdictRules.Find(name) is not { } rule)
             {
                 unknown.Add(new UnknownRuleName(name, VerdictRules.NearestName(name)));
@@ -96,19 +116,24 @@ public static class RequestedAssertions
             Raised = raised,
             Unknown = unknown,
             SoftRulesRaised = soft,
+            EntriesThatAreNotNames = notNames,
         };
     }
 
     /// <summary>
-    /// The names written under the top level assertions field, in document order.
+    /// The entries written under the top level assertions field, in document order.
     /// </summary>
     /// <remarks>
     /// TOP LEVEL ONLY, deliberately. The format puts this section at the root, and
     /// walking the whole document for the word would pick up an "assertions" key
     /// somebody nested inside a timeline step - a place the format gives it no meaning,
     /// where reading it would silently obey a line the file never promised.
+    ///
+    /// Every entry, whatever it holds - judging it is the caller's job. A section that is
+    /// not a list yields none, and never arrives from a file: the loader refuses it first
+    /// (ScenarioSections, ADR-60).
     /// </remarks>
-    private static IEnumerable<string> Names(DocumentNode document)
+    private static IEnumerable<DocumentNode> Entries(DocumentNode document)
     {
         if (document is not DocumentMap map)
         {
@@ -117,7 +142,7 @@ public static class RequestedAssertions
 
         foreach (DocumentField field in map.Fields)
         {
-            if (!string.Equals(field.Name, AssertionsField, StringComparison.Ordinal))
+            if (!string.Equals(field.Name, ScenarioSections.AssertionsField, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -129,10 +154,7 @@ public static class RequestedAssertions
 
             foreach (DocumentNode item in sequence.Items)
             {
-                if (item is DocumentScalar { Value: { } value } && !string.IsNullOrWhiteSpace(value))
-                {
-                    yield return value;
-                }
+                yield return item;
             }
         }
     }

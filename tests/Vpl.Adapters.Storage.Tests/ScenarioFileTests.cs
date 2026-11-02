@@ -243,6 +243,97 @@ public sealed class ScenarioFileTests : IDisposable
         Assert.Equal(ScenarioLoadFailure.ForbiddenField, result.Failure);
     }
 
+    /// <summary>
+    /// 🔴 ADR-60: a section of the wrong node kind is refused before anything reads it.
+    /// </summary>
+    /// <remarks>
+    /// Written as text and parsed by the real reader, because what the YAML library makes of
+    /// `timeline: {}` and of a key with nothing after it is the half a document built by hand
+    /// would only assume. Every surface goes through this loader, so this is the refusal the
+    /// command line and the window both give.
+    /// </remarks>
+    [Theory]
+    [InlineData("timeline: {}\n", SectionRefusalKeys.TimelineIsNotAList)]
+    [InlineData("timeline: write-error\n", SectionRefusalKeys.TimelineIsNotAList)]
+    [InlineData("timeline:\n", SectionRefusalKeys.TimelineIsNotAList)]
+    [InlineData("assertions: data-integrity\n", SectionRefusalKeys.AssertionsIsNotAList)]
+    [InlineData("assertions:\n", SectionRefusalKeys.AssertionsIsNotAList)]
+    [InlineData("device: [16777216]\n", SectionRefusalKeys.DeviceIsNotABlock)]
+    public void ASectionOfTheWrongNodeKindIsRefusedByTheLoader(string section, string expected)
+    {
+        string path = this.Write("wrong-kind.yaml", Header + section);
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ScenarioLoadFailure.SectionsRefused, result.Failure);
+        Assert.Equal([expected], result.SectionRefusals);
+        Assert.Equal(ExitCode.Config, result.ExitCode);
+        Assert.False(result.IsLoaded, "A section of the wrong kind handed over a document.");
+    }
+
+    /// <summary>The negative control: an empty list is a list, and loads.</summary>
+    [Fact]
+    public void EmptyListsLoad()
+    {
+        string path = this.Write("empty-lists.yaml", Header + "timeline: []\nassertions: []\n");
+
+        Assert.True(ScenarioFile.Load(path).IsLoaded);
+    }
+
+    /// <summary>The version still answers first: a newer contract may give a section another kind.</summary>
+    [Fact]
+    public void TheVersionAnswersBeforeTheSections()
+    {
+        string path = this.Write("future-shapes.yaml", "scenarioSchema: 99\ntimeline: {}\n");
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ScenarioLoadFailure.SchemaRefused, result.Failure);
+        Assert.Equal(ExitCode.SchemaTooNew, result.ExitCode);
+    }
+
+    /// <summary>The sections answer before meta: a meta written as a list is told it is a list.</summary>
+    [Fact]
+    public void TheSectionsAnswerBeforeTheMetaBlock()
+    {
+        string path = this.Write("meta-as-a-list.yaml", "scenarioSchema: 1\nmeta: [fixture]\n");
+
+        ScenarioLoadResult result = ScenarioFile.Load(path);
+
+        Assert.Equal(ScenarioLoadFailure.SectionsRefused, result.Failure);
+        Assert.Equal([SectionRefusalKeys.MetaIsNotABlock], result.SectionRefusals);
+    }
+
+    /// <summary>
+    /// 🔴 Every scenario this repository ships still loads after ADR-60 narrowed the format.
+    /// </summary>
+    /// <remarks>
+    /// The narrowing is allowed because nothing written for this format is refused by it -
+    /// and that claim stands on this test rather than on a reading of the files. The floor
+    /// on the count is there because a directory that moved would otherwise pass with none.
+    /// </remarks>
+    [Fact]
+    public void EveryScenarioThisRepositoryShipsStillLoads()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Vpl.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+
+        string[] shipped = Directory.GetFiles(Path.Combine(directory.FullName, "scenarios"), "*.yaml");
+        Assert.True(shipped.Length >= 7, $"Expected the seven shipped scenarios and found {shipped.Length}.");
+
+        string[] refused =
+        [
+            .. shipped.Where(path => !ScenarioFile.Load(path).IsLoaded).Select(Path.GetFileName)!,
+        ];
+
+        Assert.True(refused.Length == 0, "Shipped scenarios that no longer load: " + string.Join(", ", refused));
+    }
+
     /// <summary>The library scenario this repository ships still loads.</summary>
     /// <remarks>
     /// The one file that is not written by a test. Every limit and every refusal in

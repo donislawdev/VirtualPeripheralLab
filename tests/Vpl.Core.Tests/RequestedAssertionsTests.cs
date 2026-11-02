@@ -160,6 +160,60 @@ public sealed class RequestedAssertionsTests
             "Rules the catalogue names that this version does not carry: " + string.Join(", ", documentedOnly));
     }
 
+    private static DocumentNode WithEntries(params DocumentNode[] entries) =>
+        DocumentMap.Of(
+            DocumentField.Of("scenarioSchema", "1"),
+            new DocumentField("assertions", DocumentSequence.Of(entries)));
+
+    /// <summary>
+    /// 🔴 B01, ADR-60: an entry that is no rule name is refused, never skipped.
+    /// </summary>
+    /// <remarks>
+    /// THE FAILURE IS THE SAME SILENT GREEN AS THE UNKNOWN NAME ABOVE, by another route. A
+    /// list or a block written as an entry, or an entry left empty, raised nothing and said
+    /// nothing, so a run the author meant to stop on a broken rule ended green.
+    /// </remarks>
+    [Fact]
+    public void EveryEntryThatIsNoNameIsRefusedByItsPosition()
+    {
+        AssertionsReading reading = RequestedAssertions.Read(WithEntries(
+            new DocumentScalar(VerdictRules.DataIntegrity),
+            DocumentSequence.Of(new DocumentScalar(VerdictRules.DataIntegrity)),
+            DocumentMap.Of(DocumentField.Of("rule", VerdictRules.DataIntegrity)),
+            new DocumentScalar(string.Empty),
+            new DocumentScalar("   ")));
+
+        Assert.Equal([2, 3, 4, 5], reading.EntriesThatAreNotNames);
+        Assert.True(reading.AnythingWrong);
+
+        // The good entry is still read, so a person fixing the four sees no new complaint
+        // about the one they already wrote right.
+        Assert.Equal([VerdictRules.DataIntegrity], reading.Raised);
+    }
+
+    /// <summary>Entries that are no name and names that are unknown, both in one reading.</summary>
+    [Fact]
+    public void AnEntryThatIsNoNameAndAnUnknownNameAreReportedTogether()
+    {
+        AssertionsReading reading = RequestedAssertions.Read(WithEntries(
+            new DocumentScalar("data-integrety"),
+            DocumentSequence.Of()));
+
+        Assert.Equal([2], reading.EntriesThatAreNotNames);
+        Assert.Equal("data-integrety", reading.Unknown.Single().Typed);
+        Assert.True(reading.AnythingWrong);
+    }
+
+    /// <summary>The negative control: good entries leave nothing wrong.</summary>
+    [Fact]
+    public void KnownNamesLeaveNothingWrong()
+    {
+        AssertionsReading reading = RequestedAssertions.Read(WithAssertions(VerdictRules.DataIntegrity));
+
+        Assert.Empty(reading.EntriesThatAreNotNames);
+        Assert.False(reading.AnythingWrong);
+    }
+
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

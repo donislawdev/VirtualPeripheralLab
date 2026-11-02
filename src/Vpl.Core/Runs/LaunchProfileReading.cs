@@ -63,6 +63,58 @@ public static class LaunchProfileReading
         };
     }
 
+    /// <summary>
+    /// The first field this reader reads that is written as a node kind it does not read,
+    /// or null when there is none.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ADR-60, AND ON THIS FILE THE SILENCE STARTED A PROGRAM. From reads a field of the
+    /// wrong kind as absent, which is the right thing for a reader to do with something it
+    /// cannot read and the wrong thing for a run to act on: `workingDirectory: [C:\x]`
+    /// started the program in the default directory, `arguments: {a: b}` started it with
+    /// none, and an argument written as a list dropped out of the command line - each time
+    /// with the command shown for consent being one the profile did not describe.
+    ///
+    /// ⚠️ A SEPARATE QUESTION RATHER THAN A FLAG ON THE PROFILE, because a profile is what
+    /// gets started and this is why one must not be. The caller asks it first and starts
+    /// nothing when it answers.
+    ///
+    /// Asked in document order, so the person is sent to the first such line. A single
+    /// value for `arguments` is NOT on the list - it is one argument, by design, below.
+    /// </remarks>
+    public static string? FieldOfTheWrongNodeKind(DocumentNode document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        if (document is not DocumentMap map)
+        {
+            return null;
+        }
+
+        foreach (DocumentField field in map.Fields)
+        {
+            bool wrongKind = field.Name switch
+            {
+                ProfileFields.Executable or ProfileFields.WorkingDirectory =>
+                    field.Value is not DocumentScalar,
+                ProfileFields.Arguments => field.Value switch
+                {
+                    DocumentScalar => false,
+                    DocumentSequence sequence => sequence.Items.Any(item => item is not DocumentScalar),
+                    _ => true,
+                },
+                _ => false,
+            };
+
+            if (wrongKind)
+            {
+                return field.Name;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Arguments as a sequence, in the order they were written.</summary>
     /// <remarks>
     /// 🔴 A SEQUENCE, NEVER ONE STRING TO BE SPLIT. Splitting a line on spaces is where

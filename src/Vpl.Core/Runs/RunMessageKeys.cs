@@ -60,4 +60,7 @@ public static class RunMessageKeys
 
     /// <summary>A device existed and the schedule never reached it.</summary>
     public const string StepNotArmed = "run.step.notArmed";
+
+    /// <summary>Arming refused the schedule, so the application was not started. B04.</summary>
+    public const string ApplicationNotStartedArmingFailed = "run.applicationNotStartedArmingFailed";
 }

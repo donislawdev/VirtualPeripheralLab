@@ -38,6 +38,9 @@ internal static class Messages
     public const string SoftRuleRaisedToAssertion = "verdict.softRuleRaised";
     public const string UnknownRule = "verdict.unknownRule";
     public const string UnknownRuleWithSuggestion = "verdict.unknownRuleWithSuggestion";
+
+    /// <summary>An entry under assertions that is no rule name at all. Takes its position. ADR-60.</summary>
+    public const string AssertionEntryIsNotARuleName = "verdict.entryIsNotARuleName";
     public const string RuleCouldNotBeJudged = "verdict.ruleCouldNotBeJudged";
     public const string ScenarioAccepted = "run.scenarioAccepted";
 
@@ -94,6 +97,9 @@ internal static class Messages
 
     /// <summary>The profile was read and carries too little to start anything.</summary>
     public const string LaunchProfileIncomplete = "error.launch.profileIncomplete";
+
+    /// <summary>A profile field written as a node kind this version does not read. Takes the path and the field. ADR-60.</summary>
+    public const string LaunchProfileFieldOfTheWrongNodeKind = "error.launch.profileFieldOfTheWrongNodeKind";
 
     /// <summary>Header above the three forms of the command.</summary>
     public const string LaunchCommandHeading = "launch.commandHeading";
@@ -267,6 +273,10 @@ internal static class Messages
         [UnknownRuleWithSuggestion] =
             "There is no verdict rule called '{0}'. The nearest one is '{1}'.",
 
+        [AssertionEntryIsNotARuleName] =
+            "Entry {0} under 'assertions' is not a rule name. Write each rule as one name "
+            + "after a dash, one per line.",
+
         [RuleCouldNotBeJudged] =
             "Rule '{0}' could not be judged: {1}",
 
@@ -377,6 +387,9 @@ internal static class Messages
             + "stay on.",
         [TimelineRefusalKeys.StepAppliesNothing] =
             "  step {0}: names no fault to apply.",
+        [TimelineRefusalKeys.ApplyIsNotASingleValue] =
+            "  step {0}: 'apply' is written as a list or a block. A step applies one fault, "
+            + "named on the same line.",
         [TimelineRefusalKeys.StepIsNotAMapping] =
             "  step {0}: is not a mapping, so it carries neither a trigger nor an "
             + "action.",
@@ -493,6 +506,11 @@ internal static class Messages
             "The launch profile at {0} names no executable, so it could not start "
             + "anything. Arguments and a working directory are optional. The program is "
             + "not.",
+
+        [LaunchProfileFieldOfTheWrongNodeKind] =
+            "The launch profile at {0} writes '{1}' in a form this version does not read, so "
+            + "nothing was started. executable and workingDirectory are one value each, and "
+            + "arguments is one value or a list of single values.",
 
         // 🔴 THREE FORMS, AND THE THIRD IS NOT DECORATION. A value carrying a hidden
         // character that reverses writing direction scrambles the display of whatever
@@ -653,9 +671,29 @@ internal static class Messages
             + "problem it reproduces, and the seed - all three required.",
         [MetaRefusalKeys.NameMissing] =
             "  meta: no 'name'. It is how the scenario is referred to everywhere else.",
+        [MetaRefusalKeys.NameIsNotASingleValue] =
+            "  meta: 'name' is written as a list or a block. It is one line of text.",
         [MetaRefusalKeys.DescriptionMissing] =
             "  meta: no 'description'. It answers 'what real problem does this reproduce', "
             + "which is what makes a scenario worth keeping once its author has moved on.",
+        [MetaRefusalKeys.DescriptionIsNotASingleValue] =
+            "  meta: 'description' is written as a list or a block. It is one piece of text.",
+
+        // 🔴 ADR-60. A section of the wrong node kind used to be read as absent, which in
+        // this format means something - no assertions raises nothing, no timeline asks for
+        // no fault - so the file ran as something its author did not write.
+        [SectionRefusalKeys.MetaIsNotABlock] =
+            "Scenario file has a 'meta' section that is not a block of fields. Write name, "
+            + "description and seed under it, one per line.",
+        [SectionRefusalKeys.DeviceIsNotABlock] =
+            "Scenario file has a 'device' section that is not a block of fields. Write each "
+            + "device property under it, one per line.",
+        [SectionRefusalKeys.TimelineIsNotAList] =
+            "Scenario file has a 'timeline' that is not a list of steps. Write each step as "
+            + "an entry starting with a dash, or write [] for a timeline with no steps.",
+        [SectionRefusalKeys.AssertionsIsNotAList] =
+            "Scenario file has an 'assertions' section that is not a list of rule names. "
+            + "Write each rule as an entry starting with a dash, or write [] to raise none.",
         [MetaRefusalKeys.SeedMissing] =
             "  meta: no 'seed'. It is required even with nothing random in the scenario - an "
             + "optional seed means half a library has none, and then reproducibility is "
@@ -831,6 +869,10 @@ internal static class Messages
             "The scenario uses 'apply' outside the timeline ({0} in all). This version reads "
             + "faults only from timeline steps, so those were ignored, and they count as asked "
             + "for and not injected.",
+        [RunMessageKeys.ApplicationNotStartedArmingFailed] =
+            "The application was not started: the faults this scenario asks for could not be "
+            + "armed, so running it would prove nothing about the application. The device is "
+            + "released.",
         [RunMessageKeys.StepsTookEffect] =
             "{0} of the {1} faults this scenario asks for took effect on the device.",
         [RunMessageKeys.StepThresholdNotReached] =
@@ -941,6 +983,10 @@ internal static class Messages
             "The scenario asks to mount the device at a path rather than on a drive "
             + "letter, and this version does not do that yet. Your file is not wrong - "
             + "the tool is behind it. Ask for a drive letter instead, or 'auto'.",
+        [DeviceRefusalKeys.FieldIsNotASingleValue] =
+            "Field 'device.{0}' is written as a list or a block, and it holds one value. "
+            + "Correct the scenario. Leaving the field out is allowed - the preview then "
+            + "reports it as unspecified.",
 
         [AdapterMessageKeys.FileSystemDiffers] =
             "The file system created is not the one the scenario named. FAT12 and FAT16 share "

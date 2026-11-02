@@ -422,4 +422,87 @@ public sealed class DeviceSectionTests
         Assert.True(result.IsAccepted);
     }
 
+    /// <summary>
+    /// 🔴 ADR-60: a device field written as a list or a block is refused by name, never
+    /// read as absent.
+    /// </summary>
+    /// <remarks>
+    /// Every field the format's device table names, rather than the ones that happened to
+    /// misbehave. `fileSystem: [NTFS]` made a RAW device, `mountPath: {}` skipped the very
+    /// refusal that says mount paths are not delivered, `volumeLabel: [x]` made a device
+    /// with no label - and the two required ones were reported as missing while standing
+    /// in the file. ⚠️ The names are the format's device table, written out by hand: a
+    /// field added to the format reaches this test only when somebody adds it here too.
+    /// </remarks>
+    [Theory]
+    [InlineData("sizeBytes")]
+    [InlineData("declaredSizeBytes")]
+    [InlineData("sectorSize")]
+    [InlineData("fileSystem")]
+    [InlineData("removable")]
+    [InlineData("volumeLabel")]
+    [InlineData("driveLetter")]
+    [InlineData("mountPath")]
+    public void AFieldWrittenAsAListIsRefusedByNameRatherThanReadAsAbsent(string field)
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "67108864"),
+            new DocumentField(field, DocumentSequence.Of(new DocumentScalar("NTFS")))));
+
+        Assert.False(result.IsAccepted);
+        Assert.False(result.IsMissing);
+        Assert.Equal(field, result.OffendingField);
+        Assert.Equal(DeviceRefusalKeys.FieldIsNotASingleValue, result.RefusalMessageKey);
+        Assert.Equal(Vpl.Core.ExitCode.Config, result.RefusalExitCode);
+    }
+
+    [Fact]
+    public void AFieldWrittenAsABlockIsRefusedTheSameWay()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            new DocumentField("fileSystem", DocumentMap.Of(DocumentField.Of("name", "NTFS")))));
+
+        Assert.Equal("fileSystem", result.OffendingField);
+        Assert.Equal(DeviceRefusalKeys.FieldIsNotASingleValue, result.RefusalMessageKey);
+    }
+
+    /// <summary>The first such field in document order, the way a compiler would send you.</summary>
+    [Fact]
+    public void TheFirstFieldOfTheWrongKindInTheFileIsTheOneNamed()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            new DocumentField("volumeLabel", DocumentSequence.Of()),
+            new DocumentField("fileSystem", DocumentSequence.Of())));
+
+        Assert.Equal("volumeLabel", result.OffendingField);
+    }
+
+    /// <summary>The wrong node kind is asked before any value is judged.</summary>
+    /// <remarks>
+    /// A file with a bad value early and a list later is told about the list. This reader
+    /// gives one refusal, so the order only decides which sentence a person gets - and the
+    /// one that cannot be fixed by retyping a value is the more useful of the two.
+    /// </remarks>
+    [Fact]
+    public void AWrongNodeKindIsNamedBeforeAValueOutsideItsVocabulary()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("fileSystem", "banana"),
+            new DocumentField("removable", DocumentSequence.Of(new DocumentScalar("true")))));
+
+        Assert.Equal("removable", result.OffendingField);
+        Assert.Equal(DeviceRefusalKeys.FieldIsNotASingleValue, result.RefusalMessageKey);
+    }
+
+    /// <summary>The negative control: a field this reader does not know is not judged.</summary>
+    /// <remarks>Format section 3b - a later version may give a new device field a list.</remarks>
+    [Fact]
+    public void AnUnknownDeviceFieldWrittenAsAListIsStillIgnored()
+    {
+        DeviceReadResult result = DeviceSection.Read(Scenario(
+            DocumentField.Of("sizeBytes", "67108864"),
+            new DocumentField("partitions", DocumentSequence.Of(new DocumentScalar("one")))));
+
+        Assert.True(result.IsAccepted);
+    }
 }

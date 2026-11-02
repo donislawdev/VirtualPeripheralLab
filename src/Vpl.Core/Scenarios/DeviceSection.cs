@@ -17,7 +17,9 @@ namespace Vpl.Core.Scenarios;
 /// </remarks>
 public static class DeviceSection
 {
-    private const string DeviceField = "device";
+    /// <summary>The section this lives in.</summary>
+    internal const string Field = "device";
+
     private const string SizeBytesField = "sizeBytes";
     private const string DeclaredSizeBytesField = "declaredSizeBytes";
     private const string SectorSizeField = "sectorSize";
@@ -31,6 +33,18 @@ public static class DeviceSection
     private static readonly string[] KnownFileSystems =
         ["FAT12", "FAT16", "FAT32", "exFAT", "NTFS", "RAW"];
 
+    /// <summary>Every field this reader reads. Each of them is one single value.</summary>
+    /// <remarks>
+    /// ⚠️ A FIELD READ BELOW AND LEFT OUT OF THIS LIST IS READ AS ABSENT AGAIN when somebody
+    /// writes it as a list, which is the defect ADR-60 closed - and nothing turns red on its
+    /// own when that happens. A new field goes into this list in the same edit that reads it.
+    /// </remarks>
+    private static readonly string[] SingleValueFields =
+    [
+        SizeBytesField, DeclaredSizeBytesField, SectorSizeField, FileSystemField,
+        RemovableField, VolumeLabelField, DriveLetterField, MountPathField,
+    ];
+
     public static DeviceReadResult Read(DocumentNode document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -40,10 +54,23 @@ public static class DeviceSection
             return DeviceReadResult.Missing();
         }
 
-        DocumentNode? section = Find(root, DeviceField);
+        // A device that is there and is not a block never reaches this line from a file:
+        // the loader refuses it first (ScenarioSections, ADR-60). Handed a document some
+        // other way, it is as absent as one that is not there - neither carries a field.
+        DocumentNode? section = Find(root, Field);
         if (section is not DocumentMap device)
         {
             return DeviceReadResult.Missing();
+        }
+
+        // 🔴 ADR-60. A field this reader reads, written as a list or a block, came back from
+        // Scalar as null - the very value an ABSENT field gives - so `fileSystem: [NTFS]`
+        // made a RAW device and said nothing. Asked before any value is judged, and in
+        // document order, so the person is sent to the first such line the way the shape
+        // guard sends them to the first forbidden one.
+        if (FirstFieldThatIsNotASingleValue(device) is { } wrongKind)
+        {
+            return DeviceReadResult.WrongNodeKind(wrongKind);
         }
 
         // Absent is absent. Only a value that IS there and cannot be understood is a
@@ -226,6 +253,26 @@ public static class DeviceSection
 
     private static string? Scalar(DocumentMap map, string name) =>
         Find(map, name) is DocumentScalar scalar ? scalar.Value : null;
+
+    /// <summary>The first field this reader reads that holds a list or a block.</summary>
+    /// <remarks>
+    /// Unknown fields are not asked about at all, whatever they hold. Format section 3b
+    /// ignores them so that a file written for a later version still reads here, and a
+    /// later version may well give a new field a list.
+    /// </remarks>
+    private static string? FirstFieldThatIsNotASingleValue(DocumentMap device)
+    {
+        foreach (DocumentField field in device.Fields)
+        {
+            if (field.Value is not DocumentScalar
+                && SingleValueFields.Contains(field.Name, StringComparer.Ordinal))
+            {
+                return field.Name;
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>Translation keys for refusals that are about the tool, not the file.</summary>
@@ -242,6 +289,9 @@ public static class DeviceRefusalKeys
 
     /// <summary>ADR-36 and ADR-37: not a whole number of sectors.</summary>
     public const string SizeIsNotWholeSectors = "error.device.sizeIsNotWholeSectors";
+
+    /// <summary>ADR-60: a field that is one value, written as a list or a block.</summary>
+    public const string FieldIsNotASingleValue = "error.device.fieldIsNotASingleValue";
 }
 
 /// <summary>What reading the device block produced.</summary>
@@ -313,6 +363,20 @@ public sealed record DeviceReadResult
     /// </remarks>
     public static DeviceReadResult NotDeliveredYet(string field, string? value, string messageKey) =>
         new() { OffendingField = field, OffendingValue = value, RefusalMessageKey = messageKey };
+
+    /// <summary>The field is one this reader reads, and it holds a list or a block.</summary>
+    /// <remarks>
+    /// 🔴 ADR-60, AND A FOURTH PLACE TO LOOK. Not "I do not understand this value" - there
+    /// is no value to quote, and a person told that would look for a typo in the text.
+    /// What is wrong is the form the line is written in. Code 3, because the file is
+    /// wrong and the repair is in it.
+    /// </remarks>
+    public static DeviceReadResult WrongNodeKind(string field) =>
+        new()
+        {
+            OffendingField = field,
+            RefusalMessageKey = DeviceRefusalKeys.FieldIsNotASingleValue,
+        };
 
     /// <summary>
     /// The value is understood, belongs to the contract, and is outside the range this

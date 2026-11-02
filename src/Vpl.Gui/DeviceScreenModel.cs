@@ -105,6 +105,10 @@ public static class DeviceScreenModel
         ScenarioLoadFailure.Unreadable => UiStrings.ScenarioUnreadable,
         ScenarioLoadFailure.NotParseable => UiStrings.ScenarioNotParseable,
         ScenarioLoadFailure.ForbiddenField => UiStrings.ScenarioForbiddenField,
+
+        // One sentence for every section rather than one per section. The command line
+        // names which, and this screen shows one status line - ADR-60.
+        ScenarioLoadFailure.SectionsRefused => UiStrings.ScenarioSectionWrongNodeKind,
         ScenarioLoadFailure.Refused => loaded.Intake switch
         {
             IntakeVerdict.TooLarge => UiStrings.ScenarioTooLarge,

@@ -30,6 +30,12 @@ public enum ScenarioLoadFailure
 
     /// <summary>A document whose meta block does not carry what the format requires.</summary>
     MetaRefused,
+
+    /// <summary>
+    /// A document with a top level section written as a node kind this version does not
+    /// read - ADR-60.
+    /// </summary>
+    SectionsRefused,
 }
 
 /// <summary>
@@ -82,6 +88,9 @@ public sealed record ScenarioLoadResult
     /// <summary>Every reason the meta block was refused, when it was.</summary>
     public IReadOnlyList<string> MetaRefusals { get; private init; } = [];
 
+    /// <summary>Every section of the wrong node kind, when that was the failure.</summary>
+    public IReadOnlyList<string> SectionRefusals { get; private init; } = [];
+
     /// <summary>What the scenario says about itself, when it loaded.</summary>
     /// <remarks>
     /// 🔴 CARRIED OUT OF THE LOAD RATHER THAN READ AGAIN BY EACH SURFACE, and the reason
@@ -123,6 +132,7 @@ public sealed record ScenarioLoadResult
                 : Vpl.Core.ExitCode.Config,
 
         ScenarioLoadFailure.MetaRefused => Vpl.Core.ExitCode.Config,
+        ScenarioLoadFailure.SectionsRefused => Vpl.Core.ExitCode.Config,
         _ => Vpl.Core.ExitCode.Runtime,
     };
 
@@ -159,4 +169,7 @@ public sealed record ScenarioLoadResult
 
     public static ScenarioLoadResult MetaRefused(IReadOnlyList<string> refusalKeys) =>
         new() { Failure = ScenarioLoadFailure.MetaRefused, MetaRefusals = refusalKeys };
+
+    public static ScenarioLoadResult SectionsRefused(IReadOnlyList<string> refusalKeys) =>
+        new() { Failure = ScenarioLoadFailure.SectionsRefused, SectionRefusals = refusalKeys };
 }

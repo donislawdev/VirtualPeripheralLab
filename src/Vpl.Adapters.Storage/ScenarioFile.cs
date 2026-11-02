@@ -62,7 +62,8 @@ public static class ScenarioFile
             return ScenarioLoadResult.ForbiddenField(shape.OffendingField ?? string.Empty);
         }
 
-        // 🔴 STEPS SIX AND SEVEN, ADDED 2026-09-08 BY ADR-52, AND THEY ARE HERE RATHER
+        // 🔴 STEPS SIX AND SEVEN (step eight, ADR-60, runs between them), ADDED 2026-09-08
+        // BY ADR-52, AND THEY ARE HERE RATHER
         // THAN ON THE SURFACES FOR THE REASON THIS TYPE EXISTS AT ALL. Both are mandatory
         // for every command, and a check that lives on a surface is a check the next
         // surface does not have - which is the shape this file was created to end.
@@ -77,6 +78,17 @@ public static class ScenarioFile
         if (!schema.IsUnderstood)
         {
             return ScenarioLoadResult.SchemaRefused(schema);
+        }
+
+        // 🔴 STEP EIGHT, ADDED 2026-11-02 BY ADR-60, after the version for the reason the
+        // version goes first: a newer contract may give a section another node kind. A
+        // section of the wrong kind used to be read as absent by its reader, which is how
+        // `assertions: data-integrity` raised nothing and ran green. Before meta, because a
+        // meta written as a list is better told it is a list than that it is missing.
+        IReadOnlyList<string> sections = ScenarioSections.RefusalsFor(parsed);
+        if (sections.Count > 0)
+        {
+            return ScenarioLoadResult.SectionsRefused(sections);
         }
 
         MetaReadResult meta = MetaSection.Read(parsed);

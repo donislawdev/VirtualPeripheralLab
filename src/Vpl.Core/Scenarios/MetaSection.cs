@@ -39,21 +39,35 @@ public static class MetaSection
 
         if (document is not DocumentMap root || Find(root, Field) is not DocumentMap meta)
         {
-            // A meta that is a scalar or a list is as absent as one that is not there:
-            // neither can carry three named fields.
+            // A meta that is a scalar or a list never reaches here from a file: the loader
+            // refuses it first, by name (ScenarioSections, ADR-60). Handed a document some
+            // other way it is as absent as one that is not there - neither can carry three
+            // named fields.
             return MetaReadResult.Refused([MetaRefusalKeys.SectionMissing]);
         }
 
         var refusals = new List<string>(3);
 
+        // 🔴 ADR-60: A LIST OR A BLOCK IS NOT A MISSING FIELD. Until 2026-11-02 each of the
+        // three came back from Scalar as null, so `name: [x]` was told it had no name - a
+        // sentence that sends somebody looking for a line they can see. The refusal stood
+        // either way; it now says what is wrong.
         string? name = Scalar(meta, NameField);
-        if (string.IsNullOrWhiteSpace(name))
+        if (IsNotASingleValue(meta, NameField))
+        {
+            refusals.Add(MetaRefusalKeys.NameIsNotASingleValue);
+        }
+        else if (string.IsNullOrWhiteSpace(name))
         {
             refusals.Add(MetaRefusalKeys.NameMissing);
         }
 
         string? description = Scalar(meta, DescriptionField);
-        if (string.IsNullOrWhiteSpace(description))
+        if (IsNotASingleValue(meta, DescriptionField))
+        {
+            refusals.Add(MetaRefusalKeys.DescriptionIsNotASingleValue);
+        }
+        else if (string.IsNullOrWhiteSpace(description))
         {
             refusals.Add(MetaRefusalKeys.DescriptionMissing);
         }
@@ -61,7 +75,13 @@ public static class MetaSection
         long seed = 0;
         string? seedText = Scalar(meta, SeedField);
 
-        if (seedText is null)
+        if (IsNotASingleValue(meta, SeedField))
+        {
+            // The sentence the number fields of the timeline give a list as well: whatever
+            // it is, it is not a whole number, and that is true.
+            refusals.Add(MetaRefusalKeys.SeedIsNotAWholeNumber);
+        }
+        else if (seedText is null)
         {
             refusals.Add(MetaRefusalKeys.SeedMissing);
         }
@@ -80,6 +100,9 @@ public static class MetaSection
 
     private static string? Scalar(DocumentMap map, string name) =>
         Find(map, name) is DocumentScalar scalar ? scalar.Value : null;
+
+    private static bool IsNotASingleValue(DocumentMap map, string name) =>
+        Find(map, name) is DocumentMap or DocumentSequence;
 
     private static DocumentNode? Find(DocumentMap map, string name)
     {
@@ -104,8 +127,14 @@ public static class MetaRefusalKeys
     /// <summary>The scenario does not say what it is called.</summary>
     public const string NameMissing = "error.meta.nameMissing";
 
+    /// <summary>`name` is there, written as a list or a block. ADR-60.</summary>
+    public const string NameIsNotASingleValue = "error.meta.nameIsNotASingleValue";
+
     /// <summary>The scenario does not say what real problem it reproduces.</summary>
     public const string DescriptionMissing = "error.meta.descriptionMissing";
+
+    /// <summary>`description` is there, written as a list or a block. ADR-60.</summary>
+    public const string DescriptionIsNotASingleValue = "error.meta.descriptionIsNotASingleValue";
 
     /// <summary>No seed, which the format makes mandatory even without randomness.</summary>
     public const string SeedMissing = "error.meta.seedMissing";

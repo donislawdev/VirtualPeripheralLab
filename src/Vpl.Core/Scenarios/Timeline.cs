@@ -27,7 +27,8 @@ public static class Timeline
 {
     internal const string TimelineField = "timeline";
     private const string TriggerField = "on";
-    internal const string ApplyField = "apply";
+    /// <summary>The field a step names its fault in. Public so a surface can quote it.</summary>
+    public const string ApplyField = "apply";
     private const string ClearField = "clear";
     private const string ParametersField = "with";
     private const string ModifiersField = "modifiers";
@@ -52,6 +53,10 @@ public static class Timeline
     /// A document with no timeline reads as no steps rather than as an error. Asking
     /// for a device without faults is a legitimate scenario, and the walking skeleton
     /// already relies on it.
+    ///
+    /// A timeline that is there and is not a list reads as no steps too, and never reaches
+    /// here from a file: the loader refuses it first, by name (ScenarioSections, ADR-60).
+    /// Until 2026-11-02 `timeline: {}` ran with no fault and said nothing.
     /// </remarks>
     public static IReadOnlyList<TimelineStep> Read(DocumentNode document)
     {
@@ -135,6 +140,11 @@ public static class Timeline
         }
 
         string? faultName = null;
+
+        // 🔴 ADR-60. `apply: [write-error]` used to read as no apply at all, and the step was
+        // refused for naming no fault - true of the text, false of the file. Kept apart so the
+        // refusal says what the author can see: the name is written as a list.
+        bool applyIsNotASingleValue = false;
         bool clears = false;
         DocumentNode? modifiers = null;
         DocumentNode? parameters = null;
@@ -150,6 +160,7 @@ public static class Timeline
             switch (field.Name)
             {
                 case ApplyField:
+                    applyIsNotASingleValue = field.Value is not DocumentScalar;
                     faultName ??= (field.Value as DocumentScalar)?.Value;
                     break;
                 case ClearField:
@@ -193,8 +204,15 @@ public static class Timeline
             refusals.Add(TimelineRefusalKeys.StepAfterScheduleEnd);
         }
 
+        // ⚠️ A REFUSAL OF THE STEP, NOT OF THE FILE - ADR-60 point 3. Every other thing wrong
+        // inside a step refuses that step and the run ends 12 (ADR-59), so a name written as a
+        // list goes the same way rather than being the one step problem that ends with 3.
         bool nameResolved = false;
-        if (faultName is null)
+        if (applyIsNotASingleValue)
+        {
+            refusals.Add(TimelineRefusalKeys.ApplyIsNotASingleValue);
+        }
+        else if (faultName is null)
         {
             refusals.Add(TimelineRefusalKeys.StepAppliesNothing);
         }
@@ -763,6 +781,9 @@ public static class TimelineRefusalKeys
 {
     public const string StepIsNotAMapping = "error.timeline.stepIsNotAMapping";
     public const string StepAppliesNothing = "error.timeline.stepAppliesNothing";
+
+    /// <summary>`apply` is there, written as a list or a block rather than one name. ADR-60.</summary>
+    public const string ApplyIsNotASingleValue = "error.timeline.applyIsNotASingleValue";
     public const string FaultNotSupported = "error.timeline.faultNotSupported";
     public const string TriggerNotSupported = "error.timeline.triggerNotSupported";
     /// <summary>The step names a modifier this version does not apply.</summary>

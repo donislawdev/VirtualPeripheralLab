@@ -152,4 +152,48 @@ public sealed class MetaSectionTests
         Assert.Contains(MetaRefusalKeys.DescriptionMissing, read.RefusalKeys);
         Assert.Contains(MetaRefusalKeys.SeedMissing, read.RefusalKeys);
     }
+
+    /// <summary>
+    /// 🔴 ADR-60: a list or a block is not a missing field, and the refusal says which.
+    /// </summary>
+    /// <remarks>
+    /// The refusal stood before too - these three are mandatory - but it said "no name"
+    /// about a name the person could see in their file. The DoesNotContain is the half
+    /// that holds the new sentence apart from the old one.
+    /// </remarks>
+    [Fact]
+    public void ANameWrittenAsAListIsToldApartFromAMissingOne()
+    {
+        MetaReadResult read = MetaSection.Read(WithMeta(
+            new DocumentField("name", DocumentSequence.Of(new DocumentScalar("a-scenario"))),
+            DocumentField.Of("description", "a description"),
+            DocumentField.Of("seed", "1")));
+
+        Assert.Equal([MetaRefusalKeys.NameIsNotASingleValue], read.RefusalKeys);
+        Assert.DoesNotContain(MetaRefusalKeys.NameMissing, read.RefusalKeys);
+    }
+
+    [Fact]
+    public void ADescriptionWrittenAsABlockIsToldApartFromAMissingOne()
+    {
+        MetaReadResult read = MetaSection.Read(WithMeta(
+            DocumentField.Of("name", "a-scenario"),
+            new DocumentField("description", DocumentMap.Of(DocumentField.Of("text", "x"))),
+            DocumentField.Of("seed", "1")));
+
+        Assert.Equal([MetaRefusalKeys.DescriptionIsNotASingleValue], read.RefusalKeys);
+    }
+
+    /// <summary>A seed written as a list is not a whole number, which is the true sentence.</summary>
+    [Fact]
+    public void ASeedWrittenAsAListIsNotAWholeNumberRatherThanMissing()
+    {
+        MetaReadResult read = MetaSection.Read(WithMeta(
+            DocumentField.Of("name", "a-scenario"),
+            DocumentField.Of("description", "a description"),
+            new DocumentField("seed", DocumentSequence.Of(new DocumentScalar("1")))));
+
+        Assert.Equal([MetaRefusalKeys.SeedIsNotAWholeNumber], read.RefusalKeys);
+        Assert.DoesNotContain(MetaRefusalKeys.SeedMissing, read.RefusalKeys);
+    }
 }

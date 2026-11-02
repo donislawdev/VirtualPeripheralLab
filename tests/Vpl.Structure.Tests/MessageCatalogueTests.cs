@@ -85,6 +85,9 @@ public sealed class MessageCatalogueTests
         "ProofNarrationKeys",
         "RunMessageKeys",
         "ScenarioShapeRefusalKeys",
+
+        // W15, ADR-60: the top level sections of the wrong node kind.
+        "SectionRefusalKeys",
         "TargetRefusalKeys",
         "TimelineRefusalKeys",
     ];

@@ -342,11 +342,15 @@ internal static class Program
         // names are a closed vocabulary, so a scenario asking to assert
         // "data-integrety" would otherwise run with no assertion at all and report
         // success for a check nobody made.
+        //
+        // 🔴 AN ENTRY THAT IS NO NAME AT ALL ENDS IT TOO - ADR-60. A list or a block in the
+        // list, or an empty entry, used to be skipped without a word, which is the same
+        // silent green by another route.
         AssertionsReading assertions = RequestedAssertions.Read(document);
 
-        if (assertions.AnythingUnknown)
+        if (assertions.AnythingWrong)
         {
-            ReportUnknownAssertions(assertions);
+            ReportRefusedAssertions(assertions);
             return (int)ExitCode.Config;
         }
 
@@ -1282,6 +1286,15 @@ internal static class Program
         {
             WriteOutcome cleared = ClearLayout(guarded, created.Device, device);
 
+            // 🔴 A SCHEDULE THAT WOULD NOT ARM STOPS THE RUN BEFORE THE APPLICATION - B04. Until
+            // W15 the refusal was printed and the application started anyway, to be watched
+            // against a device the scenario had not made. The run proved nothing and ended 12,
+            // and a schedule refused halfway - write-protect failing at load after the rest
+            // was loaded - left its other steps biting an application whose report said
+            // nothing was armed. The code is the refusal's own: 12 for a fault that cannot be
+            // carried out here, as the create command answers it, 20 for the guard.
+            ExitCode? armingRefused = null;
+
             if (cleared.Succeeded && !schedule.IsEmpty)
             {
                 InjectOutcome injected = guarded.ArmSchedule(created.Device, schedule);
@@ -1289,21 +1302,27 @@ internal static class Program
                 if (!injected.Armed)
                 {
                     Console.Error.WriteLine(Messages.Render(injected.MessageKey ?? string.Empty));
+                    armingRefused = injected.ExitCode;
                 }
             }
 
-            // 🔴 THE DEVICE IS NOW ALIVE AND ARMED. From here to the release, nothing returns.
-            if (cleared.Succeeded)
+            if (!cleared.Succeeded)
             {
+                Console.Error.WriteLine(Messages.Render(cleared.MessageKey ?? string.Empty));
+                launch = LaunchStep.StoppedAt(cleared.ExitCode);
+            }
+            else if (armingRefused is { } refused)
+            {
+                Console.Error.WriteLine(Messages.Render(RunMessageKeys.ApplicationNotStartedArmingFailed));
+                launch = LaunchStep.StoppedAt(refused);
+            }
+            else
+            {
+                // 🔴 THE DEVICE IS NOW ALIVE AND ARMED. From here to the release, nothing returns.
                 Console.Error.WriteLine(Messages.Render(
                     Messages.DeviceHeldForApplication, created.Device.Value));
 
                 launch = StartTheApplication(profile);
-            }
-            else
-            {
-                Console.Error.WriteLine(Messages.Render(cleared.MessageKey ?? string.Empty));
-                launch = LaunchStep.StoppedAt(cleared.ExitCode);
             }
         }
 
@@ -1508,6 +1527,17 @@ internal static class Program
             return new LaunchPlan(null, loaded.Failure == ScenarioLoadFailure.Refused
                 ? ExitCode.InputRefused
                 : ExitCode.Config);
+        }
+
+        // 🔴 ASKED BEFORE THE PROFILE IS READ - ADR-60. Read, a field of the wrong node kind is
+        // simply absent, and the command shown for consent would be one the file does not
+        // describe: no working directory, no arguments, an argument missing from the middle.
+        // The field name comes from this tool's own list, so it is safe to print as it is.
+        if (LaunchProfileReading.FieldOfTheWrongNodeKind(document) is { } wrongKind)
+        {
+            Console.Error.WriteLine(Messages.Render(
+                Messages.LaunchProfileFieldOfTheWrongNodeKind, path, wrongKind));
+            return new LaunchPlan(null, ExitCode.Config);
         }
 
         LaunchProfile profile = LaunchProfileReading.From(document);
@@ -1761,21 +1791,42 @@ internal static class Program
     /// signature scenario carries a step that trips three at once.
     /// </remarks>
     /// <summary>
-    /// Names every rule the scenario tried to raise that this catalogue does not have.
+    /// Names every rule the scenario tried to raise that this catalogue does not have, and
+    /// every entry that is no rule name at all.
     /// </summary>
     /// <remarks>
     /// ⚠️ THE NEAREST VALID NAME, NOT THE LIST OF NINE. A typo is the commonest cause,
     /// and handing somebody the whole vocabulary makes them do the comparing. Where no
     /// name is close enough the tool says so rather than offering a guess - a wrong hint
     /// sends a person looking for a slip they never made.
+    ///
+    /// 🔴 THE TYPED NAME GOES THROUGH VerbatimDisplay - S03. It is text from somebody else's
+    /// file on its way to a terminal, and until W15 it went raw: a name carrying an escape
+    /// sequence could recolour or rewrite the refusal it was quoted in. The safe form is
+    /// what is quoted, and a name that carried something hostile is spelled out on a line
+    /// of its own, the way ReportDeviceRefusal does it. The nearest name comes from the
+    /// catalogue and needs neither.
     /// </remarks>
-    private static void ReportUnknownAssertions(AssertionsReading assertions)
+    private static void ReportRefusedAssertions(AssertionsReading assertions)
     {
+        foreach (int position in assertions.EntriesThatAreNotNames)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.AssertionEntryIsNotARuleName, position));
+        }
+
         foreach (UnknownRuleName unknown in assertions.Unknown)
         {
+            VerbatimDisplay.ThreeForms typed = VerbatimDisplay.Of(unknown.Typed);
+
             Console.Error.WriteLine(unknown.Nearest is { } nearest
-                ? Messages.Render(Messages.UnknownRuleWithSuggestion, unknown.Typed, nearest)
-                : Messages.Render(Messages.UnknownRule, unknown.Typed));
+                ? Messages.Render(Messages.UnknownRuleWithSuggestion, typed.Source, nearest)
+                : Messages.Render(Messages.UnknownRule, typed.Source));
+
+            if (VerbatimDisplay.LooksHostile(unknown.Typed))
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.ScenarioValueLooksHostile, ScenarioSections.AssertionsField, typed.Revealed));
+            }
         }
     }
 
@@ -1825,6 +1876,12 @@ internal static class Program
         for (int i = 0; i < timeline.Count; i++)
         {
             TimelineStep step = timeline[i];
+
+            // 🔴 THE NAME AS THE SCENARIO SPELLED IT, IN ITS SAFE FORM - S03. Until W15 it went
+            // to the terminal raw, and a refused step is exactly where a name nobody checked
+            // ends up: one carrying an escape sequence could rewrite the line refusing it.
+            VerbatimDisplay.ThreeForms fault = VerbatimDisplay.Of(step.FaultName ?? "-");
+
             foreach (string reason in step.RefusalKeys)
             {
                 // The step's own number, counted from one, because that is how a person
@@ -1838,9 +1895,16 @@ internal static class Program
                 Console.Error.WriteLine(Messages.Render(
                     reason,
                     i + 1,
-                    step.FaultName ?? "-",
+                    fault.Source,
                     FaultLimits.SmallestLatencyDelayMs,
                     FaultLimits.LargestMeasuredLatencyDelayMs));
+            }
+
+            // Once per step rather than once per reason - the name is the same on each line.
+            if (step.RefusalKeys.Count > 0 && VerbatimDisplay.LooksHostile(step.FaultName))
+            {
+                Console.Error.WriteLine(Messages.Render(
+                    Messages.ScenarioValueLooksHostile, Timeline.ApplyField, fault.Revealed));
             }
         }
     }
@@ -2594,6 +2658,18 @@ internal static class Program
         if (result.Failure == ScenarioLoadFailure.MetaRefused)
         {
             foreach (string refusal in result.MetaRefusals)
+            {
+                Console.Error.WriteLine(Messages.Render(refusal));
+            }
+
+            return new ScenarioReadOutcome(null, result.ExitCode, null);
+        }
+
+        // The same shape for the same reason - ADR-60 names every section of the wrong node
+        // kind at once, and each one is a line of its own.
+        if (result.Failure == ScenarioLoadFailure.SectionsRefused)
+        {
+            foreach (string refusal in result.SectionRefusals)
             {
                 Console.Error.WriteLine(Messages.Render(refusal));
             }

@@ -122,6 +122,7 @@ public static class UiStrings
     public const string ScenarioUsesTypeTag = "gui.scenario.usesTypeTag";
     public const string ScenarioNotParseable = "gui.scenario.notParseable";
     public const string ScenarioForbiddenField = "gui.scenario.forbiddenField";
+    public const string ScenarioSectionWrongNodeKind = "gui.scenario.sectionWrongNodeKind";
     public const string DeviceSectionMissing = "gui.scenario.deviceSectionMissing";
     public const string DeviceFieldNotUnderstood = "gui.scenario.deviceFieldNotUnderstood";
 
@@ -221,6 +222,9 @@ public static class UiStrings
         [ScenarioUsesTypeTag] = "The file carries an explicit type tag, which a scenario may not.",
         [ScenarioNotParseable] = "The file could not be turned into a document.",
         [ScenarioForbiddenField] = "The scenario carries a field it may not have.",
+        [ScenarioSectionWrongNodeKind] =
+            "A section of the scenario is written in a form this version does not read: "
+            + "meta and device are blocks of fields, timeline and assertions are lists.",
         [DeviceSectionMissing] = "The scenario has no device section.",
         [DeviceFieldNotUnderstood] = "A device field carries a value outside its vocabulary.",
 
@@ -404,6 +408,9 @@ public static class UiStrings
         [ScenarioUsesTypeTag] = "Plik niesie jawny znacznik typu, którego scenariusz mieć nie może.",
         [ScenarioNotParseable] = "Nie dało się zamienić pliku na dokument.",
         [ScenarioForbiddenField] = "Scenariusz niesie pole, którego mieć nie może.",
+        [ScenarioSectionWrongNodeKind] =
+            "Sekcja scenariusza jest zapisana w postaci, której ta wersja nie czyta: "
+            + "meta i device to bloki pól, timeline i assertions to listy.",
         [DeviceSectionMissing] = "Scenariusz nie ma sekcji urządzenia.",
         [DeviceFieldNotUnderstood] = "Pole urządzenia niesie wartość spoza swojego słownika.",
 

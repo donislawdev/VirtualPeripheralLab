@@ -1056,6 +1056,28 @@ public sealed class TimelineTests
         Assert.Contains(TimelineRefusalKeys.StepAppliesNothing, only.RefusalKeys);
     }
 
+    /// <summary>
+    /// 🔴 ADR-60 point 3: a name written as a list refuses the STEP, with its own reason.
+    /// </summary>
+    /// <remarks>
+    /// Until 2026-11-02 the step was refused for naming no fault - true of the text, false of
+    /// the file, and a person told it looks for a missing line. The step still stands as a
+    /// step: its trigger is kept, so the next one is judged against what this one meant.
+    /// </remarks>
+    [Fact]
+    public void AnApplyWrittenAsAListRefusesTheStepWithItsOwnReason()
+    {
+        DocumentMap document = WithTimeline(
+            Step(StartTrigger(), new DocumentField("apply", DocumentSequence.Of(new DocumentScalar("write-error")))));
+
+        TimelineStep only = Assert.Single(Timeline.Read(document));
+
+        Assert.Contains(TimelineRefusalKeys.ApplyIsNotASingleValue, only.RefusalKeys);
+        Assert.DoesNotContain(TimelineRefusalKeys.StepAppliesNothing, only.RefusalKeys);
+        Assert.False(only.IsCarriable);
+        Assert.NotNull(only.Trigger);
+    }
+
     [Fact]
     public void AStepThatIsNotAMappingIsRefusedRatherThanSkipped()
     {

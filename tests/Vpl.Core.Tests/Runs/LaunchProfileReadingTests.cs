@@ -71,7 +71,9 @@ public sealed class LaunchProfileReadingTests
     public void ANestedStructureInsideArgumentsIsSkippedRatherThanFlattened()
     {
         // Flattening would invent an argument the author never wrote, which is the
-        // same class of mistake as splitting a string.
+        // same class of mistake as splitting a string. Skipping is what this reader does
+        // with something it cannot read - and since ADR-60 a run never gets that far:
+        // FieldOfTheWrongNodeKind refuses such a profile before it is read at all.
         var nested = new DocumentSequence([
             new DocumentScalar("--go"),
             new DocumentMap([Field("oops", "value")]),
@@ -124,5 +126,81 @@ public sealed class LaunchProfileReadingTests
             Field(ProfileFields.Executable, "second.exe")));
 
         Assert.Equal("first.exe", profile.Executable);
+    }
+
+    /// <summary>
+    /// 🔴 ADR-60: a profile field of the wrong node kind is named, so nothing is started.
+    /// </summary>
+    /// <remarks>
+    /// Read, each of these is simply absent, and the program would start in another
+    /// directory, with no arguments, or with one missing from the middle of the line - the
+    /// command shown for consent being one the file does not describe.
+    /// </remarks>
+    [Theory]
+    [InlineData(ProfileFields.Executable, "list")]
+    [InlineData(ProfileFields.Executable, "block")]
+    [InlineData(ProfileFields.WorkingDirectory, "list")]
+    [InlineData(ProfileFields.WorkingDirectory, "block")]
+    [InlineData(ProfileFields.Arguments, "block")]
+    [InlineData(ProfileFields.Arguments, "list holding a list")]
+    [InlineData(ProfileFields.Arguments, "list holding a block")]
+    public void AFieldOfTheWrongNodeKindIsNamed(string field, string written)
+    {
+        DocumentNode value = written switch
+        {
+            "list" => DocumentSequence.Of(new DocumentScalar("C:\\work")),
+            "block" => DocumentMap.Of(Field("path", "C:\\work")),
+            "list holding a list" => DocumentSequence.Of(
+                new DocumentScalar("--go"), DocumentSequence.Of(new DocumentScalar("--now"))),
+            "list holding a block" => DocumentSequence.Of(
+                new DocumentScalar("--go"), DocumentMap.Of(Field("oops", "value"))),
+            _ => throw new ArgumentOutOfRangeException(nameof(written), written, "Not a case."),
+        };
+
+        string? named = LaunchProfileReading.FieldOfTheWrongNodeKind(
+            Map(new DocumentField(field, value)));
+
+        Assert.Equal(field, named);
+    }
+
+    /// <summary>The negative control: every shape the format allows is not named.</summary>
+    /// <remarks>
+    /// A single value for arguments is one argument by design (the test about spaces
+    /// above), so it must not be mistaken for the wrong kind.
+    /// </remarks>
+    [Fact]
+    public void EveryNodeKindTheFormatAllowsPasses()
+    {
+        Assert.Null(LaunchProfileReading.FieldOfTheWrongNodeKind(Map(
+            Field(ProfileFields.Executable, "app.exe"),
+            Field(ProfileFields.WorkingDirectory, "C:\\work"),
+            Sequence(ProfileFields.Arguments, "--go", "--now"))));
+
+        Assert.Null(LaunchProfileReading.FieldOfTheWrongNodeKind(Map(
+            Field(ProfileFields.Executable, "app.exe"),
+            Field(ProfileFields.Arguments, "--go"))));
+
+        Assert.Null(LaunchProfileReading.FieldOfTheWrongNodeKind(Map(
+            Field(ProfileFields.Executable, "app.exe"),
+            Sequence(ProfileFields.Arguments))));
+    }
+
+    [Fact]
+    public void TheFirstFieldOfTheWrongKindInTheFileIsTheOneNamed()
+    {
+        string? named = LaunchProfileReading.FieldOfTheWrongNodeKind(Map(
+            new DocumentField(ProfileFields.WorkingDirectory, DocumentSequence.Of()),
+            new DocumentField(ProfileFields.Executable, DocumentSequence.Of())));
+
+        Assert.Equal(ProfileFields.WorkingDirectory, named);
+    }
+
+    /// <summary>An unknown field is not judged, whatever it holds - the same obligation as above.</summary>
+    [Fact]
+    public void AnUnknownFieldWrittenAsAListIsNotNamed()
+    {
+        Assert.Null(LaunchProfileReading.FieldOfTheWrongNodeKind(Map(
+            Field(ProfileFields.Executable, "app.exe"),
+            Sequence("environment", "A=1"))));
     }
 }

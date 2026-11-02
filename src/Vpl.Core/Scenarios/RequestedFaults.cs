@@ -32,6 +32,8 @@ public static class RequestedFaults
     /// Skips exactly the field <see cref="Timeline.Read"/> reads - the first top level
     /// "timeline" whose value is a list - and nothing else. A timeline written as a map is not
     /// read as one, so an "apply" inside it is counted here rather than lost between the two.
+    /// Since ADR-60 such a timeline never arrives from a file - the loader refuses it - and the
+    /// count stays honest for a document handed over any other way.
     /// </remarks>
     public static int OutsideTimeline(DocumentNode document)
     {

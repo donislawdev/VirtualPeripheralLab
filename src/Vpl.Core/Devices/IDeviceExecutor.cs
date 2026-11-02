@@ -627,9 +627,15 @@ public sealed record InjectOutcome
     /// A separate outcome from a refused target, because the two are different
     /// failures for the person reading the report: one says "this tool cannot do
     /// that yet", the other says "that device is not yours".
+    ///
+    /// 🔴 CODE 12, AND UNTIL W15 IT SAID 11 WITH NOBODY READING IT. A fault that could not
+    /// be armed is the middle row of format section 12a - the fault exists and cannot be
+    /// carried out here, so the run proves nothing - and the create command has answered
+    /// that with 12 since 2026-08-30. `run` now stops on this code before the application
+    /// starts (B04), which made the number a promise rather than a leftover.
     /// </remarks>
     public static InjectOutcome NotSupported(string messageKey) =>
-        new(armed: false, messageKey, ExitCode.NotEvaluable);
+        new(armed: false, messageKey, ExitCode.FaultNotInjected);
 
     public static InjectOutcome RefusedByGuard(TargetDecision decision) =>
         new(armed: false, decision.RefusalMessageKey, decision.ExitCode);

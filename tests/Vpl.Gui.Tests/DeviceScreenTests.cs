@@ -87,6 +87,36 @@ public sealed class DeviceScreenTests
     }
 
     /// <summary>
+    /// 🔴 ADR-60 on this surface: a section of the wrong node kind is refused here too.
+    /// </summary>
+    /// <remarks>
+    /// The refusal lives in the loader every surface shares, and this is the test that it
+    /// reaches the window rather than only the command line. Until 2026-11-02 a device
+    /// written as a list read as no device section, and a timeline written as a block read
+    /// as no timeline, with the screen saying "ready".
+    /// </remarks>
+    [Fact]
+    public void ASectionOfTheWrongNodeKindIsRefusedWithItsOwnSentence()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "vpl-gui-wrong-kind-" + System.Guid.NewGuid().ToString("N") + ".yaml");
+        File.WriteAllText(
+            path,
+            "scenarioSchema: 1\nmeta:\n  name: fixture\n  description: written for this test\n  seed: 1\n"
+            + "device:\n  sizeBytes: 16777216\n  sectorSize: 512\n  removable: true\ntimeline: {}\n");
+        try
+        {
+            DeviceScreenOutcome outcome = DeviceScreenModel.Read(path);
+
+            Assert.Equal(UiStrings.ScenarioSectionWrongNodeKind, outcome.StatusKey);
+            Assert.False(outcome.HasPlan);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
     /// 🔴 The screen shows the core's device plan, every field and in its order.
     /// </summary>
     /// <remarks>
