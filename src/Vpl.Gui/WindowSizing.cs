@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Threading;
 
 namespace Vpl.Gui;
 
@@ -25,6 +26,11 @@ namespace Vpl.Gui;
 /// dictionary's maximum keeps that below the screen's working area; this releases the
 /// constraint once the first layout is done, so the size becomes an ordinary window size
 /// that can be dragged, maximised and restored.
+///
+/// 🔴 A WINDOW WHOSE CONTENT ARRIVES AFTER IT OPENS SAYS SO - OBS-98. Released at the first
+/// layout, such a window keeps the size of whatever stood in for the content, and since R11
+/// that is a status line. <see cref="WaitForContent"/> holds the release until
+/// <see cref="ContentSettled"/>, and <see cref="SizeHandover"/> decides the moment.
 ///
 /// ⚠️ AN ATTACHED PROPERTY RATHER THAN A LINE IN EACH WINDOW, and the reason is the one
 /// the interface rules give for everything else here: three windows exist today and the
@@ -68,6 +74,63 @@ public static class WindowSizing
     /// </remarks>
     public static SizeToContent AfterFirstLayout => SizeToContent.Manual;
 
+    /// <summary>The moment each fitting window lets go, kept on the window itself.</summary>
+    private static readonly DependencyProperty HandoverProperty =
+        DependencyProperty.RegisterAttached(
+            "Handover",
+            typeof(SizeHandover),
+            typeof(WindowSizing),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Holds the size until <see cref="ContentSettled"/>, for a window that fills itself after
+    /// it opens. Called before the window is shown.
+    /// </summary>
+    /// <remarks>
+    /// Nothing happens for a window that does not fit its content - it has no size to hold.
+    /// </remarks>
+    public static void WaitForContent(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        HandoverOf(window)?.WaitForContent();
+    }
+
+    /// <summary>
+    /// The content <see cref="WaitForContent"/> waited for is in the window, or is not coming.
+    /// Safe to call after every fill - only the first one that matters does anything.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE SIZE IS READ AFTER THE NEXT LAYOUT, NOT NOW. The content was set a moment ago and
+    /// the window has not measured it yet, so the size it reports now is the one without it -
+    /// the very fault this exists to stop. The release waits at the priority WPF raises Loaded
+    /// at, which runs when layout and render have finished (DispatcherPriority, WPF
+    /// documentation, read 2026-11-03).
+    ///
+    /// ⚠️ A WINDOW CLOSED IN BETWEEN IS LEFT ALONE. Closing removes its presentation source, and
+    /// WPF raises Unloaded then (object lifetime events, WPF documentation, read 2026-11-03), so
+    /// a window no longer loaded has nothing left to size.
+    /// </remarks>
+    public static void ContentSettled(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        if (HandoverOf(window)?.ContentSettled() is true)
+        {
+            window.Dispatcher.BeginInvoke(
+                DispatcherPriority.Loaded,
+                new Action(() =>
+                {
+                    if (window.IsLoaded)
+                    {
+                        HandOver(window);
+                    }
+                }));
+        }
+    }
+
+    private static SizeHandover? HandoverOf(Window window) => window.GetValue(HandoverProperty) as SizeHandover;
+
     private static void OnFitsContentThenFreeChanged(DependencyObject target, DependencyPropertyChangedEventArgs change)
     {
         if (target is not Window window)
@@ -79,10 +142,37 @@ public static class WindowSizing
         }
 
         window.Loaded -= ReleaseTheSize;
+        window.ClearValue(HandoverProperty);
 
         if (change.NewValue is true)
         {
+            window.SetValue(HandoverProperty, new SizeHandover());
             window.Loaded += ReleaseTheSize;
+        }
+    }
+
+    /// <summary>
+    /// The first layout - hands the size over unless the window is still waiting for content.
+    /// </summary>
+    /// <remarks>
+    /// ⚠️ IT UNSUBSCRIBES BEFORE IT ACTS, AND THAT IS NOT TIDINESS. Loaded runs again
+    /// whenever a window is re-parented into a new tree. A second run would snap the
+    /// window back to its content size, undoing a size the person had chosen - a window
+    /// that resizes itself while somebody is looking at it reads as a fault in the tool,
+    /// not as a feature of the layout.
+    /// </remarks>
+    private static void ReleaseTheSize(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Window window)
+        {
+            return;
+        }
+
+        window.Loaded -= ReleaseTheSize;
+
+        if (HandoverOf(window)?.LaidOut() is true)
+        {
+            HandOver(window);
         }
     }
 
@@ -101,22 +191,9 @@ public static class WindowSizing
     /// size for three different contents, where they had been 958x1725, 1067x1317 and
     /// 1067x1499. Identical numbers across different screens are the tell; one wrong
     /// number would have looked like a layout opinion.
-    ///
-    /// ⚠️ IT UNSUBSCRIBES BEFORE IT ACTS, AND THAT IS NOT TIDINESS. Loaded runs again
-    /// whenever a window is re-parented into a new tree. A second run would snap the
-    /// window back to its content size, undoing a size the person had chosen - a window
-    /// that resizes itself while somebody is looking at it reads as a fault in the tool,
-    /// not as a feature of the layout.
     /// </remarks>
-    private static void ReleaseTheSize(object sender, RoutedEventArgs e)
+    private static void HandOver(Window window)
     {
-        if (sender is not Window window)
-        {
-            return;
-        }
-
-        window.Loaded -= ReleaseTheSize;
-
         window.Width = window.ActualWidth;
         window.Height = window.ActualHeight;
         window.SizeToContent = AfterFirstLayout;

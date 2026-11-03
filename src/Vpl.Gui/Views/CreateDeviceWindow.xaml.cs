@@ -116,6 +116,9 @@ public partial class CreateDeviceWindow : Window
 
         if (!string.IsNullOrWhiteSpace(scenarioPath))
         {
+            // The plan and the create button under it arrive after the window opens, and the
+            // window takes its size from them rather than from the status line - OBS-98.
+            WindowSizing.WaitForContent(this);
             ReadScenario(scenarioPath);
         }
     }
@@ -137,6 +140,9 @@ public partial class CreateDeviceWindow : Window
     /// button out of reach and a status line saying the read is under way. Taking it down
     /// first would make every local read, which takes milliseconds, blink the plan away and
     /// back.
+    ///
+    /// Every read that ends settles the window's size, whatever it answered - as on the preview
+    /// screen, and for the same reason.
     /// </remarks>
     private async void ReadScenario(string? path)
     {
@@ -144,13 +150,20 @@ public partial class CreateDeviceWindow : Window
         Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
         Refresh();
 
-        if (await pending is not { } outcome)
+        try
         {
-            return;
-        }
+            if (await pending is not { } outcome)
+            {
+                return;
+            }
 
-        Show(outcome);
-        FocusReturn.GiveBack(focused, this);
+            Show(outcome);
+            FocusReturn.GiveBack(focused, this);
+        }
+        finally
+        {
+            WindowSizing.ContentSettled(this);
+        }
     }
 
     private void Show(DeviceScreenOutcome outcome)

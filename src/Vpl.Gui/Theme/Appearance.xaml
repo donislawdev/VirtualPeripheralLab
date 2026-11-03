@@ -448,7 +448,9 @@
            SizeToContent   the window fits what is in it, as before
            MaxWidth/Height that fit can never exceed the screen's work area
            FitsContentThenFree  the constraint is released after first layout,
-                           so the size becomes an ordinary one a person can drag
+                           so the size becomes an ordinary one a person can drag -
+                           or, for a window that fills itself after it opens,
+                           once that content is in (OBS-98, WindowSizing)
 
          Remove any one and the fault comes back in a different shape: without
          the maximum the window grows past the screen again, without the

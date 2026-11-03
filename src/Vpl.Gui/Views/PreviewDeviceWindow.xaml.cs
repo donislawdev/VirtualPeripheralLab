@@ -60,6 +60,9 @@ public partial class PreviewDeviceWindow : Window
 
         if (!string.IsNullOrWhiteSpace(scenarioPath))
         {
+            // The plan arrives after the window opens, and the window takes its size from
+            // it rather than from the status line standing in for it - OBS-98.
+            WindowSizing.WaitForContent(this);
             ReadScenario(scenarioPath);
         }
     }
@@ -71,6 +74,10 @@ public partial class PreviewDeviceWindow : Window
     /// The plan of the previous file stays on screen until the answer comes, under a status
     /// line saying the read is under way. Taking it down first would make every local read,
     /// which takes milliseconds, blink the plan away and back.
+    ///
+    /// Every read that ends settles the window's size, whatever it answered. A read that failed
+    /// still has a sentence to show, and a window left waiting would refuse every size but its
+    /// content's for as long as it stays open.
     /// </remarks>
     private async void ReadScenario(string? path)
     {
@@ -78,15 +85,22 @@ public partial class PreviewDeviceWindow : Window
         Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
         Refresh();
 
-        if (await pending is not { } outcome)
+        try
         {
-            return;
-        }
+            if (await pending is not { } outcome)
+            {
+                return;
+            }
 
-        _statusKey = outcome.StatusKey;
-        Plan.Show(outcome.Properties);
-        Refresh();
-        FocusReturn.GiveBack(focused, this);
+            _statusKey = outcome.StatusKey;
+            Plan.Show(outcome.Properties);
+            Refresh();
+            FocusReturn.GiveBack(focused, this);
+        }
+        finally
+        {
+            WindowSizing.ContentSettled(this);
+        }
     }
 
     /// <summary>Makes the status line, the path row and the pointer say what the read says.</summary>
