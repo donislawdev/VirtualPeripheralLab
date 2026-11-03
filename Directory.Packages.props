@@ -1,0 +1,59 @@
+<Project>
+
+  <!-- Every package version in the solution lives here and nowhere else. A project
+       file names the package it uses, never its version, so an upgrade is one edit
+       in one place. The same single source rule as Directory.Build.props. -->
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+
+    <!-- A version listed here also pins a package that only arrives through another
+         package. Without it NuGet takes the LOWEST version a dependency allows, and
+         a minimum written years ago is how a stale library stays in the build.
+         A pin can only raise a version. One below what a dependency asks for fails
+         the restore with NU1109 instead of passing quietly. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <!-- Product. Why each one is a dependency at all is written at its reference, in
+       the project that uses it. -->
+  <ItemGroup>
+    <PackageVersion Include="ISCSI" Version="1.5.6" />
+
+    <!-- Transitive, through ISCSI, which asks for 1.6.3 or later. Pinned so patch
+         releases arrive. The executor uses only its Disk base class.
+         LGPL-3.0-or-later, the same licence as ISCSI. -->
+    <PackageVersion Include="DiskAccessLibrary" Version="1.6.6" />
+
+    <PackageVersion Include="System.Management" Version="10.0.14" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="WPF-UI" Version="4.3.0" />
+  </ItemGroup>
+
+  <!-- Tests. -->
+  <ItemGroup>
+    <PackageVersion Include="xunit.v3" Version="4.0.2" />
+
+    <!-- Microsoft.Testing.Platform arrives through xunit.v3, which asks for a minimum
+         only, so without a pin the test host stays on the oldest release it allows.
+         The four packages ship together and move together. When xunit.v3 starts to
+         ask for more than this, the restore fails and they move up with it.
+
+         Microsoft.ApplicationInsights is deliberately NOT pinned. The telemetry
+         extension is built against version 2, and version 3 is a rewrite on top of
+         OpenTelemetry that would bring an Azure exporter into every test project. -->
+    <PackageVersion Include="Microsoft.Testing.Platform" Version="2.5.2" />
+    <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.2" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.2" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport.Abstractions" Version="2.5.2" />
+
+    <!-- Arrives through xunit.v3.common, which asks for 6.0.0 or later. It is
+         serviced with .NET itself, so it moves with System.Management.
+
+         Microsoft.Win32.Registry and System.Security.AccessControl are not here
+         on purpose. xunit.v3 asks for one exact version of each, and both are the
+         newest releases those packages have. -->
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.14" />
+  </ItemGroup>
+
+</Project>

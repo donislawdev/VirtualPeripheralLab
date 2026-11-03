@@ -6,7 +6,7 @@
     <!-- Reading only. Writing a scenario replaces character ranges inside the
          original text, because no measured library preserves comments across a
          round trip and scenarios live in other people's repositories. -->
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
   <ItemGroup>

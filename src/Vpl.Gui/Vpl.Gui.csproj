@@ -53,7 +53,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="WPF-UI" />
   </ItemGroup>
 
   <!-- The interface reaches two adapters, and that is a decision rather than a

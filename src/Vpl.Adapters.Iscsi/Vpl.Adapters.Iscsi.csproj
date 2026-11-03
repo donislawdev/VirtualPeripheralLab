@@ -14,8 +14,9 @@
 
          LGPL-3.0-or-later, checked against GPL-3.0 on 2026-08-22. Build targets are
          netstandard2.0 only. DiskAccessLibrary arrives with it and is used for the
-         Disk abstraction the target serves. -->
-    <PackageReference Include="ISCSI" Version="1.5.6" />
+         Disk abstraction the target serves. ISCSI asks only for a minimum version
+         of it, so Directory.Packages.props pins a newer one. -->
+    <PackageReference Include="ISCSI" />
 
     <!-- The storage management classes, used for ONE thing: creating a file system
          on a partition that has no drive letter.
@@ -32,9 +33,10 @@
          of a scenario value - the same property that made FormatEx acceptable and
          diskpart not. ADR-26.
 
-         MIT, from Microsoft, checked against GPL-3.0 on 2026-08-23. Version taken
-         from the package feed on that date rather than from memory. -->
-    <PackageReference Include="System.Management" Version="10.0.11" />
+         MIT, from Microsoft, checked against GPL-3.0 on 2026-08-23. Versions are
+         taken from the package feed rather than from memory, and every version in
+         the solution lives in Directory.Packages.props. -->
+    <PackageReference Include="System.Management" />
   </ItemGroup>
 
   <ItemGroup>
