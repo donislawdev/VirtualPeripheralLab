@@ -228,6 +228,15 @@ internal sealed class VirtualDisk : Disk
             return [];
         }
 
+        // A new array for every read, by design. The library takes it as the response and
+        // owns it from then on, at exactly the length answered, so there is no moment at
+        // which a pooled buffer could be taken back. A read of 128 KiB or more lands on the
+        // large object heap - Windows splits reads into commands of about 256 KiB - and that
+        // was measured in W19 (R12, 2026-11-03): 43 to 55 us in this method alone against
+        // about 15 us with the heap threshold raised, but through a real device the
+        // difference disappeared in run to run spread of 111 to 272 MB/s. The threshold is
+        // a setting for the whole process, so it stays at its default until a measurement
+        // on a loaded machine shows a cost.
         var buffer = new byte[wanted];
         long offset = sectorIndex * (long)BytesPerSector;
 
