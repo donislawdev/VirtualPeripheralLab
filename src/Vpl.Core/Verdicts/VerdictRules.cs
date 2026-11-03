@@ -43,6 +43,12 @@ public sealed record VerdictRule
     /// 🔴 EMPTY IS A REAL VALUE HERE, NOT A GAP. data-integrity judges whatever the
     /// medium holds, so it never has the status notApplicable - which is exactly what
     /// makes it the one rule able to find damage nobody went looking for.
+    ///
+    /// ⚠️ A FAULT MISSING FROM THIS LIST LOOKS LIKE A HEALTHY RUN. Three faults were
+    /// delivered after these lists were written and none of them was added, so a rule
+    /// with no mechanism said there was nothing to judge (OBS-101). The catalogue's "fed
+    /// by" field is the source, and a table in the tests holds every fault this version
+    /// injects against it - a fault added without a row turns that table red.
     /// </remarks>
     public required IReadOnlyList<string> FedBy { get; init; }
 
@@ -107,7 +113,7 @@ public static class VerdictRules
             Name = IgnoredError,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [FaultNames.WriteError],
+            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect],
             NeedsAThreshold = true,
         },
         new()
@@ -123,7 +129,7 @@ public static class VerdictRules
             Name = PartialFileLeft,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [FaultNames.WriteError],
+            FedBy = [FaultNames.WriteError, FaultNames.UnflushedWriteCache],
             NeedsAThreshold = true,
         },
         new()
@@ -140,28 +146,43 @@ public static class VerdictRules
         },
         new()
         {
+            // Every fault that hands the application an error. silent-corruption,
+            // latency and unflushed-write-cache let every operation succeed, so they
+            // give this rule nothing to notice the absence of a message about.
             Name = NoUserMessage,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Soft,
-            FedBy = [FaultNames.WriteError],
+            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect],
             NeedsAThreshold = true,
         },
         new()
         {
+            // Every fault, the catalogue says, and that includes the ones that report no
+            // error: an application can leave its temporary files behind after a slow
+            // medium as easily as after a refusing one.
             Name = TempLitter,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Soft,
-            FedBy = [FaultNames.WriteError, FaultNames.SilentCorruption],
+            FedBy =
+            [
+                FaultNames.WriteError,
+                FaultNames.SilentCorruption,
+                FaultNames.WriteProtect,
+                FaultNames.Latency,
+                FaultNames.UnflushedWriteCache,
+            ],
             NeedsAThreshold = true,
         },
         new()
         {
             // Binary by construction: the flush either happened or it did not. The
-            // catalogue records "threshold: none" for exactly this reason.
+            // catalogue records "threshold: none" for exactly this reason. It is the
+            // rule unflushed-write-cache exists for, and until a monitor sees the
+            // application close its files it is blocked rather than unfed - ADR-56.
             Name = UnflushedCompletion,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [],
+            FedBy = [FaultNames.UnflushedWriteCache],
             NeedsAThreshold = false,
         },
         new()
