@@ -56,7 +56,11 @@ internal sealed class WriteBackCache
         _bytesPerSector = bytesPerSector;
         _shadow = new byte[medium.Length];
 
-        long sectors = (medium.Length + bytesPerSector - 1) / bytesPerSector;
+        // In long arithmetic, because the length can be within a sector of the largest array
+        // there is. Summed as int, a medium longer than 2 147 483 136 bytes came out negative
+        // and the bitmap allocation threw (OBS-95, found by the W19 probe). Whole sectors keep
+        // a scenario from reaching it today (ADR-36), and nothing here should depend on that.
+        long sectors = (medium.LongLength + bytesPerSector - 1) / bytesPerSector;
         _dirty = new ulong[(sectors + 63) / 64];
     }
 
@@ -144,6 +148,14 @@ internal sealed class WriteBackCache
     }
 
     /// <summary>Copies every dirty sector to the medium and clears the bitmap.</summary>
+    /// <remarks>
+    /// The whole bitmap is walked under the lock, and that is measured rather than overlooked
+    /// (W19, R14, 2026-11-03 on the test machine): 0.03 ms for a clean bitmap of a 2 GiB
+    /// medium, 65 536 words. A full commit of that medium took 217 ms, against 139 ms for
+    /// copying whole runs instead of sectors - the time goes to moving the bytes, and the lock
+    /// keeps nobody waiting but a switch out of this fault or teardown, because the library
+    /// serves a target from one thread.
+    /// </remarks>
     /// <returns>How many bytes reached the medium.</returns>
     public long Commit()
     {

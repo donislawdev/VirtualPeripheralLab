@@ -60,12 +60,13 @@ internal static class WindowsStorage
 
     /// <summary>Highest physical drive number this adapter will look at.</summary>
     /// <remarks>
-    /// A bound rather than an enumeration. The reason once given here - that enumerating
-    /// disks needs a dependency this adapter lacks - stopped being true when the storage
-    /// management classes arrived, and whether to enumerate instead waits for a measurement
-    /// of what each costs (stabilisation plan, W19). Named here rather than left implicit:
-    /// a device that lands above this number is NOT FOUND rather than silently missed,
-    /// and not found is refused by the guard.
+    /// A bound rather than an enumeration, and since W19 that is a measured choice rather
+    /// than a missing dependency. Measured 2026-11-03 on the test machine: all sixty four
+    /// numbers with no match cost 0.08 to 0.15 ms, a number with no disk behind it failing to
+    /// open in under a microsecond, while listing the disk numbers through the storage
+    /// management classes cost 19 to 27 ms. Named here rather than left implicit: a device
+    /// that lands above this number is NOT FOUND rather than silently missed, and not found
+    /// is refused by the guard.
     /// </remarks>
     private const int HighestDriveNumberSearched = 63;
 
@@ -1083,6 +1084,13 @@ internal static class WindowsStorage
     /// operation on it is an operation on somebody else's disk. Measured 2026-10-28: the
     /// management classes report our serial exactly as the descriptor does, and pad other
     /// devices' serials with spaces, which <see cref="DriveIdentity.IsOurs"/> allows for.
+    ///
+    /// EVERY OBJECT FETCHED AND FILTERED HERE, NOT A WHERE CLAUSE, and the same holds for the
+    /// partition and volume lookups. Measured 2026-11-03 on the test machine (W19, R16): the
+    /// filtered query cost what the full one did for disks and partitions (21 to 40 ms either
+    /// way) and more for volumes (54 to 72 ms against 45 to 59), because the time goes to the
+    /// connection and the provider rather than to the objects. ⚠️ Measured with one disk and
+    /// four volumes - a machine with hundreds of volumes has not been measured.
     /// </remarks>
     private static ManagementObject? FindDisk(ManagementScope scope, int driveNumber, string expectedSerial)
     {

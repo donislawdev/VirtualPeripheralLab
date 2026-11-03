@@ -196,6 +196,21 @@ public static class VerdictRules
     public static VerdictRule? Find(string? name) =>
         All.FirstOrDefault(rule => string.Equals(rule.Name, name, StringComparison.Ordinal));
 
+    /// <summary>The longest typed name that can still be offered a nearest rule.</summary>
+    /// <remarks>
+    /// 🔴 WORKED OUT FROM THE CATALOGUE, NOT WRITTEN DOWN, and exact rather than generous.
+    /// A hint needs a distance of at most half the shorter name (two at the least), and an
+    /// edit distance is never smaller than the difference in length - so a name longer than
+    /// every rule name plus that half can never be offered one. Measured 2026-11-03 (W19,
+    /// R15): 30 characters for today's catalogue, and a name of a million characters spent
+    /// 404 ms and 544 MB building the table that proved it.
+    ///
+    /// Declared after All on purpose: static fields are set in the order they are written,
+    /// and this one reads the catalogue.
+    /// </remarks>
+    private static int LongestHintableLength { get; } =
+        All.Max(rule => rule.Name.Length + Math.Max(2, rule.Name.Length / 2));
+
     /// <summary>
     /// The catalogue name closest to what somebody typed, for a refusal that helps.
     /// </summary>
@@ -204,10 +219,14 @@ public static class VerdictRules
     /// because a typo is the commonest cause and a list of nine makes the reader do the
     /// comparing. Distance is plain edit distance over identifiers - no culture, no
     /// collation, nothing that could differ between machines.
+    ///
+    /// The scenario file is the only limit on how long a typed name is, and it allows a
+    /// mebibyte. Anything past <see cref="LongestHintableLength"/> is answered without being
+    /// compared, which changes no answer - only what an answer of nothing costs.
     /// </remarks>
     public static string? NearestName(string? typed)
     {
-        if (string.IsNullOrWhiteSpace(typed))
+        if (string.IsNullOrWhiteSpace(typed) || typed.Length > LongestHintableLength)
         {
             return null;
         }
@@ -234,31 +253,41 @@ public static class VerdictRules
         return bestDistance <= furthestWorthOffering ? best : null;
     }
 
-    private static int EditDistance(string one, string other)
+    /// <summary>Plain edit distance between what was typed and one rule name.</summary>
+    /// <remarks>
+    /// TWO ROWS ON THE STACK RATHER THAN THE WHOLE TABLE ON THE HEAP. Each row is built from
+    /// the one before it and nothing older is read again. The rows are as long as the rule
+    /// name, which comes from the catalogue and is short, so they fit on the stack whatever
+    /// was typed. Measured 2026-11-03 (W19, R15): the full table cost 535 MB of allocation
+    /// for 31 000 names of 30 characters, which is what a mebibyte file can hold.
+    /// </remarks>
+    private static int EditDistance(string typed, string ruleName)
     {
-        int[,] cost = new int[one.Length + 1, other.Length + 1];
+        Span<int> previous = stackalloc int[ruleName.Length + 1];
+        Span<int> current = stackalloc int[ruleName.Length + 1];
 
-        for (int i = 0; i <= one.Length; i++)
+        for (int j = 0; j <= ruleName.Length; j++)
         {
-            cost[i, 0] = i;
+            previous[j] = j;
         }
 
-        for (int j = 0; j <= other.Length; j++)
+        for (int i = 1; i <= typed.Length; i++)
         {
-            cost[0, j] = j;
-        }
+            current[0] = i;
 
-        for (int i = 1; i <= one.Length; i++)
-        {
-            for (int j = 1; j <= other.Length; j++)
+            for (int j = 1; j <= ruleName.Length; j++)
             {
-                int substitution = one[i - 1] == other[j - 1] ? 0 : 1;
-                cost[i, j] = Math.Min(
-                    Math.Min(cost[i - 1, j] + 1, cost[i, j - 1] + 1),
-                    cost[i - 1, j - 1] + substitution);
+                int substitution = typed[i - 1] == ruleName[j - 1] ? 0 : 1;
+                current[j] = Math.Min(
+                    Math.Min(previous[j] + 1, current[j - 1] + 1),
+                    previous[j - 1] + substitution);
             }
+
+            Span<int> finished = current;
+            current = previous;
+            previous = finished;
         }
 
-        return cost[one.Length, other.Length];
+        return previous[ruleName.Length];
     }
 }
