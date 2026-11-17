@@ -240,7 +240,7 @@ public static class UiStrings
         [AdapterMessageKeys.AdministratorRequired] =
             "Creating a device needs administrator rights. Without them Windows reports that "
             + "the iSCSI service does not exist, which is not true.",
-        [AdapterMessageKeys.PropertiesMissingForCreation] =
+        [Vpl.Core.Scenarios.DeviceRefusalKeys.PropertiesMissingForCreation] =
             "The scenario leaves properties unsaid that a device cannot be built without.",
         [AdapterMessageKeys.InitiatorServiceUnavailable] =
             "The iSCSI initiator service could not be started, so nothing could be attached.",
@@ -428,7 +428,7 @@ public static class UiStrings
         [AdapterMessageKeys.AdministratorRequired] =
             "Utworzenie urządzenia wymaga praw administratora. Bez nich Windows zgłasza, "
             + "że usługa iSCSI nie istnieje, co nie jest prawdą.",
-        [AdapterMessageKeys.PropertiesMissingForCreation] =
+        [Vpl.Core.Scenarios.DeviceRefusalKeys.PropertiesMissingForCreation] =
             "Scenariusz przemilcza właściwości, bez których urządzenia zbudować się nie da.",
         [AdapterMessageKeys.InitiatorServiceUnavailable] =
             "Nie dało się uruchomić usługi inicjatora iSCSI, więc nic nie zostało podpięte.",

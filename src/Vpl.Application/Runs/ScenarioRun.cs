@@ -1,0 +1,681 @@
+using System.Globalization;
+using Vpl.Application.Consent;
+using Vpl.Application.Devices;
+using Vpl.Application.Narration;
+using Vpl.Core;
+using Vpl.Core.Devices;
+using Vpl.Core.Runs;
+using Vpl.Core.Scenarios;
+using Vpl.Core.Verdicts;
+
+namespace Vpl.Application.Runs;
+
+/// <summary>
+/// Runs a scenario and says what the run proved - the glossary's scenarioRun, the use case
+/// behind `vpl run`.
+/// </summary>
+/// <remarks>
+/// 🔴 THE DEVICE IS CREATED ONLY BECAUSE SOMETHING WILL USE IT - ADR-33. Its life is the
+/// application's life, so with no launch requested there is no lifetime to hold one for, and
+/// the run stays the reading it has always been: what this scenario would prove, creating
+/// nothing.
+///
+/// In the application layer since A4a (architecture 1d). Every way it touches the world is a
+/// port handed in - the narrator, the consent prompt, the executor factory, the launcher and
+/// the interruption - so the same run serves the command line and, next, a screen, and a test
+/// can drive the path with a device without creating one.
+/// </remarks>
+public sealed class ScenarioRun
+{
+    private readonly INarrator narrator;
+    private readonly RunInterruption interruption;
+    private readonly Func<ExecutorHandle> executors;
+    private readonly LaunchPreparation preparation;
+    private readonly ApplicationStart applicationStart;
+
+    public ScenarioRun(
+        INarrator narrator,
+        RunInterruption interruption,
+        Func<ExecutorHandle> executors,
+        IApplicationLauncher launcher,
+        IConsentPrompt consent)
+    {
+        ArgumentNullException.ThrowIfNull(narrator);
+        ArgumentNullException.ThrowIfNull(interruption);
+        ArgumentNullException.ThrowIfNull(executors);
+        ArgumentNullException.ThrowIfNull(launcher);
+        ArgumentNullException.ThrowIfNull(consent);
+
+        this.narrator = narrator;
+        this.interruption = interruption;
+        this.executors = executors;
+        this.preparation = new LaunchPreparation(narrator, consent);
+        this.applicationStart = new ApplicationStart(narrator, launcher, interruption);
+    }
+
+    /// <summary>Runs an accepted scenario. The caller has read the file and refused what it could not.</summary>
+    /// <param name="meta">
+    /// What the scenario said about itself. Only the seed is used - to draw every random
+    /// decision of the run, and for the report.
+    /// </param>
+    /// <param name="launch">The launch the person asked for, or null when they named no profile.</param>
+    public RunResult Execute(DocumentNode document, ScenarioMeta? meta, RequestedLaunch? launch)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        narrator.Say(NarratorLine.Of(ApplicationMessageKeys.ScenarioAccepted));
+
+        // 🔴 SAYING WHY, not only that nothing happened. Until now this command
+        // reported "3 requested, 0 injected" and left the reader to guess whether the
+        // faults were unknown, the triggers unsupported, or the tool simply broken.
+        // Reading the timeline turns that silence into a named reason per step.
+        //
+        // Read BEFORE anything is started, so that a person watching sees what this run
+        // can and cannot do before their own application takes over the screen.
+        IReadOnlyList<TimelineStep> timeline = Timeline.Read(document);
+        RefusalNarration.TimelineRefusals(narrator, timeline);
+
+        // 🔴 SAID HERE, BEFORE ANYTHING STARTS, FOR THE SAME REASON - ADR-59. An "apply" outside
+        // the timeline is a field the format does not have, so it arms nothing, and it still
+        // counts as asked for: a run that then claimed it injected everything the file asked
+        // for would be keeping quiet about it.
+        int appliesOutsideTimeline = RequestedFaults.OutsideTimeline(document);
+
+        if (appliesOutsideTimeline > 0)
+        {
+            narrator.Say(NarratorLine.Of(RunMessageKeys.ApplyOutsideTimeline, appliesOutsideTimeline));
+        }
+
+        // 🔴 THE RULES THE SCENARIO RAISED, READ BEFORE ANY DEVICE EXISTS. A name that
+        // is not in the catalogue ends the run here rather than being skipped: rule
+        // names are a closed vocabulary, so a scenario asking to assert
+        // "data-integrety" would otherwise run with no assertion at all and report
+        // success for a check nobody made.
+        //
+        // 🔴 AN ENTRY THAT IS NO NAME AT ALL ENDS IT TOO - ADR-60. A list or a block in the
+        // list, or an empty entry, used to be skipped without a word, which is the same
+        // silent green by another route.
+        AssertionsReading assertions = RequestedAssertions.Read(document);
+
+        if (assertions.AnythingWrong)
+        {
+            RefusalNarration.RefusedAssertions(narrator, assertions);
+            return new RunResult(ExitCode.Config, null);
+        }
+
+        // ⚠️ SAID, NOT REFUSED. Raising a soft rule is the user's call - D5 puts the
+        // consequence axis in their hands - but soft rules treated as hard are the
+        // source of the avalanche acceptance criterion 7 exists to prevent, so the tool
+        // says so rather than letting it happen quietly.
+        foreach (string soft in assertions.SoftRulesRaised)
+        {
+            narrator.Say(NarratorLine.Of(ApplicationMessageKeys.SoftRuleRaisedToAssertion, soft));
+        }
+
+        // Every rule in the catalogue gets a verdict, including the ones with nothing to
+        // say. Judging is a pure function over recorded evidence - architecture 5 - so
+        // this is the only place the run touches it.
+        IReadOnlyList<Verdict> VerdictsFor(FaultProof proof) =>
+            VerdictJudgement.Judge(proof, assertions.Raised);
+
+        // A local function rather than a value, because the number of faults injected is
+        // only known after the application has finished - and the refusal paths below
+        // need the same counters before it ever starts. Two hand written copies of this
+        // shape would drift the first time a field is added.
+        //
+        // 🔴 BOTH NUMBERS COUNT STEPS SINCE W14 - ADR-59. Requested is every timeline step plus
+        // every stray "apply", injected is every step that took effect on its own counters.
+        // Until then injected was 0 or 1 against a count of every "apply" in the file, so a
+        // timeline with three working steps ended with code 12 (OBS-79).
+        RunOutcome OutcomeOf(int faultsInjected, IReadOnlyList<Verdict> verdicts) => new()
+        {
+            FaultsRequested = RequestedFaults.Count(document, timeline),
+            FaultsInjected = faultsInjected,
+
+            // Counted from the verdicts rather than stated, so the numbers and the list
+            // cannot disagree. Before ADR-39 this line said "9 blocked" as a constant,
+            // which was true, unattributable and impossible to act on.
+            AssertionsFailed = verdicts.Count(verdict => verdict.BrokeAnAssertion),
+            RulesFailed = verdicts.Count(verdict => verdict.Status == VerdictStatus.Failed),
+            RulesBlocked = verdicts.Count(verdict => verdict.Status == VerdictStatus.Blocked),
+            RulesPassed = verdicts.Count(verdict => verdict.Status == VerdictStatus.Passed),
+            RulesNotApplicable = verdicts.Count(
+                verdict => verdict.Status == VerdictStatus.NotApplicable),
+        };
+
+        // Every step judged, with or without a device. A run that held none still owes the
+        // report one entry per step, each saying why nothing could carry it.
+        IReadOnlyList<FaultStepEvidence> StepsOf(DeviceHold held) =>
+            held.Created ? held.Steps : FaultStepEvidence.Judge(timeline, evidence: null);
+
+        // 🔴 THE PROFILE IS READ ONLY BECAUSE THE USER NAMED IT, never found. Searching
+        // beside the scenario would let an archive carry one along, and then unpacking
+        // somebody's download would be enough to hand them execution (ADR-31).
+        LaunchStep launchStep = LaunchStep.NotRequested;
+        DeviceHold hold = DeviceHold.None;
+
+        if (launch is { } request)
+        {
+            LaunchPlan plan = preparation.Prepare(request.Profile, request.ConsentGivenInAdvance);
+
+            if (plan.Stop is { } refused)
+            {
+                // 🔴 THE REPORT IS OWED HERE TOO, and until 2026-09-01 it was not written.
+                // Every earlier way of stopping happens before the scenario is accepted,
+                // so there is no run to account for. This one happens after: the scenario
+                // was read, the timeline was reported, and then the run declined to start
+                // a program. Leaving the data channel empty would mean the only artifact
+                // a pipeline keeps says nothing about a run that did happen, which is
+                // inviolable rule 1 read one artifact too shallowly.
+                IReadOnlyList<Verdict> refusedVerdicts = VerdictsFor(FaultProof.NothingAsked());
+                return new RunResult(refused, new RunReport(
+                    refused, OutcomeOf(0, refusedVerdicts), LaunchStep.StoppedAt(refused), hold,
+                    StepsOf(hold), refusedVerdicts, meta));
+            }
+
+            // 🔴 THE DEVICE IS CREATED ONLY BECAUSE SOMETHING WILL USE IT - ADR-33. Its
+            // life is the application's life, so with no application there is no lifetime
+            // to hold one for, and a run without a profile stays the reading it has always
+            // been: what this scenario would prove, creating nothing.
+            DeviceReadResult read = DeviceSection.Read(document);
+
+            if (read.IsMissing)
+            {
+                narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceSectionMissing));
+                return new RunResult(ExitCode.Config, null);
+            }
+
+            if (!read.IsAccepted)
+            {
+                RefusalNarration.DeviceRefusal(narrator, read);
+                return new RunResult(read.RefusalExitCode, null);
+            }
+
+            (hold, launchStep) = HoldADeviceAndRun(
+                plan.Profile!, read.Properties!, timeline, meta?.Seed ?? 0);
+
+            // 🔴 ASKED AFTER THE RELEASE, NOT ONLY WHEN THE SIGNAL CAME - ADR-57. The
+            // application shares our console and can end from the same Ctrl+C before our
+            // handler runs (measured on the test machine), in which case everything above
+            // went down the ordinary path. A tool failure keeps its code, because a device
+            // that stayed behind needs a repair 130 would deny.
+            if (interruption.ExitCode is { } interrupted)
+            {
+                // The same race from the application's side: it ended of the signal before
+                // our handler ran, so the launcher reported an ordinary end and the sentence
+                // above called the code its own. Measured with the console closed (W11, P5).
+                // Said only when the request found the device held - one arriving after the
+                // application had finished says nothing about the code it finished with.
+                if (launchStep.Performed && !launchStep.EndedByInterruption
+                    && interruption.RequestedDuring == RunPhase.HoldingDevice)
+                {
+                    narrator.Say(NarratorLine.Of(RunMessageKeys.ApplicationEndedAroundInterruption));
+                }
+
+                launchStep = launchStep with
+                {
+                    Stop = ExitCodePrecedence.WithInterruption(launchStep.Stop ?? ExitCode.Ok, interrupted),
+                };
+            }
+
+            if (launchStep.Stop is { } stop)
+            {
+                IReadOnlyList<Verdict> stoppedVerdicts = VerdictsFor(hold.Proof);
+                return new RunResult(stop, new RunReport(
+                    stop, OutcomeOf(hold.FaultsInjected, stoppedVerdicts), launchStep, hold,
+                    StepsOf(hold), stoppedVerdicts, meta));
+            }
+        }
+
+        IReadOnlyList<Verdict> verdicts = VerdictsFor(hold.Proof);
+        RunOutcome outcome = OutcomeOf(hold.FaultsInjected, verdicts);
+        ExitCode code = ExitCodePrecedence.Resolve(outcome);
+        IReadOnlyList<FaultStepEvidence> steps = StepsOf(hold);
+
+        // 🔴 HOW MANY OF THE REQUESTED FAULTS TOOK EFFECT, AND WHY EACH OTHER ONE DID NOT -
+        // ADR-59, ADR-14. Code 12 now says "some step did not work", and the sentence that goes
+        // with it has to say which, or the reader is sent looking through a file that may be
+        // fine. Steps the reader refused were named when the scenario was read.
+        if (hold.Created && outcome.FaultsRequested > 0)
+        {
+            StepsThatTookEffect(outcome, steps, hold.MediumBytesWritten);
+        }
+
+        // The single sentence names every category of incomplete success, not only the
+        // one the exit code carries. A sentence listing just the loudest category is
+        // true and still leaves a false impression of how much was examined.
+        //
+        // 🔴 TWO SENTENCES SINCE 2026-09-01, because the first one stopped being true for
+        // every run. "No fault was injected" was a safe thing to say while nothing could
+        // inject one - now a run can arm a fault that really bites somebody's application,
+        // and telling that run it proved nothing would be the tool understating its own
+        // evidence.
+        //
+        // 🔴 THE FIRST SENTENCE SPEAKS OF THE DEVICE SINCE W14 - B03. It used to say the device
+        // did what the scenario asked to "the operations the application performed", while
+        // the counters behind it also hold formatting, the system's own writes and any other
+        // program. Until the input-output monitor can tell those apart (P7-0) the sentence
+        // claims what the evidence carries and no more.
+        narrator.Say(NarratorLine.Of(outcome.FaultsInjected > 0
+            ? ApplicationMessageKeys.FaultTookEffectOnTheDevice
+            : ApplicationMessageKeys.ScenarioProvedNothing));
+
+        BlockedRules(verdicts);
+
+        return new RunResult(code, new RunReport(code, outcome, launchStep, hold, steps, verdicts, meta));
+    }
+
+    /// <summary>Says how many requested faults took effect, and one sentence for each step that did not.</summary>
+    /// <remarks>
+    /// Refused steps get no second sentence here - the reader named each of them, with every
+    /// reason, before the device existed. Neither do steps that took effect: the count says
+    /// them, and faultSteps in the report carries their numbers.
+    /// </remarks>
+    private void StepsThatTookEffect(
+        RunOutcome outcome, IReadOnlyList<FaultStepEvidence> steps, long mediumBytesWritten)
+    {
+        narrator.Say(NarratorLine.Of(
+            RunMessageKeys.StepsTookEffect, outcome.FaultsInjected, outcome.FaultsRequested));
+
+        foreach (FaultStepEvidence step in steps)
+        {
+            string fault = step.FaultName ?? "-";
+            string threshold = step.ThresholdBytes?.ToString(CultureInfo.InvariantCulture) ?? "-";
+            string firedAt = step.FiredAtBytes?.ToString(CultureInfo.InvariantCulture) ?? "-";
+
+            NarratorLine? line = step.Finding switch
+            {
+                FaultStepFinding.ThresholdNotReached => NarratorLine.Of(
+                    RunMessageKeys.StepThresholdNotReached, step.Step, fault, threshold,
+                    mediumBytesWritten.ToString(CultureInfo.InvariantCulture)),
+                FaultStepFinding.SwitchNotCompleted => NarratorLine.Of(
+                    RunMessageKeys.StepSwitchNotCompleted, step.Step, fault, threshold),
+                FaultStepFinding.ReplacedBeforeAnyOperation => NarratorLine.Of(
+                    RunMessageKeys.StepReplacedBeforeAnyOperation, step.Step, fault, firedAt),
+                FaultStepFinding.NoEffect => NarratorLine.Of(
+                    RunMessageKeys.StepNoEffect, step.Step, fault, firedAt),
+                FaultStepFinding.NotArmed => NarratorLine.Of(
+                    RunMessageKeys.StepNotArmed, step.Step, fault),
+                _ => null,
+            };
+
+            if (line is { } said)
+            {
+                narrator.Say(said);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Says which rules could not be judged, one line each, with the reason.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ON THE DIAGNOSTIC CHANNEL AND BY NAME. The exit code carries one category and
+    /// ADR-14 requires the summary to name the rest, or a run with one broken assertion
+    /// and six unjudgeable rules reads as fully examined. The machine report carries the
+    /// same finding in a form a pipeline can filter.
+    ///
+    /// Rules with nothing to judge are NOT listed. They are the ordinary case on every
+    /// run - most of the catalogue has nothing to say about one injected fault - and
+    /// saying them would bury the ones that matter.
+    /// </remarks>
+    private void BlockedRules(IReadOnlyList<Verdict> verdicts)
+    {
+        foreach (Verdict verdict in verdicts)
+        {
+            if (verdict.Status == VerdictStatus.Blocked)
+            {
+                narrator.Say(NarratorLine.Of(
+                    ApplicationMessageKeys.RuleCouldNotBeJudged,
+                    verdict.RuleName,
+                    NarratorLine.Of(verdict.ReasonKey)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates the device the scenario describes, holds it while the application runs,
+    /// and releases it.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE DEVICE LIVES EXACTLY AS LONG AS THE APPLICATION, which is the whole shape
+    /// of this use case and the reason the two are in one method. A device created and
+    /// released around nothing tests nothing, and a device left attached after the
+    /// application has gone is the tool breaking its own first rule with an artifact
+    /// rather than with a sentence.
+    ///
+    /// 🔴 EVERY WAY OUT AFTER CREATION RELEASES THE DEVICE, AND SINCE W11 THAT IS A
+    /// MECHANISM. Everything that can go wrong AS A VALUE after the device exists - the
+    /// layout, the fault, the application - is carried in that value and answered after
+    /// the release. A SingleRelease and a `finally` hold the lifetime, the last resort
+    /// covers other threads, and an interruption ends the application and comes back here
+    /// to release - ADR-57.
+    ///
+    /// Consent was settled before this was called. A refused launch therefore costs
+    /// nothing: no device is created, no session is opened, and there is nothing to
+    /// clean up after a person has said no.
+    /// </remarks>
+    /// <param name="seed">
+    /// The scenario's seed, passed as a number rather than as the meta section it came
+    /// from. This method makes no other use of meta, and handing it the whole section
+    /// would let a later edit reach for the name or the description from a place whose
+    /// job is holding a device.
+    /// </param>
+    private (DeviceHold Hold, LaunchStep Launch) HoldADeviceAndRun(
+        LaunchProfile profile,
+        DeviceProperties device,
+        IReadOnlyList<TimelineStep> timeline,
+        long seed)
+    {
+        // Refused before anything is started, and it names every missing property at
+        // once rather than one per run.
+        if (device.MissingForCreation.Count > 0)
+        {
+            narrator.Say(NarratorLine.Of(
+                DeviceRefusalKeys.PropertiesMissingForCreation,
+                string.Join(", ", device.MissingForCreation)));
+            return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Data));
+        }
+
+        // 🔴 BUILT BEFORE THE DEVICE EXISTS - W10. A pure function of the document, and until
+        // 2026-10-26 it ran after creation: a timeline the reader let through out of order made
+        // FaultSchedule.Of throw with a device attached and nothing left to release it. The
+        // reader no longer lets one through, and this order means a schedule that cannot be
+        // built never costs a device either way.
+        //
+        // 🔴 EVERY CARRIABLE STEP, NOT THE FIRST ONE. The timeline travels on beside the
+        // schedule so the report can name each step, since a schedule deliberately carries no
+        // names (ADR-48) - FaultStepEvidence pairs the two.
+        //
+        // 🔴 THE SEED GOES IN HERE AND NOWHERE ELSE. Every draw a run makes is a function
+        // of it, and this is the one line that turns a scenario's seed into the numbers
+        // the device is handed - so nothing below this point can make a random decision
+        // that a rerun would not repeat. Meta is mandatory (ADR-52), so the seed is
+        // always there to give.
+        FaultSchedule schedule = Timeline.ScheduleFor(timeline, seed);
+
+        // 🔴 REFUSED ONCE A REQUEST TO END HAS ARRIVED - ADR-57, the same gate the create
+        // command has. The surface is ending the process because nothing exists yet.
+        if (!interruption.TryEnter(RunPhase.CreatingDevice))
+        {
+            return (DeviceHold.None,
+                LaunchStep.StoppedAt(interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted)));
+        }
+
+        var runId = new RunId(Guid.NewGuid());
+        ExecutorHandle handle = executors();
+        using IDisposable lifetime = handle.Lifetime;
+
+        CreateOutcome created = handle.Executor.Create(device);
+
+        CreationNarration.Leftovers(created, handle.Readings, narrator);
+
+        if (!created.Succeeded)
+        {
+            // 🔴 THE ARGUMENT IS PASSED HERE TOO, and it was missing until 2026-09-03.
+            // One of the sentences behind these keys names the properties a scenario left
+            // out, so the version without an argument printed "The scenario does not say: {0}."
+            // Unreachable today - missing properties are refused above - and this project
+            // has measured enough latent defects of exactly this shape to stop treating
+            // unreachable as harmless.
+            narrator.Say(NarratorLine.Of(
+                created.MessageKey ?? string.Empty,
+                string.Join(", ", device.MissingForCreation)));
+
+            CreationNarration.EvidenceOfAFailedCreation(handle.Readings, narrator);
+            return (DeviceHold.None, LaunchStep.StoppedAt(created.ExitCode));
+        }
+
+        // The claim is minted HERE, from what the system reported, and the guard is built
+        // around it. Everything below this line is checked against it.
+        var claim = new DeviceClaim(runId, created.Device);
+        var guarded = new GuardedDeviceExecutor(handle.Executor, runId, [claim]);
+
+        // 🔴 FROM HERE THE DEVICE EXISTS, AND IT IS RELEASED ON EVERY WAY OUT - W11. The
+        // ordinary path releases inside UseTheDevice. An exception releases in the
+        // `finally` before the entry point reports it. A failure on another thread releases
+        // through the last resort. All three go through one SingleRelease, so whichever comes
+        // second waits for the first and nothing is torn down twice.
+        var release = new SingleRelease(() => guarded.Release(created.Device));
+        LastResort.Register(() => DeviceRelease.SentencesAbout(release, narrator));
+
+        try
+        {
+            return UseTheDevice(profile, device, timeline, schedule, handle.Readings, created, guarded, release);
+        }
+        finally
+        {
+            DeviceRelease.ReleaseIfStillHeld(release, interruption, narrator);
+        }
+    }
+
+    /// <summary>
+    /// Lays the held device out, arms it, runs the application, reads what happened and
+    /// releases the device.
+    /// </summary>
+    /// <remarks>
+    /// Split off so that the lifetime around it - the single release and the `finally` -
+    /// reads as one screen rather than wrapping three hundred lines in a block.
+    /// </remarks>
+    private (DeviceHold Hold, LaunchStep Launch) UseTheDevice(
+        LaunchProfile profile,
+        DeviceProperties device,
+        IReadOnlyList<TimelineStep> timeline,
+        FaultSchedule schedule,
+        IDeviceReadings readings,
+        CreateOutcome created,
+        GuardedDeviceExecutor guarded,
+        SingleRelease release)
+    {
+        LaunchStep launch;
+
+        // 🔴 REFUSED WHEN A REQUEST ARRIVED WHILE THE DEVICE WAS BEING CREATED - ADR-57.
+        // Creation could not be stopped halfway, so it finished; now nothing is laid out,
+        // armed or started, and the run goes straight to the release below with the
+        // interruption as its stop.
+        if (!interruption.TryEnter(RunPhase.HoldingDevice))
+        {
+            launch = LaunchStep.StoppedAt(interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted));
+        }
+        else
+        {
+            WriteOutcome cleared = LayoutClearing.ClearLayout(guarded, created.Device, device);
+
+            // 🔴 A SCHEDULE THAT WOULD NOT ARM STOPS THE RUN BEFORE THE APPLICATION - B04. Until
+            // W15 the refusal was printed and the application started anyway, to be watched
+            // against a device the scenario had not made. The run proved nothing and ended 12,
+            // and a schedule refused halfway - write-protect failing at load after the rest
+            // was loaded - left its other steps biting an application whose report said
+            // nothing was armed. The code is the refusal's own: 12 for a fault that cannot be
+            // carried out here, as the create command answers it, 20 for the guard.
+            ExitCode? armingRefused = null;
+
+            if (cleared.Succeeded && !schedule.IsEmpty)
+            {
+                InjectOutcome injected = guarded.ArmSchedule(created.Device, schedule);
+
+                if (!injected.Armed)
+                {
+                    narrator.Say(NarratorLine.Of(injected.MessageKey ?? string.Empty));
+                    armingRefused = injected.ExitCode;
+                }
+            }
+
+            if (!cleared.Succeeded)
+            {
+                narrator.Say(NarratorLine.Of(cleared.MessageKey ?? string.Empty));
+                launch = LaunchStep.StoppedAt(cleared.ExitCode);
+            }
+            else if (armingRefused is { } refused)
+            {
+                narrator.Say(NarratorLine.Of(RunMessageKeys.ApplicationNotStartedArmingFailed));
+                launch = LaunchStep.StoppedAt(refused);
+            }
+            else
+            {
+                // 🔴 THE DEVICE IS NOW ALIVE AND ARMED. From here to the release, nothing returns.
+                narrator.Say(NarratorLine.Of(
+                    ApplicationMessageKeys.DeviceHeldForApplication, created.Device.Value));
+
+                launch = applicationStart.Start(profile);
+            }
+        }
+
+        // 🔴 THE EVIDENCE CLOSES HERE, IN ONE CALL - ADR-59, R09. The application has ended, so
+        // from now on the device serves only the system: lazy writes, encryption, the dismount.
+        // The call stops the schedule, so none of that can switch a step, and copies every
+        // number the report needs in the same moment. Until W14 they were read one by one and
+        // the switch positions came from a live array, so a switch landing between the line
+        // that counted them and the line that printed them made the report disagree with
+        // itself.
+        //
+        // ⚠️ STILL BEFORE THE RELEASE, for the reason this line has always given: afterwards
+        // there is no target left to ask and every number answers zero, which reads as an
+        // application that never came near the device. The release drops the write back
+        // cache, and the port counts held plus dropped so that this read is the truth about
+        // the whole run (OBS-62 was the same mistake made in a call argument).
+        ClosedEvidence closed = guarded.CloseEvidence();
+        FaultCounters counters = closed.Counters;
+
+        // 🔴 EVERY STEP JUDGED ON ITS OWN PERIOD - ADR-59. faultsInjected counts the steps that
+        // took effect, so a timeline whose every step worked is no longer reported as a fault
+        // that was not injected (R08, OBS-79).
+        IReadOnlyList<FaultStepEvidence> steps = FaultStepEvidence.Judge(timeline, closed);
+
+        // 🔴 ARMED MEANS A SWITCH ACTUALLY HAPPENED, NOT THAT ONE WAS ACCEPTED. Reporting
+        // acceptance under this name would say the device was made faulty whenever the
+        // scenario asked, including on every run whose thresholds the application never
+        // reached - and inviolable rule 1 puts that squarely on the wrong side.
+        int fired = closed.FiredAtBytes.Count(at => at >= 0);
+        bool armed = fired > 0;
+
+        // The step that was last in force, so the report names the fault the device was
+        // actually behaving as. Null when nothing fired, which is not the same as no fault
+        // having been asked for - ScheduledSwitches says which of those it was.
+        FaultStepEvidence? lastFired = steps.LastOrDefault(step => step.FiredAtBytes is not null);
+
+        // 🔴 WHAT STOPPED A SWITCH THAT OWED A SYSTEM CALL. Arming answered long before this,
+        // so a switch that failed at its threshold has no return value left to travel on, and
+        // silence here would leave a step that never fired with no reason anywhere.
+        string? deferredProblem = closed.DeferredArmingProblem;
+
+        // The letter goes with the partition when the device is released, so this is the
+        // last moment it can be asked for. It is the field the application was pointed
+        // at, which makes it the one a report may least afford to guess.
+        char? driveLetter = readings.AssignedDriveLetter;
+
+        _ = interruption.TryEnter(RunPhase.ReleasingDevice);
+        ReleaseOutcome released = release.Release();
+
+        foreach (string residue in released.ResidueMessageKeys)
+        {
+            narrator.Say(NarratorLine.Of(residue));
+        }
+
+        // Evidence after the sentence: a release that threw names itself in the residue
+        // above, and this is the part only the exception knows.
+        if (release.FailureDetail.Length > 0)
+        {
+            narrator.Say(NarratorLine.Verbatim(release.FailureDetail));
+        }
+
+        if (deferredProblem is not null)
+        {
+            narrator.Say(NarratorLine.Of(deferredProblem));
+        }
+
+        // 🔴 WHICH EVIDENCE COUNTS DEPENDS ON THE FAULT, and the core answered it per step:
+        // silent-corruption refuses nothing by definition, so a run watching refusals would
+        // report the most thorough corruption imaginable as a fault that never fired.
+        //
+        // ⚠️ THE LAST STEP'S OWN PERIOD, NOT THE WHOLE RUN. Until W14 this asked the last step
+        // about the run's counters, so a step of the same kind as an earlier one inherited its
+        // refusals (ADR-59). The report's device wide counters below stay what they always
+        // were - the whole run - and faultSteps carries each step's own.
+        bool tookEffect = lastFired?.TookEffect ?? false;
+        FaultCounters lastPeriod = lastFired?.Counters ?? default;
+
+        var hold = new DeviceHold(
+            Requested: true,
+            created.Device.Value,
+            Created: true,
+            lastFired?.FaultName,
+            armed,
+            tookEffect,
+            counters.RefusedOperations,
+            counters.ServedOperations,
+            counters.AlteredBytes,
+            closed.MediumReportedProtected,
+            counters.DelayedOperations,
+            counters.FrequencyCandidates,
+            counters.FrequencyStrikes,
+            counters.UnflushedBytes,
+            counters.FlushedBytes,
+            counters.FlushRequests,
+            closed.MediumBytesWritten,
+            ScheduledSwitches: schedule.Entries.Count,
+            FiredSwitches: fired,
+            FiredAtBytes: closed.FiredAtBytes,
+            steps,
+            driveLetter,
+            released.Succeeded,
+
+            // 🔴 THE ROUTE IS Missing, AND THAT IS THE HONEST ANSWER RATHER THAN A
+            // PLACEHOLDER. This use case arms a fault, hands the device to somebody
+            // else's application and reads counters afterwards - it never reads the
+            // medium back. data-integrity therefore reports blocked with "no verifying
+            // read", which is exactly what happened. Writing NotNeeded here would claim
+            // no read was owed, and for a rule that judges whatever the medium holds
+            // one always is.
+            new FaultProof(
+                lastFired?.FaultName,
+
+                // ⚠️ ASKED, NOT FIRED. A scenario naming a fault the device never reached
+                // still ASKED for one, and a verdict engine told otherwise would judge the
+                // run as though the file had been empty.
+                AnyFaultRequested: timeline.Any(step => step.IsCarriable),
+                armed,
+                tookEffect,
+                lastPeriod.RefusedOperations,
+                DeliveredErrorCode: 0,
+                ReadPath.Missing,
+                DifferingBytes: 0,
+                ProofOffset: 0,
+                ProofLength: 0,
+
+                // 🔴 THE ONE PLACE THAT HAS TO ASK, because this path never chose an
+                // instrument. It arms a fault, hands the device to somebody else's
+                // application and reads counters afterwards - so the shape of the
+                // evidence follows from the fault rather than from what we did.
+                lastFired is { } shape ? FaultProof.EvidenceFor(shape.Kind) : ProofEvidence.None,
+                lastPeriod.DelayedOperations,
+                lastPeriod.UnflushedBytes,
+                lastPeriod.FlushedBytes,
+                lastPeriod.FlushRequests));
+
+        if (!released.Succeeded)
+        {
+            // A release that did not release ends the run as a failure, and its code wins
+            // over whatever the application did. Reporting a successful run here would be
+            // the tool leaving a device on somebody's machine and saying it did not.
+            //
+            // ⚠️ THE CODE WINS, THE FACTS STAY. Only the stop is replaced: whether the
+            // application ran and how it ended are still true after a failed release.
+            // Until 2026-10-15 this line threw both away, so a report said "not launched"
+            // about a program that had done its whole job (OBS-74).
+            return (hold, launch with { Stop = released.ExitCode });
+        }
+
+        narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceCreatedAndReleased));
+
+        // Said only when the device really was served nothing. It is the difference
+        // between "the fault did not bite" and "the application never opened this
+        // device", and those two send a person to opposite repairs.
+        if (counters.ServedOperations == 0)
+        {
+            narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceNeverUsedByApplication));
+        }
+
+        return (hold, launch);
+    }
+}

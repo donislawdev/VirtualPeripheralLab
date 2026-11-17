@@ -8,8 +8,12 @@
     <RootNamespace>Vpl.Cli</RootNamespace>
   </PropertyGroup>
 
+  <!-- The command line is a surface and a composition root: it reads the command, composes
+       the use cases of Vpl.Application with real adapters, and renders what they say. Since
+       A4a it holds no use case of its own - architecture 1d. -->
   <ItemGroup>
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+    <ProjectReference Include="..\Vpl.Application\Vpl.Application.csproj" />
     <ProjectReference Include="..\Vpl.Adapters.Storage\Vpl.Adapters.Storage.csproj" />
     <ProjectReference Include="..\Vpl.Adapters.Iscsi\Vpl.Adapters.Iscsi.csproj" />
     <ProjectReference Include="..\Vpl.Adapters.Launch\Vpl.Adapters.Launch.csproj" />

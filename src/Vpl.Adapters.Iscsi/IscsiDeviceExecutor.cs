@@ -39,7 +39,7 @@ namespace Vpl.Adapters.Iscsi;
 /// tests depend on staying that way.
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
+public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDisposable
 {
     /// <summary>Prefix every serial this tool generates carries.</summary>
     /// <remarks>
@@ -188,7 +188,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
         {
             // Well formed and not carriable out, which is a different failure from a
             // malformed scenario and carries a different code.
-            return CreateOutcome.Failed(AdapterMessageKeys.PropertiesMissingForCreation, ExitCode.Data);
+            return CreateOutcome.Failed(Vpl.Core.Scenarios.DeviceRefusalKeys.PropertiesMissingForCreation, ExitCode.Data);
         }
 
         // 🔴 THE NAMED LETTER IS CHECKED BEFORE ANYTHING EXISTS, and this is the cheapest
@@ -580,6 +580,18 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDisposable
     /// left to ask and the answer would be "could not be read" on every successful run.
     /// </remarks>
     public ObservedLayout ObservedLayout { get; private set; } = ObservedLayout.Unknown;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Asked of the partition table code, which is the one place that knows what this tool
+    /// declared - the reading port only carries the question to it.
+    /// </remarks>
+    public bool? LayoutAdopted(DeviceProperties planned) =>
+        PartitionTableBytes.LayoutAdopted(planned, ObservedLayout);
+
+    /// <inheritdoc />
+    /// <remarks>Named after the technology here and after the role on the port.</remarks>
+    string IDeviceReadings.CreationTranscript => InitiatorTranscript;
 
     /// <summary>
     /// Leaves the device with the letter the scenario asked for, or with none when it asked
@@ -1451,7 +1463,10 @@ public static class AdapterMessageKeys
     public const string ExecutorAlreadyHolds = "error.device.executorAlreadyHolds";
 
     public const string AdministratorRequired = "error.device.administratorRequired";
-    public const string PropertiesMissingForCreation = "error.device.propertiesMissingForCreation";
+
+    // PropertiesMissingForCreation moved to DeviceRefusalKeys in the core in A4a, with the same
+    // value: the decision it names is the core's, and the use case that refuses before
+    // creating anything has no reference to this adapter.
     public const string InitiatorServiceUnavailable = "error.device.initiatorServiceUnavailable";
     public const string PortUnavailable = "error.device.portUnavailable";
     public const string DeviceNeverAppeared = "error.device.neverAppeared";

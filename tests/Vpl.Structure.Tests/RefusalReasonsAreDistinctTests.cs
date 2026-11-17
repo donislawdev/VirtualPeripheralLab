@@ -27,8 +27,9 @@ namespace Vpl.Structure.Tests;
 /// </remarks>
 public sealed class RefusalReasonsAreDistinctTests
 {
-    /// <summary>The file the refusals are printed in.</summary>
-    private static readonly string[] RefusalSource = ["src", "Vpl.Cli", "Program.cs"];
+    /// <summary>The file the refusals are said in, since A4a the proof instruments of the application layer.</summary>
+    private static readonly string[] RefusalSource =
+        ["src", "Vpl.Application", "Devices", "FaultProofInstruments.cs"];
 
     /// <summary>
     /// One key per reason a fault proof can be abandoned before it starts.
@@ -41,13 +42,13 @@ public sealed class RefusalReasonsAreDistinctTests
     private static readonly string[] ReasonsThatMustStaySeparate =
     [
         // The proving write did not succeed, so no address here is known to be writable.
-        "Messages.FaultNeedsAProvenWritableRange",
+        "ApplicationMessageKeys.FaultNeedsAProvenWritableRange",
 
         // The device carries a file system, so it has no range that can be written twice.
-        "Messages.FaultCannotBeProvenHere",
+        "ApplicationMessageKeys.FaultCannotBeProvenHere",
 
         // The device is smaller than one whole sector, so there is nothing to corrupt.
-        "Messages.FaultHasNoWholeSectorToAlter",
+        "ApplicationMessageKeys.FaultHasNoWholeSectorToAlter",
     ];
 
     [Fact]
@@ -85,7 +86,7 @@ public sealed class RefusalReasonsAreDistinctTests
     /// </remarks>
     private static int Uses(string source, string reason)
     {
-        string call = $"Messages.Render({reason})";
+        string call = $"NarratorLine.Of({reason})";
         int count = 0;
 
         for (int at = source.IndexOf(call, StringComparison.Ordinal);

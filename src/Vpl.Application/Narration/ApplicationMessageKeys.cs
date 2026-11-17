@@ -1,0 +1,151 @@
+namespace Vpl.Application.Narration;
+
+/// <summary>Translation keys the use cases speak in.</summary>
+/// <remarks>
+/// Declared beside the use cases that say them since A4a, where they came from the command
+/// line's catalogue with the same values - so no sentence moved. The use case owns the KEY and
+/// each surface owns the sentence: the command line in Messages, a screen in its own catalogue.
+///
+/// 🔴 THE REASON KEYS OF THE VERDICT CATALOGUE ARE NOT HERE. They are declared in the core
+/// beside the rules that produce them, so the interface and the command line render the same
+/// finding in their own words without either owning the vocabulary. The same holds for the
+/// six sentences a proof can earn (ProofNarrationKeys) and for the timeline's refusals: the
+/// CHOICE between them is a decision, and a decision belongs where a test can reach it
+/// without a device.
+/// </remarks>
+public static class ApplicationMessageKeys
+{
+    // ----- a scenario run -------------------------------------------------
+
+    public const string ScenarioAccepted = "run.scenarioAccepted";
+
+    public const string ScenarioProvedNothing = "run.provedNothing";
+
+    /// <summary>At least one requested fault took effect on the operations the device served.</summary>
+    /// <remarks>
+    /// 🔴 ABOUT THE DEVICE, NOT THE APPLICATION - B03, W14. Until then this key was
+    /// faultReachedTheApplication and its sentence credited the application with every
+    /// operation the device served, formatting and the system's own writes included.
+    /// </remarks>
+    public const string FaultTookEffectOnTheDevice = "run.faultTookEffectOnTheDevice";
+
+    /// <summary>Header printed before the per-step refusals.</summary>
+    public const string TimelineStepsRefused = "run.timelineStepsRefused";
+
+    // ----- verdicts -------------------------------------------------------
+
+    public const string SoftRuleRaisedToAssertion = "verdict.softRuleRaised";
+
+    public const string UnknownRule = "verdict.unknownRule";
+
+    public const string UnknownRuleWithSuggestion = "verdict.unknownRuleWithSuggestion";
+
+    /// <summary>An entry under assertions that is no rule name at all. Takes its position. ADR-60.</summary>
+    public const string AssertionEntryIsNotARuleName = "verdict.entryIsNotARuleName";
+
+    public const string RuleCouldNotBeJudged = "verdict.ruleCouldNotBeJudged";
+
+    // ----- the scenario's own values --------------------------------------
+
+    public const string DeviceSectionMissing = "error.device.sectionMissing";
+
+    public const string DeviceFieldNotUnderstood = "error.device.fieldNotUnderstood";
+
+    /// <summary>A refused scenario value carries characters that can rewrite the line.</summary>
+    /// <remarks>
+    /// Its own key rather than the launch one, because the two send the reader to
+    /// different places: that one is about a command that is about to run, this one is
+    /// about a file that has already been refused.
+    /// </remarks>
+    public const string ScenarioValueLooksHostile = "scenario.valueLooksHostile";
+
+    // ----- launching the application --------------------------------------
+
+    /// <summary>The file named as a launch profile could not be read.</summary>
+    public const string LaunchProfileNotUsable = "error.launch.profileNotUsable";
+
+    /// <summary>A profile field written as a node kind this version does not read. Takes the path and the field. ADR-60.</summary>
+    public const string LaunchProfileFieldOfTheWrongNodeKind = "error.launch.profileFieldOfTheWrongNodeKind";
+
+    /// <summary>The profile was read and carries too little to start anything.</summary>
+    public const string LaunchProfileIncomplete = "error.launch.profileIncomplete";
+
+    /// <summary>The program is not a full path to a .exe file. Takes the path and the value. ADR-61.</summary>
+    public const string LaunchProfileProgramNotInFull = "error.launch.profileProgramNotInFull";
+
+    /// <summary>The working directory is not a full path. Takes the path and the value. ADR-61.</summary>
+    public const string LaunchProfileWorkingDirectoryNotInFull = "error.launch.profileWorkingDirectoryNotInFull";
+
+    /// <summary>Nobody could be asked and no flag agreed in advance, so nothing ran.</summary>
+    public const string LaunchRefusedNobodyToAsk = "error.launch.refusedNobodyToAsk";
+
+    /// <summary>Somebody was asked and did not say yes.</summary>
+    public const string LaunchDeclined = "launch.declined";
+
+    /// <summary>Said before the application's own output starts arriving.</summary>
+    public const string LaunchStarting = "launch.starting";
+
+    /// <summary>The application finished, and this is ITS exit code rather than ours.</summary>
+    public const string LaunchApplicationEnded = "launch.applicationEnded";
+
+    // ----- the device -----------------------------------------------------
+
+    /// <summary>The device exists and will stay for as long as the application does.</summary>
+    public const string DeviceHeldForApplication = "device.heldForApplication";
+
+    public const string DeviceCreatedAndReleased = "device.createdAndReleased";
+
+    /// <summary>The application finished without ever asking the device for anything.</summary>
+    /// <remarks>
+    /// 🔴 ITS OWN SENTENCE BECAUSE IT IS ITS OWN FINDING. Without it, an application
+    /// pointed at the wrong drive produces the same report as a fault that failed to
+    /// bite, and the person goes looking for a bug in this tool.
+    /// </remarks>
+    public const string DeviceNeverUsedByApplication = "device.neverUsedByApplication";
+
+    /// <summary>A release made on the way out of a failure, rather than at the end of a run.</summary>
+    public const string DeviceReleasedAfterFailure = "device.releasedAfterFailure";
+
+    /// <summary>The raw status the storage provider gave for a drive letter.</summary>
+    public const string DriveLetterStatusWas = "device.driveLetterStatusWas";
+
+    /// <summary>The raw status the storage provider gave for taking a drive letter away - W18.</summary>
+    public const string DriveLetterRemovalStatusWas = "device.driveLetterRemovalStatusWas";
+
+    /// <summary>The layout could not be cleared, with the code the system delivered.</summary>
+    public const string LayoutClearFailed = "device.layoutClearFailed";
+
+    // ----- proving a fault with the create command's own writes -----------
+
+    /// <summary>The step waits for a byte count this command's own writes never reach.</summary>
+    public const string FaultWaitsForAThresholdThisCommandCannotReach =
+        "device.faultWaitsForAThresholdThisCommandCannotReach";
+
+    /// <summary>The step asks the fault to spare most operations, and this command has few.</summary>
+    public const string FaultStrikesTooRarelyForThisCommand =
+        "device.faultStrikesTooRarelyForThisCommand";
+
+    /// <summary>The write the proof rests on did not succeed, so no address is known good.</summary>
+    public const string FaultNeedsAProvenWritableRange = "device.faultNeedsAProvenWritableRange";
+
+    /// <summary>This device has no writable range to demonstrate the fault in.</summary>
+    /// <remarks>
+    /// 🔴 ONE CAUSE ONLY, SINCE 2026-09-06. This key used to be printed on three
+    /// different arms and described the third, so two of them handed the reader a true
+    /// sentence about a cause that was not theirs. OBS-49 measured what that costs: the
+    /// scenario that proves faults carries no file system, and this sentence sent the
+    /// diagnosis at one. Its two siblings are the other two arms.
+    /// </remarks>
+    public const string FaultCannotBeProvenHere = "device.faultCannotBeProvenHere";
+
+    /// <summary>The device is too small to hold one whole sector to corrupt.</summary>
+    public const string FaultHasNoWholeSectorToAlter = "device.faultHasNoWholeSectorToAlter";
+
+    /// <summary>The verifying read disagreed with the write BEFORE anything was injected.</summary>
+    /// <remarks>
+    /// 🔴 ITS OWN MESSAGE, AND ITS OWN EXIT CODE, because this is the one case where
+    /// the instrument failed rather than the device. Reporting it as "the fault did not
+    /// bite" would blame the device for a reading we already know we cannot trust.
+    /// </remarks>
+    public const string FaultControlReadDisagrees = "device.faultControlReadDisagrees";
+}

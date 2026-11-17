@@ -77,7 +77,7 @@ internal static class CommandCatalogue
             ArgumentsHint: "<scenario-file> [--launch-profile <path>] [--allow-launch]",
             AcceptedOptions: [CommandOptions.LaunchProfileFlag, CommandOptions.AllowLaunchFlag],
             MaximumArguments: 1,
-            Run: Program.RunScenario),
+            Run: Commands.ScenarioRunCommand.Run),
 
         // 🔴 NO OPTIONS, AND THAT IS STATED RATHER THAN IMPLIED. Until 2026-09-03 these
         // two read their argument straight out of the array and never looked at anything
@@ -88,14 +88,14 @@ internal static class CommandCatalogue
             ArgumentsHint: "<scenario-file>",
             AcceptedOptions: [],
             MaximumArguments: 1,
-            Run: Program.PreviewDevice),
+            Run: Commands.DevicePreviewCommand.Run),
 
         new(
             Words: ["device", "create"],
             ArgumentsHint: "<scenario-file>",
             AcceptedOptions: [],
             MaximumArguments: 1,
-            Run: Program.CreateDevice),
+            Run: Commands.DeviceCreateCommand.Run),
     ];
 
     /// <summary>

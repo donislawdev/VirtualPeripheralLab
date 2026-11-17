@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here. -->
+
+  <PropertyGroup>
+    <!-- xUnit.net v3 test projects are executables. The test host is the test
+         project itself, which is why no separate runner package is needed. -->
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <!-- The use cases and the core, and no adapter. The fakes in this project stand where the
+       executor, the launcher and the terminal stand in the product - which is the only way
+       the path with a device can run on the owner's machine without creating one (ADR-33). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vpl.Application\Vpl.Application.csproj" />
+    <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

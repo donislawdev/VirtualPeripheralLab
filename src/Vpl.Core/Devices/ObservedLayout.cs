@@ -1,4 +1,4 @@
-﻿namespace Vpl.Adapters.Iscsi;
+namespace Vpl.Core.Devices;
 
 /// <summary>
 /// What the operating system reports for an attached device, or that it could not be asked.
@@ -20,6 +20,10 @@
 /// THREE ANSWERS, NOT TWO. Adopted, not adopted, and could not be read. The third is
 /// separate because "I did not find it" and "it is not there" are different statements,
 /// and collapsing them would turn a failure to ask into an accusation about the device.
+///
+/// IN THE CORE SINCE A4a, and only the answer moved. The executor still does the asking,
+/// but the answer is a glossary concept (observedLayout) and a field of the creation
+/// report, and both of those are the core's to model - architecture 1b and 1d.
 /// </remarks>
 public readonly record struct ObservedLayout(
     bool Known,
@@ -34,15 +38,3 @@ public readonly record struct ObservedLayout(
     public static ObservedLayout Read(string? style, long? partitionOffset, long? partitionSize) =>
         new(true, style, partitionOffset, partitionSize);
 }
-
-/// <summary>Offset and length of the partition a master boot record declares.</summary>
-/// <remarks>
-/// Carries the sector form as well as the byte form because the record is written in
-/// sectors and compared against the system in bytes. Deriving one from the other twice
-/// is how the two would eventually disagree.
-/// </remarks>
-public readonly record struct DeclaredPartition(
-    long FirstSector,
-    long SectorCount,
-    long OffsetBytes,
-    long SizeBytes);

@@ -36,6 +36,7 @@ public sealed class MessageCatalogueTests
     private static readonly string[] Sources =
     [
         "Vpl.Core",
+        "Vpl.Application",
         "Vpl.Cli",
         "Vpl.Adapters.Iscsi",
         "Vpl.Adapters.Storage",
@@ -79,6 +80,9 @@ public sealed class MessageCatalogueTests
     private static readonly string[] ExpectedKeyHolders =
     [
         "AdapterMessageKeys",
+
+        // A4a: the keys the use cases speak, moved out of the command line's catalogue.
+        "ApplicationMessageKeys",
         "DeviceRefusalKeys",
         "LaunchMessageKeys",
         "MetaRefusalKeys",

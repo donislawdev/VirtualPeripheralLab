@@ -63,4 +63,12 @@ public static class RunMessageKeys
 
     /// <summary>Arming refused the schedule, so the application was not started. B04.</summary>
     public const string ApplicationNotStartedArmingFailed = "run.applicationNotStartedArmingFailed";
+
+    /// <summary>Some of the application's output could not be relayed. Takes the reason.</summary>
+    /// <remarks>
+    /// Here since A4a, from the launch adapter, with the same value. It describes a field of
+    /// LaunchOutcome, which is the core's, and the use case that says it cannot reach the
+    /// adapter. The value keeps its "error.launch" prefix so no sentence moves.
+    /// </remarks>
+    public const string OutputNotRelayed = "error.launch.outputNotRelayed";
 }

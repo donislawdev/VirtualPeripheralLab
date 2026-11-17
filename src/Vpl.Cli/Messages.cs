@@ -1,5 +1,6 @@
 using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
+using Vpl.Application.Narration;
 using Vpl.Core;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
@@ -28,84 +29,15 @@ namespace Vpl.Cli;
 /// </remarks>
 internal static class Messages
 {
-    public const string ScenarioProvedNothing = "run.provedNothing";
-
-    // ----- verdicts -------------------------------------------------------
-    //
-    // 🔴 THE REASON KEYS ARE THE CATALOGUE'S, NOT THIS FILE'S. They are declared in the
-    // core beside the rules that produce them, so the interface and the command line
-    // render the same finding in their own words without either owning the vocabulary.
-    public const string SoftRuleRaisedToAssertion = "verdict.softRuleRaised";
-    public const string UnknownRule = "verdict.unknownRule";
-    public const string UnknownRuleWithSuggestion = "verdict.unknownRuleWithSuggestion";
-
-    /// <summary>An entry under assertions that is no rule name at all. Takes its position. ADR-60.</summary>
-    public const string AssertionEntryIsNotARuleName = "verdict.entryIsNotARuleName";
-    public const string RuleCouldNotBeJudged = "verdict.ruleCouldNotBeJudged";
-    public const string ScenarioAccepted = "run.scenarioAccepted";
-
-    /// <summary>Header printed before the per-step refusals.</summary>
-    public const string TimelineStepsRefused = "run.timelineStepsRefused";
-
-    /// <summary>This device has no writable range to demonstrate the fault in.</summary>
-    /// <remarks>
-    /// 🔴 ONE CAUSE ONLY, SINCE 2026-09-06. This key used to be printed on three
-    /// different arms and described the third, so two of them handed the reader a true
-    /// sentence about a cause that was not theirs. OBS-49 measured what that costs: the
-    /// scenario that proves faults carries no file system, and this sentence sent the
-    /// diagnosis at one. Its two siblings below are the other two arms.
-    /// </remarks>
-    public const string FaultCannotBeProvenHere = "device.faultCannotBeProvenHere";
-
-    /// <summary>The step waits for a byte count this command's own writes never reach.</summary>
-    public const string FaultWaitsForAThresholdThisCommandCannotReach =
-        "device.faultWaitsForAThresholdThisCommandCannotReach";
-
-    /// <summary>The step asks the fault to spare most operations, and this command has few.</summary>
-    public const string FaultStrikesTooRarelyForThisCommand =
-        "device.faultStrikesTooRarelyForThisCommand";
-
-    /// <summary>The write the proof rests on did not succeed, so no address is known good.</summary>
-    public const string FaultNeedsAProvenWritableRange = "device.faultNeedsAProvenWritableRange";
-
-    /// <summary>The device is too small to hold one whole sector to corrupt.</summary>
-    public const string FaultHasNoWholeSectorToAlter = "device.faultHasNoWholeSectorToAlter";
-
-    /// <summary>The layout could not be cleared, with the code the system delivered.</summary>
-    public const string LayoutClearFailed = "device.layoutClearFailed";
-
-    // 🔴 THE SIX SENTENCES A PROOF CAN EARN ARE KEYED FROM ProofNarrationKeys IN THE CORE,
-    // not from constants here, and the move was paid for on the measurement machine. The
-    // CHOICE between them is the part that was wrong, and while it sat beside this
-    // catalogue it was only reachable after a real device had been created - so nothing
-    // could redden when a third shape of evidence made a two way condition answer the
-    // wrong half. Same arrangement as the timeline's refusal keys.
-
-    /// <summary>The verifying read disagreed with the write BEFORE anything was injected.</summary>
-    /// <remarks>
-    /// 🔴 ITS OWN MESSAGE, AND ITS OWN EXIT CODE, because this is the one case where
-    /// the instrument failed rather than the device. Reporting it as "the fault did not
-    /// bite" would blame the device for a reading we already know we cannot trust.
-    /// </remarks>
-    public const string FaultControlReadDisagrees = "device.faultControlReadDisagrees";
+    // 🔴 THE KEYS A USE CASE SPEAKS ARE NOT DECLARED HERE SINCE A4a. They live in
+    // ApplicationMessageKeys beside the use cases that say them, and in the core beside the
+    // decisions that produce them (verdict reasons, proof narration, timeline refusals). This
+    // file declares only what the command line alone says - the consent screen, usage and
+    // help, and what reading a scenario file prints - and holds the English sentence for
+    // every key, wherever it is declared.
 
     /// <summary>The launch profile flag was given with nothing after it.</summary>
     public const string LaunchProfilePathMissing = "error.launch.profilePathMissing";
-
-    /// <summary>The file named as a launch profile could not be read.</summary>
-    public const string LaunchProfileNotUsable = "error.launch.profileNotUsable";
-
-    /// <summary>The profile was read and carries too little to start anything.</summary>
-    public const string LaunchProfileIncomplete = "error.launch.profileIncomplete";
-
-    /// <summary>A profile field written as a node kind this version does not read. Takes the path and the field. ADR-60.</summary>
-    public const string LaunchProfileFieldOfTheWrongNodeKind = "error.launch.profileFieldOfTheWrongNodeKind";
-
-    /// <summary>The program is not a full path to a .exe file. Takes the path and the value. ADR-61.</summary>
-    public const string LaunchProfileProgramNotInFull = "error.launch.profileProgramNotInFull";
-
-    /// <summary>The working directory is not a full path. Takes the path and the value. ADR-61.</summary>
-    public const string LaunchProfileWorkingDirectoryNotInFull = "error.launch.profileWorkingDirectoryNotInFull";
 
     /// <summary>Header above the parts of the command, each shown in three forms.</summary>
     public const string LaunchCommandHeading = "launch.commandHeading";
@@ -140,14 +72,6 @@ internal static class Messages
     /// <summary>The command carries characters that can rewrite what a terminal shows.</summary>
     public const string LaunchCommandLooksHostile = "launch.commandLooksHostile";
 
-    /// <summary>A refused scenario value carries characters that can rewrite the line.</summary>
-    /// <remarks>
-    /// Its own key rather than the launch one, because the two send the reader to
-    /// different places: that one is about a command that is about to run, this one is
-    /// about a file that has already been refused.
-    /// </remarks>
-    public const string ScenarioValueLooksHostile = "scenario.valueLooksHostile";
-
     /// <summary>The question a person is asked before their machine runs a program.</summary>
     /// <remarks>
     /// ⚠️ IT REPLACED "this version does not start applications" ON 2026-09-01, and the
@@ -157,18 +81,6 @@ internal static class Messages
     /// created while one was.
     /// </remarks>
     public const string LaunchConsentQuestion = "launch.consentQuestion";
-
-    /// <summary>Nobody could be asked and no flag agreed in advance, so nothing ran.</summary>
-    public const string LaunchRefusedNobodyToAsk = "error.launch.refusedNobodyToAsk";
-
-    /// <summary>Somebody was asked and did not say yes.</summary>
-    public const string LaunchDeclined = "launch.declined";
-
-    /// <summary>Said before the application's own output starts arriving.</summary>
-    public const string LaunchStarting = "launch.starting";
-
-    /// <summary>The application finished, and this is ITS exit code rather than ours.</summary>
-    public const string LaunchApplicationEnded = "launch.applicationEnded";
 
     public const string UsageUnknownCommand = "usage.unknownCommand";
     public const string UsageMissingArgument = "usage.missingArgument";
@@ -199,39 +111,7 @@ internal static class Messages
     public const string HelpExitCodesHeading = "help.exitCodes.heading";
     public const string HelpUsageDevicePreview = "help.usage.devicePreview";
     public const string HelpUsageDeviceCreate = "help.usage.deviceCreate";
-    public const string DeviceSectionMissing = "error.device.sectionMissing";
-    public const string DeviceFieldNotUnderstood = "error.device.fieldNotUnderstood";
     public const string DeviceReportsFalseCapacity = "device.reportsFalseCapacity";
-
-    public const string DeviceCreatedAndReleased = "device.createdAndReleased";
-
-    /// <summary>A release made on the way out of a failure, rather than at the end of a run.</summary>
-    public const string DeviceReleasedAfterFailure = "device.releasedAfterFailure";
-
-    /// <summary>The raw status the storage provider gave for a drive letter.</summary>
-    public const string DriveLetterStatusWas = "device.driveLetterStatusWas";
-
-    /// <summary>The raw status the storage provider gave for taking a drive letter away - W18.</summary>
-    public const string DriveLetterRemovalStatusWas = "device.driveLetterRemovalStatusWas";
-
-    /// <summary>The device exists and will stay for as long as the application does.</summary>
-    public const string DeviceHeldForApplication = "device.heldForApplication";
-
-    /// <summary>The application finished without ever asking the device for anything.</summary>
-    /// <remarks>
-    /// 🔴 ITS OWN SENTENCE BECAUSE IT IS ITS OWN FINDING. Without it, an application
-    /// pointed at the wrong drive produces the same report as a fault that failed to
-    /// bite, and the person goes looking for a bug in this tool.
-    /// </remarks>
-    public const string DeviceNeverUsedByApplication = "device.neverUsedByApplication";
-
-    /// <summary>At least one requested fault took effect on the operations the device served.</summary>
-    /// <remarks>
-    /// 🔴 ABOUT THE DEVICE, NOT THE APPLICATION - B03, W14. Until then this key was
-    /// faultReachedTheApplication and its sentence credited the application with every
-    /// operation the device served, formatting and the system's own writes included.
-    /// </remarks>
-    public const string FaultTookEffectOnTheDevice = "run.faultTookEffectOnTheDevice";
 
     /// <summary>
     /// The description key for one exit code. Built from the number rather than
@@ -280,7 +160,7 @@ internal static class Messages
         // report that they had nothing to judge - which is a different statement and a
         // healthier one. Leaving the old wording would have made the tool understate
         // what it now does, in the one sentence a person reads first.
-        [ScenarioProvedNothing] =
+        [ApplicationMessageKeys.ScenarioProvedNothing] =
             "This run proved nothing. No fault reached the device, so no rule had anything "
             + "to judge. Every rule's verdict is in the report.",
 
@@ -288,23 +168,23 @@ internal static class Messages
         // D5 puts the consequence axis in their hands - but the catalogue asks the tool
         // to say something, because soft rules treated as hard produce the avalanche
         // acceptance criterion 7 exists to prevent.
-        [SoftRuleRaisedToAssertion] =
+        [ApplicationMessageKeys.SoftRuleRaisedToAssertion] =
             "Rule '{0}' is a soft rule and this scenario raised it to a hard assertion. "
             + "Soft rules describe behaviour that is sometimes correct, so expect it to "
             + "fail on applications that are doing nothing wrong.",
 
-        [UnknownRule] =
+        [ApplicationMessageKeys.UnknownRule] =
             "There is no verdict rule called '{0}', and no name in the catalogue is close "
             + "enough to suggest one.",
 
-        [UnknownRuleWithSuggestion] =
+        [ApplicationMessageKeys.UnknownRuleWithSuggestion] =
             "There is no verdict rule called '{0}'. The nearest one is '{1}'.",
 
-        [AssertionEntryIsNotARuleName] =
+        [ApplicationMessageKeys.AssertionEntryIsNotARuleName] =
             "Entry {0} under 'assertions' is not a rule name. Write each rule as one name "
             + "after a dash, one per line.",
 
-        [RuleCouldNotBeJudged] =
+        [ApplicationMessageKeys.RuleCouldNotBeJudged] =
             "Rule '{0}' could not be judged: {1}",
 
         // The reason keys the core emits. One sentence each rather than one general
@@ -433,28 +313,28 @@ internal static class Messages
         // now measured twice that such a split keeps answering with the wrong half once a
         // third case appears. The numbers already say which situation it is, so the
         // sentence states the count and claims nothing beyond it.
-        [TimelineStepsRefused] =
+        [ApplicationMessageKeys.TimelineStepsRefused] =
             "{0} of {1} timeline steps cannot run as written, each for a named reason:",
         // 🔴 NAMES WHERE THE STEP WOULD FIRE, NOT ONLY THAT IT DID NOT. A reader told
         // "cannot be proven here" and nothing else will go looking for a broken fault.
         // Nothing is broken: this command proves faults with a few kilobytes of its own
         // writes, and a threshold in megabytes is simply out of its reach.
-        [FaultWaitsForAThresholdThisCommandCannotReach] =
+        [ApplicationMessageKeys.FaultWaitsForAThresholdThisCommandCannotReach] =
             "'{0}' waits for a byte count this command will never reach - it proves faults "
             + "with a few kilobytes of its own writes. Run it under an application with "
             + "'vpl run --launch-profile', or change the step to 'on: {{ start: true }}'.",
         // Nothing is broken here either: the fault works, and this command simply does
         // not perform enough operations for one in N to be certain to land on any of them.
-        [FaultStrikesTooRarelyForThisCommand] =
+        [ApplicationMessageKeys.FaultStrikesTooRarelyForThisCommand] =
             "'{0}' is asked to strike one operation in several, and this command performs "
             + "only a handful of its own - so it could spare them all and report a working "
             + "fault as unproven. Run it under an application with "
             + "'vpl run --launch-profile', or drop the 'frequency' modifier.",
-        [FaultCannotBeProvenHere] =
+        [ApplicationMessageKeys.FaultCannotBeProvenHere] =
             "The fault was not injected: this device has no range that can be written "
             + "twice, so nothing here could show the fault taking effect. A device with "
             + "a file system has none - the volume covers it and raw writes are refused.",
-        [FaultNeedsAProvenWritableRange] =
+        [ApplicationMessageKeys.FaultNeedsAProvenWritableRange] =
             "The fault was not injected: the write that had to succeed before it did "
             + "not, so this run has no address it knows to be writable. Proving a fault "
             + "means writing once, injecting, and writing again to the same place - "
@@ -462,11 +342,11 @@ internal static class Messages
             + "because a device that never came up properly refuses writes too. Read "
             + "layoutCleared and layoutClearErrorCode in the report: the reason this run "
             + "stopped is there, and it is not the fault and not the medium.",
-        [FaultHasNoWholeSectorToAlter] =
+        [ApplicationMessageKeys.FaultHasNoWholeSectorToAlter] =
             "The fault was not injected: this device is smaller than one whole sector, "
             + "so there is no sector to alter and no offset a report could name. This is "
             + "a size that cannot carry the proof, not a fault that failed.",
-        [LayoutClearFailed] =
+        [ApplicationMessageKeys.LayoutClearFailed] =
             "The layout was not cleared, so nothing on this device could be written "
             + "twice and no fault could be proven. The system delivered error code {0} "
             + "for that write, and the report carries it as layoutClearErrorCode. A zero "
@@ -524,17 +404,17 @@ internal static class Messages
             "This command takes {0} argument and was given more. Nothing was run. The "
             + "extra words were not options it knows either, so rather than picking one "
             + "and ignoring the rest it is refusing the line.",
-        [LaunchProfileNotUsable] =
+        [ApplicationMessageKeys.LaunchProfileNotUsable] =
             "The launch profile at {0} could not be read, so nothing about starting an "
             + "application is known. A profile is a local file that belongs to you - it "
             + "never arrives inside a scenario, and this tool never looks for one on its "
             + "own.",
-        [LaunchProfileIncomplete] =
+        [ApplicationMessageKeys.LaunchProfileIncomplete] =
             "The launch profile at {0} names no executable, so it could not start "
             + "anything. Arguments and a working directory are optional. The program is "
             + "not.",
 
-        [LaunchProfileFieldOfTheWrongNodeKind] =
+        [ApplicationMessageKeys.LaunchProfileFieldOfTheWrongNodeKind] =
             "The launch profile at {0} writes '{1}' in a form this version does not read, so "
             + "nothing was started. executable and workingDirectory are one value each, and "
             + "arguments is one value or a list of single values.",
@@ -543,7 +423,7 @@ internal static class Messages
         // character that reverses writing direction scrambles the display of whatever
         // shows it - including the terminal reading this. Then the first two forms can
         // both be wrong at once and only the bytes settle it (rule 14 section 2.8).
-        [LaunchProfileProgramNotInFull] =
+        [ApplicationMessageKeys.LaunchProfileProgramNotInFull] =
             "The launch profile at {0} names the program as '{1}', so nothing was started. "
             + "executable has to be the full path to a .exe file, for example "
             + "C:\\Program Files\\App\\app.exe. Anything shorter is looked up by Windows in "
@@ -551,7 +431,7 @@ internal static class Messages
             + "is read again by cmd.exe, which splits the arguments by rules of its own. To "
             + "run a batch file, name cmd.exe as the program and pass /c and the file as "
             + "arguments, so the screen shows who reads them.",
-        [LaunchProfileWorkingDirectoryNotInFull] =
+        [ApplicationMessageKeys.LaunchProfileWorkingDirectoryNotInFull] =
             "The launch profile at {0} names the working directory as '{1}', which is not a "
             + "full path, so nothing was started. Windows would take it from the directory "
             + "this tool was started from, which changes with every place it is run. Write "
@@ -587,7 +467,7 @@ internal static class Messages
             + "it.",
         [LaunchConsentQuestion] =
             "Start it? Answering anything other than yes refuses [y/N] ",
-        [ScenarioValueLooksHostile] =
+        [ApplicationMessageKeys.ScenarioValueLooksHostile] =
             "⚠ That field or value carries characters that can change what a terminal "
             + "shows without changing what the file says. Spelled out, they read: {0} and "
             + "{1}. The refusal above is the truth about the file - what it looked like may "
@@ -597,31 +477,31 @@ internal static class Messages
         // the obvious repair for somebody hitting this in a pipeline is to look for a
         // setting to put in a file - and a file is the one place this must never read it
         // from, since a downloaded artifact is a file too (D18, ADR-30).
-        [LaunchRefusedNobodyToAsk] =
+        [ApplicationMessageKeys.LaunchRefusedNobodyToAsk] =
             "Nothing was started. Starting a program needs a person to agree to it, and "
             + "this session has nobody to ask - a redirected channel is what a pipeline "
             + "looks like from in here. Pass --allow-launch in the command to agree in "
             + "advance. Consent is never read from a file, including the profile itself.",
-        [LaunchDeclined] =
+        [ApplicationMessageKeys.LaunchDeclined] =
             "Nothing was started. The answer was not a yes, and anything that is not a "
             + "yes is a no.",
-        [DeviceHeldForApplication] =
+        [ApplicationMessageKeys.DeviceHeldForApplication] =
             "The virtual device {0} exists and stays for exactly as long as the "
             + "application does. It is released when the application ends, however it "
             + "ends.",
-        [DeviceNeverUsedByApplication] =
+        [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
             "The application finished without asking this device for anything at all. "
             + "Nothing can be concluded about the fault from that: it is not evidence "
             + "that the injection failed, it means the application was working "
             + "somewhere else. Check which drive it was pointed at.",
-        [FaultTookEffectOnTheDevice] =
+        [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "A fault took effect on the device: it refused, delayed, altered or withheld "
             + "operations it served, or reported the medium read only, as a step asked. "
             + "Those operations come from every program that used the device - the application "
             + "under test, the file system and the system itself - and this version cannot yet "
             + "tell which were the application's. No rule is judged yet, so this run carries "
             + "evidence rather than a verdict.",
-        [LaunchStarting] =
+        [ApplicationMessageKeys.LaunchStarting] =
             "Starting it now. Everything the application prints appears below, on this "
             + "channel - its own output never reaches the data channel, which carries "
             + "the report a pipeline reads.",
@@ -630,7 +510,7 @@ internal static class Messages
         // for the tool's own result draws the opposite conclusion from the truth on
         // exactly the runs that matter: an application that fell over under an injected
         // fault may be the finding rather than a problem with this run.
-        [LaunchApplicationEnded] =
+        [ApplicationMessageKeys.LaunchApplicationEnded] =
             "The application ended with code {0}. That is the application's own code, "
             + "not this tool's - it is evidence about the program under test, and what "
             + "this run proved is reported separately below.",
@@ -639,11 +519,11 @@ internal static class Messages
             + "how it behaves. The profile itself was understood - what failed was "
             + "carrying it out, so the program is missing, unreachable, or not something "
             + "this machine can run.",
-        [LaunchMessageKeys.OutputNotRelayed] =
+        [RunMessageKeys.OutputNotRelayed] =
             "Some of the application's output could not be passed on, because writing it "
             + "failed: {0}",
 
-        [FaultControlReadDisagrees] =
+        [ApplicationMessageKeys.FaultControlReadDisagrees] =
             "This run proved nothing about the fault '{0}'. The verifying read disagreed "
             + "with what had just been written, BEFORE anything was injected - so what "
             + "failed here is the instrument, not the device. The result is not "
@@ -657,7 +537,7 @@ internal static class Messages
             + "before the injection came back with {2} of them different afterwards, at "
             + "offset {3}, and the device reported no error at all. The read bypassed "
             + "the system cache - through it the corruption would have been invisible.",
-        [ScenarioAccepted] =
+        [ApplicationMessageKeys.ScenarioAccepted] =
             "Scenario accepted.",
         [UsageUnknownCommand] =
             "Unknown command. Known commands: {0}. Run 'vpl --help' for the full list "
@@ -789,7 +669,7 @@ internal static class Messages
             "Creating a device needs administrator rights, because starting the iSCSI initiator "
             + "service does. Without them Windows reports that the service does not exist, which "
             + "is not true - run the tool elevated.",
-        [AdapterMessageKeys.PropertiesMissingForCreation] =
+        [DeviceRefusalKeys.PropertiesMissingForCreation] =
             "The scenario does not say: {0}. A preview may leave these unspecified, but a device "
             + "has to be one thing or the other the moment it exists, so creating one needs them "
             + "stated. Add them to the scenario.",
@@ -873,10 +753,10 @@ internal static class Messages
             "The target entry stays in the initiator's list until the iSCSI service restarts. "
             + "Removing the portal does not remove it and this tool will not restart a service "
             + "other people on this machine share.",
-        [DeviceCreatedAndReleased] =
+        [ApplicationMessageKeys.DeviceCreatedAndReleased] =
             "The device was created, proven and released again. This version does not keep it "
             + "attached - a scenario run will.",
-        [DeviceReleasedAfterFailure] =
+        [ApplicationMessageKeys.DeviceReleasedAfterFailure] =
             "The device was released before the run ended.",
 
         // ----- interruption and unexpected failure (W11, ADR-57) ---------------
@@ -945,9 +825,9 @@ internal static class Messages
             + "alter or withhold showed on the device while it held.",
         [RunMessageKeys.StepNotArmed] =
             "  step {0} ('{1}'): the device never received it, for the reason given above.",
-        [DeviceSectionMissing] =
+        [ApplicationMessageKeys.DeviceSectionMissing] =
             "The scenario has no 'device' section, so there is no device to preview.",
-        [DeviceFieldNotUnderstood] =
+        [ApplicationMessageKeys.DeviceFieldNotUnderstood] =
             "Field 'device.{0}' is not understood: '{1}'. Correct the scenario. "
             + "Leaving the field out is allowed - the preview then reports it as unspecified.",
         [DeviceReportsFalseCapacity] =
@@ -1015,13 +895,13 @@ internal static class Messages
             "The drive letter could not be assigned and the storage layer did not say "
             + "why. The device was released rather than handed back unreachable.",
 
-        [DriveLetterStatusWas] =
+        [ApplicationMessageKeys.DriveLetterStatusWas] =
             "The storage layer answered status {0} when asked for the drive letter. That "
             + "number is from the AddAccessPath table and can be looked up: 5 means the "
             + "request itself was malformed, 42002 that the letter is taken, 42007 that "
             + "it is not a letter, and 40001 that this process may not assign one.",
 
-        [DriveLetterRemovalStatusWas] =
+        [ApplicationMessageKeys.DriveLetterRemovalStatusWas] =
             "The storage layer answered status {0} when asked to take the drive letter away. "
             + "That number is from the RemoveAccessPath table, or from the common return codes "
             + "of the storage API one page away, and can be looked up there.",

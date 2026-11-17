@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Principal;
 using System.Text;
+using ObservedLayout = Vpl.Core.Devices.ObservedLayout;
 
 namespace Vpl.Adapters.Iscsi;
 

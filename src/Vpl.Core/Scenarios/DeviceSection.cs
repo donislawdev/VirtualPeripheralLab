@@ -292,6 +292,14 @@ public static class DeviceRefusalKeys
 
     /// <summary>ADR-60: a field that is one value, written as a list or a block.</summary>
     public const string FieldIsNotASingleValue = "error.device.fieldIsNotASingleValue";
+
+    /// <summary>The device block leaves out what creating needs. Takes the missing names.</summary>
+    /// <remarks>
+    /// In the core since A4a, from the iSCSI adapter, with the same value. The decision it
+    /// names - DeviceProperties.MissingForCreation - has always been the core's, and the use
+    /// case that refuses before creating anything cannot reach an adapter to spell it.
+    /// </remarks>
+    public const string PropertiesMissingForCreation = "error.device.propertiesMissingForCreation";
 }
 
 /// <summary>What reading the device block produced.</summary>

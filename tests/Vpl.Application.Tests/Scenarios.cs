@@ -1,0 +1,48 @@
+using Vpl.Core.Scenarios;
+
+namespace Vpl.Application.Tests;
+
+/// <summary>Scenario documents built in memory, in the shape the YAML reader hands over.</summary>
+/// <remarks>
+/// Built here rather than read from a file because this suite references no adapter. The
+/// field names are the format's (docs/format-scenariusza.md) and the readers in the core
+/// decide what each one means, exactly as they do for a file.
+/// </remarks>
+internal static class Scenarios
+{
+    public static readonly ScenarioMeta Meta = new("test", "built in memory", 20260908);
+
+    /// <summary>A removable 16 MiB device and one write-error step from the start.</summary>
+    public static DocumentNode WriteErrorAtStart(DocumentNode? device = null, string fault = "write-error") =>
+        new DocumentMap(
+        [
+            new DocumentField("device", device ?? Device()),
+            new DocumentField("timeline", DocumentSequence.Of(new DocumentMap(
+            [
+                new DocumentField("on", new DocumentMap([new DocumentField("start", new DocumentScalar("true"))])),
+                new DocumentField("apply", new DocumentScalar(fault)),
+            ]))),
+        ]);
+
+    /// <summary>The device block, with a file system when one is named.</summary>
+    public static DocumentNode Device(long sizeBytes = 16777216, string? fileSystem = null)
+    {
+        var fields = new List<DocumentField>
+        {
+            new("sizeBytes", new DocumentScalar(sizeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture))),
+            new("sectorSize", new DocumentScalar("512")),
+            new("removable", new DocumentScalar("true")),
+        };
+
+        if (fileSystem is not null)
+        {
+            fields.Add(new("fileSystem", new DocumentScalar(fileSystem)));
+        }
+
+        return new DocumentMap(fields);
+    }
+
+    /// <summary>A device block that leaves out what creating needs.</summary>
+    public static DocumentNode DeviceWithoutSize() =>
+        new DocumentMap([new DocumentField("removable", new DocumentScalar("true"))]);
+}

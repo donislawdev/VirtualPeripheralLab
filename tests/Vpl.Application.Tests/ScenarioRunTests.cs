@@ -1,0 +1,293 @@
+using Vpl.Application.Narration;
+using Vpl.Application.Runs;
+using Vpl.Application.Tests.Fakes;
+using Vpl.Core;
+using Vpl.Core.Devices;
+using Vpl.Core.Runs;
+using Vpl.Core.Scenarios;
+using Xunit;
+
+namespace Vpl.Application.Tests;
+
+/// <summary>
+/// The scenario run with a device, driven by fakes - the path that until A4a nothing could
+/// reach without creating a real device (ADR-33).
+/// </summary>
+/// <remarks>
+/// 🔴 THESE PIN TODAY'S BEHAVIOUR, they do not propose new behaviour. A4a moved the run out of
+/// the command line without changing it (byte comparisons of the command line before and after,
+/// tools/podglad/pomiar-run.ps1 and pomiar-profil.ps1), so what these assert is what the run did
+/// on 9e0ea80 - read from the code it was moved from, and now held where a fake can reach it.
+///
+/// What a fake cannot show: the real executor, the real launcher and a real Windows. Those stay
+/// with the preset on the test machine.
+/// </remarks>
+[Collection(UseCaseCollection.Name)]
+public sealed class ScenarioRunTests : IDisposable
+{
+    private readonly EventLog log = new();
+    private readonly RecordingNarrator narrator;
+    private readonly FakeExecutor executor;
+    private readonly RunInterruption interruption = new();
+
+    public ScenarioRunTests()
+    {
+        narrator = new RecordingNarrator(log);
+        executor = new FakeExecutor(log);
+    }
+
+    public void Dispose()
+    {
+        interruption.Dispose();
+        LastResort.Forget();
+    }
+
+    private ScenarioRun Run(
+        ScriptedLauncher? launcher = null, bool somebodyIsThere = false, bool answersYes = false) =>
+        new(
+            narrator,
+            interruption,
+            executor.Factory(),
+            launcher ?? ScriptedLauncher.EndingWith(log, 0),
+            new ScriptedConsentPrompt(log, somebodyIsThere, answersYes));
+
+    private RequestedLaunch Launch(bool consentGivenInAdvance = true, ScenarioLoadResult? profile = null) =>
+        new(new FixedProfileSource(log, profile ?? FixedProfileSource.Valid()), consentGivenInAdvance);
+
+    [Fact]
+    public void WithoutAProfileNothingIsCreatedAndAReportIsStillOwed()
+    {
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, launch: null);
+
+        Assert.False(log.Saw("factory:executor"), "A run without a profile asked for an executor.");
+        Assert.NotNull(result.Report);
+        Assert.False(result.Report.Launch.Requested);
+        Assert.False(result.Report.Hold.Created);
+        Assert.Equal(ApplicationMessageKeys.ScenarioAccepted, narrator.Lines[0].Key);
+    }
+
+    [Fact]
+    public void AProfileNobodyCanApproveIsRefusedBeforeAnyDeviceExists()
+    {
+        RunResult result = Run(somebodyIsThere: false).Execute(
+            Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch(consentGivenInAdvance: false));
+
+        Assert.Equal(ExitCode.LaunchRefused, result.Code);
+        Assert.Equal(LaunchStep.StoppedAt(ExitCode.LaunchRefused), result.Report!.Launch);
+        Assert.True(narrator.Said(ApplicationMessageKeys.LaunchRefusedNobodyToAsk));
+        Assert.False(log.Saw("factory:executor"), "A refused launch cost a device.");
+
+        // Shown before it is refused: the person reading the refusal sees what was refused.
+        log.RequireInOrder("profile:load", "prompt:show", "say:" + ApplicationMessageKeys.LaunchRefusedNobodyToAsk);
+    }
+
+    [Fact]
+    public void APersonWhoSaysNoStartsNothing()
+    {
+        RunResult result = Run(somebodyIsThere: true, answersYes: false).Execute(
+            Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch(consentGivenInAdvance: false));
+
+        Assert.Equal(ExitCode.LaunchRefused, result.Code);
+        log.RequireInOrder("prompt:show", "prompt:ask", "say:" + ApplicationMessageKeys.LaunchDeclined);
+        Assert.False(log.Saw("factory:executor"));
+    }
+
+    [Fact]
+    public void AProfileThatCannotBeReadIsRefusedWithoutShowingAnything()
+    {
+        RunResult result = Run().Execute(
+            Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch(profile: ScenarioLoadResult.NotFound()));
+
+        Assert.Equal(ExitCode.Config, result.Code);
+        Assert.Equal("C:\\profiles\\app.yaml", narrator.The(ApplicationMessageKeys.LaunchProfileNotUsable).Arguments[0]);
+        Assert.False(log.Saw("prompt:show"), "A command was shown from a profile that could not be read.");
+        Assert.False(log.Saw("factory:executor"));
+    }
+
+    [Fact]
+    public void MissingPropertiesAreRefusedBeforeAnyExecutorIsAskedFor()
+    {
+        RunResult result = Run().Execute(
+            Scenarios.WriteErrorAtStart(Scenarios.DeviceWithoutSize()), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Data, result.Code);
+        Assert.True(narrator.Said(DeviceRefusalKeys.PropertiesMissingForCreation));
+        Assert.False(log.Saw("factory:executor"));
+    }
+
+    /// <summary>
+    /// 🔴 THE WHOLE SHAPE OF `vpl run`: the device lives exactly as long as the application.
+    /// </summary>
+    [Fact]
+    public void TheDeviceLivesExactlyAsLongAsTheApplication()
+    {
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        log.RequireInOrder(
+            "factory:executor",
+            "executor:create",
+            "executor:write",
+            "executor:arm",
+            "say:" + ApplicationMessageKeys.DeviceHeldForApplication,
+            "app:start",
+            "app:end",
+            "executor:close",
+            "executor:release",
+            "say:" + ApplicationMessageKeys.DeviceCreatedAndReleased,
+            "executor:dispose");
+
+        RunReport report = result.Report!;
+        Assert.True(report.Hold.Created);
+        Assert.True(report.Hold.Released);
+        Assert.Equal('T', report.Hold.DriveLetter);
+        Assert.Equal(FakeExecutor.Device.Value, report.Hold.DeviceId);
+        Assert.Equal(LaunchStep.Ran(0), report.Launch);
+    }
+
+    /// <summary>
+    /// 🔴 W14 (ADR-59): the evidence closes after the application, every step is judged on its own
+    /// period, and only a step whose own counters show the fault counts as injected. Until A4a only
+    /// the preset on the test machine could show this wiring, and a run that counted a step as
+    /// injected because it was armed would have passed every test.
+    /// </summary>
+    [Theory]
+    [InlineData(3L, 1, ExitCode.NotEvaluable)]
+    [InlineData(0L, 0, ExitCode.FaultNotInjected)]
+    public void AStepCountsAsInjectedOnlyWhenItsOwnCountersShowTheFault(long refused, int injected, ExitCode expected)
+    {
+        executor.CountersAtClose = new FaultCounters(
+            ServedOperations: 10, RefusedOperations: refused, AlteredBytes: 0, DelayedOperations: 0,
+            UnflushedBytes: 0, FlushedBytes: 0, FlushRequests: 0, FrequencyCandidates: 0, FrequencyStrikes: 0);
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        RunReport report = result.Report!;
+        Assert.Equal(injected, report.Outcome.FaultsInjected);
+        Assert.Equal(injected == 1, Assert.Single(report.Steps).TookEffect);
+        Assert.Equal(expected, result.Code);
+        log.RequireInOrder("app:end", "executor:close", "executor:release");
+    }
+
+    /// <summary>
+    /// 🔴 OBS-74, AND THE LINE THAT UNTIL A4a SAID "NOTHING TESTS THIS LINE". A release that does
+    /// not release wins the code, and what the application did stays true in the report.
+    /// </summary>
+    [Fact]
+    public void AReleaseThatFailsWinsTheCodeAndKeepsTheApplicationsFacts()
+    {
+        executor.ReleaseWith = () => ReleaseOutcome.Failed("error.device.stillAttached", ExitCode.Io);
+
+        RunResult result = Run(ScriptedLauncher.EndingWith(log, 7)).Execute(
+            Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Io, result.Code);
+        Assert.True(result.Report!.Launch.Performed, "A program that did its whole job was reported as never started.");
+        Assert.Equal(7, result.Report.Launch.ApplicationExitCode);
+        Assert.False(result.Report.Hold.Released);
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceCreatedAndReleased));
+    }
+
+    /// <summary>B04: a schedule that would not arm stops the run before the application, and the device still goes.</summary>
+    [Fact]
+    public void ArmingRefusedStartsNoApplicationAndStillReleases()
+    {
+        executor.ArmWith = () => InjectOutcome.NotSupported("error.fault.notSupportedHere");
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.FaultNotInjected, result.Code);
+        Assert.False(log.Saw("app:start"), "The application was started against a device the scenario had not made.");
+        Assert.True(narrator.Said(RunMessageKeys.ApplicationNotStartedArmingFailed));
+        log.RequireInOrder("executor:arm", "executor:close", "executor:release", "executor:dispose");
+    }
+
+    [Fact]
+    public void AnApplicationThatCannotStartIsSaidThenItsReasonThenTheDeviceGoes()
+    {
+        var launcher = new ScriptedLauncher(log, _ => LaunchOutcome.CouldNotStart("error.launch.couldNotStart", "The system cannot find the file specified."));
+
+        RunResult result = Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Data, result.Code);
+        log.RequireInOrder(
+            "say:error.launch.couldNotStart",
+            "said:The system cannot find the file specified.",
+            "executor:release",
+            "executor:dispose");
+    }
+
+    /// <summary>🔴 W11: an exception in the application's time still releases the device and lets the executor go.</summary>
+    [Fact]
+    public void AnExceptionWhileTheDeviceIsHeldStillReleasesIt()
+    {
+        var launcher = new ScriptedLauncher(log, _ => throw new InvalidOperationException("planted"));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch()));
+
+        Assert.True(executor.WasReleased, "An exception left the device attached.");
+        Assert.True(executor.WasDisposed, "An exception left the executor undisposed.");
+        Assert.Empty(LastResort.Release());
+    }
+
+    /// <summary>🔴 W11: a failure on another thread releases through the last resort, and nothing is torn down twice.</summary>
+    [Fact]
+    public void AFailureOnAnotherThreadReleasesThroughTheLastResortOnce()
+    {
+        IReadOnlyList<string> saidByTheLastResort = [];
+        var launcher = new ScriptedLauncher(log, _ =>
+        {
+            saidByTheLastResort = LastResort.Release();
+            return LaunchOutcome.Ran(0);
+        });
+
+        Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(1, log.CountOf("executor:release"));
+        Assert.Contains("say:" + ApplicationMessageKeys.DeviceReleasedAfterFailure, saidByTheLastResort);
+    }
+
+    /// <summary>ADR-57: a request arriving while the device is created lets creation finish, then arms and starts nothing.</summary>
+    [Fact]
+    public void AnInterruptionWhileCreatingArmsNothingAndStartsNothing()
+    {
+        executor.DuringCreate = () => interruption.Request(InterruptionSource.Person);
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Interrupted, result.Code);
+        Assert.False(log.Saw("executor:arm"));
+        Assert.False(log.Saw("app:start"));
+        log.RequireInOrder("executor:create", "executor:close", "executor:release", "executor:dispose");
+    }
+
+    /// <summary>ADR-57: a request while the application runs ends it, and the device is released afterwards.</summary>
+    [Fact]
+    public void AnInterruptionWhileTheApplicationRunsEndsTheRunAfterTheRelease()
+    {
+        var launcher = new ScriptedLauncher(log, _ =>
+        {
+            interruption.Request(InterruptionSource.System);
+            return LaunchOutcome.Interrupted(started: true, applicationExitCode: 1);
+        });
+
+        RunResult result = Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Terminated, result.Code);
+        Assert.True(result.Report!.Launch.EndedByInterruption);
+        log.RequireInOrder("app:end", "executor:close", "executor:release", "executor:dispose");
+    }
+
+    [Fact]
+    public void ACreationThatFailsSaysWhatTheSystemSaidAndHasNothingToRelease()
+    {
+        executor.CreateWith = () => CreateOutcome.Failed("error.device.neverAppeared", ExitCode.Io);
+        executor.CreationTranscript = "iscsicli: target not found";
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Io, result.Code);
+        log.RequireInOrder("say:error.device.neverAppeared", "said:iscsicli: target not found", "executor:dispose");
+        Assert.False(executor.WasReleased, "Nothing was created, and something was released.");
+    }
+}

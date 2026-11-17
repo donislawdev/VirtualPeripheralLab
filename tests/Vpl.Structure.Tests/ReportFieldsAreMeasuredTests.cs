@@ -24,10 +24,14 @@ namespace Vpl.Structure.Tests;
 ///
 /// 🔴 IT READS SOURCE TEXT, AND THAT PRICE IS PAID KNOWINGLY. Asserting on rendered
 /// output would be stronger, and it would mean lifting report rendering out of the
-/// command line into a unit something may call - a structural change with its own
-/// decision to record, not a repair. ADR-43 chose this and wrote down what it buys and
-/// what it does not: this sees the SHAPE of a report line, never the value it produces
-/// at runtime. A line taking its value from the wrong variable passes here.
+/// command line into a unit something may call. ADR-43 chose this and wrote down what it
+/// buys and what it does not: this sees the SHAPE of a report line, never the value it
+/// produces at runtime. A line taking its value from the wrong variable passes here.
+///
+/// ⚠️ THE LIFT HAPPENED IN A4a: the writers are public units of Vpl.Adapters.Storage now,
+/// taking a model from the core and a TextWriter. A behavioural test of every field is
+/// therefore possible and not yet written - this scan is still the guard, pointed at the
+/// writers where they live.
 ///
 /// It lives in this suite for the reason every source reading guard does: a guard that
 /// reads a file must not be compiled into the assembly it reads, and this suite already
@@ -35,9 +39,35 @@ namespace Vpl.Structure.Tests;
 /// </remarks>
 public sealed class ReportFieldsAreMeasuredTests
 {
-    /// <summary>The file every machine report is written in.</summary>
-    private static readonly string[] ReportSource =
-        ["src", "Vpl.Cli", "Program.cs"];
+    /// <summary>The files the machine reports are written in, since A4a in the storage adapter.</summary>
+    /// <remarks>
+    /// Named rather than globbed, so a report writer appearing in a new file cannot be skipped
+    /// by a pattern that does not happen to match it - FieldsTheScanMustFind would redden for
+    /// the fields it pins, and the next writer has to be added here on purpose.
+    /// </remarks>
+    private static readonly string[][] ReportSources =
+    [
+        ["src", "Vpl.Adapters.Storage", "Reports", "RunReportWriter.cs"],
+        ["src", "Vpl.Adapters.Storage", "Reports", "CreationReportWriter.cs"],
+        ["src", "Vpl.Adapters.Storage", "Reports", "DevicePlanWriter.cs"],
+    ];
+
+    /// <summary>
+    /// Where a report line must NOT appear: the surfaces and the use cases that hand the writers
+    /// their model.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 READ WHOLE, SO A LINE PRINTED THERE COMES BACK AS AN ORPHAN. Until A4a this scan read
+    /// the one file that held the writers AND the code around them, so a field printed in the
+    /// middle of a use case was caught as a line outside every writer (OBS-49). With the writers
+    /// moved, scanning only their files would have stopped seeing exactly that - a use case or a
+    /// command writing to the data channel on its own.
+    /// </remarks>
+    private static readonly string[][] SourcesThatMustPrintNoReportLine =
+    [
+        ["src", "Vpl.Cli"],
+        ["src", "Vpl.Application"],
+    ];
 
     /// <summary>
     /// The methods that print a machine report, named rather than discovered.
@@ -211,20 +241,42 @@ public sealed class ReportFieldsAreMeasuredTests
         string? Writer, int Number, string Key, string Value);
 
     /// <summary>
-    /// Every report field printed in the command line, with the writer it sits in.
+    /// Every report field printed by the report writers, with the writer it sits in.
     /// </summary>
     /// <remarks>
-    /// The writer is decided by position: the last writer declared above this line. That
-    /// holds because every report line sits inside the body of the writer declared last
-    /// above it - and a line landing before the first declaration comes back with no
-    /// writer, which the orphan test refuses.
+    /// The writer is decided by position: the last writer declared above this line in the
+    /// same file. That holds because every report line sits inside the body of the writer
+    /// declared last above it - and a line landing before the first declaration of its file
+    /// comes back with no writer, which the orphan test refuses.
     /// </remarks>
     private static List<ReportLine> ReportLines()
     {
-        string[] lines = File.ReadAllLines(
-            Path.Combine([ProjectGraph.RepositoryRoot(), .. ReportSource]));
-
         var found = new List<ReportLine>();
+
+        foreach (string[] source in ReportSources)
+        {
+            ReadInto(found, File.ReadAllLines(Path.Combine([ProjectGraph.RepositoryRoot(), .. source])));
+        }
+
+        // No writer is declared in these, so any report line found here has none - and the
+        // orphan test names it.
+        foreach (string[] area in SourcesThatMustPrintNoReportLine)
+        {
+            foreach (string file in Directory.GetFiles(
+                         Path.Combine([ProjectGraph.RepositoryRoot(), .. area]), "*.cs", SearchOption.AllDirectories)
+                     .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                                 && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                     .OrderBy(file => file, StringComparer.Ordinal))
+            {
+                ReadInto(found, File.ReadAllLines(file));
+            }
+        }
+
+        return found;
+    }
+
+    private static void ReadInto(List<ReportLine> found, string[] lines)
+    {
         string? writer = null;
 
         for (int index = 0; index < lines.Length; index++)
@@ -257,7 +309,5 @@ public sealed class ReportFieldsAreMeasuredTests
                 match.Groups[1].Value,
                 line[(match.Index + match.Length)..]));
         }
-
-        return found;
     }
 }

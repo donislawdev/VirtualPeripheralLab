@@ -1,0 +1,154 @@
+using Vpl.Application.Devices;
+using Vpl.Application.Narration;
+using Vpl.Application.Tests.Fakes;
+using Vpl.Core;
+using Vpl.Core.Devices;
+using Vpl.Core.Runs;
+using Vpl.Core.Scenarios;
+using Xunit;
+
+namespace Vpl.Application.Tests;
+
+/// <summary>
+/// The create command's use case, driven by fakes: create, prove the fault with this tool's own
+/// writes, release, and hand the report over before the sentences that follow it.
+/// </summary>
+/// <remarks>
+/// 🔴 THESE PIN TODAY'S BEHAVIOUR (A4a moved it without changing it). The three refusal arms
+/// tested here are the ones RefusalReasonsAreDistinctTests pins by reading source: here each arm
+/// is reached and its own sentence is heard.
+/// </remarks>
+[Collection(UseCaseCollection.Name)]
+public sealed class DeviceProofRunTests : IDisposable
+{
+    private readonly EventLog log = new();
+    private readonly RecordingNarrator narrator;
+    private readonly FakeExecutor executor;
+    private readonly RunInterruption interruption = new();
+    private readonly List<CreationReport> reports = [];
+
+    public DeviceProofRunTests()
+    {
+        narrator = new RecordingNarrator(log);
+        executor = new FakeExecutor(log);
+    }
+
+    public void Dispose()
+    {
+        interruption.Dispose();
+        LastResort.Forget();
+    }
+
+    private ExitCode Prove(DocumentNode scenario)
+    {
+        DeviceProperties device = DeviceSection.Read(scenario).Properties!;
+
+        return new DeviceProofRun(narrator, interruption, executor.Factory()).Execute(
+            device,
+            scenario,
+            Scenarios.Meta,
+            report =>
+            {
+                log.Add("report");
+                reports.Add(report);
+            });
+    }
+
+    /// <summary>A write-error device refuses the proving write after arming, which is the proof.</summary>
+    [Fact]
+    public void AProvenFaultEndsWithZeroAndTheReportComesBeforeTheClosingSentences()
+    {
+        executor.RefusesWritesOnceArmed = true;
+
+        ExitCode code = Prove(Scenarios.WriteErrorAtStart());
+
+        Assert.Equal(ExitCode.Ok, code);
+        log.RequireInOrder(
+            "executor:create",
+            "executor:arm",
+            "executor:release",
+            "report",
+            "say:" + ApplicationMessageKeys.DeviceCreatedAndReleased,
+            "executor:dispose");
+
+        CreationReport report = reports.Single();
+        Assert.True(report.Proof.Armed);
+        Assert.True(report.Released.Succeeded);
+        Assert.Equal(41, report.HighestSectorWritten);
+        Assert.Equal('T', report.AssignedDriveLetter);
+        Assert.Equal(Scenarios.Meta, report.Meta);
+    }
+
+    /// <summary>A fault armed that does nothing proves nothing - the walking skeleton's first rule.</summary>
+    [Fact]
+    public void AFaultThatDoesNothingEndsAsNotInjected()
+    {
+        // Writes keep succeeding after arming: the refusal this fault promises never came.
+        ExitCode code = Prove(Scenarios.WriteErrorAtStart());
+
+        Assert.Equal(ExitCode.FaultNotInjected, code);
+        Assert.True(executor.WasReleased);
+    }
+
+    [Fact]
+    public void AReleaseThatFailsWinsTheCode()
+    {
+        executor.RefusesWritesOnceArmed = true;
+        executor.ReleaseWith = () => ReleaseOutcome.Failed("error.device.stillAttached", ExitCode.Io);
+
+        ExitCode code = Prove(Scenarios.WriteErrorAtStart());
+
+        Assert.Equal(ExitCode.Io, code);
+        Assert.False(reports.Single().Released.Succeeded);
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceCreatedAndReleased));
+    }
+
+    /// <summary>OBS-49: the proving write failed, so no address is known to be writable - its own sentence.</summary>
+    [Fact]
+    public void AClearingWriteThatFailsSaysSoAndNothingElse()
+    {
+        executor.WriteWith = _ => WriteOutcome.Failed(5, "error.device.writeFailed", ExitCode.Io);
+
+        Prove(Scenarios.WriteErrorAtStart());
+
+        Assert.True(narrator.Said(ApplicationMessageKeys.FaultNeedsAProvenWritableRange));
+        Assert.False(narrator.Said(ApplicationMessageKeys.FaultCannotBeProvenHere));
+        Assert.False(log.Saw("executor:arm"), "A fault was armed on a device whose layout never cleared.");
+    }
+
+    /// <summary>OBS-49: a device the file system covers has no range to write twice - its own sentence.</summary>
+    [Fact]
+    public void ADeviceWithAFileSystemHasNoRangeAndSaysThatInstead()
+    {
+        Prove(Scenarios.WriteErrorAtStart(Scenarios.Device(fileSystem: "exFAT")));
+
+        Assert.True(narrator.Said(ApplicationMessageKeys.FaultCannotBeProvenHere));
+        Assert.False(narrator.Said(ApplicationMessageKeys.FaultNeedsAProvenWritableRange));
+    }
+
+    [Fact]
+    public void MissingPropertiesAreRefusedBeforeAnyExecutorIsAskedFor()
+    {
+        DocumentNode scenario = Scenarios.WriteErrorAtStart(Scenarios.DeviceWithoutSize());
+        DeviceProperties device = DeviceSection.Read(scenario).Properties!;
+
+        ExitCode code = new DeviceProofRun(narrator, interruption, executor.Factory())
+            .Execute(device, scenario, Scenarios.Meta, _ => log.Add("report"));
+
+        Assert.Equal(ExitCode.Data, code);
+        Assert.False(log.Saw("factory:executor"));
+        Assert.False(log.Saw("report"));
+    }
+
+    /// <summary>🔴 W11: an exception while the device is held still releases it.</summary>
+    [Fact]
+    public void AnExceptionWhileTheDeviceIsHeldStillReleasesIt()
+    {
+        executor.WriteWith = _ => throw new InvalidOperationException("planted");
+
+        Assert.Throws<InvalidOperationException>(() => Prove(Scenarios.WriteErrorAtStart()));
+
+        Assert.True(executor.WasReleased, "An exception left the device attached.");
+        Assert.True(executor.WasDisposed);
+    }
+}

@@ -73,10 +73,16 @@ public sealed class ExecutionBoundaryTests
     private const string ProcessAssembly = "System.Diagnostics.Process";
 
     /// <summary>Every unit a scenario passes through, from file to exit code.</summary>
+    /// <remarks>
+    /// Vpl.Application joined in A4a, when the run moved into it. It orchestrates the launch
+    /// and must reach it only through the launcher port it is handed - the same terms the
+    /// command line has always had.
+    /// </remarks>
     private static readonly string[] OnTheScenarioPath =
     [
         "Vpl.Adapters.Storage",
         "Vpl.Core",
+        "Vpl.Application",
         "Vpl.Cli",
     ];
 

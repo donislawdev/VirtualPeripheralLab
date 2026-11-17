@@ -4,22 +4,22 @@ using Xunit;
 namespace Vpl.Structure.Tests;
 
 /// <summary>
-/// The command line answers interruptions and failures, and every device it creates is
+/// The command line answers interruptions and failures, and every device a use case creates is
 /// released on every way out - W11, ADR-57.
 /// </summary>
 /// <remarks>
 /// 🔴 READ AS SOURCE TEXT, AND THAT IS A COMPROMISE RATHER THAN A PREFERENCE - the same one
-/// UnattendedFailureTests records for the interface. The behaviour lives in a signal handler
-/// on a thread of the system's choosing and in a `finally` around a real device, and
-/// reaching it from a test means creating one (ADR-33), which this project paid for once
-/// with eight devices on the owner's machine. The command line tests are a black box by
-/// decision (ADR-15) and none of their paths creates anything.
+/// UnattendedFailureTests records for the interface. The entry point's half lives in a signal
+/// handler on a thread of the system's choosing, and reaching it from a test means a real
+/// process and a real signal. The command line tests are a black box by decision (ADR-15) and
+/// none of their paths creates anything.
 ///
-/// So the proof of the BEHAVIOUR is the live run on the test machine - forced exception,
-/// Ctrl+C while the application works, Ctrl+C at the consent question, a failure on another
-/// thread, the console closed - and these guards pin the structural facts that run rests
-/// on, so that deleting one of them reddens here first. The decisions themselves are tested
-/// in the core: RunInterruptionTests, SingleReleaseTests, ExitCodePrecedenceTests.
+/// SINCE A4a THE USE CASES LIVE IN Vpl.Application AND THEIR BEHAVIOUR IS TESTED THERE with
+/// fakes - the release on every way out, the interruption in every phase (ScenarioRunTests,
+/// DeviceProofRunTests). What stays here is the structure that behaviour rests on: the
+/// entry point is wired, each use case that creates a device wraps its lifetime, and the
+/// command line makes executors in exactly one place - so deleting one of them reddens here
+/// first, including in a use case nobody has written a test for yet.
 ///
 /// ⚠️ WHAT THIS DOES NOT SEE: whether the registered handlers do the right thing, whether
 /// the `finally` is around the right lines, and whether the strings sit in live code rather
@@ -27,17 +27,48 @@ namespace Vpl.Structure.Tests;
 /// </remarks>
 public sealed class InterruptionWiringTests
 {
-    private static readonly string[] CommandLineSource = ["src", "Vpl.Cli", "Program.cs"];
+    private static readonly string[] EntryPoint = ["src", "Vpl.Cli", "Program.cs"];
 
-    /// <summary>The program's source with every line comment removed.</summary>
-    private static string Code()
+    private static readonly string[] ApplicationSources = ["src", "Vpl.Application"];
+
+    private static readonly string[] CommandLineSources = ["src", "Vpl.Cli"];
+
+    /// <summary>What every use case that creates a device has to wrap its lifetime in.</summary>
+    /// <remarks>
+    /// One of each per use case. A use case is recognised by asking its factory for an
+    /// executor - the only way to get one in this layer.
+    /// </remarks>
+    private static readonly string[] LifetimeWrapping =
+    [
+        "new SingleRelease(",
+        "LastResort.Register(",
+        "DeviceRelease.ReleaseIfStillHeld(release, interruption, narrator);",
+        "interruption.TryEnter(RunPhase.CreatingDevice)",
+        "using IDisposable lifetime = handle.Lifetime;",
+    ];
+
+    /// <summary>How a use case asks for an executor.</summary>
+    private const string AsksForAnExecutor = "executors()";
+
+    /// <summary>The use cases that create a device today, named rather than counted.</summary>
+    private static readonly string[] UseCasesThatCreateADevice = ["ScenarioRun.cs", "DeviceProofRun.cs"];
+
+    /// <summary>A source file with every line comment removed.</summary>
+    private static string Code(string path)
     {
-        string text = File.ReadAllText(Path.Combine([ProjectGraph.RepositoryRoot(), .. CommandLineSource]));
-
         // Line comments and documentation comments, so a sentence that NAMES a call cannot
-        // stand in for the call. Block comments are not used in this file.
-        return Regex.Replace(text, @"^\s*//.*$", string.Empty, RegexOptions.Multiline);
+        // stand in for the call. Block comments are not used in these files.
+        return Regex.Replace(File.ReadAllText(path), @"^\s*//.*$", string.Empty, RegexOptions.Multiline);
     }
+
+    private static string InTheRepository(string[] parts) =>
+        System.IO.Path.Combine([ProjectGraph.RepositoryRoot(), .. parts]);
+
+    private static string[] SourcesUnder(string[] parts) =>
+        Directory.GetFiles(InTheRepository(parts), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{System.IO.Path.DirectorySeparatorChar}obj{System.IO.Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !file.Contains($"{System.IO.Path.DirectorySeparatorChar}bin{System.IO.Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToArray();
 
     private static int Count(string code, string needle) =>
         Regex.Matches(code, Regex.Escape(needle)).Count;
@@ -46,12 +77,22 @@ public sealed class InterruptionWiringTests
     /// 🔴 THE FLOOR. A guard that read nothing finds nothing wrong.
     /// </summary>
     [Fact]
-    public void TheGuardReadTheRealEntryPoint()
+    public void TheGuardReadTheRealEntryPointAndTheRealUseCases()
     {
-        string code = Code();
+        string entry = Code(InTheRepository(EntryPoint));
 
-        Assert.True(code.Length > 10_000, $"Only {code.Length} characters were read from the command line source.");
-        Assert.Contains("private static int Main(", code, StringComparison.Ordinal);
+        Assert.True(entry.Length > 3_000, $"Only {entry.Length} characters were read from the entry point.");
+        Assert.Contains("private static int Main(", entry, StringComparison.Ordinal);
+
+        string[] found = SourcesUnder(ApplicationSources)
+            .Where(file => Code(file).Contains(AsksForAnExecutor, StringComparison.Ordinal))
+            .Select(file => System.IO.Path.GetFileName(file)!)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
+        // Named, not counted: a third use case that creates a device has to be added here on
+        // purpose, and one that disappears cannot be replaced by another without anybody noticing.
+        Assert.Equal(UseCasesThatCreateADevice.OrderBy(name => name, StringComparer.Ordinal), found);
     }
 
     /// <summary>All four signals are answered: two from a person, two from the system.</summary>
@@ -63,7 +104,7 @@ public sealed class InterruptionWiringTests
     public void EverySignalTheRunCanReceiveHasAHandler(string signal)
     {
         Assert.True(
-            Count(Code(), signal) == 1,
+            Count(Code(InTheRepository(EntryPoint)), signal) == 1,
             $"{signal} is not registered exactly once, so that signal ends the process the "
             + "way it did before W11: at once, with the device attached.");
     }
@@ -75,7 +116,7 @@ public sealed class InterruptionWiringTests
     [Fact]
     public void AFailureOnAnyThreadReachesTheReleaseAndEndsWithOne()
     {
-        string code = Code();
+        string code = Code(InTheRepository(EntryPoint));
 
         Assert.Contains("AppDomain.CurrentDomain.UnhandledException", code, StringComparison.Ordinal);
         Assert.Contains("LastResort.Release()", code, StringComparison.Ordinal);
@@ -85,27 +126,58 @@ public sealed class InterruptionWiringTests
     }
 
     /// <summary>
-    /// 🔴 Both commands that create a device hold it through one release, a registered last
-    /// resort and a `finally`.
+    /// 🔴 Every use case that creates a device holds it through one release, a registered last
+    /// resort, a `finally` and a disposed executor.
     /// </summary>
     /// <remarks>
-    /// Counted rather than merely present, because there are two such commands and the
-    /// failure this guards is the second one being added - or kept - without the wrapping.
-    /// A third command creating devices should redden this and be wrapped the same way.
+    /// Checked per use case rather than counted across them, so the message names the one that
+    /// lost its wrapping - until A4a this counted two occurrences in one file and could not say
+    /// which command was missing one.
     /// </remarks>
-    [Theory]
-    [InlineData("new SingleRelease(")]
-    [InlineData("LastResort.Register(")]
-    [InlineData("ReleaseIfStillHeld(release);")]
-    [InlineData("Interruption.TryEnter(RunPhase.CreatingDevice)")]
-    [InlineData("new IscsiDeviceExecutor()")]
-    public void EachCommandThatCreatesADeviceWrapsItsLifetime(string wrapping)
+    [Fact]
+    public void EachUseCaseThatCreatesADeviceWrapsItsLifetime()
     {
-        Assert.True(
-            Count(Code(), wrapping) == 2,
-            $"'{wrapping}' appears {Count(Code(), wrapping)} times and there are two commands "
-            + "that create a device. One of them holds a device that an exception, Ctrl+C or a "
-            + "failure on another thread would leave attached.");
+        var offences = new List<string>();
+
+        foreach (string file in SourcesUnder(ApplicationSources))
+        {
+            string code = Code(file);
+
+            if (!code.Contains(AsksForAnExecutor, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (string wrapping in LifetimeWrapping)
+            {
+                int count = Count(code, wrapping);
+
+                if (count != 1)
+                {
+                    offences.Add(
+                        $"{System.IO.Path.GetFileName(file)}: '{wrapping}' appears {count} times and has "
+                        + "to appear once. Without it a device that an exception, Ctrl+C or a failure "
+                        + "on another thread meets is left attached.");
+                }
+            }
+        }
+
+        Assert.True(offences.Count == 0, string.Join(Environment.NewLine, offences));
+    }
+
+    /// <summary>The command line makes a device executor in exactly one place.</summary>
+    /// <remarks>
+    /// The use cases decide WHEN an executor exists and the command line decides WHICH. One
+    /// construction means a command that creates devices without going through the factory a
+    /// use case is handed cannot appear without reddening this.
+    /// </remarks>
+    [Fact]
+    public void TheCommandLineMakesExecutorsInOnePlace()
+    {
+        int constructions = SourcesUnder(CommandLineSources)
+            .Sum(file => Count(Code(file), "new IscsiDeviceExecutor()"));
+
+        Assert.Equal(1, constructions);
     }
 
     /// <summary>The application is started with the interruption's token, so Ctrl+C can end it.</summary>
@@ -113,7 +185,9 @@ public sealed class InterruptionWiringTests
     public void TheApplicationCanBeEndedByTheInterruption()
     {
         Assert.Contains(
-            "StartAndWait(profile, Interruption.StopRequested)", Code(), StringComparison.Ordinal);
+            "StartAndWait(profile, interruption.StopRequested)",
+            Code(InTheRepository(["src", "Vpl.Application", "Runs", "ApplicationStart.cs"])),
+            StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -123,9 +197,9 @@ public sealed class InterruptionWiringTests
     [Fact]
     public void AnApplicationThatEndedAroundTheInterruptionIsSaidToHave()
     {
-        string code = Code();
+        string code = Code(InTheRepository(["src", "Vpl.Application", "Runs", "ScenarioRun.cs"]));
 
-        Assert.Contains("Interruption.RequestedDuring == RunPhase.HoldingDevice", code, StringComparison.Ordinal);
+        Assert.Contains("interruption.RequestedDuring == RunPhase.HoldingDevice", code, StringComparison.Ordinal);
         Assert.Contains("RunMessageKeys.ApplicationEndedAroundInterruption", code, StringComparison.Ordinal);
     }
 }

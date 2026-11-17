@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The application layer: the use cases a surface runs, with every way they touch the
+       world handed in as a port. Shared settings live in Directory.Build.props.
+
+       It references the core and nothing else, and that is the point rather than a
+       starting state. A use case that reached an adapter would stop being testable with a
+       fake, and the run with a device has no other place to be tested than here - ADR-33
+       keeps real devices off the owner's machine. Architecture 1a and 1d, A4a. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

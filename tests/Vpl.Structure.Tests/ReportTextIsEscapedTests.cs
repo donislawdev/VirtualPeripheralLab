@@ -33,7 +33,8 @@ namespace Vpl.Structure.Tests;
 /// </remarks>
 public sealed class ReportTextIsEscapedTests
 {
-    private static readonly string[] ReportSource = ["src", "Vpl.Cli", "Program.cs"];
+    /// <summary>Where the machine reports are written since A4a: the storage adapter's report writers.</summary>
+    private static readonly string[] ReportSource = ["src", "Vpl.Adapters.Storage", "Reports"];
 
     /// <summary>
     /// A report line that opens a quoted value by hand: <c>"key": "{something}</c>.
@@ -109,6 +110,15 @@ public sealed class ReportTextIsEscapedTests
             line => line.Contains(ALineThatIsProperlyEscaped, StringComparison.Ordinal));
     }
 
+    /// <summary>Every line of every file in the report directory, in a stable order.</summary>
+    /// <remarks>
+    /// The whole directory rather than named files, because the defect this hunts can be written
+    /// in any of them - the escaper's own file included - and a report line in a new file must
+    /// not escape the scan by not being on a list.
+    /// </remarks>
     private static string[] Lines() =>
-        File.ReadAllLines(Path.Combine([ProjectGraph.RepositoryRoot(), .. ReportSource]));
+        Directory.GetFiles(Path.Combine([ProjectGraph.RepositoryRoot(), .. ReportSource]), "*.cs")
+            .OrderBy(file => file, StringComparer.Ordinal)
+            .SelectMany(File.ReadAllLines)
+            .ToArray();
 }

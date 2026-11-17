@@ -1,0 +1,274 @@
+using Vpl.Core;
+using Vpl.Core.Devices;
+using Vpl.Core.Runs;
+using Vpl.Core.Scenarios;
+using Vpl.Core.Verdicts;
+using static Vpl.Adapters.Storage.Reports.ReportJson;
+
+namespace Vpl.Adapters.Storage.Reports;
+
+/// <summary>Writes the machine report of one scenario run.</summary>
+/// <remarks>
+/// Here since A4a, from the command line, and nothing in the output moved - architecture 1d.
+/// The writer takes a TextWriter so that the command line can hand it the data channel and a
+/// screen can hand it a file, and both get the same document.
+/// </remarks>
+public static class RunReportWriter
+{
+    public static void WriteMachineReport(TextWriter output, RunReport report)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(report);
+
+        ExitCode code = report.Code;
+        RunOutcome outcome = report.Outcome;
+        LaunchStep launch = report.Launch;
+        DeviceHold hold = report.Hold;
+
+        // What the scenario said about itself. Only the seed reaches the report - the
+        // name and the description stay in the file the reader already has, while the
+        // seed is the one input a run cannot be repeated without.
+        ScenarioMeta? meta = report.Meta;
+
+        // Hand written rather than serialized. The report format is a public contract
+        // with its own schema version, and it does not exist yet - inventing one here
+        // as a side effect of the skeleton would freeze a shape nobody designed.
+        output.WriteLine("{");
+        output.WriteLine($"  \"exitCode\": {(int)code},");
+        output.WriteLine($"  \"faultsRequested\": {outcome.FaultsRequested},");
+        output.WriteLine($"  \"faultsInjected\": {outcome.FaultsInjected},");
+        output.WriteLine($"  \"rulesPassed\": {outcome.RulesPassed},");
+        // Every rule that broke, and then the subset somebody raised. A pipeline
+        // reading only the second one sees a green run with warnings in it, which is
+        // what D5 intends - but the first number has to be there to be seen at all.
+        output.WriteLine($"  \"rulesFailed\": {outcome.RulesFailed},");
+        output.WriteLine($"  \"assertionsFailed\": {outcome.AssertionsFailed},");
+        output.WriteLine($"  \"rulesBlocked\": {outcome.RulesBlocked},");
+
+        // The fourth counter, so the four together account for every rule in the
+        // catalogue. Without it a reader adding them up finds a gap with no name,
+        // which is worse than a number they can act on - OBS-10.
+        output.WriteLine($"  \"rulesNotApplicable\": {outcome.RulesNotApplicable},");
+
+        // 🔴 ASKED FOR AND PERFORMED ARE TWO FIELDS BECAUSE THEY ARE TWO CLAIMS, exactly
+        // as with a fault. A run that never asked to start anything and a run whose
+        // launch was refused are the same picture through one boolean, and they call for
+        // opposite responses from whoever reads the report.
+        output.WriteLine($"  \"launchRequested\": {Lower(launch.Requested)},");
+        output.WriteLine($"  \"launchPerformed\": {Lower(launch.Performed)},");
+
+        // 🔴 THE APPLICATION'S CODE, NOT OURS, and null when nothing ran. Zero here for
+        // a launch that never happened would read as an application that finished
+        // cleanly, which is the one wrong answer a pipeline acts on without hesitating.
+        output.WriteLine($"  \"applicationExitCode\": {Number(launch.ApplicationExitCode)},");
+
+        output.WriteLine($"  \"deviceHeld\": {Lower(hold.Created)},");
+        output.WriteLine($"  \"deviceId\": {Quoted(hold.Created ? hold.DeviceId : null)},");
+
+        // Read from the partition rather than from the scenario. A scenario asking for
+        // "auto" has no letter to repeat, and one naming a letter can have been refused.
+        output.WriteLine($"  \"driveLetter\": {Quoted(hold.DriveLetter?.ToString())},");
+
+        // 🔴 FOUR SEPARATE CLAIMS AND NOT ONE, exactly as on the create path: asked for
+        // is not armed, armed is not proven, and neither of them says whether the
+        // application ever went near the device.
+        output.WriteLine($"  \"faultRequested\": {Quoted(hold.FaultName)},");
+        output.WriteLine($"  \"faultArmed\": {Lower(hold.FaultArmed)},");
+        output.WriteLine($"  \"faultTookEffect\": {Lower(hold.FaultTookEffect)},");
+        output.WriteLine($"  \"faultRefusedOperations\": {hold.RefusedOperations},");
+        output.WriteLine($"  \"faultAlteredBytes\": {hold.AlteredBytes},");
+
+        // 🔴 THE EVIDENCE FOR latency, WHICH MOVES NEITHER COUNTER ABOVE EITHER. It
+        // serves every operation correctly and late, so refusals and altered bytes both
+        // stay at zero however slow the medium was. Counted rather than timed on purpose:
+        // an elapsed figure here would differ between two machines running the same
+        // scenario, and D24 promises they do not.
+        output.WriteLine($"  \"faultDelayedOperations\": {hold.DelayedOperations},");
+
+        // 🔴 THE EVIDENCE A FREQUENCY MODIFIER LEAVES, AND IT IS A PAIR BECAUSE NEITHER
+        // HALF CAN BE READ ALONE. "Twelve refused" says a fault fired; "twelve of the
+        // sixty one writes it judged" says it fired as often as the scenario asked, which
+        // is the entire claim `oneIn` makes. A run whose strikes are far off a fifth of
+        // its candidates did something other than what its file says.
+        //
+        // ⚠️ BOTH ARE ZERO WHEN NO STEP CARRIED A MODIFIER, and that is an answer rather
+        // than a gap: nothing judged anything. They are named after the modifier for
+        // exactly that reason - a field called "candidate operations" sitting at zero
+        // beside twelve refusals would read as a contradiction instead of an absence.
+        output.WriteLine($"  \"faultFrequencyCandidates\": {hold.FrequencyCandidates},");
+        output.WriteLine($"  \"faultFrequencyStrikes\": {hold.FrequencyStrikes},");
+
+        // 🔴 THE EVIDENCE FOR unflushed-write-cache, WHICH MOVES NO COUNTER ABOVE. Three
+        // fields rather than one, because each zero means something different: no
+        // unflushed bytes beside flushed ones is an application that flushed everything,
+        // no flush requests beside unflushed bytes is an application that never asked -
+        // and measured 2026-09-22, during a run only the application asks. Read one line
+        // before the release, which drops the cache; the port's definition is what makes
+        // that the right line.
+        output.WriteLine($"  \"faultUnflushedBytes\": {hold.UnflushedBytes},");
+        output.WriteLine($"  \"faultFlushedBytes\": {hold.FlushedBytes},");
+        output.WriteLine($"  \"faultFlushRequests\": {hold.FlushRequests},");
+
+        // 🔴 THREE FIELDS A SCHEDULED TIMELINE NEEDS, AND NONE OF THEM WORKS ALONE. The
+        // byte count says how far the application got; the pair of switch counts says how
+        // much of the scenario that was enough for. A run reporting one switch fired out of
+        // three did a third of the experiment, which is a finding - and without these
+        // numbers it is indistinguishable from a run that did all of it.
+        output.WriteLine($"  \"deviceBytesWritten\": {hold.MediumBytesWritten},");
+        output.WriteLine($"  \"faultScheduledSwitches\": {hold.ScheduledSwitches},");
+        output.WriteLine($"  \"faultFiredSwitches\": {hold.FiredSwitches},");
+
+        // 🔴 WHERE EACH SWITCH LANDED, WHICH THE PAIR ABOVE CANNOT SAY - ADR-51. The
+        // counts say how much of the scenario ran; this says how far the writing had got
+        // when each step took hold, and the gap to the threshold in the file is the
+        // reader's only measure of it. For write-protect under a trigger that gap also
+        // carries the cost of a system call made off the serving path.
+        output.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(hold.FiredAtBytes)},");
+
+        WriteFaultSteps(output, report.Steps);
+
+        // 🔴 THE ONE INPUT A RUN CANNOT BE REPEATED WITHOUT - ADR-52. The format makes a
+        // seed mandatory even in a scenario with nothing random in it, and a report that
+        // did not say which one produced it would describe a run nobody can reproduce
+        // from the report alone. Null only where no scenario was read at all.
+        output.WriteLine($"  \"scenarioSeed\": {meta?.Seed.ToString(null as IFormatProvider) ?? "null"},");
+
+        // 🔴 THE EVIDENCE FOR THE FAULT THAT MOVES NEITHER COUNTER ABOVE. write-protect
+        // is turned away by Windows before a command is sent, so a report without this
+        // line would show faultTookEffect true with three zeroes under it and nothing to
+        // read it against. False here beside a fault named write-protect says the arming
+        // did not take, which is a different finding from an application that never
+        // wrote - and read BACK from the system rather than remembered from the request.
+        output.WriteLine(
+            $"  \"mediumReportedProtected\": {Lower(hold.MediumReportedProtected)},");
+
+        // 🔴 THE NUMBER THAT SEPARATES TWO FINDINGS NOTHING ELSE CAN. Zero refusals on a
+        // device the application never opened is not the same as zero refusals on a
+        // device it wrote to all run, and the repairs point in opposite directions.
+        output.WriteLine($"  \"deviceServedOperations\": {hold.ServedOperations},");
+
+        // Taken from the outcome, never written as a constant. On the create path this
+        // line once said true unconditionally while the device was still attached.
+        output.WriteLine($"  \"released\": {Lower(hold.Released)},");
+
+        output.WriteLine($"  \"anythingUnexamined\": {Lower(outcome.AnythingUnexamined)},");
+
+        WriteVerdicts(output, report.Verdicts);
+
+        output.WriteLine("}");
+    }
+
+    /// <summary>
+    /// Every rule of the catalogue, with what it concluded and why.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 EVERY RULE, INCLUDING THE ONES WITH NOTHING TO SAY. A report listing only the
+    /// interesting rules lets the reader assume the rest passed, and ADR-14 requires the
+    /// summary to name every category of incomplete success even when the exit code
+    /// carries one. The counters above are the same information collapsed; this is where
+    /// it can be acted on.
+    ///
+    /// The reason travels as a KEY as well as a sentence. A pipeline filtering on
+    /// "blocked because no threshold was measured" must not have to match on prose that
+    /// changes whenever somebody improves the wording.
+    /// </remarks>
+    private static void WriteVerdicts(TextWriter output, IReadOnlyList<Verdict> verdicts)
+    {
+        output.WriteLine("  \"verdicts\": [");
+
+        for (int index = 0; index < verdicts.Count; index++)
+        {
+            Verdict verdict = verdicts[index];
+            string comma = index == verdicts.Count - 1 ? string.Empty : ",";
+
+            output.WriteLine("    {");
+            output.WriteLine($"      \"rule\": {Quoted(verdict.RuleName)},");
+            output.WriteLine($"      \"status\": {Quoted(StatusName(verdict.Status))},");
+            output.WriteLine($"      \"assertion\": {Lower(verdict.RaisedToAssertion)},");
+            output.WriteLine($"      \"reason\": {Quoted(verdict.ReasonKey)},");
+            output.WriteLine($"      \"evidence\": {{{Evidence(verdict)}}}");
+            output.WriteLine($"    }}{comma}");
+        }
+
+        output.WriteLine("  ]");
+    }
+
+    /// <summary>Every timeline step, with what it did while it held and why it did or did not take effect.</summary>
+    /// <remarks>
+    /// 🔴 THE DATA BEHIND faultsInjected - ADR-59. Code 12 says some step did not work, and a
+    /// pipeline must be able to find which one without parsing prose. One entry per step,
+    /// refused ones included, so the list is as long as what the timeline asked for.
+    ///
+    /// The counters are the step's OWN, over its period. The device wide counters above stay
+    /// the whole run's, so the two can be read side by side without one redefining the other.
+    /// </remarks>
+    private static void WriteFaultSteps(TextWriter output, IReadOnlyList<FaultStepEvidence> steps)
+    {
+        output.WriteLine("  \"faultSteps\": [");
+
+        for (int index = 0; index < steps.Count; index++)
+        {
+            FaultStepEvidence step = steps[index];
+            FaultCounters counters = step.Counters;
+            string comma = index == steps.Count - 1 ? string.Empty : ",";
+
+            output.WriteLine("    {");
+            output.WriteLine($"      \"step\": {step.Step},");
+            output.WriteLine($"      \"fault\": {Quoted(step.FaultName)},");
+            output.WriteLine($"      \"thresholdBytes\": {Number(step.ThresholdBytes)},");
+            output.WriteLine($"      \"firedAtBytes\": {Number(step.FiredAtBytes)},");
+            output.WriteLine($"      \"tookEffect\": {Lower(step.TookEffect)},");
+            output.WriteLine($"      \"reason\": {Quoted(FindingName(step.Finding))},");
+            output.WriteLine($"      \"servedOperations\": {counters.ServedOperations},");
+            output.WriteLine($"      \"refusedOperations\": {counters.RefusedOperations},");
+            output.WriteLine($"      \"alteredBytes\": {counters.AlteredBytes},");
+            output.WriteLine($"      \"delayedOperations\": {counters.DelayedOperations},");
+            output.WriteLine($"      \"unflushedBytes\": {counters.UnflushedBytes},");
+            output.WriteLine($"      \"flushedBytes\": {counters.FlushedBytes},");
+            output.WriteLine($"      \"flushRequests\": {counters.FlushRequests},");
+            output.WriteLine($"      \"frequencyCandidates\": {counters.FrequencyCandidates},");
+            output.WriteLine($"      \"frequencyStrikes\": {counters.FrequencyStrikes}");
+            output.WriteLine($"    }}{comma}");
+        }
+
+        output.WriteLine("  ],");
+    }
+
+    /// <summary>A step's finding as the report spells it, never as the enum happens to.</summary>
+    /// <remarks>
+    /// Written out for the reason StatusName is: these words travel in other people's pipelines,
+    /// and a rename of the enum must not change the contract without anybody deciding to.
+    /// </remarks>
+    private static string FindingName(FaultStepFinding finding) => finding switch
+    {
+        FaultStepFinding.TookEffect => "tookEffect",
+        FaultStepFinding.RefusedByReader => "refusedByReader",
+        FaultStepFinding.NoDevice => "noDevice",
+        FaultStepFinding.ThresholdNotReached => "thresholdNotReached",
+        FaultStepFinding.SwitchNotCompleted => "switchNotCompleted",
+        FaultStepFinding.ReplacedBeforeAnyOperation => "replacedBeforeAnyOperation",
+        FaultStepFinding.NoEffect => "noEffect",
+        FaultStepFinding.NotArmed => "notArmed",
+        _ => "noEffect",
+    };
+
+    /// <summary>
+    /// The status as the glossary spells it, never as the enum happens to.
+    /// </summary>
+    /// <remarks>
+    /// Written out rather than taken from ToString, because these four words are a
+    /// public vocabulary that travels in other people's pipelines. A rename of the enum
+    /// would otherwise change the contract without anybody deciding to.
+    /// </remarks>
+    private static string StatusName(VerdictStatus status) => status switch
+    {
+        VerdictStatus.NotApplicable => "notApplicable",
+        VerdictStatus.Passed => "passed",
+        VerdictStatus.Failed => "failed",
+        VerdictStatus.Blocked => "blocked",
+        _ => "blocked",
+    };
+
+    private static string Evidence(Verdict verdict) =>
+        string.Join(", ", verdict.Evidence.Select(fact => $"{Quoted(fact.Name)}: {Quoted(fact.Value)}"));
+}

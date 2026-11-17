@@ -39,11 +39,11 @@ internal sealed record MatrixRow
 /// somebody wrote it down on purpose. That is the same narrow promise the parity
 /// registry makes: the register makes a change visible, never correct.
 ///
-/// TWO UNITS OF THE SEVEN ARE MISSING AND THAT IS NOT A HOLE IN THIS FILE.
-/// Vpl.Application does not exist by decision - ADR-17 - and Vpl.Adapters.Observation
-/// has not been built. Rows are keyed to what is on disk, so both arrive with the
-/// project rather than being guessed at now. A row written in advance for a unit
-/// nobody has built would be a decision taken without the case that forces it.
+/// ONE UNIT OF THE SEVEN IS MISSING AND THAT IS NOT A HOLE IN THIS FILE.
+/// Vpl.Adapters.Observation has not been built. Rows are keyed to what is on disk, so it
+/// arrives with the project rather than being guessed at now. A row written in advance
+/// for a unit nobody has built would be a decision taken without the case that forces
+/// it. Vpl.Application arrived that way in A4a, with the run that forced it.
 /// </remarks>
 internal static class ReferenceMatrix
 {
@@ -60,6 +60,17 @@ internal static class ReferenceMatrix
                    + "set is the strongest row in this table, and it is also the only one with a "
                    + "second guard behind it: CoreIsolationTests reads what the core actually "
                    + "uses, this row reads what it declares.",
+        },
+        new()
+        {
+            Name = "Vpl.Application",
+            Location = "src/Vpl.Application",
+            MayReference = ["Vpl.Core"],
+            Reason = "The use cases, with every way they touch the world handed in as a port - "
+                   + "architecture 1d, A4a. The core and nothing else, and that is the point: a "
+                   + "use case that reached an adapter could no longer be driven by a fake, and "
+                   + "the run with a device has no other place to be tested than here (ADR-33). "
+                   + "ExecutionBoundaryTests also refuses it the ability to start a process.",
         },
         new()
         {
@@ -95,11 +106,15 @@ internal static class ReferenceMatrix
             Name = "Vpl.Cli",
             Location = "src/Vpl.Cli",
             MayReference =
-                ["Vpl.Core", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch"],
+                ["Vpl.Core", "Vpl.Application", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch"],
             Reason = "An adapter referencing three other adapters, which looks wrong until the "
-                   + "reason is read: with no application layer the command line IS the "
-                   + "composition root, and something has to hand the core its ports. Resolved "
-                   + "2026-08-21 by ADR-17. This row shrinks the day Vpl.Application arrives.\n"
+                   + "reason is read: the command line IS the composition root, and something has "
+                   + "to hand the use cases their ports. Resolved 2026-08-21 by ADR-17.\n"
+                   + "Widened 2026-11-16 by A4a with Vpl.Application, which now holds both use cases "
+                   + "this surface used to carry. ⚠️ This row used to say it would SHRINK the day "
+                   + "that layer arrived, and it did not: a composition root still has to name the "
+                   + "adapters it composes - the executor, the launcher, the file reader and the "
+                   + "report writer. What left the command line is the orchestration, not the edges.\n"
                    + "Widened 2026-09-01 by P5a-3, and the edge went in with its own measurement "
                    + "beside it: referencing the launch adapter does NOT give this project a "
                    + "reference to System.Diagnostics.Process, checked by ExecutionBoundaryTests "
@@ -119,8 +134,10 @@ internal static class ReferenceMatrix
                    + "the same reason - with no application layer, a SURFACE is the composition "
                    + "root, so something on it has to hand the core its ports. Storage loads a "
                    + "scenario file, iSCSI creates the device.\n"
-                   + "This row shrinks the day Vpl.Application arrives, together with the "
-                   + "command line row, and both shrink for one reason rather than two.",
+                   + "⚠️ This row used to say it would shrink the day Vpl.Application arrived. The "
+                   + "command line row showed in A4a that a composition root keeps its adapter "
+                   + "edges, so this one gains Vpl.Application (and the launch adapter) with the "
+                   + "run screen rather than losing anything.",
         },
 
         // ----- test units ----------------------------------------------------
@@ -140,6 +157,16 @@ internal static class ReferenceMatrix
                    + "of six tests aimed at the YAML reader. Writing that edge down as allowed "
                    + "would have been recording an accident as a decision, so the file moved to "
                    + "the adapter's own suite in the change that added this matrix.",
+        },
+        new()
+        {
+            Name = "Vpl.Application.Tests",
+            Location = "tests/Vpl.Application.Tests",
+            MayReference = ["Vpl.Application", "Vpl.Core"],
+            Reason = "The use cases under test, plus the core because every port they are handed "
+                   + "and every report they return is a core type. No adapter: the fakes stand "
+                   + "where the executor, the launcher and the terminal stand in the product, and "
+                   + "that is what lets the path with a device run here without creating one.",
         },
         new()
         {

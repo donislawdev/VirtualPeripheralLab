@@ -200,6 +200,6 @@ public static class LaunchMessageKeys
 {
     public const string CouldNotStart = "error.launch.couldNotStart";
 
-    /// <summary>Some of the application's output could not be relayed. Takes the reason.</summary>
-    public const string OutputNotRelayed = "error.launch.outputNotRelayed";
+    // OutputNotRelayed moved to RunMessageKeys in the core in A4a, with the same value: it
+    // describes a field of LaunchOutcome, and the use case that says it has no reference here.
 }
