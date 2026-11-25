@@ -423,13 +423,7 @@ public partial class RunScenarioWindow : Window
             return;
         }
 
-        var picker = new Microsoft.Win32.SaveFileDialog
-        {
-            Filter = Text(UiStrings.ReportFileFilter),
-            FileName = Text(UiStrings.ReportFileName),
-            AddExtension = true,
-            OverwritePrompt = true,
-        };
+        Microsoft.Win32.SaveFileDialog picker = ReportSaveDialog.For(_culture);
 
         if (picker.ShowDialog(this) != true)
         {
