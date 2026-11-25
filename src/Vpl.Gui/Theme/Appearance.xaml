@@ -654,19 +654,25 @@
          records on purpose (the plan's is a glossary term), and the binding asks only for
          the two names.
 
-         A horizontal panel rather than a grid with a column, for the reason DevicePlanView
-         gave when this was written: MinWidth takes a Double, so the field column is a name
-         from this file and not a number. -->
+         A docked field rather than a grid with a column, for the reason DevicePlanView gave
+         when this was written: MinWidth takes a Double, so the field column is a name from
+         this file and not a number.
+
+         🔴 DOCKED, NOT A HORIZONTAL STACK, since the consent window. A horizontal stack hands
+         its children unlimited width, so a value never wraps - and a full path or the byte
+         form of one is far wider than any window. The value takes whatever width is left and
+         wraps inside it, while the field keeps its column. -->
     <DataTemplate x:Key="FieldValueRowTemplate">
-        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingStackTight}">
-            <TextBlock Text="{Binding Field}"
+        <DockPanel Margin="{StaticResource SpacingStackTight}">
+            <TextBlock DockPanel.Dock="Left"
+                       Text="{Binding Field}"
                        Foreground="{StaticResource TextSecondary}"
                        MinWidth="{StaticResource WidthPlanFieldColumn}"
                        Margin="{StaticResource SpacingInlineSnug}" />
             <TextBlock Text="{Binding Value}"
                        Foreground="{StaticResource TextPrimary}"
                        Margin="{StaticResource SpacingInlineSnug}" />
-        </StackPanel>
+        </DockPanel>
     </DataTemplate>
 
     <!-- ================================================================

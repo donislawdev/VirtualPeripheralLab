@@ -244,7 +244,7 @@ public partial class CreateDeviceWindow : Window
         // Captured rather than read from the field inside the lambda. A field read at
         // the moment a callback happens is the shape W2 had to repair in the adapter:
         // by then the field can hold something else, or nothing.
-        _executor ??= new IscsiDeviceExecutor();
+        _executor ??= DeviceExecutors.NewExecutor();
         IscsiDeviceExecutor executor = _executor;
         DeviceCustody custody = _custody;
 

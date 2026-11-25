@@ -1,7 +1,7 @@
 namespace Vpl.Gui;
 
 /// <summary>
-/// Reads a scenario off the interface thread for one device screen, one read at a time.
+/// Reads a scenario off the interface thread for one screen, one read at a time.
 /// </summary>
 /// <remarks>
 /// 🔴 BOTH DEVICE SCREENS READ THE FILE ON THE INTERFACE THREAD UNTIL W18 (R11), in the
@@ -24,21 +24,21 @@ namespace Vpl.Gui;
 /// not exist yet (section 11, A2). This moves the wait off the screen and nothing more.
 ///
 /// It touches no WPF type, so it is testable without a desktop.
+///
+/// GENERIC OVER WHAT A SCREEN WANTS FROM THE FILE since the run screen, which keeps the document
+/// itself to run rather than a device plan. Everything above is about the waiting, and the
+/// waiting is the same whatever is read.
 /// </remarks>
-public sealed class ScenarioReading
+/// <typeparam name="TOutcome">What the screen gets back from one read.</typeparam>
+public class ScenarioReading<TOutcome>
+    where TOutcome : class
 {
-    private readonly Func<string?, DeviceScreenOutcome> read;
+    private readonly Func<string?, TOutcome> read;
     private int underWay;
     private volatile bool abandoned;
 
-    /// <summary>Reads through the model both device screens share.</summary>
-    public ScenarioReading()
-        : this(DeviceScreenModel.Read)
-    {
-    }
-
-    /// <summary>Reads through the given function - a seam for tests that need a slow file.</summary>
-    public ScenarioReading(Func<string?, DeviceScreenOutcome> read)
+    /// <summary>Reads through the given function - the screen's model, or a slow file in a test.</summary>
+    public ScenarioReading(Func<string?, TOutcome> read)
     {
         ArgumentNullException.ThrowIfNull(read);
         this.read = read;
@@ -58,7 +58,7 @@ public sealed class ScenarioReading
     /// <returns>
     /// The answer, or null when a read was already under way or the screen was abandoned first.
     /// </returns>
-    public async Task<DeviceScreenOutcome?> ReadAsync(string? path)
+    public async Task<TOutcome?> ReadAsync(string? path)
     {
         if (this.abandoned || Interlocked.CompareExchange(ref this.underWay, 1, 0) != 0)
         {
@@ -67,7 +67,7 @@ public sealed class ScenarioReading
 
         try
         {
-            DeviceScreenOutcome outcome = await Task.Run(() => this.read(path));
+            TOutcome outcome = await Task.Run(() => this.read(path));
             return this.abandoned ? null : outcome;
         }
         finally
@@ -78,4 +78,20 @@ public sealed class ScenarioReading
 
     /// <summary>Drops whatever a read under way will answer. Called when the screen closes.</summary>
     public void Abandon() => this.abandoned = true;
+}
+
+/// <summary>Reads a scenario off the interface thread for the two device screens.</summary>
+public sealed class ScenarioReading : ScenarioReading<DeviceScreenOutcome>
+{
+    /// <summary>Reads through the model both device screens share.</summary>
+    public ScenarioReading()
+        : base(DeviceScreenModel.Read)
+    {
+    }
+
+    /// <summary>Reads through the given function - a seam for tests that need a slow file.</summary>
+    public ScenarioReading(Func<string?, DeviceScreenOutcome> read)
+        : base(read)
+    {
+    }
 }

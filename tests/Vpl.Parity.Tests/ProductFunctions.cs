@@ -95,10 +95,11 @@ internal static class ProductFunctions
             Command = ["run"],
             CommandSide = SideState.Present,
             View = "RunScenarioWindow.xaml",
-            ViewSide = SideState.Owed,
-            Note = "Owed since 2026-08-18, when a screen first existed and this was not on it. "
-                 + "The architecture note pairs running a scenario with the same thing plus a "
-                 + "manual session on the screen.",
+            ViewSide = SideState.Present,
+            Note = "Owed from 2026-08-18, when a screen first existed and this was not on it, to "
+                 + "2026-11-25, paid by the run screen. Both surfaces compose the same ScenarioRun "
+                 + "use case, ask the same consent before anything is created, and write the report "
+                 + "through the same writer - the screen to a file the person chooses.",
         },
         new()
         {

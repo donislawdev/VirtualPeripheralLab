@@ -33,6 +33,11 @@ public sealed class InterruptionWiringTests
 
     private static readonly string[] CommandLineSources = ["src", "Vpl.Cli"];
 
+    private static readonly string[] InterfaceSources = ["src", "Vpl.Gui"];
+
+    /// <summary>The run screen, the interface's composition of the run use case.</summary>
+    private static readonly string[] RunScreen = ["src", "Vpl.Gui", "Views", "RunScenarioWindow.xaml.cs"];
+
     /// <summary>What every use case that creates a device has to wrap its lifetime in.</summary>
     /// <remarks>
     /// One of each per use case. A use case is recognised by asking its factory for an
@@ -178,6 +183,42 @@ public sealed class InterruptionWiringTests
             .Sum(file => Count(Code(file), "new IscsiDeviceExecutor()"));
 
         Assert.Equal(1, constructions);
+    }
+
+    /// <summary>The interface makes a device executor in exactly one place, for both screens that create one.</summary>
+    /// <remarks>
+    /// The same reasoning as the command line's, on the other surface. The create screen holds
+    /// its executor for the life of the window and the run screen hands the use case a
+    /// factory, and both go through the one construction.
+    /// </remarks>
+    [Fact]
+    public void TheInterfaceMakesExecutorsInOnePlace()
+    {
+        int constructions = SourcesUnder(InterfaceSources)
+            .Sum(file => Count(Code(file), "new IscsiDeviceExecutor()"));
+
+        Assert.Equal(1, constructions);
+    }
+
+    /// <summary>
+    /// 🔴 The run screen gives every run its own interruption, stops it through that, and lets go
+    /// of a held device when the window goes without a close it could cancel.
+    /// </summary>
+    /// <remarks>
+    /// An interruption is sticky by design, so one shared between runs would end every run after
+    /// the first one stopped. The release in OnClosed covers an application shutdown, which closes
+    /// the window whatever the closing handler answered.
+    /// </remarks>
+    [Fact]
+    public void TheRunScreenStopsAndReleasesThroughTheRun()
+    {
+        string code = Code(InTheRepository(RunScreen));
+
+        Assert.Contains("new RunInterruption()", code, StringComparison.Ordinal);
+        Assert.Contains(".Request(InterruptionSource.Person)", code, StringComparison.Ordinal);
+        Assert.Contains(".Request(InterruptionSource.System)", code, StringComparison.Ordinal);
+        Assert.Contains("LastResort.Release()", code, StringComparison.Ordinal);
+        Assert.Contains("DeviceExecutors.Create", code, StringComparison.Ordinal);
     }
 
     /// <summary>The application is started with the interruption's token, so Ctrl+C can end it.</summary>

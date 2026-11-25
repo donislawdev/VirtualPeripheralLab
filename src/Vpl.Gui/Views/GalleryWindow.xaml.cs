@@ -131,7 +131,12 @@ public partial class GalleryWindow : Window
                 new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Passed, "partial-file-left", string.Empty),
                 new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Passed, "temp-litter", string.Empty),
                 new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.NotApplicable, "unverified-read", string.Empty),
-            ]));
+            ],
+            CanSave: true));
+
+        // The sentence a save leaves under its button, with a sample path - the path is a value
+        // and is the same in every language, the sentence around it is not.
+        ResultSample.ShowSaveOutcome(UiStrings.Render(UiStrings.ReportSaved, culture, Text(UiStrings.SampleReportPath)));
 
         // Empty as a screen opens, then holding the product's own sentences - the ones a
         // run really says about what it could not tidy up - and the longest one there is.

@@ -40,7 +40,7 @@
 
         <HeaderedContentControl x:Name="ScenarioSection" Style="{StaticResource ScreenSection}">
             <StackPanel>
-                <views:FilePathRow x:Name="ScenarioRow" />
+                <views:FilePathRow x:Name="ScenarioRow" LoadRequested="OnLoad" PathEdited="OnScenarioPathEdited" />
                 <TextBlock x:Name="ScenarioStatus"
                            AutomationProperties.AutomationId="scenarioStatus"
                            Style="{StaticResource TextReadingBlock}" />
@@ -73,12 +73,34 @@
                     AutomationProperties.AutomationId="runScenario"
                     Style="{StaticResource ButtonPrimary}"
                     IsEnabled="False"
+                    Click="OnRun"
                     Margin="{StaticResource SpacingSnug}" />
             <Button x:Name="StopButton"
                     AutomationProperties.AutomationId="stopRun"
                     IsEnabled="False"
+                    Click="OnStop"
                     Margin="{StaticResource SpacingSnug}" />
         </WrapPanel>
+
+        <!-- STOPPING ASKS ONCE, ON THE SCREEN RATHER THAN IN A DIALOG. The question sits right
+             under the button that raised it, in this window's own look, and the safe answer
+             takes the keyboard. Closing the window during a run asks the same question, because
+             closing has to stop the run first. -->
+        <StackPanel x:Name="StopConfirmation" Visibility="Collapsed">
+            <TextBlock x:Name="StopQuestion"
+                       AutomationProperties.AutomationId="stopQuestion"
+                       Style="{StaticResource TextReadingBlock}" />
+            <WrapPanel>
+                <Button x:Name="ConfirmStopButton"
+                        AutomationProperties.AutomationId="confirmStop"
+                        Click="OnConfirmStop"
+                        Margin="{StaticResource SpacingSnug}" />
+                <Button x:Name="KeepRunningButton"
+                        AutomationProperties.AutomationId="keepRunning"
+                        Click="OnKeepRunning"
+                        Margin="{StaticResource SpacingSnug}" />
+            </WrapPanel>
+        </StackPanel>
 
         <TextBlock x:Name="RunStatus"
                    AutomationProperties.AutomationId="runStatus"

@@ -1,7 +1,23 @@
+using System.Globalization;
+using Vpl.Adapters.Storage;
+using Vpl.Application.Runs;
 using Vpl.Core;
+using Vpl.Core.Runs;
+using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
 
 namespace Vpl.Gui;
+
+/// <summary>What the run screen got back from reading a scenario.</summary>
+/// <param name="StatusKey">Translation key for the line under the scenario row. Never a sentence.</param>
+/// <param name="Path">The path that was read, so the screen can tell when the field names another file.</param>
+/// <param name="Document">The scenario to run, or null when there is nothing to run.</param>
+/// <param name="Meta">What the scenario said about itself - the seed goes into the run.</param>
+public sealed record RunScenarioOutcome(string StatusKey, string? Path, DocumentNode? Document, ScenarioMeta? Meta)
+{
+    /// <summary>True when there is a scenario to run.</summary>
+    public bool CanRun => this.Document is not null;
+}
 
 /// <summary>One fact about a finished run: what it is, and its value, both ready to show.</summary>
 /// <remarks>
@@ -19,12 +35,17 @@ public sealed record VerdictRow(VerdictStatus Status, string RuleName, string Re
 
 /// <summary>Everything the result card shows, already in the screen's language.</summary>
 /// <param name="Tone">Which verdict colour and mark the headline wears - see <see cref="RunScreenModel.ToneOf"/>.</param>
+/// <param name="CanSave">
+/// Whether there is a report to save. A run stopped before it accepted the scenario writes none,
+/// on the command line too, so the card offers nothing to save rather than an empty file.
+/// </param>
 public sealed record RunResultModel(
     VerdictStatus Tone,
     string Headline,
     string Explanation,
     IReadOnlyList<RunFactRow> Facts,
-    IReadOnlyList<VerdictRow> Verdicts);
+    IReadOnlyList<VerdictRow> Verdicts,
+    bool CanSave);
 
 /// <summary>
 /// What the run screen shows, worked out without a window - the interface rule that a screen
@@ -75,10 +96,171 @@ public static class RunScreenModel
         ExitCode.FaultNotInjected => (UiStrings.RunFaultNotInjectedHeadline, UiStrings.RunFaultNotInjectedExplanation),
         ExitCode.Interrupted => (UiStrings.RunInterruptedHeadline, UiStrings.RunInterruptedExplanation),
         ExitCode.Terminated => (UiStrings.RunTerminatedHeadline, UiStrings.RunTerminatedExplanation),
-        ExitCode.UnsafeTarget or ExitCode.LaunchRefused or ExitCode.InputRefused
+        // Its own pair, not the safety refusal's: on this screen 21 means the person answered no in
+        // the consent window, and telling them the tool refused "for safety" would describe a
+        // decision they made as one the tool made about them.
+        ExitCode.LaunchRefused => (UiStrings.RunDeclinedHeadline, UiStrings.RunDeclinedExplanation),
+        ExitCode.UnsafeTarget or ExitCode.InputRefused
             => (UiStrings.RunRefusedHeadline, UiStrings.RunRefusedExplanation),
         ExitCode.Config or ExitCode.SchemaTooNew => (UiStrings.RunScenarioWrongHeadline, UiStrings.RunScenarioWrongExplanation),
         ExitCode.Data => (UiStrings.RunNotPossibleHeadline, UiStrings.RunNotPossibleExplanation),
         _ => (UiStrings.RunToolFailedHeadline, UiStrings.RunToolFailedExplanation),
     };
+
+    /// <summary>Reads the scenario a run would use, or says why there is none.</summary>
+    /// <remarks>
+    /// The same file reading the command line does before `vpl run` (ScenarioFile.Load), so a file
+    /// one surface runs the other runs too, and the same refusal sentences the device screens use.
+    /// The device section is NOT asked for here: a run without an application never needs one,
+    /// and a run with one says what is wrong with it in its log, in the order the command line
+    /// says it.
+    /// </remarks>
+    public static RunScenarioOutcome ReadScenario(string? path)
+    {
+        // An empty box is not a failure - the person has not chosen anything yet.
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return new RunScenarioOutcome(UiStrings.NothingLoadedYet, path, null, null);
+        }
+
+        ScenarioLoadResult loaded = ScenarioFile.Load(path);
+
+        return loaded.Document is { } document
+            ? new RunScenarioOutcome(UiStrings.RunScenarioReady, path, document, loaded.Meta)
+            : new RunScenarioOutcome(DeviceScreenModel.RefusalKey(loaded), path, null, null);
+    }
+
+    /// <summary>Everything the result card shows about a finished run, in the screen's language.</summary>
+    /// <param name="result">What the run returned. A run stopped before it accepted the scenario carries no report.</param>
+    /// <param name="launchRequested">Whether the person named an application - see <see cref="HeadlineKeysOf"/>.</param>
+    /// <param name="culture">The language the screen was opened in.</param>
+    /// <remarks>
+    /// The facts are the ones a person checks first after a run: the code a pipeline would get,
+    /// how many faults took effect of those asked for, what became of the application and of the
+    /// device. Every value comes from the report the command line writes, so the two surfaces
+    /// cannot tell one run two ways.
+    /// </remarks>
+    public static RunResultModel From(RunResult result, bool launchRequested, string culture)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(culture);
+
+        (string headline, string explanation) = HeadlineKeysOf(result.Code, launchRequested);
+
+        var facts = new List<RunFactRow>
+        {
+            new(Text(UiStrings.FactExitCode), ((int)result.Code).ToString(CultureInfo.InvariantCulture)),
+        };
+
+        IReadOnlyList<VerdictRow> verdicts = [];
+
+        if (result.Report is { } report)
+        {
+            facts.Add(new RunFactRow(
+                Text(UiStrings.FactFaults),
+                UiStrings.Render(UiStrings.FactFaultsValue, culture, report.Outcome.FaultsRequested, report.Outcome.FaultsInjected)));
+            facts.Add(new RunFactRow(Text(UiStrings.FactApplication), ApplicationFact(report.Launch, culture)));
+            facts.Add(new RunFactRow(Text(UiStrings.FactDevice), DeviceFact(report.Hold, culture)));
+
+            verdicts =
+            [
+                .. Sorted(report.Verdicts).Select(verdict => new VerdictRow(
+                    verdict.Status,
+                    verdict.RuleName,
+                    ShowsAReason(verdict) ? StandingAlone(Text(verdict.ReasonKey)) : string.Empty)),
+            ];
+        }
+
+        return new RunResultModel(
+            ToneOf(result.Code), Text(headline), Text(explanation), facts, verdicts, CanSave: result.Report is not null);
+
+        string Text(string key) => UiStrings.Render(key, culture);
+    }
+
+    /// <summary>The verdicts in the order a person should read them: failed, blocked, passed, not applicable.</summary>
+    /// <remarks>
+    /// 🔴 WHAT NEEDS DOING COMES FIRST. A failed rule is a finding about the application, a blocked
+    /// one is a question the run could not answer, and both are buried if they sit under a list of
+    /// rules that had nothing to say. Within one status the catalogue's own order stays, so the
+    /// same run always lists the same way.
+    /// </remarks>
+    public static IReadOnlyList<Verdict> Sorted(IReadOnlyList<Verdict> verdicts)
+    {
+        ArgumentNullException.ThrowIfNull(verdicts);
+
+        // OrderBy is stable, which is what keeps the catalogue's order inside one status.
+        return [.. verdicts.OrderBy(verdict => ReadingOrder(verdict.Status))];
+    }
+
+    /// <summary>Whether a rule's line on the card carries its reason.</summary>
+    /// <remarks>
+    /// 🔴 NOT FOR A RULE WITH NOTHING TO JUDGE. Measured on the test guest 2026-11-25: a run
+    /// without an application listed eight such rules, each under the same sentence ("no fault
+    /// feeding this rule was injected"), and the one line that mattered - the blocked rule - was
+    /// lost among them. The status word says it already, and the run log leaves these rules out for
+    /// the same reason (ScenarioRun.BlockedRules). The report keeps every reason.
+    /// </remarks>
+    private static bool ShowsAReason(Verdict verdict) =>
+        verdict.Status != VerdictStatus.NotApplicable && !string.IsNullOrEmpty(verdict.ReasonKey);
+
+    /// <summary>A reason written to follow "could not be judged:", raised to stand as a sentence of its own.</summary>
+    /// <remarks>
+    /// The catalogue writes each reason once, in lower case, because the log puts it inside a
+    /// sentence. The card shows it under the rule name instead, where it starts a line. Raising
+    /// the first letter is invariant on purpose: the solution formats nothing by the machine's
+    /// culture (D24), and the invariant mapping handles every letter of both languages.
+    /// </remarks>
+    internal static string StandingAlone(string reason) =>
+        reason.Length == 0 ? reason : char.ToUpperInvariant(reason[0]) + reason[1..];
+
+    private static int ReadingOrder(VerdictStatus status) => status switch
+    {
+        VerdictStatus.Failed => 0,
+        VerdictStatus.Blocked => 1,
+        VerdictStatus.Passed => 2,
+        _ => 3,
+    };
+
+    /// <summary>What became of the application, in one value.</summary>
+    private static string ApplicationFact(LaunchStep launch, string culture)
+    {
+        if (!launch.Requested)
+        {
+            return UiStrings.Render(UiStrings.FactApplicationNotRequested, culture);
+        }
+
+        if (!launch.Performed)
+        {
+            return UiStrings.Render(UiStrings.FactApplicationNotStarted, culture);
+        }
+
+        // Ended by Stop, the code it ended with is the one ending it gave it, not its own - so it
+        // is not offered as the application's answer.
+        return launch.EndedByInterruption
+            ? UiStrings.Render(UiStrings.FactApplicationStopped, culture)
+            : UiStrings.Render(UiStrings.FactApplicationExited, culture, launch.ApplicationExitCode ?? 0);
+    }
+
+    /// <summary>What became of the device, in one value.</summary>
+    /// <remarks>
+    /// 🔴 A DEVICE THAT WAS NOT FULLY RELEASED SAYS SO HERE, not only in the log. It is the one
+    /// thing a run can leave on the machine, and a result card that named the device and said
+    /// nothing else would read as a device that came and went.
+    /// </remarks>
+    private static string DeviceFact(DeviceHold hold, string culture)
+    {
+        if (!hold.Created)
+        {
+            return UiStrings.Render(UiStrings.FactDeviceNone, culture);
+        }
+
+        if (!hold.Released)
+        {
+            return UiStrings.Render(UiStrings.FactDeviceNotReleased, culture, hold.DeviceId);
+        }
+
+        return hold.DriveLetter is { } letter
+            ? UiStrings.Render(UiStrings.FactDeviceValue, culture, hold.DeviceId, letter)
+            : UiStrings.Render(UiStrings.FactDeviceNoLetter, culture, hold.DeviceId);
+    }
 }

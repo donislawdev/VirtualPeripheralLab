@@ -1,0 +1,93 @@
+<!--
+    Asks the person before the run starts their program: every part of the command on its
+    own, in three forms, and two answers.
+
+    🔴 THE SAFE ANSWER HOLDS THE KEYBOARD. The window opens with the focus on "Do not start",
+    and Escape and the close button both mean no. Start is the filled button because it is
+    the step that does something, but nobody starts a program by pressing Enter on a window
+    they did not read - the command line asks the same way, with no as the default.
+
+    THE PARTS FILL A CAPPED COLUMN, for the reason FilePathRow gives: a MaxWidth on a
+    stretching element centres it, a column cap keeps the left edge. Long values - a full
+    path, and above all the byte form of one - wrap inside it.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<Window
+    x:Class="Vpl.Gui.Views.ConsentWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource ToolWindow}"
+    WindowStartupLocation="CenterOwner"
+    ShowInTaskbar="False">
+
+    <ScrollViewer>
+
+    <StackPanel Margin="{StaticResource SpacingSection}">
+
+        <TextBlock x:Name="Heading" Style="{StaticResource TextScreenTitle}" />
+
+        <TextBlock x:Name="Explanation"
+                   Style="{StaticResource TextReadingBlock}"
+                   Foreground="{StaticResource TextSecondary}" />
+
+        <!-- Said out loud rather than left for the reader to notice by comparing forms. -->
+        <TextBlock x:Name="HostileWarning"
+                   AutomationProperties.AutomationId="consentLooksHostile"
+                   Style="{StaticResource TextResidueLine}"
+                   Visibility="Collapsed" />
+
+        <Grid Margin="{StaticResource SpacingSnug}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource ColumnFill}" MaxWidth="{StaticResource WidthReadingColumn}" />
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource SurfaceCard}">
+                <StackPanel>
+                    <!-- Each part of the command is a section of the card: its heading, then its
+                         three forms. The same section look as on every screen, so a part reads as
+                         one thing to check rather than as nine loose lines. -->
+                    <ItemsControl x:Name="Parts" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <!-- The rows take the heading's own lead, so a part reads as one
+                                     block under its name rather than as rows sticking out left of it
+                                     (screenshot on the test guest, 2026-11-25). -->
+                                <HeaderedContentControl Header="{Binding Heading}" Style="{StaticResource ScreenSection}">
+                                    <ItemsControl ItemsSource="{Binding Forms}"
+                                                  ItemTemplate="{StaticResource FieldValueRowTemplate}"
+                                                  Margin="{StaticResource SpacingInlineLeadSnug}"
+                                                  Focusable="False" />
+                                </HeaderedContentControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <ItemsControl x:Name="Notes" Focusable="False" Margin="{StaticResource SpacingInlineLeadSnug}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           Margin="{StaticResource SpacingStackTight}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <WrapPanel Margin="{StaticResource SpacingSectionGap}">
+            <Button x:Name="StartButton"
+                    AutomationProperties.AutomationId="consentStart"
+                    Style="{StaticResource ButtonPrimary}"
+                    Margin="{StaticResource SpacingSnug}" />
+            <Button x:Name="DeclineButton"
+                    AutomationProperties.AutomationId="consentDecline"
+                    IsCancel="True"
+                    Margin="{StaticResource SpacingSnug}" />
+        </WrapPanel>
+
+    </StackPanel>
+
+    </ScrollViewer>
+</Window>

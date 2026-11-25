@@ -42,6 +42,7 @@ public partial class FilePathRow : UserControl
         FieldAutomationId = "scenarioPath";
         BrowseAutomationId = "browseScenario";
         ActionAutomationId = "loadScenario";
+        PathInput.TextChanged += (_, e) => PathEdited?.Invoke(this, e);
         Render();
     }
 
@@ -50,6 +51,13 @@ public partial class FilePathRow : UserControl
 
     /// <summary>Raised when the person picked a file in the dialog.</summary>
     public event RoutedEventHandler? PathChosen;
+
+    /// <summary>Raised whenever the path in the field changes, typed, picked or set.</summary>
+    /// <remarks>
+    /// For a screen that keeps what it read from the path: once the field names another file,
+    /// what it read no longer belongs to what the screen shows.
+    /// </remarks>
+    public event RoutedEventHandler? PathEdited;
 
     /// <summary>The path as it stands in the field.</summary>
     public string FilePath

@@ -125,19 +125,22 @@ internal static class ReferenceMatrix
         {
             Name = "Vpl.Gui",
             Location = "src/Vpl.Gui",
-            MayReference = ["Vpl.Core", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi"],
+            MayReference =
+                ["Vpl.Core", "Vpl.Application", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch"],
             Reason = "The only unit that knows WPF and WPF-UI exist. Widened 2026-08-23 by the "
                    + "slice that built the device preview and device create screens, and the "
                    + "previous wording asked for exactly that: the row was left narrow so this "
                    + "would redden and be decided in the open. It did redden, on both edges.\n"
                    + "The edges are the same ones the command line has and they are here for "
-                   + "the same reason - with no application layer, a SURFACE is the composition "
-                   + "root, so something on it has to hand the core its ports. Storage loads a "
-                   + "scenario file, iSCSI creates the device.\n"
-                   + "⚠️ This row used to say it would shrink the day Vpl.Application arrived. The "
-                   + "command line row showed in A4a that a composition root keeps its adapter "
-                   + "edges, so this one gains Vpl.Application (and the launch adapter) with the "
-                   + "run screen rather than losing anything.",
+                   + "the same reason - a SURFACE is the composition root, so something on it has "
+                   + "to hand the use cases their ports. Storage loads a scenario file, iSCSI "
+                   + "creates the device.\n"
+                   + "Widened again by the run screen with Vpl.Application, which runs the scenario "
+                   + "for both surfaces, and the launch adapter, which starts the application under "
+                   + "test. ⚠️ This row used to say it would shrink the day Vpl.Application arrived; "
+                   + "the command line row showed in A4a that a composition root keeps its adapter "
+                   + "edges. ExecutionBoundaryTests holds this unit to the command line's terms: it "
+                   + "composes the launcher and may not start a process itself.",
         },
 
         // ----- test units ----------------------------------------------------

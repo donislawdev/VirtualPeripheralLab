@@ -98,13 +98,25 @@ public static class DeviceScreenModel
     /// The intake verdicts are spelled out one by one rather than folded into a single
     /// "refused" sentence. A person who is told their file is too deep can fix it. A
     /// person told only that it was refused has to guess which of five limits they hit.
+    ///
+    /// 🔴 THE SCHEMA AND THE META BLOCK HAVE SENTENCES OF THEIR OWN since the run screen, which
+    /// reads the same files. Until then both fell through to "could not be turned into a
+    /// document", which is false about a file that parsed - and a version newer than this tool
+    /// means the file is right and the tool is old, the opposite repair (ADR-52).
+    ///
+    /// Shared by every screen that reads a scenario, so the screens cannot word one refusal two
+    /// ways.
     /// </remarks>
-    private static string RefusalKey(ScenarioLoadResult loaded) => loaded.Failure switch
+    internal static string RefusalKey(ScenarioLoadResult loaded) => loaded.Failure switch
     {
         ScenarioLoadFailure.NotFound => UiStrings.ScenarioNotFound,
         ScenarioLoadFailure.Unreadable => UiStrings.ScenarioUnreadable,
         ScenarioLoadFailure.NotParseable => UiStrings.ScenarioNotParseable,
         ScenarioLoadFailure.ForbiddenField => UiStrings.ScenarioForbiddenField,
+        ScenarioLoadFailure.SchemaRefused => loaded.Schema?.Verdict == SchemaVersionVerdict.TooNew
+            ? UiStrings.ScenarioSchemaTooNew
+            : UiStrings.ScenarioSchemaRefused,
+        ScenarioLoadFailure.MetaRefused => UiStrings.ScenarioMetaRefused,
 
         // One sentence for every section rather than one per section. The command line
         // names which, and this screen shows one status line - ADR-60.

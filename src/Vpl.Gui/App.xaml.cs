@@ -16,8 +16,11 @@ namespace Vpl.Gui;
 /// through, and the runtime's culture machinery is never involved. The cost is stated
 /// plainly: the interface cannot follow the system language by itself, because under
 /// invariant globalization there is no system language to read.
+///
+/// The base type is named in full because Vpl.Application, the layer of use cases, is a
+/// sibling namespace, and inside Vpl.Gui the bare name means that namespace first.
 /// </remarks>
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     /// <summary>The language the interface renders in. English until told otherwise.</summary>
     public static string Language { get; private set; } = "en";
@@ -31,8 +34,10 @@ public partial class App : Application
     /// the other. The parity registry keeps the two lists honest about which functions
     /// have both sides, and this is the wording that makes the pairing readable.
     ///
-    /// The gallery stays the default because it is the screen with nothing to ask for:
-    /// it needs no scenario, so it is the one that always has something to show.
+    /// The run screen is the default because it is the product: the path a first run takes
+    /// (product-spec 8.6) starts there, with nothing to know beforehand. It asks for nothing
+    /// before it opens - an empty scenario row is an ordinary state, not a failure. The
+    /// gallery is a tool for whoever builds the interface and opens with --screen=gallery.
     /// </remarks>
     private const string GalleryScreen = "gallery";
     private const string PreviewScreen = "device-preview";
@@ -44,10 +49,10 @@ public partial class App : Application
     /// </summary>
     /// <remarks>
     /// StartupUri used to do this and could not any more: it names one view file, and
-    /// there are three. Doing it here also means the scenario path can be handed to the
+    /// there are four. Doing it here also means the scenario path can be handed to the
     /// window that needs it rather than fished out of the arguments by the window.
     ///
-    /// An unknown screen name opens the gallery rather than failing. This is not the
+    /// An unknown screen name opens the run screen rather than failing. This is not the
     /// command line - there is no exit code to carry a complaint and no pipeline to read
     /// one - and a window that refuses to appear is indistinguishable from a tool that
     /// crashed on startup.
@@ -82,7 +87,7 @@ public partial class App : Application
         // ending, nobody will read a dialog, and the next run names whatever was left.
         SessionEnding += (_, _) => _ = LastResort.Release();
 
-        string screen = GalleryScreen;
+        string screen = RunScreen;
         string scenario = string.Empty;
 
         foreach (string argument in e.Args)
@@ -96,10 +101,10 @@ public partial class App : Application
 
         Window window = screen switch
         {
+            GalleryScreen => new Views.GalleryWindow(),
             PreviewScreen => new Views.PreviewDeviceWindow(scenario),
             CreateScreen => new Views.CreateDeviceWindow(scenario),
-            RunScreen => new Views.RunScenarioWindow(scenario),
-            _ => new Views.GalleryWindow(),
+            _ => new Views.RunScenarioWindow(scenario),
         };
 
         MainWindow = window;

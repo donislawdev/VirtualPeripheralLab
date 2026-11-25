@@ -26,7 +26,7 @@ public partial class NarrationLog : UserControl
     private readonly string _culture = App.Language;
     private readonly ObservableCollection<string> _lines = [];
     private string _emptyKey = UiStrings.RunLogEmpty;
-    private int _dropped;
+    private long _dropped;
 
     public NarrationLog()
     {
@@ -59,21 +59,57 @@ public partial class NarrationLog : UserControl
     }
 
     /// <summary>Adds a line at the end. Interface thread only.</summary>
-    public void Append(string line)
-    {
-        bool atTheEnd = Scroller.VerticalOffset >= Scroller.ScrollableHeight;
+    public void Append(string line) => Append([line], droppedOnTheWay: 0);
 
-        _lines.Add(line);
+    /// <summary>Adds lines at the end, in order. Interface thread only.</summary>
+    /// <param name="lines">The lines, oldest first.</param>
+    /// <param name="droppedOnTheWay">
+    /// Lines that never reached the log because whatever collected them kept only the newest.
+    /// They count towards the note exactly as lines this log let go of do.
+    /// </param>
+    /// <remarks>
+    /// A batch rather than one call per line, for the application's output: an application
+    /// printing without stopping would otherwise queue one call per line onto the interface
+    /// thread, and the screen would spend its time on lines nobody can read at that speed.
+    /// A batch longer than the ceiling is cut before it is added, so the lines that would only
+    /// be removed again are never built.
+    /// </remarks>
+    public void Append(IReadOnlyList<string> lines, long droppedOnTheWay)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+
+        if (lines.Count == 0 && droppedOnTheWay <= 0)
+        {
+            return;
+        }
+
+        bool atTheEnd = Scroller.VerticalOffset >= Scroller.ScrollableHeight;
 
         // Once anything has gone, the first entry is the note saying how much, and the
         // ceiling counts only the lines kept after it.
         int noteLines = _dropped > 0 ? 1 : 0;
+        long dropped = _dropped + Math.Max(0, droppedOnTheWay);
 
-        if (LineCeiling > 0 && _lines.Count - noteLines > LineCeiling)
+        int skip = LineCeiling > 0 ? Math.Max(0, lines.Count - LineCeiling) : 0;
+        dropped += skip;
+
+        for (int index = skip; index < lines.Count; index++)
         {
-            _lines.RemoveAt(noteLines);
-            _dropped++;
-            string note = UiStrings.Render(UiStrings.RunLogLinesDropped, _culture, _dropped);
+            _lines.Add(lines[index]);
+        }
+
+        if (LineCeiling > 0)
+        {
+            while (_lines.Count - noteLines > LineCeiling)
+            {
+                _lines.RemoveAt(noteLines);
+                dropped++;
+            }
+        }
+
+        if (dropped > 0)
+        {
+            string note = UiStrings.Render(UiStrings.RunLogLinesDropped, _culture, dropped);
 
             if (noteLines == 1)
             {
@@ -85,6 +121,7 @@ public partial class NarrationLog : UserControl
             }
         }
 
+        _dropped = dropped;
         Render();
 
         if (atTheEnd)

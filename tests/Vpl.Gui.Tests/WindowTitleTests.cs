@@ -46,6 +46,8 @@ public sealed class WindowTitleTests
         UiStrings.GalleryHeading,
         UiStrings.PreviewHeading,
         UiStrings.CreateHeading,
+        UiStrings.RunHeading,
+        UiStrings.ConsentHeading,
     ];
 
     [Fact]
@@ -147,6 +149,8 @@ public sealed class WindowTitleTests
         ("GalleryWindow.xaml.cs", nameof(UiStrings.GalleryHeading)),
         ("PreviewDeviceWindow.xaml.cs", nameof(UiStrings.PreviewHeading)),
         ("CreateDeviceWindow.xaml.cs", nameof(UiStrings.CreateHeading)),
+        ("RunScenarioWindow.xaml.cs", nameof(UiStrings.RunHeading)),
+        ("ConsentWindow.xaml.cs", nameof(UiStrings.ConsentHeading)),
     ];
 
     [Fact]
@@ -187,7 +191,7 @@ public sealed class WindowTitleTests
         // Every assertion above loops. A loop over one screen finds no two alike, and a
         // loop over zero finds nothing at all - both look exactly like success. This
         // project has measured that shape twice in its document guards.
-        Assert.True(ScreenHeadings.Length >= 3, "This project has three screens.");
+        Assert.True(ScreenHeadings.Length >= 5, "This project has five windows.");
         Assert.True(UiStrings.Languages.Count >= 2, "This project carries two languages.");
 
         var seen = new HashSet<string>(StringComparer.Ordinal);

@@ -1,5 +1,10 @@
 using Vpl.Adapters.Iscsi;
+using Vpl.Adapters.Launch;
+using Vpl.Application.Narration;
+using Vpl.Core.Devices;
 using Vpl.Core.Runs;
+using Vpl.Core.Scenarios;
+using Vpl.Core.Verdicts;
 
 namespace Vpl.Gui;
 
@@ -193,6 +198,8 @@ public static class UiStrings
     public const string RunTerminatedExplanation = "gui.run.terminated.explanation";
     public const string RunRefusedHeadline = "gui.run.refused.headline";
     public const string RunRefusedExplanation = "gui.run.refused.explanation";
+    public const string RunDeclinedHeadline = "gui.run.declined.headline";
+    public const string RunDeclinedExplanation = "gui.run.declined.explanation";
     public const string RunScenarioWrongHeadline = "gui.run.scenarioWrong.headline";
     public const string RunScenarioWrongExplanation = "gui.run.scenarioWrong.explanation";
     public const string RunNotPossibleHeadline = "gui.run.notPossible.headline";
@@ -208,6 +215,59 @@ public static class UiStrings
     public const string SampleSectionHeading = "gui.sample.sectionHeading";
     public const string SampleApplicationPath = "gui.sample.applicationPath";
     public const string SampleVerdictReason = "gui.sample.verdictReason";
+    public const string SampleReportPath = "gui.sample.reportPath";
+
+    // ----- reading a scenario: refusals every screen words the same ------------
+    public const string ScenarioSchemaRefused = "gui.scenario.schemaRefused";
+    public const string ScenarioSchemaTooNew = "gui.scenario.schemaTooNew";
+    public const string ScenarioMetaRefused = "gui.scenario.metaRefused";
+
+    // ----- the run screen while it works ---------------------------------------
+    public const string RunScenarioReady = "gui.run.scenarioReady";
+    public const string RunScenarioPathChanged = "gui.run.scenarioPathChanged";
+    public const string RunWorkingReadOnly = "gui.run.workingReadOnly";
+    public const string RunPhaseBeforeDevice = "gui.run.phase.beforeDevice";
+    public const string RunPhaseCreatingDevice = "gui.run.phase.creatingDevice";
+    public const string RunPhaseHoldingDevice = "gui.run.phase.holdingDevice";
+    public const string RunPhaseReleasingDevice = "gui.run.phase.releasingDevice";
+    public const string RunStopping = "gui.run.stopping";
+    public const string RunWillClose = "gui.run.willClose";
+    public const string RunFinished = "gui.run.finished";
+    public const string RunStayedOpen = "gui.run.stayedOpen";
+    public const string RunThrew = "gui.run.threw";
+    public const string StopQuestion = "gui.run.stopQuestion";
+    public const string StopQuestionClosing = "gui.run.stopQuestionClosing";
+    public const string ActionConfirmStop = "gui.action.confirmStop";
+    public const string ActionKeepRunning = "gui.action.keepRunning";
+    public const string FactApplicationStopped = "gui.run.fact.applicationStopped";
+    public const string FactDeviceNotReleased = "gui.run.fact.deviceNotReleased";
+    public const string FactDeviceNoLetter = "gui.run.fact.deviceNoLetter";
+
+    // ----- saving the report ----------------------------------------------------
+    //
+    // The file name is offered in the screen's language because a person reads it in the
+    // dialog and can change it. It is a file name, so it keeps to letters a file system takes
+    // anywhere.
+    public const string ReportFileFilter = "gui.report.filter";
+    public const string ReportFileName = "gui.report.fileName";
+    public const string ReportSaved = "gui.report.saved";
+    public const string ReportNotSaved = "gui.report.notSaved";
+
+    // ----- the consent window ---------------------------------------------------
+    public const string ConsentHeading = "gui.consent.heading";
+    public const string ConsentExplanation = "gui.consent.explanation";
+    public const string ConsentLooksHostile = "gui.consent.looksHostile";
+    public const string ConsentProgram = "gui.consent.program";
+    public const string ConsentArgument = "gui.consent.argument";
+    public const string ConsentArgumentEmpty = "gui.consent.argumentEmpty";
+    public const string ConsentWorkingDirectory = "gui.consent.workingDirectory";
+    public const string ConsentNoArguments = "gui.consent.noArguments";
+    public const string ConsentNoWorkingDirectory = "gui.consent.noWorkingDirectory";
+    public const string ConsentFormAsWritten = "gui.consent.form.asWritten";
+    public const string ConsentFormRevealed = "gui.consent.form.revealed";
+    public const string ConsentFormBytes = "gui.consent.form.bytes";
+    public const string ActionStartProgram = "gui.action.startProgram";
+    public const string ActionDoNotStart = "gui.action.doNotStart";
 
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
@@ -469,6 +529,10 @@ public static class UiStrings
         [RunRefusedExplanation] =
             "The tool stopped before doing anything that could harm this machine. The log says "
             + "what it refused and why.",
+        [RunDeclinedHeadline] = "Not started - the program was not agreed to",
+        [RunDeclinedExplanation] =
+            "The answer to starting the program was no, so nothing was created and nothing ran. "
+            + "Press Run again to be asked again.",
         [RunScenarioWrongHeadline] = "The scenario file needs fixing",
         [RunScenarioWrongExplanation] =
             "The scenario could not be used as written. The log names the place in the file.",
@@ -489,6 +553,336 @@ public static class UiStrings
         [SampleVerdictReason] =
             "The run did not read the medium back through its own path, so nothing could be "
             + "compared byte for byte.",
+        [SampleReportPath] = "C:\\Users\\Example\\Documents\\run-report.json",
+
+        [ScenarioSchemaRefused] =
+            "The scenario does not say which version of the scenario format it is written in, or "
+            + "says it in a form this tool cannot read. Its first line should be 'scenarioSchema: 1'.",
+        [ScenarioSchemaTooNew] =
+            "The scenario is written in a newer version of the format than this tool understands. "
+            + "The file is probably fine - this tool is older than it.",
+        [ScenarioMetaRefused] =
+            "The scenario's 'meta' section is missing, lacks a name, a description or a seed, or "
+            + "writes one of them in a form this tool cannot read.",
+
+        [RunScenarioReady] = "Scenario loaded. Press Run to see what it proves.",
+        [RunScenarioPathChanged] =
+            "The path now names another file than the one loaded. Load it before running.",
+        [RunWorkingReadOnly] = "Reading the scenario and working out what it can prove. Nothing is created.",
+        [RunPhaseBeforeDevice] = "Preparing the run. Nothing has been created yet.",
+        [RunPhaseCreatingDevice] =
+            "Creating the virtual device. This reaches the storage layer and can take up to a minute.",
+        [RunPhaseHoldingDevice] =
+            "The virtual device is attached and the application under test works on it. Stop ends "
+            + "the application and releases the device.",
+        [RunPhaseReleasingDevice] = "Releasing the virtual device.",
+        [RunStopping] = "Stopping. The application is being ended and the device released.",
+        [RunWillClose] = "The window closes once the run has stopped and the device is released.",
+        [RunFinished] = "The run has finished. Its result is below.",
+        [RunStayedOpen] =
+            "The window stayed open because the run left something to read below. Close it again "
+            + "to leave.",
+        [RunThrew] =
+            "The run stopped on an error it could not handle. If it held a device, it released it "
+            + "on the way out, and the lines above say how that went. The error follows.",
+        [StopQuestion] =
+            "Stopping ends the application under test and every program it started, then releases "
+            + "the virtual device. The run will not finish, so it will prove nothing about the "
+            + "application. Stop the run?",
+        [StopQuestionClosing] =
+            "A run is going. Closing this window stops it first: the application under test and "
+            + "every program it started are ended, and the virtual device is released. Then the "
+            + "window closes. Stop the run and close?",
+        [ActionConfirmStop] = "Stop the run",
+        [ActionKeepRunning] = "Keep running",
+        [FactApplicationStopped] = "ended when the run was stopped",
+        [FactDeviceNotReleased] = "{0}, not fully released - it may still be attached, see the run log",
+        [FactDeviceNoLetter] = "{0}, no drive letter",
+
+        [ReportFileFilter] = "Run reports (*.json)|*.json|All files (*.*)|*.*",
+        [ReportFileName] = "run-report.json",
+        [ReportSaved] = "Report saved to {0}.",
+        [ReportNotSaved] =
+            "The report was not saved to {0}. Whatever was at that path before is unchanged. The "
+            + "system said: {1}",
+
+        [ConsentHeading] = "Start this program?",
+        [ConsentExplanation] =
+            "Nothing has been created yet. If you agree, the run creates the virtual device, starts "
+            + "the program below and injects the faults while it works. Every part of the command "
+            + "is shown on its own and in three forms, so that what you see is exactly what runs.",
+        [ConsentLooksHostile] =
+            "This command carries characters that can change what a screen shows without changing "
+            + "what runs. Compare the three forms of every part before trusting any of them. The "
+            + "byte form is the one that settles it.",
+        [ConsentProgram] = "Program",
+        [ConsentArgument] = "Argument {0} of {1}",
+        [ConsentArgumentEmpty] = "Argument {0} of {1}, empty - the program receives it as an empty value",
+        [ConsentWorkingDirectory] = "Working directory",
+        [ConsentNoArguments] = "The program gets no arguments.",
+        [ConsentNoWorkingDirectory] =
+            "No working directory is named, so the program starts in the folder this tool was "
+            + "started from.",
+        [ConsentFormAsWritten] = "As written",
+        [ConsentFormRevealed] = "Hidden characters shown",
+        [ConsentFormBytes] = "Bytes (UTF-8, hex)",
+        [ActionStartProgram] = "Start the program",
+        [ActionDoNotStart] = "Do not start",
+
+        // ----- what a run says, in the log --------------------------------------
+        //
+        // The use case emits keys and never sentences, so this screen says them in its own
+        // words - the command line in English by rule, this one in whichever language is on.
+        // The words follow the command line's where nothing about a terminal is in them, so a
+        // person who knows one surface recognises the other.
+        [ApplicationMessageKeys.ScenarioAccepted] = "Scenario accepted.",
+        [ApplicationMessageKeys.ScenarioProvedNothing] =
+            "This run proved nothing. No fault reached the device, so no rule had anything to judge. "
+            + "Every rule's verdict is in the result.",
+        [ApplicationMessageKeys.SoftRuleRaisedToAssertion] =
+            "Rule '{0}' is a soft rule and this scenario raised it to a hard assertion. Soft rules "
+            + "describe behaviour that is sometimes correct, so expect it to fail on applications "
+            + "that are doing nothing wrong.",
+        [ApplicationMessageKeys.UnknownRule] =
+            "There is no verdict rule called '{0}', and no name in the catalogue is close enough to "
+            + "suggest one.",
+        [ApplicationMessageKeys.UnknownRuleWithSuggestion] =
+            "There is no verdict rule called '{0}'. The nearest one is '{1}'.",
+        [ApplicationMessageKeys.AssertionEntryIsNotARuleName] =
+            "Entry {0} under 'assertions' is not a rule name. Write each rule as one name after a "
+            + "dash, one per line.",
+        [ApplicationMessageKeys.RuleCouldNotBeJudged] = "Rule '{0}' could not be judged: {1}",
+        [ApplicationMessageKeys.TimelineStepsRefused] =
+            "{0} of {1} timeline steps cannot run as written, each for a named reason:",
+        [ApplicationMessageKeys.LaunchProfileNotUsable] =
+            "The launch profile at {0} could not be read, so nothing about starting an application "
+            + "is known. A profile is a local file that belongs to you - it never arrives inside a "
+            + "scenario, and this tool never looks for one on its own.",
+        [ApplicationMessageKeys.LaunchProfileIncomplete] =
+            "The launch profile at {0} names no executable, so it could not start anything. "
+            + "Arguments and a working directory are optional. The program is not.",
+        [ApplicationMessageKeys.LaunchProfileFieldOfTheWrongNodeKind] =
+            "The launch profile at {0} writes '{1}' in a form this version does not read, so "
+            + "nothing was started. executable and workingDirectory are one value each, and "
+            + "arguments is one value or a list of single values.",
+        [ApplicationMessageKeys.LaunchProfileProgramNotInFull] =
+            "The program '{1}' (from {0}) is not named by its full path, so nothing was started. "
+            + "Name the full path to a .exe file, for example C:\\Program Files\\App\\app.exe. "
+            + "Anything shorter is looked up by Windows in places of its own choosing, never in the "
+            + "working directory, and a batch file is read again by cmd.exe, which splits the "
+            + "arguments by rules of its own. To run a batch file, write a launch profile that names "
+            + "cmd.exe as the program and passes /c and the file as arguments, so the consent window "
+            + "shows who reads them.",
+        [ApplicationMessageKeys.LaunchProfileWorkingDirectoryNotInFull] =
+            "The working directory '{1}' (from {0}) is not a full path, so nothing was started. "
+            + "Windows would take it from the folder this tool was started from, which changes with "
+            + "every place it is run. Write the full path, or leave the field out.",
+        [ApplicationMessageKeys.ScenarioValueLooksHostile] =
+            "That field or value carries characters that can change what a screen shows without "
+            + "changing what the file says. Spelled out, they read: {0} and {1}. The refusal above "
+            + "is the truth about the file - what it looked like may not have been.",
+        [ApplicationMessageKeys.LaunchRefusedNobodyToAsk] =
+            "Nothing was started. Starting a program needs a person to agree to it, and there was "
+            + "nobody to ask.",
+        [ApplicationMessageKeys.LaunchDeclined] =
+            "Nothing was started. The program was not agreed to, and anything other than a yes is a no.",
+        [ApplicationMessageKeys.DeviceHeldForApplication] =
+            "The virtual device {0} exists and stays for exactly as long as the application does. "
+            + "It is released when the application ends, however it ends.",
+        [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
+            "The application finished without asking this device for anything at all. Nothing can "
+            + "be concluded about the fault from that: it is not evidence that the injection "
+            + "failed, it means the application was working somewhere else. Check which drive it "
+            + "was pointed at.",
+        [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
+            "A fault took effect on the device: it refused, delayed, altered or withheld operations "
+            + "it served, or reported the medium read only, as a step asked. Those operations come "
+            + "from every program that used the device - the application under test, the file "
+            + "system and the system itself - and this version cannot yet tell which were the "
+            + "application's. No rule is judged yet, so this run carries evidence rather than a verdict.",
+        [ApplicationMessageKeys.LaunchStarting] =
+            "Starting the application now. Everything it prints appears under Application output.",
+        [ApplicationMessageKeys.LaunchApplicationEnded] =
+            "The application ended with code {0}. That is the application's own code, not this "
+            + "tool's - it is evidence about the program under test, and what this run proved is "
+            + "reported separately.",
+        [ApplicationMessageKeys.DeviceSectionMissing] =
+            "The scenario has no 'device' section, so there is no device to create.",
+        [ApplicationMessageKeys.DeviceFieldNotUnderstood] =
+            "Field 'device.{0}' is not understood: '{1}'. Correct the scenario.",
+        [ApplicationMessageKeys.DriveLetterStatusWas] =
+            "The storage layer answered status {0} when asked for the drive letter. That number is "
+            + "from the AddAccessPath table and can be looked up: 5 means the request itself was "
+            + "malformed, 42002 that the letter is taken, 42007 that it is not a letter, and 40001 "
+            + "that this process may not assign one.",
+        [ApplicationMessageKeys.DriveLetterRemovalStatusWas] =
+            "The storage layer answered status {0} when asked to take the drive letter away. That "
+            + "number is from the RemoveAccessPath table, or from the common return codes of the "
+            + "storage API one page away, and can be looked up there.",
+
+        // 🔴 NOT THE COMMAND LINE'S SENTENCE. That one says the device "was created, proven and
+        // released" and that "a scenario run will" keep one attached - written for device create
+        // and wrong on a run (OBS-82). Here only a run says it.
+        [ApplicationMessageKeys.DeviceCreatedAndReleased] =
+            "The virtual device was released after the application ended.",
+        [ApplicationMessageKeys.DeviceReleasedAfterFailure] = "The device was released before the run ended.",
+
+        [RunMessageKeys.OutputNotRelayed] =
+            "Some of the application's output could not be passed on, because writing it failed: {0}",
+        [RunMessageKeys.InterruptedBeforeDevice] =
+            "Stopped. Nothing had been created, so there is nothing to release.",
+        [RunMessageKeys.InterruptedWhileCreating] =
+            "Stopping while the device is being created. Creation is finished first and the device "
+            + "is then released, because stopping halfway would leave it attached.",
+        [RunMessageKeys.InterruptedWhileHolding] =
+            "Stopping. Ending the application under test, if one is running, and releasing the device.",
+        [RunMessageKeys.InterruptedWhileReleasing] =
+            "The device is being released and the release goes on. Ending this process now would "
+            + "leave the device attached.",
+        [RunMessageKeys.InterruptedAgain] = "Already stopping. The device is released before this run ends.",
+        [RunMessageKeys.ApplicationEndedByInterruption] =
+            "The application under test was ended because the run was stopped. It ended with code "
+            + "{0}. Stopping reached it first, so that code says nothing about how it would have "
+            + "finished on its own.",
+        [RunMessageKeys.ApplicationNotStartedByInterruption] =
+            "The application under test was not started, because the run was stopped just before it.",
+        [RunMessageKeys.ApplicationEndedAroundInterruption] =
+            "The run was stopped while the application under test was running, and the application "
+            + "ended before this tool could end it. The code it ended with may have come from the "
+            + "stop rather than from its own work.",
+        [RunMessageKeys.ApplyOutsideTimeline] =
+            "The scenario uses 'apply' outside the timeline ({0} in all). This version reads faults "
+            + "only from timeline steps, so those were ignored, and they count as asked for and not "
+            + "injected.",
+        [RunMessageKeys.ApplicationNotStartedArmingFailed] =
+            "The application was not started: the faults this scenario asks for could not be armed, "
+            + "so running it would prove nothing about the application. The device is released.",
+        [RunMessageKeys.StepsTookEffect] =
+            "{0} of the {1} faults this scenario asks for took effect on the device.",
+        [RunMessageKeys.StepThresholdNotReached] =
+            "Step {0} ('{1}'): never switched on. It waited for {2} bytes and the medium accepted {3} in all.",
+        [RunMessageKeys.StepSwitchNotCompleted] =
+            "Step {0} ('{1}'): its threshold of {2} bytes was reached, but the switch did not "
+            + "complete before the application ended.",
+        [RunMessageKeys.StepReplacedBeforeAnyOperation] =
+            "Step {0} ('{1}'): switched on at {2} bytes and was replaced by the next step before the "
+            + "device served a single operation, so nothing met it.",
+        [RunMessageKeys.StepNoEffect] =
+            "Step {0} ('{1}'): switched on at {2} bytes, but nothing it could refuse, delay, alter or "
+            + "withhold showed on the device while it held.",
+        [RunMessageKeys.StepNotArmed] =
+            "Step {0} ('{1}'): the device never received it, for the reason given above.",
+
+        [DeviceRefusalKeys.SizeBeyondWhatCanBeBacked] =
+            "The value {1} given for '{0}' is larger than any device this tool can put behind a "
+            + "scenario. A device is held in memory as one block, so the ceiling is the largest "
+            + "block the runtime allows, which is 2147483591 bytes. Nothing was created.",
+        [DeviceRefusalKeys.SizeIsNotWholeSectors] =
+            "The value {1} given for '{0}' is not a whole number of sectors for the sector size this "
+            + "scenario asks for. A device is addressed in sectors, so the remainder would simply not "
+            + "exist, and the device would be smaller than the file says. Nothing was rounded and "
+            + "nothing was created.",
+        [DeviceRefusalKeys.MountPathNotDelivered] =
+            "The scenario asks to mount the device at a path rather than on a drive letter, and this "
+            + "version does not do that yet. Your file is not wrong - the tool is behind it. Ask for "
+            + "a drive letter instead, or 'auto'.",
+        [DeviceRefusalKeys.FieldIsNotASingleValue] =
+            "Field 'device.{0}' is written as a list or a block, and it holds one value. Correct the scenario.",
+
+        [LaunchMessageKeys.CouldNotStart] =
+            "The application could not be started, so this run has nothing to say about how it "
+            + "behaves. The command itself was understood - what failed was carrying it out, so the "
+            + "program is missing, unreachable, or not something this machine can run.",
+
+        [TargetRefusalKeys.UnresolvedIdentity] =
+            "The target could not be resolved, so it cannot be proven to belong to this run.",
+        [TargetRefusalKeys.NotCreatedByThisRun] =
+            "The target is not a virtual device created by this run. Nothing was done to it.",
+
+        [TimelineRefusalKeys.FaultNotSupported] = "Step {0}: this version cannot inject '{1}' yet.",
+        [TimelineRefusalKeys.TriggerNotSupported] =
+            "Step {0}: only 'start: true' and 'bytesWritten: <number>' are understood so far, and "
+            + "this step waits for something else.",
+        [TimelineRefusalKeys.ThresholdIsNotAWholeNumber] =
+            "Step {0}: 'bytesWritten' is not a whole number of bytes.",
+        [TimelineRefusalKeys.ThresholdOutOfRange] =
+            "Step {0}: 'bytesWritten' has to be greater than zero. A device that has accepted no "
+            + "bytes has already reached zero, which is what 'start: true' says - and one meaning "
+            + "needs one spelling.",
+        [TimelineRefusalKeys.TriggerDoesNotAdvance] =
+            "Step {0}: fires no later than a step written before it. 'bytesWritten' counts from the "
+            + "beginning of the run, not from the previous step, so this one would already be due "
+            + "when the earlier one arrives and would replace it before the earlier one was ever the "
+            + "device's state.",
+        [TimelineRefusalKeys.StepAfterScheduleEnd] =
+            "Step {0}: comes after 'write-protect', and nothing can follow it in this version. A "
+            + "write protected medium accepts no bytes, so the byte count this step waits for can "
+            + "never be reached. Put this step before 'write-protect' or remove it.",
+        [TimelineRefusalKeys.ModifierNotSupported] =
+            "Step {0}: this version applies one modifier, 'frequency'. The others change which "
+            + "operations a fault touches, so running the step without them would be a different "
+            + "experiment under the name in the file.",
+        [TimelineRefusalKeys.ModifiersAreNotAMapping] =
+            "Step {0}: 'modifiers' has to be a block of named modifiers.",
+        [TimelineRefusalKeys.FrequencyNotApplicable] =
+            "Step {0}: a frequency cannot be applied to '{1}'. This version thins out the faults it "
+            + "decides per operation, and that one is either a state the medium is in or an effect "
+            + "on a whole range - neither has operations to count.",
+        [TimelineRefusalKeys.FrequencyIsNotAMapping] =
+            "Step {0}: 'frequency' has to be a block, as in 'frequency: {{ oneIn: 5 }}'.",
+        [TimelineRefusalKeys.FrequencyNotSupported] =
+            "Step {0}: this version reads one shape of frequency, 'oneIn'.",
+        [TimelineRefusalKeys.OneInIsNotAWholeNumber] =
+            "Step {0}: 'oneIn' has to be a whole number of operations.",
+        [TimelineRefusalKeys.OneInOutOfRange] =
+            "Step {0}: 'oneIn' has to be at least 2. One in one is what a step without the modifier "
+            + "already means.",
+        [TimelineRefusalKeys.ParametersNotSupported] =
+            "Step {0}: '{1}' takes no parameters, so a 'with' block here would be silently dropped.",
+        [TimelineRefusalKeys.ParametersAreNotAMapping] =
+            "Step {0}: 'with' is not a mapping of parameter names to values.",
+        [TimelineRefusalKeys.ParameterNotSupported] =
+            "Step {0}: 'with' carries a parameter '{1}' does not take here. Honouring the ones "
+            + "understood and dropping the rest would run a different experiment under the same name.",
+        [TimelineRefusalKeys.LatencyNeedsDelay] =
+            "Step {0}: '{1}' needs 'with: {{ delayMs: <number> }}'. There is no default, because any "
+            + "delay chosen here would be this tool deciding how large your experiment is.",
+        [TimelineRefusalKeys.DelayIsNotAWholeNumber] =
+            "Step {0}: 'delayMs' is not a whole number of milliseconds.",
+        [TimelineRefusalKeys.DelayOutOfRange] =
+            "Step {0}: 'delayMs' is outside the range this tool has measured, which is {2} to {3}. "
+            + "The ceiling is the largest delay proven to keep the device alive, not the largest the "
+            + "mechanism can take.",
+        [TimelineRefusalKeys.ClearNotSupported] =
+            "Step {0}: lifting a fault is not implemented, so a cleared fault would stay on.",
+        [TimelineRefusalKeys.StepAppliesNothing] = "Step {0}: names no fault to apply.",
+        [TimelineRefusalKeys.ApplyIsNotASingleValue] =
+            "Step {0}: 'apply' is written as a list or a block. A step applies one fault, named on "
+            + "the same line.",
+        [TimelineRefusalKeys.StepIsNotAMapping] =
+            "Step {0}: is not a mapping, so it carries neither a trigger nor an action.",
+
+        // Reasons are written to follow "could not be judged:" in the log, so they start in
+        // lower case. The result card shows them on their own and raises the first letter there.
+        [VerdictReasons.NoFeedingFault] = "no fault feeding this rule was injected.",
+        [VerdictReasons.ThresholdNotMeasured] =
+            "the threshold it needs has not been measured yet, so judging it would mean picking a "
+            + "number out of the air. A threshold set too low produces false alarms, and false "
+            + "alarms teach people to ignore true ones.",
+        [VerdictReasons.NoInterfaceObservation] =
+            "this version cannot watch the windows of the application under test, so it cannot "
+            + "tell whether anything was shown to a person.",
+        [VerdictReasons.NoInputOutputMonitor] =
+            "this version watches sectors rather than files, so it cannot attribute what it sees to "
+            + "a file or to a process.",
+        [VerdictReasons.NoVerifyingRead] =
+            "nothing read the medium back, so there is nothing to compare against.",
+        [VerdictReasons.ReadMayHaveBeenCached] =
+            "the medium was read by a route the system cache may have answered, and such a read "
+            + "looks exactly like a clean device whether or not it is one.",
+        [VerdictReasons.MediumMatchesWhatWasWritten] = "the medium returned the bytes that were written to it.",
+        [VerdictReasons.MediumDiffersFromWhatWasWritten] =
+            "the medium returned bytes other than the ones written to it.",
     };
 
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
@@ -742,6 +1136,10 @@ public static class UiStrings
         [RunRefusedExplanation] =
             "Narzędzie zatrzymało się, zanim zrobiło cokolwiek, co mogłoby zaszkodzić tej maszynie. "
             + "Dziennik mówi, czego odmówiło i dlaczego.",
+        [RunDeclinedHeadline] = "Nie uruchomiono - program nie dostał zgody",
+        [RunDeclinedExplanation] =
+            "Na pytanie o uruchomienie programu padła odpowiedź nie, więc nic nie powstało i nic "
+            + "nie zostało uruchomione. Naciśnij Uruchom ponownie, żeby odpowiedzieć jeszcze raz.",
         [RunScenarioWrongHeadline] = "Plik scenariusza wymaga poprawki",
         [RunScenarioWrongExplanation] =
             "Scenariusza nie dało się użyć w obecnym kształcie. Dziennik wskazuje miejsce w pliku.",
@@ -762,6 +1160,333 @@ public static class UiStrings
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
         [SampleVerdictReason] =
             "Przebieg nie odczytał nośnika własną drogą, więc nie było czego porównać bajt po bajcie.",
+        [SampleReportPath] = "C:\\Users\\Example\\Documents\\raport-przebiegu.json",
+
+        [ScenarioSchemaRefused] =
+            "Scenariusz nie mówi, w której wersji formatu jest zapisany, albo mówi to w postaci, "
+            + "której to narzędzie nie czyta. Jego pierwszy wiersz powinien brzmieć 'scenarioSchema: 1'.",
+        [ScenarioSchemaTooNew] =
+            "Scenariusz jest zapisany w nowszej wersji formatu, niż rozumie to narzędzie. Plik jest "
+            + "najpewniej w porządku - to narzędzie jest od niego starsze.",
+        [ScenarioMetaRefused] =
+            "W scenariuszu brakuje sekcji 'meta', brakuje w niej nazwy, opisu albo ziarna (seed), "
+            + "albo któreś z nich jest zapisane w postaci, której to narzędzie nie czyta.",
+
+        [RunScenarioReady] = "Scenariusz wczytany. Naciśnij Uruchom, żeby zobaczyć, czego dowodzi.",
+        [RunScenarioPathChanged] =
+            "Ścieżka wskazuje teraz inny plik niż wczytany. Wczytaj go przed uruchomieniem.",
+        [RunWorkingReadOnly] = "Czytam scenariusz i ustalam, czego może dowieść. Nic nie powstaje.",
+        [RunPhaseBeforeDevice] = "Przygotowuję przebieg. Nic jeszcze nie powstało.",
+        [RunPhaseCreatingDevice] =
+            "Tworzę urządzenie wirtualne. To schodzi do warstwy magazynowej i może zająć do minuty.",
+        [RunPhaseHoldingDevice] =
+            "Urządzenie wirtualne jest podpięte, a testowana aplikacja na nim pracuje. Zatrzymaj "
+            + "kończy aplikację i zwalnia urządzenie.",
+        [RunPhaseReleasingDevice] = "Zwalniam urządzenie wirtualne.",
+        [RunStopping] = "Zatrzymuję. Aplikacja jest kończona, a urządzenie zwalniane.",
+        [RunWillClose] = "Okno zamknie się, gdy przebieg stanie, a urządzenie zostanie zwolnione.",
+        [RunFinished] = "Przebieg się zakończył. Jego wynik jest poniżej.",
+        [RunStayedOpen] =
+            "Okno zostało otwarte, bo przebieg zostawił niżej coś do przeczytania. Zamknij je "
+            + "ponownie, żeby wyjść.",
+        [RunThrew] =
+            "Przebieg zatrzymał się na błędzie, którego nie umiał obsłużyć. Jeśli trzymał "
+            + "urządzenie, zwolnił je po drodze, a linie wyżej mówią, jak to poszło. Treść błędu stoi niżej.",
+        [StopQuestion] =
+            "Zatrzymanie kończy testowaną aplikację i każdy program, który ona uruchomiła, a potem "
+            + "zwalnia urządzenie wirtualne. Przebieg się nie dokończy, więc nie dowiedzie niczego "
+            + "o aplikacji. Zatrzymać przebieg?",
+        [StopQuestionClosing] =
+            "Trwa przebieg. Zamknięcie okna najpierw go zatrzyma: testowana aplikacja i każdy "
+            + "program, który uruchomiła, zostaną zakończone, a urządzenie wirtualne zwolnione. "
+            + "Potem okno się zamknie. Zatrzymać przebieg i zamknąć?",
+        [ActionConfirmStop] = "Zatrzymaj przebieg",
+        [ActionKeepRunning] = "Nie zatrzymuj",
+        [FactApplicationStopped] = "zakończona przy zatrzymaniu przebiegu",
+        [FactDeviceNotReleased] = "{0}, nie zwolnione w całości - może być nadal podpięte, zobacz dziennik przebiegu",
+        [FactDeviceNoLetter] = "{0}, bez litery dysku",
+
+        [ReportFileFilter] = "Raporty przebiegu (*.json)|*.json|Wszystkie pliki (*.*)|*.*",
+        [ReportFileName] = "raport-przebiegu.json",
+        [ReportSaved] = "Raport zapisany: {0}.",
+        [ReportNotSaved] =
+            "Raport nie został zapisany: {0}. To, co było wcześniej pod tą ścieżką, się nie zmieniło. "
+            + "System odpowiedział: {1}",
+
+        [ConsentHeading] = "Uruchomić ten program?",
+        [ConsentExplanation] =
+            "Nic jeszcze nie powstało. Jeśli się zgodzisz, przebieg utworzy urządzenie wirtualne, "
+            + "uruchomi poniższy program i wstrzyknie awarie w trakcie jego pracy. Każda część "
+            + "polecenia jest pokazana osobno i w trzech postaciach, żeby to, co widzisz, było "
+            + "dokładnie tym, co zostanie uruchomione.",
+        [ConsentLooksHostile] =
+            "To polecenie zawiera znaki, które mogą zmienić to, co pokazuje ekran, nie zmieniając "
+            + "tego, co zostanie uruchomione. Zanim zaufasz którejkolwiek części, porównaj jej trzy "
+            + "postacie. Rozstrzyga postać bajtowa.",
+        [ConsentProgram] = "Program",
+        [ConsentArgument] = "Argument {0} z {1}",
+        [ConsentArgumentEmpty] = "Argument {0} z {1}, pusty - program dostanie go jako pustą wartość",
+        [ConsentWorkingDirectory] = "Katalog roboczy",
+        [ConsentNoArguments] = "Program nie dostaje żadnych argumentów.",
+        [ConsentNoWorkingDirectory] =
+            "Katalog roboczy nie jest podany, więc program wystartuje w katalogu, z którego "
+            + "uruchomiono to narzędzie.",
+        [ConsentFormAsWritten] = "Tak, jak zapisano",
+        [ConsentFormRevealed] = "Z ukrytymi znakami",
+        [ConsentFormBytes] = "Bajty (UTF-8, szesnastkowo)",
+        [ActionStartProgram] = "Uruchom program",
+        [ActionDoNotStart] = "Nie uruchamiaj",
+
+        // ----- what a run says, in the log --------------------------------------
+        //
+        // Fault names, rule names, scenario field names and the values quoted from a file stay
+        // as they are, exactly as in the command line: they are identifiers a person writes into
+        // the file, not prose.
+        [ApplicationMessageKeys.ScenarioAccepted] = "Scenariusz przyjęty.",
+        [ApplicationMessageKeys.ScenarioProvedNothing] =
+            "Ten przebieg niczego nie dowiódł. Żadna awaria nie dotarła do urządzenia, więc żadna "
+            + "reguła nie miała czego ocenić. Werdykt każdej reguły jest w wyniku.",
+        [ApplicationMessageKeys.SoftRuleRaisedToAssertion] =
+            "Reguła '{0}' jest miękka, a ten scenariusz podniósł ją do twardej asercji. Reguły "
+            + "miękkie opisują zachowanie, które bywa poprawne, więc spodziewaj się, że nie przejdzie "
+            + "także w aplikacjach, które nie robią nic złego.",
+        [ApplicationMessageKeys.UnknownRule] =
+            "Nie ma reguły werdyktu o nazwie '{0}' i żadna nazwa w katalogu nie jest na tyle "
+            + "bliska, żeby ją podpowiedzieć.",
+        [ApplicationMessageKeys.UnknownRuleWithSuggestion] =
+            "Nie ma reguły werdyktu o nazwie '{0}'. Najbliższa to '{1}'.",
+        [ApplicationMessageKeys.AssertionEntryIsNotARuleName] =
+            "Wpis {0} w sekcji 'assertions' nie jest nazwą reguły. Zapisz każdą regułę jako jedną "
+            + "nazwę po myślniku, jedną w wierszu.",
+        [ApplicationMessageKeys.RuleCouldNotBeJudged] = "Reguły '{0}' nie dało się ocenić: {1}",
+        [ApplicationMessageKeys.TimelineStepsRefused] =
+            "Kroki osi czasu, których nie da się wykonać tak, jak je zapisano: {0} z {1}. Powód "
+            + "każdego stoi niżej:",
+        [ApplicationMessageKeys.LaunchProfileNotUsable] =
+            "Profilu uruchomienia {0} nie dało się odczytać, więc nic nie wiadomo o tym, jak "
+            + "uruchomić aplikację. Profil to lokalny plik, który należy do Ciebie - nigdy nie "
+            + "przychodzi w scenariuszu, a to narzędzie nigdy nie szuka go samo.",
+        [ApplicationMessageKeys.LaunchProfileIncomplete] =
+            "Profil uruchomienia {0} nie podaje programu (executable), więc nie mógł niczego "
+            + "uruchomić. Argumenty i katalog roboczy są opcjonalne. Program nie jest.",
+        [ApplicationMessageKeys.LaunchProfileFieldOfTheWrongNodeKind] =
+            "Profil uruchomienia {0} zapisuje '{1}' w postaci, której ta wersja nie czyta, więc nic "
+            + "nie zostało uruchomione. executable i workingDirectory to po jednej wartości, a "
+            + "arguments to jedna wartość albo lista pojedynczych wartości.",
+        [ApplicationMessageKeys.LaunchProfileProgramNotInFull] =
+            "Program '{1}' (z {0}) nie jest podany pełną ścieżką, więc nic nie zostało uruchomione. "
+            + "Podaj pełną ścieżkę do pliku .exe, na przykład C:\\Program Files\\App\\app.exe. "
+            + "Krótszą nazwę Windows szuka w miejscach, które sam wybiera, nigdy w katalogu "
+            + "roboczym, a plik wsadowy czyta jeszcze raz cmd.exe, który dzieli argumenty według "
+            + "własnych reguł. Żeby uruchomić plik wsadowy, napisz profil uruchomienia, który podaje "
+            + "cmd.exe jako program, a /c i plik jako argumenty - wtedy okno zgody pokaże, kto je czyta.",
+        [ApplicationMessageKeys.LaunchProfileWorkingDirectoryNotInFull] =
+            "Katalog roboczy '{1}' (z {0}) nie jest pełną ścieżką, więc nic nie zostało "
+            + "uruchomione. Windows liczyłby go od katalogu, z którego uruchomiono to narzędzie, a "
+            + "ten zmienia się z każdym miejscem uruchomienia. Podaj pełną ścieżkę albo pomiń to pole.",
+        [ApplicationMessageKeys.ScenarioValueLooksHostile] =
+            "To pole albo wartość niesie znaki, które mogą zmienić to, co pokazuje ekran, nie "
+            + "zmieniając tego, co mówi plik. Rozpisane wyglądają tak: {0} i {1}. Odmowa wyżej mówi "
+            + "prawdę o pliku - to, jak wyglądał, mogło jej nie mówić.",
+        [ApplicationMessageKeys.LaunchRefusedNobodyToAsk] =
+            "Nic nie zostało uruchomione. Uruchomienie programu wymaga zgody człowieka, a nie było "
+            + "kogo zapytać.",
+        [ApplicationMessageKeys.LaunchDeclined] =
+            "Nic nie zostało uruchomione. Na uruchomienie programu nie było zgody, a wszystko, co "
+            + "nie jest zgodą, jest odmową.",
+        [ApplicationMessageKeys.DeviceHeldForApplication] =
+            "Urządzenie wirtualne {0} istnieje i zostaje dokładnie tak długo jak aplikacja. Zostanie "
+            + "zwolnione, gdy aplikacja się zakończy, jakkolwiek się zakończy.",
+        [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
+            "Aplikacja skończyła pracę, nie prosząc tego urządzenia o nic. Z tego nie da się nic "
+            + "wywnioskować o awarii: to nie dowód, że wstrzyknięcie zawiodło, tylko znak, że "
+            + "aplikacja pracowała gdzie indziej. Sprawdź, na który dysk była skierowana.",
+        [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
+            "Awaria zadziałała na urządzeniu: odmawiało, opóźniało, przekłamywało albo wstrzymywało "
+            + "obsługiwane operacje albo zgłaszało nośnik tylko do odczytu, tak jak kazał krok. Te "
+            + "operacje pochodzą od każdego programu, który korzystał z urządzenia - testowanej "
+            + "aplikacji, systemu plików i samego systemu - a ta wersja nie umie jeszcze odróżnić, "
+            + "które były aplikacji. Żadna reguła nie jest jeszcze oceniana, więc ten przebieg "
+            + "niesie dowód, a nie werdykt.",
+        [ApplicationMessageKeys.LaunchStarting] =
+            "Uruchamiam aplikację. Wszystko, co wypisze, pojawi się w sekcji Wyjście aplikacji.",
+        [ApplicationMessageKeys.LaunchApplicationEnded] =
+            "Aplikacja zakończyła się kodem {0}. To kod samej aplikacji, nie tego narzędzia - to "
+            + "dowód o testowanym programie, a to, czego dowiódł przebieg, stoi osobno.",
+        [ApplicationMessageKeys.DeviceSectionMissing] =
+            "Scenariusz nie ma sekcji 'device', więc nie ma urządzenia do utworzenia.",
+        [ApplicationMessageKeys.DeviceFieldNotUnderstood] =
+            "Pole 'device.{0}' nie jest zrozumiałe: '{1}'. Popraw scenariusz.",
+        [ApplicationMessageKeys.DriveLetterStatusWas] =
+            "Warstwa magazynowa odpowiedziała statusem {0} na prośbę o literę dysku. Ta liczba "
+            + "pochodzi z tabeli AddAccessPath i można ją sprawdzić: 5 znaczy, że samo żądanie było "
+            + "błędne, 42002, że litera jest zajęta, 42007, że to nie jest litera, a 40001, że ten "
+            + "proces nie może jej nadać.",
+        [ApplicationMessageKeys.DriveLetterRemovalStatusWas] =
+            "Warstwa magazynowa odpowiedziała statusem {0} na prośbę o zdjęcie litery dysku. Ta "
+            + "liczba pochodzi z tabeli RemoveAccessPath albo ze wspólnych kodów zwrotnych API "
+            + "magazynu stronę dalej i można ją tam sprawdzić.",
+        [ApplicationMessageKeys.DeviceCreatedAndReleased] =
+            "Urządzenie wirtualne zostało zwolnione po zakończeniu aplikacji.",
+        [ApplicationMessageKeys.DeviceReleasedAfterFailure] =
+            "Urządzenie zostało zwolnione, zanim przebieg się zakończył.",
+
+        [RunMessageKeys.OutputNotRelayed] =
+            "Części wyjścia aplikacji nie dało się przekazać, bo zapis się nie powiódł: {0}",
+        [RunMessageKeys.InterruptedBeforeDevice] =
+            "Zatrzymane. Nic jeszcze nie powstało, więc nie ma czego zwalniać.",
+        [RunMessageKeys.InterruptedWhileCreating] =
+            "Zatrzymuję w trakcie tworzenia urządzenia. Tworzenie zostanie najpierw dokończone, a "
+            + "urządzenie potem zwolnione, bo zatrzymanie w połowie zostawiłoby je podpięte.",
+        [RunMessageKeys.InterruptedWhileHolding] =
+            "Zatrzymuję. Kończę testowaną aplikację, jeśli działa, i zwalniam urządzenie.",
+        [RunMessageKeys.InterruptedWhileReleasing] =
+            "Urządzenie jest zwalniane i zwalnianie trwa dalej. Zakończenie tego procesu teraz "
+            + "zostawiłoby urządzenie podpięte.",
+        [RunMessageKeys.InterruptedAgain] =
+            "Już zatrzymuję. Urządzenie zostanie zwolnione, zanim przebieg się zakończy.",
+        [RunMessageKeys.ApplicationEndedByInterruption] =
+            "Testowana aplikacja została zakończona, bo przebieg zatrzymano. Zakończyła się kodem "
+            + "{0}. Zatrzymanie dotarło do niej pierwsze, więc ten kod nic nie mówi o tym, jak "
+            + "skończyłaby sama.",
+        [RunMessageKeys.ApplicationNotStartedByInterruption] =
+            "Testowana aplikacja nie została uruchomiona, bo przebieg zatrzymano tuż przed nią.",
+        [RunMessageKeys.ApplicationEndedAroundInterruption] =
+            "Przebieg zatrzymano w trakcie pracy testowanej aplikacji, a aplikacja zakończyła się, "
+            + "zanim to narzędzie zdążyło ją zakończyć. Kod, z jakim skończyła, mógł wynikać "
+            + "z zatrzymania, a nie z jej własnej pracy.",
+        [RunMessageKeys.ApplyOutsideTimeline] =
+            "Scenariusz używa 'apply' poza osią czasu (łącznie {0}). Ta wersja czyta awarie tylko "
+            + "z kroków osi czasu, więc te zostały pominięte i liczą się jako zamówione, a niewstrzyknięte.",
+        [RunMessageKeys.ApplicationNotStartedArmingFailed] =
+            "Aplikacja nie została uruchomiona: awarii, których żąda scenariusz, nie dało się "
+            + "uzbroić, więc jej uruchomienie niczego by o niej nie dowiodło. Urządzenie jest zwalniane.",
+        [RunMessageKeys.StepsTookEffect] =
+            "Na urządzeniu zadziałały awarie, których żąda ten scenariusz: {0} z {1}.",
+        [RunMessageKeys.StepThresholdNotReached] =
+            "Krok {0} ('{1}'): nie włączył się. Czekał na {2} bajtów, a nośnik przyjął łącznie {3}.",
+        [RunMessageKeys.StepSwitchNotCompleted] =
+            "Krok {0} ('{1}'): próg {2} bajtów został osiągnięty, ale przełączenie nie skończyło "
+            + "się, zanim aplikacja się zakończyła.",
+        [RunMessageKeys.StepReplacedBeforeAnyOperation] =
+            "Krok {0} ('{1}'): włączył się przy {2} bajtach i został zastąpiony przez następny krok, "
+            + "zanim urządzenie obsłużyło choć jedną operację, więc nic na niego nie trafiło.",
+        [RunMessageKeys.StepNoEffect] =
+            "Krok {0} ('{1}'): włączył się przy {2} bajtach, ale póki trwał, na urządzeniu nie "
+            + "pokazało się nic, czego mógłby odmówić, co opóźnić, przekłamać albo wstrzymać.",
+        [RunMessageKeys.StepNotArmed] =
+            "Krok {0} ('{1}'): urządzenie nigdy go nie dostało, z powodu podanego wyżej.",
+
+        [DeviceRefusalKeys.SizeBeyondWhatCanBeBacked] =
+            "Wartość {1} podana dla '{0}' jest większa niż jakiekolwiek urządzenie, które to "
+            + "narzędzie może postawić za scenariuszem. Urządzenie jest trzymane w pamięci jako jeden "
+            + "blok, więc sufitem jest największy blok, na jaki pozwala środowisko uruchomieniowe, "
+            + "czyli 2147483591 bajtów. Nic nie powstało.",
+        [DeviceRefusalKeys.SizeIsNotWholeSectors] =
+            "Wartość {1} podana dla '{0}' nie jest całkowitą liczbą sektorów przy rozmiarze sektora, "
+            + "którego żąda ten scenariusz. Urządzenie jest adresowane sektorami, więc reszta po "
+            + "prostu by nie istniała, a urządzenie byłoby mniejsze, niż mówi plik. Nic nie zostało "
+            + "zaokrąglone i nic nie powstało.",
+        [DeviceRefusalKeys.MountPathNotDelivered] =
+            "Scenariusz prosi o zamontowanie urządzenia pod ścieżką zamiast pod literą dysku, a ta "
+            + "wersja jeszcze tego nie umie. Twój plik nie jest błędny - to narzędzie jest za nim "
+            + "w tyle. Poproś o literę dysku albo 'auto'.",
+        [DeviceRefusalKeys.FieldIsNotASingleValue] =
+            "Pole 'device.{0}' jest zapisane jako lista albo blok, a mieści jedną wartość. Popraw scenariusz.",
+
+        [LaunchMessageKeys.CouldNotStart] =
+            "Aplikacji nie dało się uruchomić, więc ten przebieg nie ma nic do powiedzenia o jej "
+            + "zachowaniu. Samo polecenie zostało zrozumiane - zawiodło jego wykonanie, więc "
+            + "programu nie ma, jest nieosiągalny albo ta maszyna nie umie go uruchomić.",
+
+        [TargetRefusalKeys.UnresolvedIdentity] =
+            "Celu nie dało się ustalić, więc nie można dowieść, że należy do tego przebiegu.",
+        [TargetRefusalKeys.NotCreatedByThisRun] =
+            "Cel nie jest urządzeniem wirtualnym utworzonym przez ten przebieg. Nic mu nie zrobiono.",
+
+        [TimelineRefusalKeys.FaultNotSupported] = "Krok {0}: ta wersja nie umie jeszcze wstrzyknąć '{1}'.",
+        [TimelineRefusalKeys.TriggerNotSupported] =
+            "Krok {0}: na razie rozumiane są tylko 'start: true' i 'bytesWritten: <liczba>', a ten "
+            + "krok czeka na coś innego.",
+        [TimelineRefusalKeys.ThresholdIsNotAWholeNumber] =
+            "Krok {0}: 'bytesWritten' nie jest całkowitą liczbą bajtów.",
+        [TimelineRefusalKeys.ThresholdOutOfRange] =
+            "Krok {0}: 'bytesWritten' musi być większe od zera. Urządzenie, które nie przyjęło "
+            + "żadnego bajtu, już osiągnęło zero, a to mówi 'start: true' - jedno znaczenie "
+            + "potrzebuje jednego zapisu.",
+        [TimelineRefusalKeys.TriggerDoesNotAdvance] =
+            "Krok {0}: odpala nie później niż krok zapisany przed nim. 'bytesWritten' liczy od "
+            + "początku przebiegu, a nie od poprzedniego kroku, więc ten byłby już należny w chwili, "
+            + "gdy nadejdzie wcześniejszy, i zastąpiłby go, zanim wcześniejszy w ogóle stałby się "
+            + "stanem urządzenia.",
+        [TimelineRefusalKeys.StepAfterScheduleEnd] =
+            "Krok {0}: stoi po 'write-protect', a w tej wersji nic nie może po nim nastąpić. Nośnik "
+            + "chroniony przed zapisem nie przyjmuje bajtów, więc liczba bajtów, na którą czeka ten "
+            + "krok, nigdy nie zostanie osiągnięta. Przenieś ten krok przed 'write-protect' albo go usuń.",
+        [TimelineRefusalKeys.ModifierNotSupported] =
+            "Krok {0}: ta wersja stosuje jeden modyfikator, 'frequency'. Pozostałe zmieniają, "
+            + "których operacji dotyka awaria, więc wykonanie kroku bez nich byłoby innym "
+            + "eksperymentem pod nazwą zapisaną w pliku.",
+        [TimelineRefusalKeys.ModifiersAreNotAMapping] =
+            "Krok {0}: 'modifiers' musi być blokiem nazwanych modyfikatorów.",
+        [TimelineRefusalKeys.FrequencyNotApplicable] =
+            "Krok {0}: częstotliwości nie da się zastosować do '{1}'. Ta wersja rozrzedza awarie, "
+            + "o których decyduje dla każdej operacji osobno, a ta jest albo stanem nośnika, albo "
+            + "skutkiem dla całego zakresu - ani jedno, ani drugie nie ma operacji do liczenia.",
+        [TimelineRefusalKeys.FrequencyIsNotAMapping] =
+            "Krok {0}: 'frequency' musi być blokiem, jak w 'frequency: {{ oneIn: 5 }}'.",
+        [TimelineRefusalKeys.FrequencyNotSupported] =
+            "Krok {0}: ta wersja czyta jedną postać częstotliwości, 'oneIn'.",
+        [TimelineRefusalKeys.OneInIsNotAWholeNumber] =
+            "Krok {0}: 'oneIn' musi być całkowitą liczbą operacji.",
+        [TimelineRefusalKeys.OneInOutOfRange] =
+            "Krok {0}: 'oneIn' musi wynosić co najmniej 2. Jeden na jeden to już znaczenie kroku "
+            + "bez modyfikatora.",
+        [TimelineRefusalKeys.ParametersNotSupported] =
+            "Krok {0}: '{1}' nie przyjmuje parametrów, więc blok 'with' zostałby tu po cichu pominięty.",
+        [TimelineRefusalKeys.ParametersAreNotAMapping] =
+            "Krok {0}: 'with' nie jest mapą nazw parametrów na wartości.",
+        [TimelineRefusalKeys.ParameterNotSupported] =
+            "Krok {0}: 'with' niesie parametr, którego '{1}' tu nie przyjmuje. Uwzględnienie "
+            + "zrozumianych i pominięcie reszty byłoby innym eksperymentem pod tą samą nazwą.",
+        [TimelineRefusalKeys.LatencyNeedsDelay] =
+            "Krok {0}: '{1}' potrzebuje 'with: {{ delayMs: <liczba> }}'. Wartości domyślnej nie "
+            + "ma, bo każde opóźnienie wybrane tutaj oznaczałoby, że to narzędzie decyduje o "
+            + "wielkości Twojego eksperymentu.",
+        [TimelineRefusalKeys.DelayIsNotAWholeNumber] =
+            "Krok {0}: 'delayMs' nie jest całkowitą liczbą milisekund.",
+        [TimelineRefusalKeys.DelayOutOfRange] =
+            "Krok {0}: 'delayMs' wychodzi poza zakres zmierzony przez to narzędzie, czyli od {2} do "
+            + "{3}. Sufit to największe opóźnienie, przy którym dowiedziono, że urządzenie przeżywa, "
+            + "a nie największe, jakie zniesie mechanizm.",
+        [TimelineRefusalKeys.ClearNotSupported] =
+            "Krok {0}: zdejmowanie awarii nie jest zaimplementowane, więc zdjęta awaria zostałaby włączona.",
+        [TimelineRefusalKeys.StepAppliesNothing] = "Krok {0}: nie podaje żadnej awarii do zastosowania.",
+        [TimelineRefusalKeys.ApplyIsNotASingleValue] =
+            "Krok {0}: 'apply' jest zapisane jako lista albo blok. Krok stosuje jedną awarię, "
+            + "podaną w tym samym wierszu.",
+        [TimelineRefusalKeys.StepIsNotAMapping] =
+            "Krok {0}: nie jest mapą, więc nie niesie ani wyzwalacza, ani akcji.",
+
+        [VerdictReasons.NoFeedingFault] = "nie wstrzyknięto żadnej awarii, która zasila tę regułę.",
+        [VerdictReasons.ThresholdNotMeasured] =
+            "próg, którego potrzebuje, nie został jeszcze zmierzony, więc ocena oznaczałaby wzięcie "
+            + "liczby z powietrza. Próg ustawiony za nisko daje fałszywe alarmy, a fałszywe alarmy "
+            + "uczą ignorować prawdziwe.",
+        [VerdictReasons.NoInterfaceObservation] =
+            "ta wersja nie umie obserwować okien testowanej aplikacji, więc nie wie, czy cokolwiek "
+            + "zostało pokazane człowiekowi.",
+        [VerdictReasons.NoInputOutputMonitor] =
+            "ta wersja obserwuje sektory, a nie pliki, więc nie umie przypisać tego, co widzi, do "
+            + "pliku ani do procesu.",
+        [VerdictReasons.NoVerifyingRead] =
+            "nic nie odczytało nośnika z powrotem, więc nie ma z czym porównać.",
+        [VerdictReasons.ReadMayHaveBeenCached] =
+            "nośnik został odczytany drogą, na którą mógł odpowiedzieć bufor systemu, a taki odczyt "
+            + "wygląda dokładnie jak czyste urządzenie, czy nim jest, czy nie.",
+        [VerdictReasons.MediumMatchesWhatWasWritten] = "nośnik oddał bajty, które na niego zapisano.",
+        [VerdictReasons.MediumDiffersFromWhatWasWritten] =
+            "nośnik oddał inne bajty niż te, które na niego zapisano.",
     };
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>

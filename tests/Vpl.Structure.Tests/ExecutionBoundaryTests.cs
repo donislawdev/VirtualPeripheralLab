@@ -77,6 +77,10 @@ public sealed class ExecutionBoundaryTests
     /// Vpl.Application joined in A4a, when the run moved into it. It orchestrates the launch
     /// and must reach it only through the launcher port it is handed - the same terms the
     /// command line has always had.
+    ///
+    /// Vpl.Gui joined with the run screen, when the interface began running scenarios and
+    /// composing the launcher. Same terms again: a screen hands the use case a launcher and
+    /// never starts a program itself.
     /// </remarks>
     private static readonly string[] OnTheScenarioPath =
     [
@@ -84,6 +88,7 @@ public sealed class ExecutionBoundaryTests
         "Vpl.Core",
         "Vpl.Application",
         "Vpl.Cli",
+        "Vpl.Gui",
     ];
 
     /// <summary>

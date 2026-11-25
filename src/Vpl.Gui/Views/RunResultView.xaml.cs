@@ -41,5 +41,23 @@ public partial class RunResultView : UserControl
 
         bool anyVerdict = result.Verdicts.Count > 0;
         VerdictsCaption.Visibility = anyVerdict ? Visibility.Visible : Visibility.Collapsed;
+
+        SaveReport.Visibility = result.CanSave ? Visibility.Visible : Visibility.Collapsed;
+        SaveReport.IsEnabled = result.CanSave;
+        ShowSaveOutcome(null);
+    }
+
+    /// <summary>Whether the save button can be pressed - not while a save is under way.</summary>
+    public bool SaveAvailable
+    {
+        get => SaveReport.IsEnabled;
+        set => SaveReport.IsEnabled = value;
+    }
+
+    /// <summary>Says where the report went or why it did not, under the button. Null takes the sentence down.</summary>
+    public void ShowSaveOutcome(string? sentence)
+    {
+        SaveOutcome.Text = sentence ?? string.Empty;
+        SaveOutcome.Visibility = sentence is null ? Visibility.Collapsed : Visibility.Visible;
     }
 }

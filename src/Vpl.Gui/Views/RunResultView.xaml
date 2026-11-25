@@ -76,6 +76,14 @@
                         HorizontalAlignment="Left"
                         Margin="{StaticResource SpacingStackTight}" />
 
+                <!-- Where the report went, or why it did not, right under the button that was
+                     pressed - a sentence at the top of the screen would be out of sight. -->
+                <TextBlock x:Name="SaveOutcome"
+                           AutomationProperties.AutomationId="saveOutcome"
+                           Foreground="{StaticResource TextSecondary}"
+                           Margin="{StaticResource SpacingStackTight}"
+                           Visibility="Collapsed" />
+
             </StackPanel>
         </Border>
     </Grid>

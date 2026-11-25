@@ -75,8 +75,13 @@ public sealed class SurfaceParityTests
     /// is left is run-scenario, owed since 2026-08-18 and now the oldest debt in the
     /// project - it stands alone rather than in a crowd, which is the point of a dial
     /// that has to be moved by hand.
+    ///
+    /// LOWERED FROM 1 TO 0 ON 2026-11-25 by the run screen, which paid that last debt. From
+    /// here a new function arriving on one surface only reddens the suite until the owner
+    /// raises this by name. ⚠️ At zero the lower half below can no longer notice an emptied
+    /// registry - the floor on the number of functions is what still does.
     /// </remarks>
-    private const int OwedSidesCeiling = 1;
+    private const int OwedSidesCeiling = 0;
 
     /// <summary>
     /// How many functions are registered. A FLOOR: it may rise and never fall.
