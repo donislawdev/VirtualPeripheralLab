@@ -1,0 +1,49 @@
+<!--
+    A log: what a run said, line by line, in a well of fixed height that scrolls inside itself,
+    and a button that copies all of it.
+
+    ONE CONTROL FOR BOTH LOGS on the run screen - the tool's own sentences and the output of the
+    application under test. They differ only in what they hold and what they say when empty.
+
+    🔴 A FIXED HEIGHT, NOT THE PAGE'S SCROLL. The run screen scrolls as a whole, and a log that
+    grew the page would push the Stop button off the screen a minute into a run - exactly when
+    somebody needs it. HeightLogVisible in the dictionary says how the height was derived.
+
+    A NESTED SCROLLER, AND THAT IS ALLOWED HERE. The rule in the dictionary is that a window's
+    content sits in one; this well has a height of its own, so its scroller measures against a
+    bounded box and wraps its lines like every other text on the screen.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.NarrationLog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel>
+        <Grid Margin="{StaticResource SpacingSnug}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource ColumnFill}" MaxWidth="{StaticResource WidthReadingColumn}" />
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource SurfaceWell}" Height="{StaticResource HeightLogVisible}">
+                <Grid>
+                    <TextBlock x:Name="EmptyNote" Foreground="{StaticResource TextSecondary}" />
+                    <ScrollViewer x:Name="Scroller">
+                        <ItemsControl x:Name="Lines">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Margin="{StaticResource SpacingStackTight}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Button x:Name="CopyAction"
+                HorizontalAlignment="Left"
+                Margin="{StaticResource SpacingSnug}" />
+    </StackPanel>
+</UserControl>

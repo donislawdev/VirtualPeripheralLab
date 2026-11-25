@@ -52,7 +52,7 @@ public partial class PreviewDeviceWindow : Window
         Heading.Text = Text(UiStrings.PreviewHeading);
         Explanation.Text = Text(UiStrings.PreviewExplanation);
 
-        PathRow.ScenarioPath = scenarioPath;
+        PathRow.FilePath = scenarioPath;
 
         // Never blank on arrival. A screen showing an empty status area reads as one
         // that failed quietly, which is the shape inviolable rule 1 exists to prevent.
@@ -67,7 +67,7 @@ public partial class PreviewDeviceWindow : Window
         }
     }
 
-    private void OnLoad(object sender, RoutedEventArgs e) => ReadScenario(PathRow.ScenarioPath);
+    private void OnLoad(object sender, RoutedEventArgs e) => ReadScenario(PathRow.FilePath);
 
     /// <summary>Reads the scenario off this thread and shows it when it arrives.</summary>
     /// <remarks>

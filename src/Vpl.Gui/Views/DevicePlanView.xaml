@@ -18,11 +18,7 @@
     <StackPanel>
 
         <Border x:Name="PlanCard"
-                Background="{StaticResource SurfaceRaised}"
-                BorderBrush="{StaticResource StrokeSubtle}"
-                BorderThickness="{StaticResource StrokeHairline}"
-                CornerRadius="{StaticResource RadiusSurface}"
-                Padding="{StaticResource SpacingBase}"
+                Style="{StaticResource SurfaceCard}"
                 Margin="{StaticResource SpacingSnug}"
                 HorizontalAlignment="Left"
                 Visibility="Collapsed">
@@ -33,29 +29,12 @@
                 <!-- AN ITEMS CONTROL RATHER THAN ROWS BUILT IN CODE, and that is the
                      appearance rule rather than a WPF preference. Rows assembled in code
                      behind would carry their sizes and brushes in C#, where the literal
-                     guard cannot see them - it reads .xaml files. With a template every
-                     design value this list uses is still a name in a view. -->
-                <ItemsControl x:Name="PlanRows" Margin="{StaticResource SpacingStackTight}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <!-- A horizontal panel rather than a grid with a fixed column.
-                                 ColumnDefinition.Width needs a GridLength and the dictionary
-                                 holds Doubles, and StaticResource hands the value over
-                                 WITHOUT running a type converter - so a named column width
-                                 would silently fail to apply. MinWidth takes a Double, so
-                                 the column stays a name instead of becoming a number. -->
-                            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingStackTight}">
-                                <TextBlock Text="{Binding Field}"
-                                           Foreground="{StaticResource TextSecondary}"
-                                           MinWidth="{StaticResource WidthPlanFieldColumn}"
-                                           Margin="{StaticResource SpacingInlineSnug}" />
-                                <TextBlock Text="{Binding Value}"
-                                           Foreground="{StaticResource TextPrimary}"
-                                           Margin="{StaticResource SpacingInlineSnug}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                     guard cannot see them - it reads .xaml files. The row itself lives in
+                     the dictionary since 2026-11-17, because the run result draws the
+                     same one. -->
+                <ItemsControl x:Name="PlanRows"
+                              ItemTemplate="{StaticResource FieldValueRowTemplate}"
+                              Margin="{StaticResource SpacingStackTight}" />
             </StackPanel>
         </Border>
 

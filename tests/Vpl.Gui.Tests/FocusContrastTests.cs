@@ -55,6 +55,29 @@ public sealed class FocusContrastTests
         }
     }
 
+    /// <summary>
+    /// The ring a control filled with the accent wears - the primary button's. Drawn in the
+    /// accent like the ordinary ring it would be the accent on the accent, there and unseen,
+    /// so it is drawn in the dark caption colour, and it has to stand out from both fills the
+    /// button can show while it has focus.
+    /// </summary>
+    [Fact]
+    public void TheRingOnAnAccentFillIsVisibleAgainstBothFills()
+    {
+        IReadOnlyDictionary<string, (double R, double G, double B)> palette = Wcag.Palette();
+        Assert.Contains("TextOnAccentColor", palette.Keys);
+
+        foreach (string fill in new[] { "AccentBaseColor", "AccentHoverColor" })
+        {
+            Assert.Contains(fill, palette.Keys);
+            double ratio = Wcag.Contrast(palette["TextOnAccentColor"], palette[fill]);
+            Assert.True(
+                ratio >= Wcag.NonTextThreshold,
+                $"The ring on an accent fill reaches only {ratio:0.00}:1 against {fill}, under "
+                + $"the {Wcag.NonTextThreshold:0.0}:1 a component needs to be seen.");
+        }
+    }
+
     [Fact]
     public void ThePaletteTheseAssertionsReadIsReallyThere()
     {

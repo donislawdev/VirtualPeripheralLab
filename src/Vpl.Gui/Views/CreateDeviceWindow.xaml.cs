@@ -106,12 +106,11 @@ public partial class CreateDeviceWindow : Window
         // The title names THIS screen - see UiStrings.WindowTitleFor for why that is a
         // repair rather than a nicety.
         Title = UiStrings.WindowTitleFor(UiStrings.CreateHeading, _culture);
-        VirtualBadge.Text = Text(UiStrings.VirtualDeviceBadge);
         Heading.Text = Text(UiStrings.CreateHeading);
         Explanation.Text = Text(UiStrings.CreateExplanation);
         CreateButton.Content = Text(UiStrings.ActionCreate);
 
-        PathRow.ScenarioPath = scenarioPath;
+        PathRow.FilePath = scenarioPath;
         Refresh();
 
         if (!string.IsNullOrWhiteSpace(scenarioPath))
@@ -130,7 +129,7 @@ public partial class CreateDeviceWindow : Window
         // the wrong device.
         if (_custody.CanLoad)
         {
-            ReadScenario(PathRow.ScenarioPath);
+            ReadScenario(PathRow.FilePath);
         }
     }
 

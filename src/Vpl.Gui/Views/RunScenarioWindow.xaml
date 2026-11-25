@@ -1,0 +1,114 @@
+<!--
+    The screen half of "vpl run": pick a scenario, optionally the application to test, run,
+    and read what the run proved.
+
+    THE PATH product-spec 8.6 NAMES FOR A FIRST RUN, top to bottom: choose a preset, point at
+    the application, run, see the verdict - in under five minutes and without the
+    documentation. The sections are in that order because that is the order a person does it
+    in, and the one filled button is the step that does something.
+
+    WITHOUT AN APPLICATION THE RUN CREATES NOTHING (ADR-33): it reads the scenario and says
+    what it could prove. The application row says so before anybody presses anything, because
+    the badge above would otherwise suggest a device is coming either way.
+
+    THE RESULT STANDS ABOVE THE LOG, not under it. While a run is going, the log is what a
+    person watches and the result is not there yet; once it ends, the result is the answer they
+    came for, and it appears where it can be read without scrolling past everything the run
+    said on the way.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<Window
+    x:Class="Vpl.Gui.Views.RunScenarioWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="clr-namespace:Vpl.Gui.Views"
+    xmlns:gui="clr-namespace:Vpl.Gui"
+    Style="{StaticResource ToolWindow}">
+
+    <ScrollViewer x:Name="Page">
+
+    <StackPanel Margin="{StaticResource SpacingSection}">
+
+        <views:VirtualDeviceBadge />
+
+        <TextBlock x:Name="Heading" Style="{StaticResource TextScreenTitle}" />
+
+        <TextBlock x:Name="Explanation"
+                   Style="{StaticResource TextReadingBlock}"
+                   Foreground="{StaticResource TextSecondary}" />
+
+        <HeaderedContentControl x:Name="ScenarioSection" Style="{StaticResource ScreenSection}">
+            <StackPanel>
+                <views:FilePathRow x:Name="ScenarioRow" />
+                <TextBlock x:Name="ScenarioStatus"
+                           AutomationProperties.AutomationId="scenarioStatus"
+                           Style="{StaticResource TextReadingBlock}" />
+            </StackPanel>
+        </HeaderedContentControl>
+
+        <HeaderedContentControl x:Name="ApplicationSection" Style="{StaticResource ScreenSection}">
+            <StackPanel>
+                <!-- No action button: choosing a file IS the whole step here, and the row's
+                     picker would otherwise press the action right after choosing. Emptying the
+                     field is how a person goes back to a run without an application. -->
+                <views:FilePathRow x:Name="ApplicationRow"
+                                   CaptionKey="{x:Static gui:UiStrings.ApplicationFileLabel}"
+                                   ActionKey=""
+                                   BrowseFilterKey="{x:Static gui:UiStrings.ApplicationFileFilter}"
+                                   FieldAutomationId="applicationPath"
+                                   BrowseAutomationId="browseApplication" />
+                <TextBlock x:Name="ApplicationHint"
+                           AutomationProperties.AutomationId="applicationHint"
+                           Style="{StaticResource TextReadingBlock}"
+                           Foreground="{StaticResource TextSecondary}" />
+            </StackPanel>
+        </HeaderedContentControl>
+
+        <!-- THE ACTIONS. Run is the one filled button on the screen. Stop is ordinary and stays
+             disabled until there is a run to stop - and stopping ends the application under
+             test with everything it started, so it asks first (the screen says so). -->
+        <WrapPanel Margin="{StaticResource SpacingSectionGap}">
+            <Button x:Name="RunButton"
+                    AutomationProperties.AutomationId="runScenario"
+                    Style="{StaticResource ButtonPrimary}"
+                    IsEnabled="False"
+                    Margin="{StaticResource SpacingSnug}" />
+            <Button x:Name="StopButton"
+                    AutomationProperties.AutomationId="stopRun"
+                    IsEnabled="False"
+                    Margin="{StaticResource SpacingSnug}" />
+        </WrapPanel>
+
+        <TextBlock x:Name="RunStatus"
+                   AutomationProperties.AutomationId="runStatus"
+                   Style="{StaticResource TextReadingBlock}" />
+
+        <HeaderedContentControl x:Name="ResultSection"
+                                Style="{StaticResource ScreenSection}"
+                                Visibility="Collapsed">
+            <views:RunResultView x:Name="Result" />
+        </HeaderedContentControl>
+
+        <!-- HIDDEN UNTIL THE FIRST RUN. Shown empty from the start, the well took four tenths
+             of the window before anything had happened and made the screen taller than a
+             1080 desktop (screenshot 2026-11-17). The first line arrives the moment Run is
+             pressed, so the empty state lasts an instant; once shown, the log stays. -->
+        <HeaderedContentControl x:Name="LogSection"
+                                Style="{StaticResource ScreenSection}"
+                                Visibility="Collapsed">
+            <views:NarrationLog x:Name="RunLog" CopyAutomationId="copyRunLog" />
+        </HeaderedContentControl>
+
+        <HeaderedContentControl x:Name="OutputSection"
+                                Style="{StaticResource ScreenSection}"
+                                Visibility="Collapsed">
+            <views:NarrationLog x:Name="ApplicationOutput"
+                                EmptyKey="{x:Static gui:UiStrings.ApplicationOutputEmpty}"
+                                CopyAutomationId="copyApplicationOutput" />
+        </HeaderedContentControl>
+
+    </StackPanel>
+
+    </ScrollViewer>
+</Window>

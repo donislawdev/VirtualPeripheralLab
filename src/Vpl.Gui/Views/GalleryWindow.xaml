@@ -28,6 +28,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:views="clr-namespace:Vpl.Gui.Views"
+    xmlns:gui="clr-namespace:Vpl.Gui"
     Style="{StaticResource ToolWindow}">
 
     <!-- THE SCROLLER IS THE OUTERMOST THING. This screen grows with every control the
@@ -39,11 +40,7 @@
 
     <StackPanel Margin="{StaticResource SpacingSection}">
 
-        <TextBlock
-            x:Name="Heading"
-            FontSize="{StaticResource TypeTitleSize}"
-            FontWeight="{StaticResource TypeWeightStrong}"
-            Margin="{StaticResource SpacingSnug}" />
+        <TextBlock x:Name="Heading" Style="{StaticResource TextScreenTitle}" />
 
         <!-- WRAPPED AND BOUNDED, so that prose on this screen sits in the same reading
              column as everything else on it. SizeToContent sizes the window to its
@@ -103,6 +100,13 @@
                     Margin="{StaticResource SpacingInlineSnug}" />
             <Button x:Name="ButtonOverlong" AutomationProperties.AutomationId="buttonOverlong"
                     Margin="{StaticResource SpacingInlineSnug}" />
+            <!-- The primary variant, ordinary and disabled. It is the same template with other
+                 values (ButtonLook), so its disabled look is the template's, and putting it
+                 beside the ordinary disabled button is how anyone sees that the two match. -->
+            <Button x:Name="ButtonPrimaryNormal" AutomationProperties.AutomationId="buttonPrimary"
+                    Style="{StaticResource ButtonPrimary}" Margin="{StaticResource SpacingInlineSnug}" />
+            <Button x:Name="ButtonPrimaryDisabled" AutomationProperties.AutomationId="buttonPrimaryDisabled"
+                    Style="{StaticResource ButtonPrimary}" Margin="{StaticResource SpacingInlineSnug}" IsEnabled="False" />
         </WrapPanel>
 
         <!-- TEXT at every step of the closed typography scale. -->
@@ -122,34 +126,22 @@
 
         <!-- VERDICTS. Meaning never rides on colour alone: each one carries a shape and
              a written label as well, because part of the audience does not separate
-             these hues and a textual surface carries no colour at all. -->
+             these hues and a textual surface carries no colour at all.
+
+             THE REAL LINE, ONE PER STATUS. Until 2026-11-17 this was four hand made copies of
+             a mark and a word; the run screen made a verdict a control, and a catalogue that
+             kept its own copies would look right while the screen drifted. The last line
+             carries a long reason, which is what wraps on the run screen. -->
         <TextBlock x:Name="VerdictsCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingSnug}">
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
-                <TextBlock x:Name="VerdictPassedMark" Foreground="{StaticResource VerdictPassed}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
-                <TextBlock x:Name="VerdictPassedLabel" Foreground="{StaticResource VerdictPassed}"
-                           Margin="{StaticResource SpacingNone}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
-                <TextBlock x:Name="VerdictFailedMark" Foreground="{StaticResource VerdictFailed}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
-                <TextBlock x:Name="VerdictFailedLabel" Foreground="{StaticResource VerdictFailed}"
-                           Margin="{StaticResource SpacingNone}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
-                <TextBlock x:Name="VerdictBlockedMark" Foreground="{StaticResource VerdictBlocked}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
-                <TextBlock x:Name="VerdictBlockedLabel" Foreground="{StaticResource VerdictBlocked}"
-                           Margin="{StaticResource SpacingNone}" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingInlineSnug}">
-                <TextBlock x:Name="VerdictNotApplicableMark" Foreground="{StaticResource VerdictNotApplicable}"
-                           FontWeight="{StaticResource TypeWeightStrong}" Margin="{StaticResource SpacingInlineSnug}" />
-                <TextBlock x:Name="VerdictNotApplicableLabel" Foreground="{StaticResource VerdictNotApplicable}"
-                           Margin="{StaticResource SpacingNone}" />
-            </StackPanel>
+        <StackPanel Grid.IsSharedSizeScope="True"
+                    MaxWidth="{StaticResource WidthReadingColumn}"
+                    HorizontalAlignment="Left"
+                    Margin="{StaticResource SpacingSnug}">
+            <views:VerdictLine x:Name="VerdictPassedLine" Status="Passed" />
+            <views:VerdictLine x:Name="VerdictFailedLine" Status="Failed" />
+            <views:VerdictLine x:Name="VerdictBlockedLine" Status="Blocked" />
+            <views:VerdictLine x:Name="VerdictNotApplicableLine" Status="NotApplicable" />
         </StackPanel>
 
         <!-- THE TWO STATES SECTION 3 NAMES THAT THIS SCREEN WENT WITHOUT UNTIL NOW:
@@ -202,10 +194,17 @@
              where a scroll bar really takes the room away - OBS-72. -->
         <TextBlock x:Name="PathRowCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <views:ScenarioPathRow x:Name="PathRowNormal" />
-        <views:ScenarioPathRow x:Name="PathRowDisabled" IsEnabled="False" />
-        <views:ScenarioPathRow x:Name="PathRowEmpty" />
-        <views:ScenarioPathRow x:Name="PathRowOverlong" />
+        <views:FilePathRow x:Name="PathRowNormal" />
+        <views:FilePathRow x:Name="PathRowDisabled" IsEnabled="False" />
+        <views:FilePathRow x:Name="PathRowEmpty" />
+        <views:FilePathRow x:Name="PathRowOverlong" />
+        <!-- The run screen's second row: a picker and no action button. -->
+        <views:FilePathRow x:Name="PathRowApplication"
+                           CaptionKey="{x:Static gui:UiStrings.ApplicationFileLabel}"
+                           ActionKey=""
+                           BrowseFilterKey="{x:Static gui:UiStrings.ApplicationFileFilter}"
+                           FieldAutomationId="sampleApplicationPath"
+                           BrowseAutomationId="sampleBrowseApplication" />
 
         <!-- IN PROGRESS, THEN THE TWO ENDINGS. Success and failure are deliberately
              shown one under the other: they share their typography exactly, and the
@@ -231,6 +230,30 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <!-- THE RUN SCREEN'S PARTS, added 2026-11-17 with it. The run screen cannot be
+             photographed in most of its states: a result exists only after a run, and a run
+             with an application creates a real device, which no screenshot tool on the
+             owner's machine may cause. So every part that a run fills is here, filled with
+             the product's own sentences where it has them. -->
+        <TextBlock x:Name="BadgeCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <views:VirtualDeviceBadge />
+
+        <TextBlock x:Name="SectionCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <HeaderedContentControl x:Name="SectionSample" Style="{StaticResource ScreenSection}">
+            <TextBlock x:Name="SectionSampleBody" Style="{StaticResource TextReadingBlock}" />
+        </HeaderedContentControl>
+
+        <TextBlock x:Name="ResultCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <views:RunResultView x:Name="ResultSample" />
+
+        <TextBlock x:Name="LogCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <views:NarrationLog x:Name="LogEmptySample" />
+        <views:NarrationLog x:Name="LogFilledSample" />
+
         <!-- THE LONGEST TRANSLATION the project allows. A control that comes apart on a longer
              string is the commonest visual fault there is, and it is never visible on a screen
              in the author's own language.
@@ -240,11 +263,7 @@
              while everything above it started at the left. -->
         <TextBlock x:Name="LongestCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <Border Background="{StaticResource SurfaceRaised}"
-                BorderBrush="{StaticResource StrokeSubtle}"
-                BorderThickness="{StaticResource StrokeHairline}"
-                CornerRadius="{StaticResource RadiusSurface}"
-                Padding="{StaticResource SpacingBase}"
+        <Border Style="{StaticResource SurfaceCard}"
                 Margin="{StaticResource SpacingSnug}"
                 HorizontalAlignment="Left"
                 MaxWidth="{StaticResource WidthReadingColumn}">

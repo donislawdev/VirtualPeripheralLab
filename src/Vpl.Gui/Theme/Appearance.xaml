@@ -20,7 +20,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:sys="clr-namespace:System;assembly=System.Runtime"
-    xmlns:gui="clr-namespace:Vpl.Gui">
+    xmlns:gui="clr-namespace:Vpl.Gui"
+    xmlns:verdicts="clr-namespace:Vpl.Core.Verdicts;assembly=Vpl.Core">
 
     <!-- ================================================================
          PALETTE - dark, because the tool sits open all day next to a
@@ -70,6 +71,22 @@
     <SolidColorBrush x:Key="VerdictBlocked" Color="{StaticResource VerdictBlockedColor}" />
     <SolidColorBrush x:Key="VerdictNotApplicable" Color="{StaticResource VerdictNotApplicableColor}" />
 
+    <!-- TEXT THAT SITS ON THE ACCENT FILL, which only the primary button does. Added
+         2026-11-17 with the run screen.
+
+         WHY NOT TextPrimary: light text on the accent is 2.83:1, under the 4.5:1 a label
+         needs - the figure the create screen's badge was turned inside out over. Dark text
+         on the same fill is 5.76:1 on AccentBase and higher on AccentHover, computed with
+         the WCAG formula and held by TextContrastTests.
+
+         WHY A COLOUR OF ITS OWN rather than SurfaceSunken used as a text colour: the value
+         is shared today, the role is not. A darker sunken surface one day must not quietly
+         change what the primary button's caption is written in, and the contrast guards
+         check this colour against the accent fills it sits on, which they could not do for
+         a surface colour that also has to be checked as a surface. -->
+    <Color x:Key="TextOnAccentColor">#141414</Color>
+    <SolidColorBrush x:Key="TextOnAccent" Color="{StaticResource TextOnAccentColor}" />
+
     <!-- ================================================================
          SPACING - six steps and no seventh. Values that are not on this
          list are not available, which is what kills "six here, eight there".
@@ -115,6 +132,17 @@
          column, and the two right edges meet again. Same number, other side - nothing new
          becomes expressible. -->
     <Thickness x:Key="SpacingInlineLeadSnug">8,0,0,0</Thickness>
+
+    <!-- The space ABOVE a section of a screen. Added 2026-11-17 with the run screen, the
+         first screen built from named sections.
+
+         WHY THE UNIFORM STEPS DID NOT DO: the gap between two sections has to be larger
+         than the gap between two things inside one, or the eye cannot tell where a section
+         ends. SpacingLoose all round would give that height and also indent the section
+         from the left edge every other element stands on - the four-left-edges fault of
+         2026-08-21 again. The same number on the leading vertical side only, which is
+         exactly the move SpacingStackTight made. Nothing new becomes expressible. -->
+    <Thickness x:Key="SpacingSectionGap">0,16,0,0</Thickness>
 
     <!-- ================================================================
          TYPOGRAPHY - fixed size and weight PAIRS, not two free axes.
@@ -198,6 +226,23 @@
          content away with nothing offering it back. -->
     <sys:Double x:Key="WidthWindowMinimum">608</sys:Double>
 
+    <!-- How tall a log is on screen before it scrolls inside itself. Added 2026-11-17 with
+         the run screen, whose log grows for as long as the run lasts.
+
+         WHY THE EXISTING NAMES DID NOT DO: every size above is a width, and each answers a
+         question about reading or alignment across. This answers one about the run itself:
+         how much of what just happened stays in view while the Stop button stays in view
+         too. A log with no height of its own would push that button off the screen within
+         a minute of a run, since the page scrolls as a whole.
+
+         🔴 DERIVED, NOT MEASURED. About ten single line entries: an entry is one line of
+         body text, 14 at a line height of roughly 1.33, plus the 4 above and below that
+         SpacingStackTight gives it - so 26.6 each and 266 for ten - plus the base padding
+         of 12 on each side of the well. 290, put on the grid of 4. A FIXED height rather
+         than a maximum, so the log does not grow and jolt everything under it while a run
+         is talking. -->
+    <sys:Double x:Key="HeightLogVisible">292</sys:Double>
+
     <!-- How a grid column takes its width. Added 2026-10-15 with the scenario path row.
 
          WHY THE EXISTING NAMES DID NOT DO: every width above is a sys:Double, and a grid
@@ -235,6 +280,25 @@
                 <ControlTemplate>
                     <Rectangle
                         Stroke="{StaticResource AccentBase}"
+                        StrokeThickness="{StaticResource StrokeFocus}"
+                        SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- THE FOCUS RING FOR A CONTROL FILLED WITH THE ACCENT. Added 2026-11-17 with the
+         primary button. The ordinary ring is drawn in the accent over the control's own
+         edge, and on an accent filled button that is the accent on the accent - a ring
+         that is there and cannot be seen, which is the one thing the rule above forbids.
+         The dark text colour is the stroke instead: it is the colour already proven to
+         stand out from this fill, and FocusContrastTests holds the pair. -->
+    <Style x:Key="FocusVisualOnAccent">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle
+                        Stroke="{StaticResource TextOnAccent}"
                         StrokeThickness="{StaticResource StrokeFocus}"
                         SnapsToDevicePixels="True" />
                 </ControlTemplate>
@@ -297,6 +361,12 @@
         <Setter Property="Padding" Value="{StaticResource SpacingBase}" />
         <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <!-- The state brushes are VALUES the template asks for, not values written into it -
+             ButtonLook says why. These three reproduce the look this button had before they
+             existed: hover keeps the fill and lights the outline, press sinks the fill. -->
+        <Setter Property="gui:ButtonLook.HoverBackground" Value="{StaticResource SurfaceRaised}" />
+        <Setter Property="gui:ButtonLook.HoverBorderBrush" Value="{StaticResource AccentBase}" />
+        <Setter Property="gui:ButtonLook.PressedBackground" Value="{StaticResource SurfaceSunken}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -310,10 +380,15 @@
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                            <Setter TargetName="Shell" Property="Background"
+                                    Value="{Binding Path=(gui:ButtonLook.HoverBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+                            <Setter TargetName="Shell" Property="BorderBrush"
+                                    Value="{Binding Path=(gui:ButtonLook.HoverBorderBrush), RelativeSource={RelativeSource TemplatedParent}}" />
                         </Trigger>
+                        <!-- After hover, so a press wins while the pointer is still over it. -->
                         <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Shell" Property="Background" Value="{StaticResource SurfaceSunken}" />
+                            <Setter TargetName="Shell" Property="Background"
+                                    Value="{Binding Path=(gui:ButtonLook.PressedBackground), RelativeSource={RelativeSource TemplatedParent}}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
@@ -323,6 +398,30 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- THE PRIMARY BUTTON - the one action a screen exists for, filled with the accent so a
+         person finds it in a second. Added 2026-11-17 with the run screen, the first screen
+         whose main action is not the only button on it.
+
+         A NAMED VARIANT, NOT A SECOND TEMPLATE. It chains onto the type keyed style and
+         changes values only: the fill, the caption colour, and the state brushes ButtonLook
+         carries. The ordinary hover would light an accent outline on an accent fill, which is
+         no change at all, so hover brightens the whole button instead, and a press returns it
+         to the base accent - visible against the hover it comes from.
+
+         DISABLED needs nothing here. The template's own trigger dims the shell and greys the
+         caption, and a template trigger outranks this style's setters, so a primary button
+         that cannot be pressed looks like every other control that cannot. -->
+    <Style x:Key="ButtonPrimary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{StaticResource AccentBase}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBase}" />
+        <Setter Property="Foreground" Value="{StaticResource TextOnAccent}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualOnAccent}" />
+        <Setter Property="gui:ButtonLook.HoverBackground" Value="{StaticResource AccentHover}" />
+        <Setter Property="gui:ButtonLook.HoverBorderBrush" Value="{StaticResource AccentHover}" />
+        <Setter Property="gui:ButtonLook.PressedBackground" Value="{StaticResource AccentBase}" />
     </Style>
 
     <!-- The text box carries a template for the SAME MEASURED REASON the button does,
@@ -425,6 +524,151 @@
         <Setter Property="Margin" Value="{StaticResource SpacingStackTight}" />
     </Style>
 
+    <!-- THE TITLE OF A SCREEN. Written out by hand on all three windows until 2026-11-17,
+         size, weight and margin each time, and the run screen would have been the fourth
+         copy - the count at which the interface rules stop calling it a habit. -->
+    <Style x:Key="TextScreenTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontSize" Value="{StaticResource TypeTitleSize}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="Margin" Value="{StaticResource SpacingSnug}" />
+    </Style>
+
+    <!-- THE HEADING OF A SECTION of a screen. Body size in the strong weight, because the
+         closed type scale has nothing between body and title, and a heading at title size
+         would compete with the screen's own name. Weight is what separates it from the
+         sentences under it. Reached through ScreenSection, never written beside one. -->
+    <Style x:Key="TextSectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="Margin" Value="{StaticResource SpacingSnug}" />
+    </Style>
+
+    <!-- THE MARK BESIDE A VERDICT and the colour of the words that go with it, keyed on the
+         attached VerdictLook.Status. One mapping for every place a verdict appears - a rule
+         on the run screen, the run's headline, the gallery - so "failed is red with an x"
+         cannot come out differently in one of them.
+
+         🔴 THE MARK IS THE PART THAT CARRIES THE MEANING WITHOUT COLOUR. Part of the audience
+         does not separate these hues, and the four shapes are different enough to read in
+         greyscale. They are shapes, not prose, so they are not translated.
+
+         The enum values are named through x:Static rather than written as words, so renaming
+         a status breaks the build here instead of leaving a trigger that never fires. -->
+    <Style x:Key="TextVerdictMark" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="Foreground" Value="{StaticResource VerdictNotApplicable}" />
+        <Setter Property="Text" Value="-" />
+        <Style.Triggers>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Passed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictPassed}" />
+                <Setter Property="Text" Value="+" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Failed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictFailed}" />
+                <Setter Property="Text" Value="x" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Blocked}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictBlocked}" />
+                <Setter Property="Text" Value="!" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="TextVerdictToned" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="{StaticResource VerdictNotApplicable}" />
+        <Style.Triggers>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Passed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictPassed}" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Failed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictFailed}" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Blocked}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictBlocked}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ================================================================
+         SURFACES - a card that holds a result, and a well that holds a
+         log. Both were one Border with five values written beside it, and
+         the run screen would have added the third and fourth copy.
+
+         They carry the look and nothing about placement. Margin and
+         alignment stay with whoever puts one down, because the plan card
+         sits loose on its screen and the result card fills a capped column.
+         ================================================================ -->
+    <Style x:Key="SurfaceCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StrokeSubtle}" />
+        <Setter Property="BorderThickness" Value="{StaticResource StrokeHairline}" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSurface}" />
+        <Setter Property="Padding" Value="{StaticResource SpacingBase}" />
+    </Style>
+
+    <!-- SUNKEN, because a log is the one thing on a screen that the screen did not write: it
+         is what the run said, in order. A surface below the page tells the eye it is looking
+         INTO something rather than at another card. -->
+    <Style x:Key="SurfaceWell" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource SurfaceSunken}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StrokeSubtle}" />
+        <Setter Property="BorderThickness" Value="{StaticResource StrokeHairline}" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSurface}" />
+        <Setter Property="Padding" Value="{StaticResource SpacingBase}" />
+    </Style>
+
+    <!-- A SECTION OF A SCREEN: a heading and what belongs under it, set apart from the
+         section above by SpacingSectionGap. Added 2026-11-17 with the run screen, whose
+         parts the interface rules require to be sections with headings of their own rather
+         than a stack of controls.
+
+         A HeaderedContentControl rather than a UserControl, because a section has no
+         behaviour of its own - it is a look around content, which is what a style is for.
+         It is not a tab stop: a person tabbing through a screen lands on the inputs inside a
+         section, never on the section. -->
+    <Style x:Key="ScreenSection" TargetType="HeaderedContentControl">
+        <Setter Property="Margin" Value="{StaticResource SpacingSectionGap}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="HeaderTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" Style="{StaticResource TextSectionHeading}" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <StackPanel>
+                        <ContentPresenter ContentSource="Header" />
+                        <ContentPresenter />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A FIELD AND ITS VALUE, one row of a list of them. The device plan wrote this out and
+         the run result needs the same row, so it lives here and both point at it. Any item
+         with a Field and a Value fits: the plan's rows and the run's facts are different
+         records on purpose (the plan's is a glossary term), and the binding asks only for
+         the two names.
+
+         A horizontal panel rather than a grid with a column, for the reason DevicePlanView
+         gave when this was written: MinWidth takes a Double, so the field column is a name
+         from this file and not a number. -->
+    <DataTemplate x:Key="FieldValueRowTemplate">
+        <StackPanel Orientation="Horizontal" Margin="{StaticResource SpacingStackTight}">
+            <TextBlock Text="{Binding Field}"
+                       Foreground="{StaticResource TextSecondary}"
+                       MinWidth="{StaticResource WidthPlanFieldColumn}"
+                       Margin="{StaticResource SpacingInlineSnug}" />
+            <TextBlock Text="{Binding Value}"
+                       Foreground="{StaticResource TextPrimary}"
+                       Margin="{StaticResource SpacingInlineSnug}" />
+        </StackPanel>
+    </DataTemplate>
+
     <!-- ================================================================
          THE WINDOW ITSELF - one place, because there are three of them and
          the fourth must not have to remember any of this.
@@ -490,7 +734,7 @@
          the vertical bar appears, and the bar then takes its width from the content. A
          row of fixed width cannot give that back, so the scenario path row lost 9 pixels
          of its button with no dragging at all - on opening with a plan, and on an
-         ordinary Load. OBS-72. The repair is on the content side, in ScenarioPathRow:
+         ordinary Load. OBS-72. The repair is on the content side, in FilePathRow:
          nothing on a screen may be wider than it can shrink to, because the bar's width
          is never known when the window measures. -->
     <Style TargetType="ScrollViewer">

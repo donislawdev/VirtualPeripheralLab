@@ -47,7 +47,19 @@ public sealed class GalleryCoverageTests
     /// it. A window is not a control that can be placed inside a catalogue of controls,
     /// so an entry for it would have to be a picture of a window inside a window.
     /// </remarks>
-    private static readonly string[] NamedTextRoles = ["TextReadingBlock", "TextResidueLine", "ToolWindow"];
+    /// <remarks>
+    /// THE RUN SCREEN BROUGHT SEVEN ON 2026-11-17: the screen title and section, the primary
+    /// button, the card and the well, and the two verdict styles. Several of them are worn
+    /// only INSIDE a component - the well inside the log, the verdict styles inside a verdict
+    /// line - and a component the gallery places shows every style it wears, so those count as
+    /// shown. A style worn bare on a screen still has to appear on the gallery by name.
+    /// </remarks>
+    private static readonly string[] NamedTextRoles =
+    [
+        "TextReadingBlock", "TextResidueLine", "ToolWindow",
+        "TextScreenTitle", "ScreenSection", "ButtonPrimary",
+        "SurfaceCard", "SurfaceWell", "TextVerdictMark", "TextVerdictToned",
+    ];
 
     /// <summary>
     /// The controls a person can tell apart by looking, and therefore the ones a
@@ -81,7 +93,7 @@ public sealed class GalleryCoverageTests
     public void EveryNamedTextRoleADeviceScreenWearsIsInTheGallery()
     {
         HashSet<string> onDeviceScreens = NamedStyles(DeviceScreens());
-        HashSet<string> inTheGallery = NamedStyles([GalleryFile()]);
+        HashSet<string> inTheGallery = NamedStyles([GalleryFile(), .. ComponentFilesTheGalleryPlaces()]);
 
         // Equality, not containment. If a screen stops using a role the list has to
         // lose it too, otherwise this guard slowly becomes a list of things that used
@@ -265,6 +277,18 @@ public sealed class GalleryCoverageTests
             .Where(path => ComponentRoot.IsMatch(File.ReadAllText(path)))
             .Select(path => Path.GetFileNameWithoutExtension(path))
             .Order()];
+
+    /// <summary>
+    /// The files of every component the gallery puts down - what it shows of a style worn
+    /// only inside one. A component on the exception list is not placed, so it lends nothing.
+    /// </summary>
+    private static string[] ComponentFilesTheGalleryPlaces()
+    {
+        string gallery = File.ReadAllText(GalleryFile());
+        return [.. ViewScan.Files()
+            .Where(path => ComponentRoot.IsMatch(File.ReadAllText(path)))
+            .Where(path => PlacesComponent(gallery, Path.GetFileNameWithoutExtension(path)))];
+    }
 
     private static bool PlacesComponent(string gallery, string component) =>
         Regex.IsMatch(gallery, @"<[A-Za-z][A-Za-z0-9_]*:" + Regex.Escape(component) + @"[\s/>]");

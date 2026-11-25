@@ -57,6 +57,16 @@ public sealed class TextContrastTests
     /// </summary>
     private static readonly string[] ExemptTextColours = ["TextDisabledColor"];
 
+    /// <summary>Text that only ever sits on the accent fill - the primary button's caption.</summary>
+    /// <remarks>
+    /// Kept apart from TextColours because it fails on every surface on purpose: it is dark
+    /// text, chosen to read on the accent, which is light. Checking it against the surfaces
+    /// would redden for the right colour, and leaving it out would leave it unwatched. So it is
+    /// checked against the fills it sits on, the base accent and the hover accent.
+    /// </remarks>
+    private static readonly string[] TextOnAccentColours = ["TextOnAccentColor"];
+    private static readonly string[] AccentFills = ["AccentBaseColor", "AccentHoverColor"];
+
     /// <summary>
     /// Colours that never paint text. They answer to WCAG 1.4.11 at 3:1 instead, and the
     /// one of them that carries meaning - the focus ring - is measured in
@@ -92,6 +102,32 @@ public sealed class TextContrastTests
     }
 
     [Fact]
+    public void TextOnTheAccentIsReadableOnEveryAccentFill()
+    {
+        IReadOnlyDictionary<string, (double R, double G, double B)> palette = Wcag.Palette();
+        Assert.True(TextOnAccentColours.All(palette.ContainsKey), "A text-on-accent colour is missing from the palette.");
+        Assert.True(AccentFills.All(palette.ContainsKey), "An accent fill is missing from the palette.");
+
+        var tooFaint = new List<string>();
+        foreach (string colour in TextOnAccentColours)
+        {
+            foreach (string fill in AccentFills)
+            {
+                double ratio = Wcag.Contrast(palette[colour], palette[fill]);
+                if (ratio < Wcag.TextThreshold)
+                {
+                    tooFaint.Add($"{colour} on {fill} is {ratio:0.00}:1");
+                }
+            }
+        }
+
+        Assert.True(
+            tooFaint.Count == 0,
+            $"A caption on the accent needs {Wcag.TextThreshold:0.0}:1 like any other text:"
+            + $"{Environment.NewLine}  {string.Join(Environment.NewLine + "  ", tooFaint)}");
+    }
+
+    [Fact]
     public void EveryColourInTheDictionaryIsClassified()
     {
         // Without this the guard above covers whatever somebody remembered to list, and a colour
@@ -100,7 +136,7 @@ public sealed class TextContrastTests
         // project's parity ratchet at OBS-22.
         IReadOnlyDictionary<string, (double R, double G, double B)> palette = Wcag.Palette();
 
-        string[] classified = [.. Surfaces, .. TextColours, .. ExemptTextColours, .. NonTextColours];
+        string[] classified = [.. Surfaces, .. TextColours, .. ExemptTextColours, .. NonTextColours, .. TextOnAccentColours];
         var unclassified = palette.Keys.Where(name => !classified.Contains(name)).ToList();
         var missing = classified.Where(name => !palette.ContainsKey(name)).ToList();
 
@@ -124,7 +160,7 @@ public sealed class TextContrastTests
         // brush classified as non-text - AccentHover, say, which is declared and unused - would
         // otherwise escape the threshold entirely while the classification test stayed green.
         IReadOnlyDictionary<string, string> brushColours = Wcag.BrushColours();
-        string[] allowed = [.. TextColours, .. ExemptTextColours];
+        string[] allowed = [.. TextColours, .. ExemptTextColours, .. TextOnAccentColours];
 
         var offenders = new List<string>();
         foreach ((string file, string brush) in ForegroundBrushes())

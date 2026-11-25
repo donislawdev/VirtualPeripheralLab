@@ -37,6 +37,7 @@ public partial class App : Application
     private const string GalleryScreen = "gallery";
     private const string PreviewScreen = "device-preview";
     private const string CreateScreen = "device-create";
+    private const string RunScreen = "run";
 
     /// <summary>
     /// Opens the screen the arguments asked for.
@@ -97,6 +98,7 @@ public partial class App : Application
         {
             PreviewScreen => new Views.PreviewDeviceWindow(scenario),
             CreateScreen => new Views.CreateDeviceWindow(scenario),
+            RunScreen => new Views.RunScenarioWindow(scenario),
             _ => new Views.GalleryWindow(),
         };
 

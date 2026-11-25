@@ -7,15 +7,8 @@
     property form would make the screen WIDER than the command and turn the parity debt
     around to face the other way, which is what this slice exists to pay off.
 
-    THE BADGE IS A REQUIREMENT, NOT DECORATION. product-spec 8.6 asks for a "virtual
-    device" indicator that catches the eye, and architecture section 9.1 lists it beside
-    the creation form. Somebody looking at this window has to know at a glance that the
-    disk about to appear is not one of theirs.
-
-    ITS COLOURS ARE THE WAY ROUND THEY ARE FOR CONTRAST, measured rather than chosen.
-    TextPrimary on AccentBase is 2.83:1, under the 4.5:1 a small label needs. Accent ON
-    the raised surface is 4.79:1 - the same figure the focus ring measured at - so the
-    accent goes on the border and the text, and the fill stays the surface.
+    THE BADGE IS A REQUIREMENT, NOT DECORATION - VirtualDeviceBadge says why, and why its
+    colours are the way round they are.
 
     Not a single design value is written here, and no text a person reads either.
 -->
@@ -36,42 +29,19 @@
 
     <StackPanel Margin="{StaticResource SpacingSection}">
 
-        <!-- StrokeHairline, not StrokeFocus. StrokeFocus is a sys:Double for a shape's
-             StrokeThickness and BorderThickness needs a Thickness - StaticResource hands
-             the value over WITHOUT a type converter, so the window dies while parsing
-             the markup. Measured 2026-08-23: the build succeeded, the literal guard
-             stayed green because the name IS ours, and the screenshot tool reported
-             exit code 0xE0434352. The badge carries its weight through the accent
-             colour and capitals instead. -->
-        <Border Background="{StaticResource SurfaceRaised}"
-                BorderBrush="{StaticResource AccentBase}"
-                BorderThickness="{StaticResource StrokeHairline}"
-                CornerRadius="{StaticResource RadiusControl}"
-                Padding="{StaticResource SpacingTight}"
-                Margin="{StaticResource SpacingSnug}"
-                HorizontalAlignment="Left">
-            <TextBlock x:Name="VirtualBadge"
-                       AutomationProperties.AutomationId="virtualDeviceBadge"
-                       Foreground="{StaticResource AccentBase}"
-                       FontWeight="{StaticResource TypeWeightStrong}"
-                       Margin="{StaticResource SpacingNone}" />
-        </Border>
+        <views:VirtualDeviceBadge />
 
-        <TextBlock
-            x:Name="Heading"
-            FontSize="{StaticResource TypeTitleSize}"
-            FontWeight="{StaticResource TypeWeightStrong}"
-            Margin="{StaticResource SpacingSnug}" />
+        <TextBlock x:Name="Heading" Style="{StaticResource TextScreenTitle}" />
 
         <TextBlock
             x:Name="Explanation"
             Style="{StaticResource TextReadingBlock}"
             Foreground="{StaticResource TextSecondary}" />
 
-        <!-- The same row the preview screen uses - ScenarioPathRow says why it is a
+        <!-- The same row the preview screen uses - FilePathRow says why it is a
              control. W6 sends it inert while a device is built, which is why its disabled
              look is on the gallery. -->
-        <views:ScenarioPathRow x:Name="PathRow" LoadRequested="OnLoad" />
+        <views:FilePathRow x:Name="PathRow" LoadRequested="OnLoad" />
 
         <TextBlock x:Name="Status"
                    AutomationProperties.AutomationId="status"

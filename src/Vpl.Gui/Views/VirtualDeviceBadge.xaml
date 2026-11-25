@@ -1,0 +1,43 @@
+<!--
+    The "virtual device" badge - on every screen that can make a device appear on the machine.
+
+    THE BADGE IS A REQUIREMENT, NOT DECORATION. product-spec 8.6 asks for a "virtual device"
+    indicator that catches the eye, and architecture section 9.1 lists it beside the creation
+    form. Somebody looking at a screen that can attach a disk has to know at a glance that the
+    disk is not one of theirs. It stood written out on the create screen until 2026-11-17, and
+    the run screen - which creates a device as soon as an application is named - made it the
+    second copy.
+
+    ITS COLOURS ARE THE WAY ROUND THEY ARE FOR CONTRAST, measured rather than chosen.
+    TextPrimary on AccentBase is 2.83:1, under the 4.5:1 a small label needs. Accent ON the
+    raised surface is 4.79:1 - the same figure the focus ring measured at - so the accent goes
+    on the border and the text, and the fill stays the surface.
+
+    StrokeHairline, not StrokeFocus. StrokeFocus is a sys:Double for a shape's StrokeThickness
+    and BorderThickness needs a Thickness - StaticResource hands the value over WITHOUT a type
+    converter, so the window dies while parsing the markup. Measured 2026-08-23: the build
+    succeeded, the literal guard stayed green because the name IS ours, and the screenshot tool
+    reported exit code 0xE0434352. The badge carries its weight through the accent colour and
+    capitals instead.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.VirtualDeviceBadge"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    HorizontalAlignment="Left">
+
+    <Border Background="{StaticResource SurfaceRaised}"
+            BorderBrush="{StaticResource AccentBase}"
+            BorderThickness="{StaticResource StrokeHairline}"
+            CornerRadius="{StaticResource RadiusControl}"
+            Padding="{StaticResource SpacingTight}"
+            Margin="{StaticResource SpacingSnug}">
+        <TextBlock x:Name="Label"
+                   AutomationProperties.AutomationId="virtualDeviceBadge"
+                   Foreground="{StaticResource AccentBase}"
+                   FontWeight="{StaticResource TypeWeightStrong}"
+                   Margin="{StaticResource SpacingNone}" />
+    </Border>
+</UserControl>

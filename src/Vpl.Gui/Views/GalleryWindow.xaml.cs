@@ -54,6 +54,8 @@ public partial class GalleryWindow : Window
         ButtonDisabled.Content = Text(UiStrings.ActionClose);
         ButtonEmpty.Content = string.Empty;
         ButtonOverlong.Content = Text(UiStrings.ActionOverlong);
+        ButtonPrimaryNormal.Content = Text(UiStrings.ActionRun);
+        ButtonPrimaryDisabled.Content = Text(UiStrings.ActionRun);
 
         TypeCaption.Text = Text(UiStrings.CaptionType);
         TypeDisplaySample.Text = Text(UiStrings.SampleDisplay);
@@ -62,15 +64,15 @@ public partial class GalleryWindow : Window
         TypeCaptionSample.Text = Text(UiStrings.SampleCaption);
         TypeDisabledSample.Text = Text(UiStrings.SampleDisabled);
 
+        // The marks and status words come from the line itself now - the appearance
+        // dictionary and the report writer. Only the rule names are set here, and they are
+        // catalogue identifiers, so they are not translated either.
         VerdictsCaption.Text = Text(UiStrings.CaptionVerdicts);
-        VerdictPassedMark.Text = "+";
-        VerdictPassedLabel.Text = "passed";
-        VerdictFailedMark.Text = "x";
-        VerdictFailedLabel.Text = "failed";
-        VerdictBlockedMark.Text = "!";
-        VerdictBlockedLabel.Text = "blocked";
-        VerdictNotApplicableMark.Text = "-";
-        VerdictNotApplicableLabel.Text = "notApplicable";
+        VerdictPassedLine.RuleName = "partial-file-left";
+        VerdictFailedLine.RuleName = "ignored-error";
+        VerdictBlockedLine.RuleName = "data-integrity";
+        VerdictBlockedLine.Reason = Text(UiStrings.SampleVerdictReason);
+        VerdictNotApplicableLine.RuleName = "unverified-read";
 
         // THE STATES W6 ADDED, SHOWN WITH THE PRODUCT'S OWN SENTENCES rather than with
         // wording invented for display. Reusing the real keys is what stops this screen
@@ -81,10 +83,11 @@ public partial class GalleryWindow : Window
         InputDisabled.Text = Text(UiStrings.SampleScenarioPath);
 
         PathRowCaption.Text = Text(UiStrings.CaptionPathRow);
-        PathRowNormal.ScenarioPath = Text(UiStrings.SampleScenarioPath);
-        PathRowDisabled.ScenarioPath = Text(UiStrings.SampleScenarioPath);
-        PathRowEmpty.ScenarioPath = string.Empty;
-        PathRowOverlong.ScenarioPath = Text(UiStrings.SampleOverlongPath);
+        PathRowNormal.FilePath = Text(UiStrings.SampleScenarioPath);
+        PathRowDisabled.FilePath = Text(UiStrings.SampleScenarioPath);
+        PathRowEmpty.FilePath = string.Empty;
+        PathRowOverlong.FilePath = Text(UiStrings.SampleOverlongPath);
+        PathRowApplication.FilePath = Text(UiStrings.SampleApplicationPath);
 
         StatesCaption.Text = Text(UiStrings.CaptionStates);
         StateReading.Text = Text(UiStrings.ReadingScenario);
@@ -100,6 +103,49 @@ public partial class GalleryWindow : Window
             Text(AdapterMessageKeys.TargetEntryRemains),
             Text(AdapterMessageKeys.InitiatorServiceLeftRunning),
         };
+
+        BadgeCaption.Text = Text(UiStrings.CaptionBadge);
+
+        SectionCaption.Text = Text(UiStrings.CaptionSection);
+        SectionSample.Header = Text(UiStrings.SampleSectionHeading);
+        SectionSampleBody.Text = Text(UiStrings.SampleBody);
+
+        // A run that broke an assertion, because that is the one tone this screen paints
+        // red, and every status appears in its list. The facts are formatted through the
+        // same keys the screen will use; only the numbers and the device name are samples.
+        ResultCaption.Text = Text(UiStrings.CaptionResult);
+        ResultSample.Show(new RunResultModel(
+            RunScreenModel.ToneOf(Vpl.Core.ExitCode.AssertionFailed),
+            Text(UiStrings.RunAssertionFailedHeadline),
+            Text(UiStrings.RunAssertionFailedExplanation),
+            [
+                new RunFactRow(Text(UiStrings.FactExitCode), "10"),
+                new RunFactRow(Text(UiStrings.FactFaults), UiStrings.Render(UiStrings.FactFaultsValue, culture, 3, 3)),
+                new RunFactRow(Text(UiStrings.FactApplication), UiStrings.Render(UiStrings.FactApplicationExited, culture, 0)),
+                new RunFactRow(Text(UiStrings.FactDevice), UiStrings.Render(UiStrings.FactDeviceValue, culture, "VPL7C1E0A9B33D2", "E")),
+            ],
+            [
+                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Failed, "ignored-error", string.Empty),
+                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Blocked, "data-integrity", Text(UiStrings.SampleVerdictReason)),
+                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Blocked, "handle-leak", string.Empty),
+                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Passed, "partial-file-left", string.Empty),
+                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Passed, "temp-litter", string.Empty),
+                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.NotApplicable, "unverified-read", string.Empty),
+            ]));
+
+        // Empty as a screen opens, then holding the product's own sentences - the ones a
+        // run really says about what it could not tidy up - and the longest one there is.
+        LogCaption.Text = Text(UiStrings.CaptionLog);
+        foreach (string line in new[]
+        {
+            Text(UiStrings.CreateWorking),
+            Text(AdapterMessageKeys.TargetEntryRemains),
+            Text(AdapterMessageKeys.InitiatorServiceLeftRunning),
+            Text(UiStrings.SampleLongest),
+        })
+        {
+            LogFilledSample.Append(line);
+        }
 
         LongestCaption.Text = Text(UiStrings.CaptionLongest);
         LongestSample.Text = Text(UiStrings.SampleLongest);

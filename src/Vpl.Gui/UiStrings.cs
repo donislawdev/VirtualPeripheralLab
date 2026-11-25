@@ -129,6 +129,86 @@ public static class UiStrings
     public const string DeviceSectionMissing = "gui.scenario.deviceSectionMissing";
     public const string DeviceFieldNotUnderstood = "gui.scenario.deviceFieldNotUnderstood";
 
+    // ----- picking a file ----------------------------------------------------
+    //
+    // The file type lists are text a person reads in the picker, so they are translated
+    // like every other sentence. The patterns after each bar are syntax the picker parses,
+    // which is why the semicolons between them are not prose.
+    public const string ActionBrowse = "gui.action.browse";
+    public const string ScenarioFileFilter = "gui.file.scenarioFilter";
+    public const string ApplicationFileFilter = "gui.file.applicationFilter";
+
+    // ----- the run screen ------------------------------------------------------
+    public const string RunHeading = "gui.run.heading";
+    public const string RunExplanation = "gui.run.explanation";
+    public const string RunScenarioSection = "gui.run.scenarioSection";
+    public const string RunApplicationSection = "gui.run.applicationSection";
+    public const string ApplicationFileLabel = "gui.run.applicationFile";
+    public const string ApplicationHint = "gui.run.applicationHint";
+    public const string ActionRun = "gui.action.run";
+    public const string ActionStop = "gui.action.stop";
+    public const string RunIdle = "gui.run.idle";
+    public const string RunResultSection = "gui.run.resultSection";
+    public const string RunLogSection = "gui.run.logSection";
+    public const string ApplicationOutputSection = "gui.run.outputSection";
+    public const string RunLogEmpty = "gui.run.logEmpty";
+    public const string ApplicationOutputEmpty = "gui.run.outputEmpty";
+    public const string RunLogLinesDropped = "gui.run.logLinesDropped";
+    public const string ActionCopyLog = "gui.action.copyLog";
+    public const string ActionSaveReport = "gui.action.saveReport";
+    public const string RunVerdictsCaption = "gui.run.verdictsCaption";
+
+    // The facts under a run's headline. The labels are prose; the values carry numbers,
+    // names and drive letters, which are data and are never translated.
+    public const string FactExitCode = "gui.run.fact.exitCode";
+    public const string FactFaults = "gui.run.fact.faults";
+    public const string FactFaultsValue = "gui.run.fact.faultsValue";
+    public const string FactApplication = "gui.run.fact.application";
+    public const string FactApplicationExited = "gui.run.fact.applicationExited";
+    public const string FactApplicationNotStarted = "gui.run.fact.applicationNotStarted";
+    public const string FactApplicationNotRequested = "gui.run.fact.applicationNotRequested";
+    public const string FactDevice = "gui.run.fact.device";
+    public const string FactDeviceValue = "gui.run.fact.deviceValue";
+    public const string FactDeviceNone = "gui.run.fact.deviceNone";
+
+    /// <summary>The headline of a finished run and the sentence under it, one pair per way it can end.</summary>
+    /// <remarks>
+    /// Which pair a run gets is RunScreenModel.HeadlineKeysOf. Each headline says first
+    /// whether the run is a finding about the application at all, because the commonest
+    /// misreading of a test tool is taking its own failure for the application's.
+    /// </remarks>
+    public const string RunReadOnlyHeadline = "gui.run.readOnly.headline";
+    public const string RunReadOnlyExplanation = "gui.run.readOnly.explanation";
+    public const string RunOkHeadline = "gui.run.ok.headline";
+    public const string RunOkExplanation = "gui.run.ok.explanation";
+    public const string RunAssertionFailedHeadline = "gui.run.assertionFailed.headline";
+    public const string RunAssertionFailedExplanation = "gui.run.assertionFailed.explanation";
+    public const string RunNotEvaluableHeadline = "gui.run.notEvaluable.headline";
+    public const string RunNotEvaluableExplanation = "gui.run.notEvaluable.explanation";
+    public const string RunFaultNotInjectedHeadline = "gui.run.faultNotInjected.headline";
+    public const string RunFaultNotInjectedExplanation = "gui.run.faultNotInjected.explanation";
+    public const string RunInterruptedHeadline = "gui.run.interrupted.headline";
+    public const string RunInterruptedExplanation = "gui.run.interrupted.explanation";
+    public const string RunTerminatedHeadline = "gui.run.terminated.headline";
+    public const string RunTerminatedExplanation = "gui.run.terminated.explanation";
+    public const string RunRefusedHeadline = "gui.run.refused.headline";
+    public const string RunRefusedExplanation = "gui.run.refused.explanation";
+    public const string RunScenarioWrongHeadline = "gui.run.scenarioWrong.headline";
+    public const string RunScenarioWrongExplanation = "gui.run.scenarioWrong.explanation";
+    public const string RunNotPossibleHeadline = "gui.run.notPossible.headline";
+    public const string RunNotPossibleExplanation = "gui.run.notPossible.explanation";
+    public const string RunToolFailedHeadline = "gui.run.toolFailed.headline";
+    public const string RunToolFailedExplanation = "gui.run.toolFailed.explanation";
+
+    // ----- gallery samples for the run screen's parts --------------------------
+    public const string CaptionSection = "gui.caption.section";
+    public const string CaptionBadge = "gui.caption.badge";
+    public const string CaptionResult = "gui.caption.result";
+    public const string CaptionLog = "gui.caption.log";
+    public const string SampleSectionHeading = "gui.sample.sectionHeading";
+    public const string SampleApplicationPath = "gui.sample.applicationPath";
+    public const string SampleVerdictReason = "gui.sample.verdictReason";
+
     private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
     {
         [WindowTitle] = "Virtual Peripheral Lab",
@@ -140,14 +220,14 @@ public static class UiStrings
         [ActionPreview] = "Preview device",
         [ActionClose] = "Close",
         [ActionOverlong] = "A caption far longer than any button should ever be given",
-        [CaptionButtons] = "Buttons: normal, disabled, empty, overlong",
+        [CaptionButtons] = "Buttons: normal, disabled, empty, overlong, then primary and disabled primary",
         [CaptionType] = "Typography: every step of the closed scale",
         [CaptionVerdicts] = "Verdicts: shape and label, never colour alone",
         [CaptionLongest] = "The longest translation this project allows",
         [CaptionInputs] = "Inputs: normal, disabled",
         [CaptionStates] = "In progress, then the two endings a run can have",
         [CaptionResidue] = "What a run could not tidy up",
-        [CaptionPathRow] = "Scenario path row: normal, disabled, empty, overlong path",
+        [CaptionPathRow] = "File path row: normal, disabled, empty, overlong path, and the application row with no action",
         [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
         [SampleOverlongPath] =
             "scenarios/library/removable/a-scenario-name-far-longer-than-any-field-"
@@ -316,6 +396,99 @@ public static class UiStrings
             "This machine could not give unflushed-write-cache a write cache the size of the device. Nothing was injected.",
         [AdapterMessageKeys.FlushFailed] =
             "The flush request sent to the device failed, so the second half of the proof was not taken.",
+
+        [ActionBrowse] = "Browse...",
+        [ScenarioFileFilter] = "Scenarios (*.yaml, *.yml)|*.yaml;*.yml|All files (*.*)|*.*",
+        [ApplicationFileFilter] =
+            "Programs and launch profiles (*.exe, *.yaml, *.yml)|*.exe;*.yaml;*.yml|All files (*.*)|*.*",
+
+        [RunHeading] = "Run a scenario",
+        [RunExplanation] =
+            "Choose a scenario, point at the application you want to test, and run. You get a "
+            + "verdict on how the application coped with the faults. Nothing on your own disks "
+            + "is touched: the faults go to a virtual device this tool creates.",
+        [RunScenarioSection] = "Scenario",
+        [RunApplicationSection] = "Application to test",
+        [ApplicationFileLabel] = "Program (.exe) or launch profile (.yaml)",
+        [ApplicationHint] =
+            "With an application, the run creates a virtual device, asks you before it starts "
+            + "the program, injects the faults while the program works, and judges how it "
+            + "coped. Leave this empty to only read the scenario: nothing is created then.",
+        [ActionRun] = "Run",
+        [ActionStop] = "Stop",
+        [RunIdle] = "Nothing has run yet.",
+        [RunResultSection] = "Result",
+        [RunLogSection] = "Run log",
+        [ApplicationOutputSection] = "Application output",
+        [RunLogEmpty] = "What the run says appears here, line by line, as it happens.",
+        [ApplicationOutputEmpty] = "What the application prints appears here.",
+        [RunLogLinesDropped] = "Older lines not shown: {0}. The log keeps only the newest.",
+        [ActionCopyLog] = "Copy",
+        [ActionSaveReport] = "Save report...",
+        [RunVerdictsCaption] = "Verdict for each rule",
+
+        [FactExitCode] = "Exit code",
+        [FactFaults] = "Faults",
+        [FactFaultsValue] = "{0} requested, {1} injected",
+        [FactApplication] = "Application",
+        [FactApplicationExited] = "ended with code {0}",
+        [FactApplicationNotStarted] = "did not start",
+        [FactApplicationNotRequested] = "none, the run only read the scenario",
+        [FactDevice] = "Device",
+        [FactDeviceValue] = "{0}, drive {1}",
+        [FactDeviceNone] = "none was created",
+
+        [RunReadOnlyHeadline] = "Read only - no application was run",
+        [RunReadOnlyExplanation] =
+            "The run read the scenario and judged what it could without a device. Point at an "
+            + "application to create the device, inject the faults and get a verdict on it.",
+        [RunOkHeadline] = "Passed - no assertion was broken",
+        [RunOkExplanation] =
+            "The faults took effect and the application kept every rule the scenario raised to "
+            + "an assertion. Rules that only warn are listed below.",
+        [RunAssertionFailedHeadline] = "Failed - the application broke an assertion",
+        [RunAssertionFailedExplanation] =
+            "A rule the scenario raised to an assertion was broken while the faults were active. "
+            + "The list below says which one and why. This is a finding about your application.",
+        [RunNotEvaluableHeadline] = "Not judged - a rule had nothing to judge with",
+        [RunNotEvaluableExplanation] =
+            "The run finished, but at least one rule could not be judged on this machine. The "
+            + "list below names what was missing. This says nothing about your application yet.",
+        [RunFaultNotInjectedHeadline] = "Nothing proven - a fault did not take effect",
+        [RunFaultNotInjectedExplanation] =
+            "At least one step of the scenario did not reach the device when it was meant to, so "
+            + "the run cannot say how the application handles it. The log says which step and why.",
+        [RunInterruptedHeadline] = "Stopped by you",
+        [RunInterruptedExplanation] =
+            "The run did not finish, so it proves nothing about the application. The log says "
+            + "where it stopped.",
+        [RunTerminatedHeadline] = "Stopped by the system",
+        [RunTerminatedExplanation] =
+            "Windows ended the run before it finished, so it proves nothing about the application.",
+        [RunRefusedHeadline] = "Refused for safety",
+        [RunRefusedExplanation] =
+            "The tool stopped before doing anything that could harm this machine. The log says "
+            + "what it refused and why.",
+        [RunScenarioWrongHeadline] = "The scenario file needs fixing",
+        [RunScenarioWrongExplanation] =
+            "The scenario could not be used as written. The log names the place in the file.",
+        [RunNotPossibleHeadline] = "The scenario asks for something this machine cannot do",
+        [RunNotPossibleExplanation] =
+            "The file is correct, but what it asks for cannot be built here. The log says what.",
+        [RunToolFailedHeadline] = "The tool failed - this is not about your application",
+        [RunToolFailedExplanation] =
+            "Something went wrong in the tool itself. The log has the details. If it happens "
+            + "again, please report it.",
+
+        [CaptionSection] = "Section: a heading and what belongs under it",
+        [CaptionBadge] = "Virtual device badge",
+        [CaptionResult] = "Run result: headline, facts and a verdict for each rule",
+        [CaptionLog] = "Log: empty, then with lines",
+        [SampleSectionHeading] = "Scenario",
+        [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
+        [SampleVerdictReason] =
+            "The run did not read the medium back through its own path, so nothing could be "
+            + "compared byte for byte.",
     };
 
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
@@ -329,14 +502,14 @@ public static class UiStrings
         [ActionPreview] = "Podejrzyj urządzenie",
         [ActionClose] = "Zamknij",
         [ActionOverlong] = "Podpis znacznie dłuższy, niż jakikolwiek przycisk powinien dostać",
-        [CaptionButtons] = "Przyciski: zwykły, wyłączony, pusty, za długi",
+        [CaptionButtons] = "Przyciski: zwykły, wyłączony, pusty, za długi, potem główny i wyłączony główny",
         [CaptionType] = "Typografia: każdy stopień zamkniętej skali",
         [CaptionVerdicts] = "Werdykty: kształt i etykieta, nigdy sam kolor",
         [CaptionLongest] = "Najdłuższe tłumaczenie, jakie ten projekt dopuszcza",
         [CaptionInputs] = "Pola tekstowe: zwykłe, wyłączone",
         [CaptionStates] = "Praca w toku, a potem dwa zakończenia, jakie przebieg może mieć",
         [CaptionResidue] = "Czego przebieg nie umiał posprzątać",
-        [CaptionPathRow] = "Wiersz ścieżki scenariusza: zwykły, wyłączony, pusty, za długa ścieżka",
+        [CaptionPathRow] = "Wiersz ścieżki pliku: zwykły, wyłączony, pusty, za długa ścieżka, i wiersz aplikacji bez akcji",
         // A path is not prose and is not translated, exactly as fault names and
         // scenario field names are not: it is a value a person types into a file.
         [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
@@ -496,6 +669,99 @@ public static class UiStrings
             "Ta maszyna nie dała awarii unflushed-write-cache bufora zapisu wielkości urządzenia. Nic nie zostało wstrzyknięte.",
         [AdapterMessageKeys.FlushFailed] =
             "Żądanie zrzutu wysłane do urządzenia nie powiodło się, więc druga połowa dowodu nie została wykonana.",
+
+        [ActionBrowse] = "Przeglądaj...",
+        [ScenarioFileFilter] = "Scenariusze (*.yaml, *.yml)|*.yaml;*.yml|Wszystkie pliki (*.*)|*.*",
+        [ApplicationFileFilter] =
+            "Programy i profile uruchomienia (*.exe, *.yaml, *.yml)|*.exe;*.yaml;*.yml|Wszystkie pliki (*.*)|*.*",
+
+        [RunHeading] = "Uruchom scenariusz",
+        [RunExplanation] =
+            "Wybierz scenariusz, wskaż aplikację, którą chcesz przetestować, i uruchom. Dostaniesz "
+            + "werdykt, jak aplikacja poradziła sobie z awariami. Twoich dysków nic nie dotyka: "
+            + "awarie trafiają na urządzenie wirtualne, które tworzy to narzędzie.",
+        [RunScenarioSection] = "Scenariusz",
+        [RunApplicationSection] = "Aplikacja do przetestowania",
+        [ApplicationFileLabel] = "Program (.exe) albo profil uruchomienia (.yaml)",
+        [ApplicationHint] =
+            "Z aplikacją przebieg utworzy urządzenie wirtualne, zapyta Cię, zanim uruchomi "
+            + "program, wstrzyknie awarie w trakcie jego pracy i oceni, jak sobie poradził. "
+            + "Zostaw puste, żeby tylko odczytać scenariusz: wtedy nic nie powstaje.",
+        [ActionRun] = "Uruchom",
+        [ActionStop] = "Zatrzymaj",
+        [RunIdle] = "Nic jeszcze nie zostało uruchomione.",
+        [RunResultSection] = "Wynik",
+        [RunLogSection] = "Dziennik przebiegu",
+        [ApplicationOutputSection] = "Wyjście aplikacji",
+        [RunLogEmpty] = "Tu pojawi się na bieżąco, linia po linii, wszystko, co mówi przebieg.",
+        [ApplicationOutputEmpty] = "Tu pojawi się to, co wypisuje aplikacja.",
+        [RunLogLinesDropped] = "Starszych linii nie pokazano: {0}. Dziennik trzyma tylko najnowsze.",
+        [ActionCopyLog] = "Kopiuj",
+        [ActionSaveReport] = "Zapisz raport...",
+        [RunVerdictsCaption] = "Werdykt dla każdej reguły",
+
+        [FactExitCode] = "Kod wyjścia",
+        [FactFaults] = "Awarie",
+        [FactFaultsValue] = "zamówione: {0}, wstrzyknięte: {1}",
+        [FactApplication] = "Aplikacja",
+        [FactApplicationExited] = "zakończyła się kodem {0}",
+        [FactApplicationNotStarted] = "nie wystartowała",
+        [FactApplicationNotRequested] = "brak, przebieg tylko odczytał scenariusz",
+        [FactDevice] = "Urządzenie",
+        [FactDeviceValue] = "{0}, dysk {1}",
+        [FactDeviceNone] = "nie powstało",
+
+        [RunReadOnlyHeadline] = "Tylko odczyt - żadna aplikacja nie została uruchomiona",
+        [RunReadOnlyExplanation] =
+            "Przebieg odczytał scenariusz i ocenił to, co dało się ocenić bez urządzenia. Wskaż "
+            + "aplikację, żeby utworzyć urządzenie, wstrzyknąć awarie i dostać o niej werdykt.",
+        [RunOkHeadline] = "Zaliczone - żadna asercja nie padła",
+        [RunOkExplanation] =
+            "Awarie zadziałały, a aplikacja dotrzymała każdej reguły, którą scenariusz podniósł "
+            + "do asercji. Reguły, które tylko ostrzegają, są na liście poniżej.",
+        [RunAssertionFailedHeadline] = "Niezaliczone - aplikacja złamała asercję",
+        [RunAssertionFailedExplanation] =
+            "Reguła, którą scenariusz podniósł do asercji, została złamana w trakcie działania "
+            + "awarii. Lista poniżej mówi, która i dlaczego. To jest ustalenie o Twojej aplikacji.",
+        [RunNotEvaluableHeadline] = "Bez oceny - reguła nie miała czym oceniać",
+        [RunNotEvaluableExplanation] =
+            "Przebieg się zakończył, ale co najmniej jednej reguły nie dało się ocenić na tej "
+            + "maszynie. Lista poniżej mówi, czego zabrakło. O Twojej aplikacji to jeszcze nic nie mówi.",
+        [RunFaultNotInjectedHeadline] = "Nic nie dowiedzione - awaria nie zadziałała",
+        [RunFaultNotInjectedExplanation] =
+            "Co najmniej jeden krok scenariusza nie dotarł do urządzenia wtedy, kiedy miał, więc "
+            + "przebieg nie może powiedzieć, jak aplikacja sobie z nim radzi. Dziennik mówi, który krok i dlaczego.",
+        [RunInterruptedHeadline] = "Zatrzymane przez Ciebie",
+        [RunInterruptedExplanation] =
+            "Przebieg się nie skończył, więc nie dowodzi niczego o aplikacji. Dziennik mówi, "
+            + "w którym miejscu stanął.",
+        [RunTerminatedHeadline] = "Zatrzymane przez system",
+        [RunTerminatedExplanation] =
+            "Windows zakończył przebieg, zanim on się skończył, więc nie dowodzi on niczego o aplikacji.",
+        [RunRefusedHeadline] = "Odmowa ze względów bezpieczeństwa",
+        [RunRefusedExplanation] =
+            "Narzędzie zatrzymało się, zanim zrobiło cokolwiek, co mogłoby zaszkodzić tej maszynie. "
+            + "Dziennik mówi, czego odmówiło i dlaczego.",
+        [RunScenarioWrongHeadline] = "Plik scenariusza wymaga poprawki",
+        [RunScenarioWrongExplanation] =
+            "Scenariusza nie dało się użyć w obecnym kształcie. Dziennik wskazuje miejsce w pliku.",
+        [RunNotPossibleHeadline] = "Scenariusz żąda czegoś, czego ta maszyna nie zrobi",
+        [RunNotPossibleExplanation] =
+            "Plik jest poprawny, ale tego, czego żąda, nie da się tu zbudować. Dziennik mówi czego.",
+        [RunToolFailedHeadline] = "Narzędzie zawiodło - to nie dotyczy Twojej aplikacji",
+        [RunToolFailedExplanation] =
+            "Coś poszło nie tak w samym narzędziu. Szczegóły są w dzienniku. Jeśli się powtórzy, "
+            + "zgłoś to proszę.",
+
+        [CaptionSection] = "Sekcja: nagłówek i to, co pod nim należy",
+        [CaptionBadge] = "Plakietka urządzenia wirtualnego",
+        [CaptionResult] = "Wynik przebiegu: nagłówek, fakty i werdykt dla każdej reguły",
+        [CaptionLog] = "Dziennik: pusty, potem z liniami",
+        [SampleSectionHeading] = "Scenariusz",
+        // A path is a value, not prose, and stays as it is in every language.
+        [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
+        [SampleVerdictReason] =
+            "Przebieg nie odczytał nośnika własną drogą, więc nie było czego porównać bajt po bajcie.",
     };
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>

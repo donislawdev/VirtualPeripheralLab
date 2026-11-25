@@ -36,11 +36,7 @@
 
     <StackPanel Margin="{StaticResource SpacingSection}">
 
-        <TextBlock
-            x:Name="Heading"
-            FontSize="{StaticResource TypeTitleSize}"
-            FontWeight="{StaticResource TypeWeightStrong}"
-            Margin="{StaticResource SpacingSnug}" />
+        <TextBlock x:Name="Heading" Style="{StaticResource TextScreenTitle}" />
 
         <TextBlock
             x:Name="Explanation"
@@ -48,8 +44,8 @@
             Foreground="{StaticResource TextSecondary}" />
 
         <!-- THE INPUT. A path typed in, because the command takes a path. The row is the
-             one the create screen uses too - ScenarioPathRow says why it is a control. -->
-        <views:ScenarioPathRow x:Name="PathRow" LoadRequested="OnLoad" />
+             one the create screen uses too - FilePathRow says why it is a control. -->
+        <views:FilePathRow x:Name="PathRow" LoadRequested="OnLoad" />
 
         <!-- WHAT HAPPENED. Never blank: before anything is loaded it says so, and a
              refusal says which one it was rather than apologising in general. -->

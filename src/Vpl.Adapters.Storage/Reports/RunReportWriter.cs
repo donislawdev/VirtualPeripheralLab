@@ -259,8 +259,11 @@ public static class RunReportWriter
     /// Written out rather than taken from ToString, because these four words are a
     /// public vocabulary that travels in other people's pipelines. A rename of the enum
     /// would otherwise change the contract without anybody deciding to.
+    ///
+    /// Public because the run screen shows the same word beside each verdict, and one
+    /// spelling in two places is the only way the screen and the report cannot differ.
     /// </remarks>
-    private static string StatusName(VerdictStatus status) => status switch
+    public static string StatusName(VerdictStatus status) => status switch
     {
         VerdictStatus.NotApplicable => "notApplicable",
         VerdictStatus.Passed => "passed",
