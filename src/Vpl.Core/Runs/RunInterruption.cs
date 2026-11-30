@@ -137,7 +137,26 @@ public sealed class RunInterruption : IDisposable
     }
 
     /// <summary>Records a request and says what the surface should do about it.</summary>
-    public InterruptionResponse Request(InterruptionSource from)
+    /// <param name="from">Who asked.</param>
+    /// <param name="announce">
+    /// Says the response - the surface's sentence - and is called before anything is stopped.
+    /// Null when nobody would read the sentence.
+    /// </param>
+    /// <remarks>
+    /// 🔴 THE SENTENCE BEFORE THE STOP - OBS-111. Cancelling runs the launcher's callback, which
+    /// ends the application's process tree on this thread, and the run notices that and says so.
+    /// When the surface said its sentence only after this returned, the run's "the application was
+    /// ended because the run was stopped" could come first - measured 2026-11-30 on the test
+    /// machine, both closes of the run window in that order. So the response is decided, then
+    /// announced, and only then acted on. The order is kept here rather than left to each surface,
+    /// because a surface that announced first would have to stop second, and one that forgot to
+    /// would leave the application running.
+    ///
+    /// ⚠️ THE STOP DOES NOT DEPEND ON THE SENTENCE. A failing announcement still cancels, and its
+    /// exception then reaches the caller - a sentence lost is worth saying, an application left
+    /// running because of it is not a trade anybody asked for.
+    /// </remarks>
+    public InterruptionResponse Request(InterruptionSource from, Action<InterruptionResponse>? announce = null)
     {
         bool first;
         InterruptionResponse response;
@@ -158,9 +177,16 @@ public sealed class RunInterruption : IDisposable
             };
         }
 
-        if (first)
+        try
         {
-            this.stop.Cancel();
+            announce?.Invoke(response);
+        }
+        finally
+        {
+            if (first)
+            {
+                this.stop.Cancel();
+            }
         }
 
         return response;

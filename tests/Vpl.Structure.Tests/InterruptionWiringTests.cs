@@ -215,10 +215,33 @@ public sealed class InterruptionWiringTests
         string code = Code(InTheRepository(RunScreen));
 
         Assert.Contains("new RunInterruption()", code, StringComparison.Ordinal);
-        Assert.Contains(".Request(InterruptionSource.Person)", code, StringComparison.Ordinal);
         Assert.Contains(".Request(InterruptionSource.System)", code, StringComparison.Ordinal);
         Assert.Contains("LastResort.Release()", code, StringComparison.Ordinal);
         Assert.Contains("DeviceExecutors.Create", code, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 🔴 Both surfaces say what a request will do from inside the request, before the
+    /// application is ended - OBS-111.
+    /// </summary>
+    /// <remarks>
+    /// The core keeps the order (RunInterruptionTests), but only for a sentence handed to it. A
+    /// surface that asks with no sentence and says its own once the request returns is back to
+    /// the measured fault: the run's "the application was ended because the run was stopped"
+    /// before "Stopping". The person's request on the run screen and every signal on the
+    /// command line are the requests somebody reads. The run screen's request as the system,
+    /// when the window is going anyway, has nobody to tell.
+    /// </remarks>
+    [Fact]
+    public void EveryRequestSomebodyReadsAnnouncesThroughTheRequest()
+    {
+        string screen = Code(InTheRepository(RunScreen));
+        string entry = Code(InTheRepository(EntryPoint));
+
+        Assert.Matches(@"\.Request\(\s*InterruptionSource\.Person\s*,", screen);
+        Assert.DoesNotMatch(@"\.Request\(\s*InterruptionSource\.Person\s*\)", screen);
+        Assert.Matches(@"Interruption\.Request\(\s*source\s*,", entry);
+        Assert.DoesNotMatch(@"Interruption\.Request\(\s*source\s*\)", entry);
     }
 
     /// <summary>The application is started with the interruption's token, so Ctrl+C can end it.</summary>

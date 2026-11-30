@@ -158,8 +158,9 @@ internal static class Program
     /// </remarks>
     private static void OnInterruption(PosixSignalContext context, InterruptionSource source)
     {
-        InterruptionResponse response = Interruption.Request(source);
-        TryWriteLine(Messages.Render(RunInterruption.MessageKeyFor(response)));
+        // The sentence is said inside the request, before the application is ended (OBS-111).
+        InterruptionResponse response = Interruption.Request(
+            source, decided => TryWriteLine(Messages.Render(RunInterruption.MessageKeyFor(decided))));
 
         if (response == InterruptionResponse.EndNow)
         {

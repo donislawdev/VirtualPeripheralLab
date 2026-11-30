@@ -148,6 +148,68 @@ public sealed class RunInterruptionTests
         Assert.True(interruption.StopRequested.IsCancellationRequested);
     }
 
+    /// <summary>
+    /// 🔴 The sentence is said before anything is stopped - OBS-111.
+    /// </summary>
+    /// <remarks>
+    /// Cancelling ends the application's tree, and the run then says so. A sentence said after
+    /// the cancel could follow the run's - measured on the test machine. The announcement sees the
+    /// token still whole, in every phase, and the token is cancelled once it returns.
+    /// </remarks>
+    [Theory]
+    [InlineData(RunPhase.BeforeDevice)]
+    [InlineData(RunPhase.CreatingDevice)]
+    [InlineData(RunPhase.HoldingDevice)]
+    [InlineData(RunPhase.ReleasingDevice)]
+    public void TheSentenceIsSaidBeforeTheStop(RunPhase phase)
+    {
+        using RunInterruption interruption = InPhase(phase);
+        bool? stoppedWhenSaid = null;
+        InterruptionResponse? said = null;
+
+        InterruptionResponse response = interruption.Request(
+            InterruptionSource.Person,
+            decided =>
+            {
+                said = decided;
+                stoppedWhenSaid = interruption.StopRequested.IsCancellationRequested;
+            });
+
+        Assert.Equal(response, said);
+        Assert.False(stoppedWhenSaid);
+        Assert.True(interruption.StopRequested.IsCancellationRequested);
+    }
+
+    /// <summary>A later request is announced too - its sentence is the one that says the run is already stopping.</summary>
+    [Fact]
+    public void ALaterRequestIsAnnouncedToo()
+    {
+        using RunInterruption interruption = InPhase(RunPhase.HoldingDevice);
+        interruption.Request(InterruptionSource.Person);
+        InterruptionResponse? said = null;
+
+        interruption.Request(InterruptionSource.Person, decided => said = decided);
+
+        Assert.Equal(InterruptionResponse.AlreadyStopping, said);
+    }
+
+    /// <summary>
+    /// 🔴 A sentence that fails does not keep the application running - the stop happens anyway,
+    /// and the failure still reaches the caller.
+    /// </summary>
+    [Fact]
+    public void AFailingAnnouncementStillStopsTheRun()
+    {
+        using RunInterruption interruption = InPhase(RunPhase.HoldingDevice);
+
+        Assert.Throws<InvalidOperationException>(() => interruption.Request(
+            InterruptionSource.Person,
+            _ => throw new InvalidOperationException("planted")));
+
+        Assert.True(interruption.StopRequested.IsCancellationRequested);
+        Assert.Equal(ExitCode.Interrupted, interruption.ExitCode);
+    }
+
     /// <summary>Every response has its own sentence - a person must hear what happens to the device.</summary>
     [Fact]
     public void EveryResponseHasASentenceOfItsOwn()

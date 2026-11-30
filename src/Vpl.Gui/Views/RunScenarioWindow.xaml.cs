@@ -304,11 +304,18 @@ public partial class RunScenarioWindow : Window
         active.StopRequested = true;
         Refresh();
 
-        Task<InterruptionResponse> request = Task.Run(() => active.Interruption.Request(InterruptionSource.Person));
+        // The sentence joins the log's queue - the one the run's own lines take - before the
+        // application is ended, so nothing the run says about that end can come before it (OBS-111).
+        Dispatcher dispatcher = Dispatcher;
+        NarrationLog log = RunLog;
+        string culture = _culture;
+        Task<InterruptionResponse> request = Task.Run(() => active.Interruption.Request(
+            InterruptionSource.Person,
+            decided => dispatcher.InvokeAsync(
+                () => log.Append(UiStrings.Render(RunInterruption.MessageKeyFor(decided), culture)))));
         active.StopRequest = request;
 
-        InterruptionResponse response = await request;
-        RunLog.Append(Text(RunInterruption.MessageKeyFor(response)));
+        await request;
     }
 
     private void ShowStopConfirmation(string questionKey)
