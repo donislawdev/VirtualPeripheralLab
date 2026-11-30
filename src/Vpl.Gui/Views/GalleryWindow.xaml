@@ -205,6 +205,14 @@
                            BrowseFilterKey="{x:Static gui:UiStrings.ApplicationFileFilter}"
                            FieldAutomationId="sampleApplicationPath"
                            BrowseAutomationId="sampleBrowseApplication" />
+                <!-- The run screen's folder row (ADR-64): the same row picking a folder. -->
+                <views:FilePathRow x:Name="PathRowFolder"
+                           CaptionKey="{x:Static gui:UiStrings.MountFolderLabel}"
+                           ActionKey=""
+                           BrowseFilterKey=""
+                           PicksAFolder="True"
+                           FieldAutomationId="sampleMountFolderPath"
+                           BrowseAutomationId="sampleBrowseMountFolder" />
 
         <!-- IN PROGRESS, THEN THE TWO ENDINGS. Success and failure are deliberately
              shown one under the other: they share their typography exactly, and the

@@ -75,6 +75,14 @@ internal sealed class ConsoleConsentPrompt : IConsentPrompt
             Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandNoWorkingDirectory));
         }
 
+        // ADR-64: a folder on this machine the run will change, so it is shown before the
+        // question, in the same three forms.
+        if (profile.NamesAMountPath)
+        {
+            Console.Error.WriteLine(Messages.Render(Messages.LaunchCommandMountPath));
+            ShowInThreeForms(profile.MountPath);
+        }
+
         // The working directory counts only when it is shown. A blank one made of tabs is
         // not named, and a warning about a value nobody can see would send the reader
         // looking for it.
@@ -83,6 +91,7 @@ internal sealed class ConsoleConsentPrompt : IConsentPrompt
             profile.Executable,
             .. profile.Arguments,
             profile.NamesAWorkingDirectory ? profile.WorkingDirectory : null,
+            profile.NamesAMountPath ? profile.MountPath : null,
         ];
 
         if (parts.Any(VerbatimDisplay.LooksHostile))

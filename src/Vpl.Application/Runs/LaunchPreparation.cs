@@ -96,6 +96,8 @@ internal sealed class LaunchPreparation(INarrator narrator, IConsentPrompt conse
                 ProfileFields.Executable => (ApplicationMessageKeys.LaunchProfileProgramNotInFull, profile.Executable),
                 ProfileFields.WorkingDirectory =>
                     (ApplicationMessageKeys.LaunchProfileWorkingDirectoryNotInFull, profile.WorkingDirectory),
+                ProfileFields.MountPath =>
+                    (ApplicationMessageKeys.LaunchProfileMountPathNotAFolder, profile.MountPath),
                 _ => throw new InvalidOperationException(
                     "A launch profile field was refused with no sentence to explain it: " + field),
             };

@@ -150,6 +150,9 @@ public static class UiStrings
     public const string RunApplicationSection = "gui.run.applicationSection";
     public const string ApplicationFileLabel = "gui.run.applicationFile";
     public const string ApplicationHint = "gui.run.applicationHint";
+    public const string MountFolderLabel = "gui.run.mountFolder";
+    public const string MountFolderHint = "gui.run.mountFolderHint";
+    public const string FactMountFolder = "gui.run.fact.mountFolder";
     public const string ActionRun = "gui.action.run";
     public const string ActionStop = "gui.action.stop";
     public const string RunIdle = "gui.run.idle";
@@ -214,6 +217,7 @@ public static class UiStrings
     public const string CaptionLog = "gui.caption.log";
     public const string SampleSectionHeading = "gui.sample.sectionHeading";
     public const string SampleApplicationPath = "gui.sample.applicationPath";
+    public const string SampleMountFolderPath = "gui.sample.mountFolderPath";
     public const string SampleVerdictReason = "gui.sample.verdictReason";
     public const string SampleReportPath = "gui.sample.reportPath";
 
@@ -261,6 +265,7 @@ public static class UiStrings
     public const string ConsentArgument = "gui.consent.argument";
     public const string ConsentArgumentEmpty = "gui.consent.argumentEmpty";
     public const string ConsentWorkingDirectory = "gui.consent.workingDirectory";
+    public const string ConsentMountPath = "gui.consent.mountPath";
     public const string ConsentNoArguments = "gui.consent.noArguments";
     public const string ConsentNoWorkingDirectory = "gui.consent.noWorkingDirectory";
     public const string ConsentFormAsWritten = "gui.consent.form.asWritten";
@@ -428,6 +433,44 @@ public static class UiStrings
         // The drive letter family. Five keys rather than one, because the repair differs
         // every time: a letter in use is the scenario's problem, an invalid one is a typing
         // mistake, and access denied is the machine's.
+        [AdapterMessageKeys.MountFolderNotOnALocalNtfsDrive] =
+            "The folder for the device is not on a local fixed NTFS drive, and Windows mounts a "
+            + "volume only in a folder on one. Nothing was created. Choose a folder on a drive like C:.",
+        [AdapterMessageKeys.MountFolderNotEmpty] =
+            "The folder for the device holds files, and mounting the device there would hide them. "
+            + "Nothing was created and nothing in the folder was touched. Choose an empty folder, or a "
+            + "name that does not exist yet.",
+        [AdapterMessageKeys.MountFolderInUse] =
+            "Another volume is mounted in the folder for the device right now, and it is not this "
+            + "tool's to take away. Nothing was created. Choose another folder.",
+        [AdapterMessageKeys.MountFolderParentMissing] =
+            "Neither the folder for the device nor the folder above it exists. Only the last folder "
+            + "is created, so a mistyped path cannot grow a tree of folders. Nothing was created.",
+        [AdapterMessageKeys.MountFolderNotAPlainFolder] =
+            "The folder for the device is a link, a junction or a file rather than a plain folder, "
+            + "and this tool mounts nothing behind a link. Nothing was created. Choose a plain folder.",
+        [AdapterMessageKeys.MountFolderNotCreated] =
+            "The folder for the device did not exist and could not be created. Nothing else was "
+            + "created. Check that you may create folders there.",
+        [AdapterMessageKeys.MountFolderLeftoverNotCleared] =
+            "The folder for the device holds a mount point whose volume is gone, left by an earlier "
+            + "run, and it could not be cleared. Nothing was created. Run mountvol with the folder and "
+            + "/D, then try again.",
+        [AdapterMessageKeys.MountFolderLeftoverCleared] =
+            "The folder for the device held a mount point whose volume is gone, left by an earlier "
+            + "run that did not release its device. It was cleared before this run mounted its own "
+            + "device there - Windows would otherwise have mounted the old device there again.",
+        [AdapterMessageKeys.MountPathNotAdded] =
+            "The device was created and Windows would not mount it in the folder. An application "
+            + "pointed at the folder would have written into the folder itself, on your own disk, so "
+            + "the run stopped here and the device was released.",
+        [AdapterMessageKeys.MountPointLeftInFolder] =
+            "After the release a mount point is still in the folder for the device. Run mountvol with "
+            + "the folder and /D to clear it - otherwise Windows may mount a later device there by "
+            + "itself.",
+        [AdapterMessageKeys.MountFolderNotRemoved] =
+            "This run created the folder for the device and did not remove it, because something is "
+            + "in it now or it would not go. Nothing in it was deleted.",
         [AdapterMessageKeys.DriveLetterAlreadyInUse] =
             "The drive letter the scenario named is already taken. Nothing was created.",
         [AdapterMessageKeys.DriveLetterNotValid] =
@@ -470,6 +513,13 @@ public static class UiStrings
         [RunScenarioSection] = "Scenario",
         [RunApplicationSection] = "Application to test",
         [ApplicationFileLabel] = "Program (.exe) or launch profile (.yaml)",
+        [MountFolderLabel] = "Folder for the device (optional)",
+        [MountFolderHint] =
+            "Most programs save into their own folders, not onto a new drive. Choose an empty folder the "
+            + "program writes to - where it saves, imports to or keeps its data - and the device appears "
+            + "there too. A missing folder is created and removed afterwards. With a launch profile, the "
+            + "profile names this folder itself (mountPath).",
+        [FactMountFolder] = "Folder",
         [ApplicationHint] =
             "With an application, the run creates a virtual device, asks you before it starts "
             + "the program, injects the faults while the program works, and judges how it "
@@ -550,6 +600,7 @@ public static class UiStrings
         [CaptionLog] = "Log: empty, then with lines",
         [SampleSectionHeading] = "Scenario",
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
+        [SampleMountFolderPath] = "C:\\Tests\\example-app\\Data",
         [SampleVerdictReason] =
             "The run did not read the medium back through its own path, so nothing could be "
             + "compared byte for byte.",
@@ -619,6 +670,7 @@ public static class UiStrings
         [ConsentArgument] = "Argument {0} of {1}",
         [ConsentArgumentEmpty] = "Argument {0} of {1}, empty - the program receives it as an empty value",
         [ConsentWorkingDirectory] = "Working directory",
+        [ConsentMountPath] = "Folder the device will also appear in (created if missing, removed afterwards if this run created it)",
         [ConsentNoArguments] = "The program gets no arguments.",
         [ConsentNoWorkingDirectory] =
             "No working directory is named, so the program starts in the folder this tool was "
@@ -673,6 +725,10 @@ public static class UiStrings
             + "arguments by rules of its own. To run a batch file, write a launch profile that names "
             + "cmd.exe as the program and passes /c and the file as arguments, so the consent window "
             + "shows who reads them.",
+        [ApplicationMessageKeys.LaunchProfileMountPathNotAFolder] = 
+            "The folder for the device '{1}' (from {0}) is not a full path to a folder on a lettered drive, so "
+            + "nothing was created or started. Choose a folder like C:\\Tests\\AppData - not a network share, not "
+            + "a drive root.",
         [ApplicationMessageKeys.LaunchProfileWorkingDirectoryNotInFull] =
             "The working directory '{1}' (from {0}) is not a full path, so nothing was started. "
             + "Windows would take it from the folder this tool was started from, which changes with "
@@ -783,9 +839,9 @@ public static class UiStrings
             + "exist, and the device would be smaller than the file says. Nothing was rounded and "
             + "nothing was created.",
         [DeviceRefusalKeys.MountPathNotDelivered] =
-            "The scenario asks to mount the device at a path rather than on a drive letter, and this "
-            + "version does not do that yet. Your file is not wrong - the tool is behind it. Ask for "
-            + "a drive letter instead, or 'auto'.",
+            "The scenario names a folder to mount the device in, and a scenario cannot carry one: the "
+            + "folder is a place on your machine, chosen for your application. Nothing was created. "
+            + "Remove the field from the scenario and choose the folder in the row under the application.",
         [DeviceRefusalKeys.FieldIsNotASingleValue] =
             "Field 'device.{0}' is written as a list or a block, and it holds one value. Correct the scenario.",
 
@@ -1039,6 +1095,47 @@ public static class UiStrings
         [AdapterMessageKeys.ExecutorAlreadyHolds] =
             "Ten przebieg trzyma już urządzenie. Zwolnij je, zanim poprosisz o kolejne.",
         [AdapterMessageKeys.ReadFailed] = "Odczyt z urządzenia nie powiódł się.",
+        [AdapterMessageKeys.MountFolderNotOnALocalNtfsDrive] =
+            "Folder dla urządzenia nie leży na lokalnym, stałym dysku NTFS, a Windows montuje wolumen "
+            + "tylko w folderze na takim dysku. Nic nie zostało utworzone. Wybierz folder na dysku "
+            + "takim jak C:.",
+        [AdapterMessageKeys.MountFolderNotEmpty] =
+            "Folder dla urządzenia zawiera pliki, a zamontowanie tam urządzenia by je zakryło. Nic "
+            + "nie zostało utworzone i niczego w folderze nie ruszono. Wybierz pusty folder albo nazwę, "
+            + "której jeszcze nie ma.",
+        [AdapterMessageKeys.MountFolderInUse] =
+            "W folderze dla urządzenia jest teraz zamontowany inny wolumen i to nie to narzędzie ma "
+            + "go zdejmować. Nic nie zostało utworzone. Wybierz inny folder.",
+        [AdapterMessageKeys.MountFolderParentMissing] =
+            "Nie ma ani folderu dla urządzenia, ani folderu nad nim. Tworzony jest tylko ostatni "
+            + "folder, żeby literówka w ścieżce nie utworzyła całego drzewa. Nic nie zostało utworzone.",
+        [AdapterMessageKeys.MountFolderNotAPlainFolder] =
+            "Folder dla urządzenia jest dowiązaniem, złączem albo plikiem, a nie zwykłym folderem, a "
+            + "to narzędzie niczego nie montuje za dowiązaniem. Nic nie zostało utworzone. Wybierz "
+            + "zwykły folder.",
+        [AdapterMessageKeys.MountFolderNotCreated] =
+            "Folderu dla urządzenia nie było i nie udało się go utworzyć. Nic więcej nie zostało "
+            + "utworzone. Sprawdź, czy możesz tam tworzyć foldery.",
+        [AdapterMessageKeys.MountFolderLeftoverNotCleared] =
+            "W folderze dla urządzenia został punkt montowania po wolumenie, którego już nie ma - "
+            + "pozostałość po wcześniejszym przebiegu - i nie dało się go usunąć. Nic nie zostało "
+            + "utworzone. Uruchom mountvol z tym folderem i /D, potem spróbuj ponownie.",
+        [AdapterMessageKeys.MountFolderLeftoverCleared] =
+            "W folderze dla urządzenia był punkt montowania po wolumenie, którego już nie ma - "
+            + "pozostałość po wcześniejszym przebiegu, który nie zwolnił urządzenia. Został usunięty, "
+            + "zanim ten przebieg zamontował tam swoje urządzenie - inaczej Windows zamontowałby tam "
+            + "znowu stare.",
+        [AdapterMessageKeys.MountPathNotAdded] =
+            "Urządzenie powstało, ale Windows nie chciał go zamontować w folderze. Aplikacja "
+            + "skierowana do tego folderu pisałaby do samego folderu, na Twoim dysku, więc przebieg "
+            + "zatrzymał się tutaj, a urządzenie zostało zwolnione.",
+        [AdapterMessageKeys.MountPointLeftInFolder] =
+            "Po zwolnieniu w folderze dla urządzenia nadal jest punkt montowania. Uruchom mountvol z "
+            + "tym folderem i /D, żeby go usunąć - inaczej Windows może sam zamontować tam późniejsze "
+            + "urządzenie.",
+        [AdapterMessageKeys.MountFolderNotRemoved] =
+            "Ten przebieg utworzył folder dla urządzenia i go nie usunął, bo coś w nim teraz jest "
+            + "albo nie dał się usunąć. Niczego z niego nie skasowano.",
         [AdapterMessageKeys.DriveLetterAlreadyInUse] =
             "Litera dysku, którą nazwał scenariusz, jest już zajęta. Nic nie powstało.",
         [AdapterMessageKeys.DriveLetterNotValid] =
@@ -1077,6 +1174,13 @@ public static class UiStrings
         [RunScenarioSection] = "Scenariusz",
         [RunApplicationSection] = "Aplikacja do przetestowania",
         [ApplicationFileLabel] = "Program (.exe) albo profil uruchomienia (.yaml)",
+        [MountFolderLabel] = "Folder dla urządzenia (opcjonalnie)",
+        [MountFolderHint] =
+            "Większość programów zapisuje do własnych folderów, a nie na nowy dysk. Wybierz pusty folder, do "
+            + "którego program pisze - gdzie zapisuje, importuje albo trzyma dane - a urządzenie pojawi się "
+            + "także tam. Brakujący folder zostanie utworzony i potem usunięty. Przy profilu uruchomienia "
+            + "folder podaje sam profil (mountPath).",
+        [FactMountFolder] = "Folder",
         [ApplicationHint] =
             "Z aplikacją przebieg utworzy urządzenie wirtualne, zapyta Cię, zanim uruchomi "
             + "program, wstrzyknie awarie w trakcie jego pracy i oceni, jak sobie poradził. "
@@ -1158,6 +1262,7 @@ public static class UiStrings
         [SampleSectionHeading] = "Scenariusz",
         // A path is a value, not prose, and stays as it is in every language.
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
+        [SampleMountFolderPath] = "C:\\Tests\\example-app\\Data",
         [SampleVerdictReason] =
             "Przebieg nie odczytał nośnika własną drogą, więc nie było czego porównać bajt po bajcie.",
         [SampleReportPath] = "C:\\Users\\Example\\Documents\\raport-przebiegu.json",
@@ -1227,6 +1332,7 @@ public static class UiStrings
         [ConsentArgument] = "Argument {0} z {1}",
         [ConsentArgumentEmpty] = "Argument {0} z {1}, pusty - program dostanie go jako pustą wartość",
         [ConsentWorkingDirectory] = "Katalog roboczy",
+        [ConsentMountPath] = "Folder, w którym urządzenie też się pojawi (utworzony, jeśli go nie ma, i usunięty po przebiegu, jeśli ten przebieg go utworzył)",
         [ConsentNoArguments] = "Program nie dostaje żadnych argumentów.",
         [ConsentNoWorkingDirectory] =
             "Katalog roboczy nie jest podany, więc program wystartuje w katalogu, z którego "
@@ -1280,6 +1386,10 @@ public static class UiStrings
             + "roboczym, a plik wsadowy czyta jeszcze raz cmd.exe, który dzieli argumenty według "
             + "własnych reguł. Żeby uruchomić plik wsadowy, napisz profil uruchomienia, który podaje "
             + "cmd.exe jako program, a /c i plik jako argumenty - wtedy okno zgody pokaże, kto je czyta.",
+        [ApplicationMessageKeys.LaunchProfileMountPathNotAFolder] = 
+            "Folder dla urządzenia '{1}' (z {0}) nie jest pełną ścieżką do folderu na dysku z literą, więc nic "
+            + "nie zostało utworzone ani uruchomione. Wybierz folder w rodzaju C:\\Tests\\AppData - nie udział "
+            + "sieciowy i nie katalog główny dysku.",
         [ApplicationMessageKeys.LaunchProfileWorkingDirectoryNotInFull] =
             "Katalog roboczy '{1}' (z {0}) nie jest pełną ścieżką, więc nic nie zostało "
             + "uruchomione. Windows liczyłby go od katalogu, z którego uruchomiono to narzędzie, a "
@@ -1388,9 +1498,9 @@ public static class UiStrings
             + "prostu by nie istniała, a urządzenie byłoby mniejsze, niż mówi plik. Nic nie zostało "
             + "zaokrąglone i nic nie powstało.",
         [DeviceRefusalKeys.MountPathNotDelivered] =
-            "Scenariusz prosi o zamontowanie urządzenia pod ścieżką zamiast pod literą dysku, a ta "
-            + "wersja jeszcze tego nie umie. Twój plik nie jest błędny - to narzędzie jest za nim "
-            + "w tyle. Poproś o literę dysku albo 'auto'.",
+            "Scenariusz podaje folder do zamontowania urządzenia, a scenariusz nie może go nieść: folder "
+            + "to miejsce na Twoim komputerze, wybrane dla Twojej aplikacji. Nic nie zostało utworzone. "
+            + "Usuń to pole ze scenariusza i wybierz folder w wierszu pod aplikacją.",
         [DeviceRefusalKeys.FieldIsNotASingleValue] =
             "Pole 'device.{0}' jest zapisane jako lista albo blok, a mieści jedną wartość. Popraw scenariusz.",
 

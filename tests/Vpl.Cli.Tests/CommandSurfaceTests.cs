@@ -548,16 +548,16 @@ public sealed class CommandSurfaceTests
     }
 
     /// <summary>
-    /// 🔴 A mount path is refused with the sentence that says the TOOL is behind.
+    /// 🔴 A mount path in a scenario is refused with the sentence that says where it belongs - ADR-64.
     /// </summary>
     /// <remarks>
-    /// The distinction is the whole point of the test: answering an undelivered contract
-    /// field with "I do not understand this value" would send its author hunting for a
-    /// typo in a line they wrote correctly. Asserted on the words rather than only on
-    /// the exit code, because both refusals carry the same code.
+    /// The distinction is the whole point of the test: answering the field with "I do not understand
+    /// this value" would send its author hunting for a typo in a line they wrote correctly. Since
+    /// ADR-64 the folder is a launch profile field, so the sentence sends them there. Asserted on the
+    /// words rather than only on the exit code, because both refusals carry the same code.
     /// </remarks>
     [Fact]
-    public void DevicePreview_OnAMountPath_SaysTheToolIsBehindRatherThanTheFile()
+    public void DevicePreview_OnAMountPath_SendsTheFolderToTheLaunchProfile()
     {
         string path = WriteTemporaryScenario(
             "vpl-preview-mount.yaml",
@@ -567,8 +567,8 @@ public sealed class CommandSurfaceTests
             CommandResult result = CommandRunner.Run("device", "preview", path);
 
             Assert.Equal((int)ExitCode.Config, result.ExitCode);
-            Assert.Contains("does not do that yet", result.StandardError, StringComparison.Ordinal);
-            Assert.Contains("not wrong", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("belongs in your launch profile as mountPath", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("--launch-profile", result.StandardError, StringComparison.Ordinal);
         }
         finally
         {

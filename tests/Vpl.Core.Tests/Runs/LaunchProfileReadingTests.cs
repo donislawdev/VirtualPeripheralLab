@@ -203,4 +203,57 @@ public sealed class LaunchProfileReadingTests
             Field(ProfileFields.Executable, "app.exe"),
             Sequence("environment", "A=1"))));
     }
+
+    /// <summary>ADR-64: the folder for the device is read as one value, like the working directory.</summary>
+    [Fact]
+    public void TheMountFolderIsRead()
+    {
+        LaunchProfile profile = LaunchProfileReading.From(Map(
+            Field(ProfileFields.Executable, "C:\\Tools\\app.exe"),
+            Field(ProfileFields.MountPath, "C:\\Tests\\AppData")));
+
+        Assert.Equal("C:\\Tests\\AppData", profile.MountPath);
+        Assert.True(profile.NamesAMountPath);
+        Assert.Empty(profile.NotWrittenInFull);
+    }
+
+    [Fact]
+    public void AMountFolderWrittenAsAListIsOfTheWrongNodeKind() =>
+        Assert.Equal(ProfileFields.MountPath, LaunchProfileReading.FieldOfTheWrongNodeKind(Map(
+            Field(ProfileFields.Executable, "C:\\Tools\\app.exe"),
+            Sequence(ProfileFields.MountPath, "C:\\Tests\\AppData"))));
+
+    /// <summary>
+    /// The shape that decides, before anything is opened, whether a folder may be asked about at all
+    /// (threat model 5a): a full path below the root of a lettered drive, nothing else.
+    /// </summary>
+    [Theory]
+    [InlineData("C:\\Tests\\AppData", true)]
+    [InlineData("C:\\Tests\\AppData\\", true)]
+    [InlineData("D:\\x", true)]
+    [InlineData("C:\\", false)]
+    [InlineData("C:", false)]
+    [InlineData("C:Tests", false)]
+    [InlineData("Tests\\AppData", false)]
+    [InlineData("\\Tests\\AppData", false)]
+    [InlineData("\\\\server\\share\\AppData", false)]
+    [InlineData("\\\\?\\C:\\Tests", false)]
+    [InlineData("\\\\.\\C:\\Tests", false)]
+    [InlineData("//server/share/AppData", false)]
+    public void OnlyAFolderBelowTheRootOfALetteredDriveIsAccepted(string path, bool accepted)
+    {
+        Assert.Equal(accepted, LaunchProfile.IsAFolderOnALocalDrive(path));
+
+        LaunchProfile profile = new() { Executable = "C:\\Tools\\app.exe", MountPath = path };
+        Assert.Equal(!accepted, profile.NotWrittenInFull.Contains(ProfileFields.MountPath));
+    }
+
+    [Fact]
+    public void ABlankMountFolderIsNotNamedAndNotRefused()
+    {
+        LaunchProfile profile = new() { Executable = "C:\\Tools\\app.exe", MountPath = "   " };
+
+        Assert.False(profile.NamesAMountPath);
+        Assert.Empty(profile.NotWrittenInFull);
+    }
 }

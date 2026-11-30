@@ -56,6 +56,7 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     public CreateOutcome Create(DeviceProperties properties)
     {
         log.Add("executor:create");
+        CreatedWith = properties;
         DuringCreate?.Invoke();
         return CreateWith();
     }
@@ -154,6 +155,12 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     // ----- IDeviceReadings -------------------------------------------------
 
     public char? AssignedDriveLetter => 'T';
+
+    /// <summary>The properties the last Create was handed, so a test can see what reached the executor.</summary>
+    public DeviceProperties? CreatedWith { get; private set; }
+
+    /// <summary>The folder asked for, echoed as though the mount had worked - the real executor reads it back.</summary>
+    public string? MountPath => CreatedWith?.MountPath;
 
     public long HighestSectorWritten => 41;
 

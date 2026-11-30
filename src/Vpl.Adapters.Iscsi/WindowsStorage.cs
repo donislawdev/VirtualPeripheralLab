@@ -891,6 +891,58 @@ internal static class WindowsStorage
         }
     }
 
+    /// <summary>Mounts the partition on a disk in an empty folder as well - ADR-64.</summary>
+    /// <remarks>
+    /// The same method as a letter, with a folder for the access path. The trailing separator is
+    /// written because the AddAccessPath reference asks for one on a folder, though the m1 probe
+    /// measured both forms accepted.
+    /// </remarks>
+    /// <returns>The provider's status code, or null when the partition was not found.</returns>
+    public static uint? AddMountPath(int driveNumber, string expectedSerial, string folder) =>
+        ChangeFolderAccessPath("AddAccessPath", driveNumber, expectedSerial, folder);
+
+    /// <summary>Takes the folder access path off the partition on a disk - ADR-64.</summary>
+    /// <returns>The provider's status code, or null when the partition was not found.</returns>
+    public static uint? RemoveMountPath(int driveNumber, string expectedSerial, string folder) =>
+        ChangeFolderAccessPath("RemoveAccessPath", driveNumber, expectedSerial, folder);
+
+    /// <summary>Whether the partition on a disk carries this folder among its access paths, read back.</summary>
+    /// <remarks>Read back rather than echoed, for the reason ReadDriveLetter gives: the mount can have failed.</remarks>
+    public static bool CarriesMountPath(int driveNumber, string expectedSerial, string folder)
+    {
+        using ManagementObject? partition = FindPartition(driveNumber, expectedSerial);
+
+        if (partition?["AccessPaths"] is not string[] paths)
+        {
+            return false;
+        }
+
+        string wanted = Path.TrimEndingDirectorySeparator(folder);
+        return paths.Any(path => string.Equals(Path.TrimEndingDirectorySeparator(path), wanted, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static uint? ChangeFolderAccessPath(string method, int driveNumber, string expectedSerial, string folder)
+    {
+        using ManagementObject? partition = FindPartition(driveNumber, expectedSerial);
+        if (partition is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            using ManagementBaseObject arguments = partition.GetMethodParameters(method);
+            arguments["AccessPath"] = Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar;
+
+            using ManagementBaseObject result = partition.InvokeMethod(method, arguments, null);
+            return result?["ReturnValue"] as uint? ?? UnknownAssignmentFailure;
+        }
+        catch (Exception failure) when (IsManagementFailure(failure))
+        {
+            return UnknownAssignmentFailure;
+        }
+    }
+
     /// <summary>
     /// The drive letter a disk's partition actually carries, or null when it has none.
     /// </summary>

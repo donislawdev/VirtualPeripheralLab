@@ -69,4 +69,36 @@ public sealed class ApplicationChoiceTests
         Assert.False(profile.NamesAWorkingDirectory);
         Assert.Equal(new[] { ProfileFields.Executable }, profile.NotWrittenInFull);
     }
+
+    /// <summary>ADR-64: the folder row goes into the profile built for a program named directly.</summary>
+    [Fact]
+    public void TheFolderRowBecomesTheMountFolderOfAProgram()
+    {
+        ILaunchProfileSource source = ApplicationChoice.SourceFor(@"C:\Tools\app.exe", @"C:\Tests\AppData")!;
+
+        LaunchProfile profile = LaunchProfileReading.From(source.Load().Document!);
+
+        Assert.Equal(@"C:\Tests\AppData", profile.MountPath);
+        Assert.Empty(profile.NotWrittenInFull);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void AnEmptyFolderRowNamesNoFolder(string? folder)
+    {
+        LaunchProfile profile = LaunchProfileReading.From(ApplicationChoice.SourceFor(@"C:\Tools\app.exe", folder)!.Load().Document!);
+
+        Assert.False(profile.NamesAMountPath);
+    }
+
+    /// <summary>A launch profile file names its own folder, so the row is not read - one source per run.</summary>
+    [Fact]
+    public void AProfileFileIgnoresTheFolderRow()
+    {
+        Assert.IsType<LaunchProfileFileSource>(ApplicationChoice.SourceFor(@"C:\profiles\app.yaml", @"C:\Tests\AppData"));
+        Assert.False(ApplicationChoice.NamesAProgram(@"C:\profiles\app.yaml"));
+        Assert.True(ApplicationChoice.NamesAProgram(@"C:\Tools\APP.EXE"));
+    }
 }

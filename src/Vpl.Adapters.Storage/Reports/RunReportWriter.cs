@@ -69,6 +69,10 @@ public static class RunReportWriter
         // "auto" has no letter to repeat, and one naming a letter can have been refused.
         output.WriteLine($"  \"driveLetter\": {Quoted(hold.DriveLetter?.ToString())},");
 
+        // ADR-64: the folder the device also appeared in, read back from the partition the same
+        // way as the letter, so a mount that failed is null here rather than the folder asked for.
+        output.WriteLine($"  \"mountPath\": {Quoted(hold.MountPath)},");
+
         // 🔴 FOUR SEPARATE CLAIMS AND NOT ONE, exactly as on the create path: asked for
         // is not armed, armed is not proven, and neither of them says whether the
         // application ever went near the device.

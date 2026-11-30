@@ -75,6 +75,9 @@ internal static class Messages
     /// <summary>Said in place of the working directory when the profile names none.</summary>
     public const string LaunchCommandNoWorkingDirectory = "launch.commandNoWorkingDirectory";
 
+    /// <summary>Heading above the folder the device will be mounted in - ADR-64.</summary>
+    public const string LaunchCommandMountPath = "launch.commandMountPath";
+
     /// <summary>One part of the command as it reads, with control characters made visible.</summary>
     public const string LaunchCommandSource = "launch.commandSource";
 
@@ -462,6 +465,10 @@ internal static class Messages
             + "is read again by cmd.exe, which splits the arguments by rules of its own. To "
             + "run a batch file, name cmd.exe as the program and pass /c and the file as "
             + "arguments, so the screen shows who reads them.",
+        [ApplicationMessageKeys.LaunchProfileMountPathNotAFolder] =
+            "The launch profile at {0} names mountPath {1}, which is not a full path to a folder on a "
+            + "lettered drive. Nothing was created and nothing was started. Write it like C:\\Tests\\AppData, "
+            + "not a share, not a drive root and not a path relative to somewhere else.",
         [ApplicationMessageKeys.LaunchProfileWorkingDirectoryNotInFull] =
             "The launch profile at {0} names the working directory as '{1}', which is not a "
             + "full path, so nothing was started. Windows would take it from the directory "
@@ -485,6 +492,8 @@ internal static class Messages
         [LaunchCommandNoWorkingDirectory] =
             "  working directory: not named, so the program starts in the directory this "
             + "tool was started from",
+        [LaunchCommandMountPath] =
+            "  folder the device will also appear in (created if missing, removed afterwards if this run created it)",
         [LaunchCommandSource] =
             "    as written : {0}",
         [LaunchCommandRevealed] =
@@ -911,6 +920,44 @@ internal static class Messages
         // not be assigned" would be true of all of them and useful for none: taken,
         // not a letter, not allowed, and nothing to attach it to send a person to four
         // completely different places.
+        [AdapterMessageKeys.MountFolderNotOnALocalNtfsDrive] =
+            "The folder for the device is not on a local fixed NTFS drive, and Windows mounts a "
+            + "volume only in a folder on one. Nothing was created. Choose a folder on a drive like C:.",
+        [AdapterMessageKeys.MountFolderNotEmpty] =
+            "The folder for the device holds files, and mounting the device there would hide them. "
+            + "Nothing was created and nothing in the folder was touched. Choose an empty folder, or a "
+            + "name that does not exist yet.",
+        [AdapterMessageKeys.MountFolderInUse] =
+            "Another volume is mounted in the folder for the device right now, and it is not this "
+            + "tool's to take away. Nothing was created. Choose another folder.",
+        [AdapterMessageKeys.MountFolderParentMissing] =
+            "Neither the folder for the device nor the folder above it exists. Only the last folder "
+            + "is created, so a mistyped path cannot grow a tree of folders. Nothing was created.",
+        [AdapterMessageKeys.MountFolderNotAPlainFolder] =
+            "The folder for the device is a link, a junction or a file rather than a plain folder, "
+            + "and this tool mounts nothing behind a link. Nothing was created. Choose a plain folder.",
+        [AdapterMessageKeys.MountFolderNotCreated] =
+            "The folder for the device did not exist and could not be created. Nothing else was "
+            + "created. Check that you may create folders there.",
+        [AdapterMessageKeys.MountFolderLeftoverNotCleared] =
+            "The folder for the device holds a mount point whose volume is gone, left by an earlier "
+            + "run, and it could not be cleared. Nothing was created. Run mountvol with the folder and "
+            + "/D, then try again.",
+        [AdapterMessageKeys.MountFolderLeftoverCleared] =
+            "The folder for the device held a mount point whose volume is gone, left by an earlier "
+            + "run that did not release its device. It was cleared before this run mounted its own "
+            + "device there - Windows would otherwise have mounted the old device there again.",
+        [AdapterMessageKeys.MountPathNotAdded] =
+            "The device was created and Windows would not mount it in the folder. An application "
+            + "pointed at the folder would have written into the folder itself, on your own disk, so "
+            + "the run stopped here and the device was released.",
+        [AdapterMessageKeys.MountPointLeftInFolder] =
+            "After the release a mount point is still in the folder for the device. Run mountvol with "
+            + "the folder and /D to clear it - otherwise Windows may mount a later device there by "
+            + "itself.",
+        [AdapterMessageKeys.MountFolderNotRemoved] =
+            "This run created the folder for the device and did not remove it, because something is "
+            + "in it now or it would not go. Nothing in it was deleted.",
         [AdapterMessageKeys.DriveLetterAlreadyInUse] =
             "The drive letter the scenario asked for is already in use on this machine, "
             + "so the device was not created. Nothing was taken from whatever holds it. "
@@ -959,9 +1006,11 @@ internal static class Messages
             + "that means something other than what it says is worse than one that is "
             + "refused.",
         [DeviceRefusalKeys.MountPathNotDelivered] =
-            "The scenario asks to mount the device at a path rather than on a drive "
-            + "letter, and this version does not do that yet. Your file is not wrong - "
-            + "the tool is behind it. Ask for a drive letter instead, or 'auto'.",
+            "The scenario names a folder to mount the device in, and a scenario cannot carry "
+            + "one: the folder is a place on your machine, chosen for your application, so it "
+            + "belongs in your launch profile as mountPath. Nothing was created. Remove the "
+            + "field from the scenario and put the folder in the profile you pass with "
+            + "--launch-profile.",
         [DeviceRefusalKeys.FieldIsNotASingleValue] =
             "Field 'device.{0}' is written as a list or a block, and it holds one value. "
             + "Correct the scenario. Leaving the field out is allowed - the preview then "

@@ -76,6 +76,9 @@ public static class ApplicationMessageKeys
     /// <summary>The working directory is not a full path. Takes the path and the value. ADR-61.</summary>
     public const string LaunchProfileWorkingDirectoryNotInFull = "error.launch.profileWorkingDirectoryNotInFull";
 
+    /// <summary>The mount folder is not a full path to a folder on a lettered drive. Takes the path and the value. ADR-64.</summary>
+    public const string LaunchProfileMountPathNotAFolder = "error.launch.profileMountPathNotAFolder";
+
     /// <summary>Nobody could be asked and no flag agreed in advance, so nothing ran.</summary>
     public const string LaunchRefusedNobodyToAsk = "error.launch.refusedNobodyToAsk";
 

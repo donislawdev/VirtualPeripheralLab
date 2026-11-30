@@ -99,6 +99,7 @@ public partial class RunScenarioWindow : Window
         ScenarioSection.Header = Text(UiStrings.RunScenarioSection);
         ApplicationSection.Header = Text(UiStrings.RunApplicationSection);
         ApplicationHint.Text = Text(UiStrings.ApplicationHint);
+        MountFolderHint.Text = Text(UiStrings.MountFolderHint);
         ResultSection.Header = Text(UiStrings.RunResultSection);
         LogSection.Header = Text(UiStrings.RunLogSection);
         OutputSection.Header = Text(UiStrings.ApplicationOutputSection);
@@ -138,6 +139,9 @@ public partial class RunScenarioWindow : Window
 
     /// <summary>The field names another file than the one read, so what was read stops counting.</summary>
     private void OnScenarioPathEdited(object sender, RoutedEventArgs e) => Refresh();
+
+    /// <summary>A program or a profile in the application row decides whether the folder row applies.</summary>
+    private void OnApplicationPathEdited(object sender, RoutedEventArgs e) => Refresh();
 
     /// <summary>Reads the scenario off this thread and shows what it found.</summary>
     /// <remarks>
@@ -183,7 +187,7 @@ public partial class RunScenarioWindow : Window
             return;
         }
 
-        RequestedLaunch? launch = ApplicationChoice.LaunchFor(ApplicationRow.FilePath);
+        RequestedLaunch? launch = ApplicationChoice.LaunchFor(ApplicationRow.FilePath, MountFolderRow.FilePath);
         var active = new ActiveRun(new RunInterruption(), new ApplicationOutputBuffer(ApplicationOutputLines), launch is not null);
 
         _active = active;
@@ -386,6 +390,10 @@ public partial class RunScenarioWindow : Window
 
         ScenarioRow.IsEnabled = !reading && !running;
         ApplicationRow.IsEnabled = !running;
+
+        // A launch profile names its own folder (mountPath), so the row is for a program named
+        // directly - ApplicationChoice reads it only then, and the hint says so.
+        MountFolderRow.IsEnabled = !running && ApplicationChoice.NamesAProgram(ApplicationRow.FilePath);
         RunButton.IsEnabled = !reading && !running && ScenarioToRun() is not null;
         StopButton.IsEnabled = _active is { WithApplication: true, StopRequested: false };
 

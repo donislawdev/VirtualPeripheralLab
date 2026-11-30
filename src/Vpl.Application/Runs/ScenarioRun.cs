@@ -191,8 +191,15 @@ public sealed class ScenarioRun
                 return new RunResult(read.RefusalExitCode, null);
             }
 
+            // 🔴 THE FOLDER COMES FROM THE PROFILE, NEVER FROM THE SCENARIO - ADR-64. The device
+            // section refuses a field of that name, so this line is the only way one arrives.
+            LaunchProfile profile = plan.Profile!;
+            DeviceProperties properties = profile.NamesAMountPath
+                ? read.Properties! with { MountPath = profile.MountPath }
+                : read.Properties!;
+
             (hold, launchStep) = HoldADeviceAndRun(
-                plan.Profile!, read.Properties!, timeline, meta?.Seed ?? 0);
+                profile, properties, timeline, meta?.Seed ?? 0);
 
             // 🔴 ASKED AFTER THE RELEASE, NOT ONLY WHEN THE SIGNAL CAME - ADR-57. The
             // application shares our console and can end from the same Ctrl+C before our
@@ -564,6 +571,9 @@ public sealed class ScenarioRun
         // at, which makes it the one a report may least afford to guess.
         char? driveLetter = readings.AssignedDriveLetter;
 
+        // The folder goes the same way and for the same reason (ADR-64).
+        string? mountPath = readings.MountPath;
+
         _ = interruption.TryEnter(RunPhase.ReleasingDevice);
         ReleaseOutcome released = release.Release();
 
@@ -651,7 +661,10 @@ public sealed class ScenarioRun
                 lastPeriod.DelayedOperations,
                 lastPeriod.UnflushedBytes,
                 lastPeriod.FlushedBytes,
-                lastPeriod.FlushRequests));
+                lastPeriod.FlushRequests))
+        {
+            MountPath = mountPath,
+        };
 
         if (!released.Succeeded)
         {

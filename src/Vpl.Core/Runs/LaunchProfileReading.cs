@@ -37,6 +37,7 @@ public static class LaunchProfileReading
 
         string? executable = null;
         string? workingDirectory = null;
+        string? mountPath = null;
         IReadOnlyList<string> arguments = [];
 
         foreach (DocumentField field in map.Fields)
@@ -49,6 +50,9 @@ public static class LaunchProfileReading
                 case ProfileFields.WorkingDirectory:
                     workingDirectory ??= (field.Value as DocumentScalar)?.Value;
                     break;
+                case ProfileFields.MountPath:
+                    mountPath ??= (field.Value as DocumentScalar)?.Value;
+                    break;
                 case ProfileFields.Arguments:
                     arguments = ArgumentsFrom(field.Value);
                     break;
@@ -60,6 +64,7 @@ public static class LaunchProfileReading
             Executable = executable,
             Arguments = arguments,
             WorkingDirectory = workingDirectory,
+            MountPath = mountPath,
         };
     }
 
@@ -95,7 +100,7 @@ public static class LaunchProfileReading
         {
             bool wrongKind = field.Name switch
             {
-                ProfileFields.Executable or ProfileFields.WorkingDirectory =>
+                ProfileFields.Executable or ProfileFields.WorkingDirectory or ProfileFields.MountPath =>
                     field.Value is not DocumentScalar,
                 ProfileFields.Arguments => field.Value switch
                 {

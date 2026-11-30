@@ -34,6 +34,7 @@ public partial class FilePathRow : UserControl
     private string _captionKey = UiStrings.ScenarioFileLabel;
     private string _actionKey = UiStrings.ActionLoad;
     private string _browseFilterKey = UiStrings.ScenarioFileFilter;
+    private bool _picksAFolder;
 
     public FilePathRow()
     {
@@ -99,6 +100,18 @@ public partial class FilePathRow : UserControl
         }
     }
 
+    /// <summary>Whether the picker chooses a folder rather than a file - the run screen's folder for the device (ADR-64).</summary>
+    /// <remarks>A parameter of this row rather than a second row, so every path on every screen keeps one look.</remarks>
+    public bool PicksAFolder
+    {
+        get => _picksAFolder;
+        set
+        {
+            _picksAFolder = value;
+            Render();
+        }
+    }
+
     /// <summary>The automation handle of the field. Stable across languages.</summary>
     public string FieldAutomationId
     {
@@ -128,13 +141,26 @@ public partial class FilePathRow : UserControl
         LoadAction.Content = hasAction ? UiStrings.Render(_actionKey, _culture) : string.Empty;
         LoadAction.Visibility = hasAction ? Visibility.Visible : Visibility.Collapsed;
 
-        BrowseAction.Visibility = string.IsNullOrEmpty(_browseFilterKey) ? Visibility.Collapsed : Visibility.Visible;
+        BrowseAction.Visibility = _picksAFolder || !string.IsNullOrEmpty(_browseFilterKey) ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnLoadClick(object sender, RoutedEventArgs e) => LoadRequested?.Invoke(this, e);
 
     private void OnBrowseClick(object sender, RoutedEventArgs e)
     {
+        if (_picksAFolder)
+        {
+            var folderPicker = new OpenFolderDialog { Multiselect = false };
+
+            if (folderPicker.ShowDialog(Window.GetWindow(this)) == true)
+            {
+                PathInput.Text = folderPicker.FolderName;
+                PathChosen?.Invoke(this, e);
+            }
+
+            return;
+        }
+
         var picker = new OpenFileDialog
         {
             Filter = UiStrings.Render(_browseFilterKey, _culture),

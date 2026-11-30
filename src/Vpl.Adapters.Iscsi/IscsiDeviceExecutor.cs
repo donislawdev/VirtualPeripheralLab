@@ -132,6 +132,25 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     private TeardownProgress _teardown;
 
+    /// <summary>The folder this attempt mounts the device in, full and without a trailing separator, or null - ADR-64.</summary>
+    private string? _mountFolder;
+
+    /// <summary>Whether this attempt created the folder, which is the only reason it may remove it.</summary>
+    private bool _mountFolderCreated;
+
+    /// <summary>Whether this attempt mounted the device in the folder, which is the only reason it unmounts.</summary>
+    private bool _mountPathAdded;
+
+    /// <summary>The storage provider's status for mounting in the folder, or null when nothing was asked.</summary>
+    public uint? LastMountPathStatus { get; private set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Read back from the partition, never echoed from the profile: the mount can have failed.</remarks>
+    public string? MountPath =>
+        _mountFolder is { } folder && _driveNumber >= 0 && WindowsStorage.CarriesMountPath(_driveNumber, Serial, folder)
+            ? folder
+            : null;
+
     private static string Condense(string output) =>
         string.Join(' ', output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
@@ -208,6 +227,16 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             && !WindowsStorage.IsDriveLetterFree(named.Letter))
         {
             return CreateOutcome.Failed(AdapterMessageKeys.DriveLetterAlreadyInUse, ExitCode.Data);
+        }
+
+        // 🔴 THE FOLDER IS SETTLED BEFORE ANYTHING EXISTS - ADR-64, for the reason the letter is
+        // checked above. A folder that holds files, belongs to somebody's mounted volume or is a
+        // link refuses here, before a service starts or a session logs in. A missing folder is
+        // created here and is the one thing this attempt makes on the person's disk before the
+        // device, which is why every later failure path goes through TearDown and removes it.
+        if (properties.MountPath is { } wantedFolder && SettleTheMountFolder(wantedFolder) is { } folderRefusal)
+        {
+            return CreateOutcome.Failed(folderRefusal, ExitCode.Data, [.. _leftovers]);
         }
 
         NoteLeftoversFromEarlierRuns();
@@ -407,6 +436,25 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             return CreateOutcome.Failed(refusal, ExitCode.Runtime, [.. _leftovers]);
         }
 
+        // 🔴 THE FOLDER AFTER THE LETTER, for the reason the letter comes after the file system:
+        // each step works through the volume as the one before left it. A mount that failed is a
+        // failure rather than a note - an application pointed at that folder would write into the
+        // folder itself, on the person's own disk, and the run would report evidence about a
+        // medium the application never touched.
+        if (_mountFolder is { } mountFolder)
+        {
+            uint? mounted = WindowsStorage.AddMountPath(_driveNumber, Serial, mountFolder);
+            LastMountPathStatus = mounted;
+
+            if (mounted != 0)
+            {
+                _leftovers.AddRange(TearDown());
+                return CreateOutcome.Failed(AdapterMessageKeys.MountPathNotAdded, ExitCode.Runtime, [.. _leftovers]);
+            }
+
+            _mountPathAdded = true;
+        }
+
         // 🔴 SAID OUT LOUD RATHER THAN ASSUMED. Everything above can succeed while the
         // system quietly declines to read the partition table that was written, and for a
         // fortnight that is exactly what happened on every 4Kn device. Inviolable rule 1
@@ -455,6 +503,127 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         DriveLetterBeforeAssignment = null;
         LastDriveLetterStatus = null;
         LastDriveLetterRemovalStatus = null;
+        LastMountPathStatus = null;
+        _mountFolder = null;
+        _mountFolderCreated = false;
+        _mountPathAdded = false;
+    }
+
+    /// <summary>Makes the named folder ready for the device, or says why it cannot be - ADR-64.</summary>
+    /// <remarks>
+    /// The owner's decisions of 2026-11-30, one per state. A missing folder is created (its parent
+    /// must exist, so a typo cannot grow a tree) and removed afterwards. A dead mount point - what a
+    /// run that never released leaves, which Windows would otherwise fill with the next device of the
+    /// same identity - is cleared and said. Everything else that is not an empty plain folder is
+    /// refused, because each of them belongs to something this run did not make.
+    /// </remarks>
+    /// <returns>A refusal key, or null when the folder is ready.</returns>
+    private string? SettleTheMountFolder(string wanted)
+    {
+        string folder;
+
+        try
+        {
+            folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(wanted));
+        }
+        catch (Exception unreadable) when (unreadable is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return AdapterMessageKeys.MountFolderNotOnALocalNtfsDrive;
+        }
+
+        switch (MountFolders.Inspect(folder))
+        {
+            case MountFolderState.EmptyFolder:
+                break;
+
+            case MountFolderState.Missing:
+                try
+                {
+                    Directory.CreateDirectory(folder);
+                    _mountFolderCreated = true;
+                }
+                catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+                {
+                    return AdapterMessageKeys.MountFolderNotCreated;
+                }
+
+                break;
+
+            case MountFolderState.DeadMountPoint:
+                if (!MountFolders.ClearDeadMountPoint(folder) || MountFolders.Inspect(folder) != MountFolderState.EmptyFolder)
+                {
+                    return AdapterMessageKeys.MountFolderLeftoverNotCleared;
+                }
+
+                _leftovers.Add(AdapterMessageKeys.MountFolderLeftoverCleared);
+                break;
+
+            case MountFolderState.FolderWithContent:
+                return AdapterMessageKeys.MountFolderNotEmpty;
+
+            case MountFolderState.LiveMountPoint:
+                return AdapterMessageKeys.MountFolderInUse;
+
+            case MountFolderState.ParentMissing:
+                return AdapterMessageKeys.MountFolderParentMissing;
+
+            case MountFolderState.NotAPlainFolder:
+                return AdapterMessageKeys.MountFolderNotAPlainFolder;
+
+            case MountFolderState.NotOnALocalNtfsDrive:
+            default:
+                return AdapterMessageKeys.MountFolderNotOnALocalNtfsDrive;
+        }
+
+        _mountFolder = folder;
+        return null;
+    }
+
+    /// <summary>Leaves the folder as the run found it, or says what is still there - ADR-64.</summary>
+    /// <remarks>
+    /// Runs after the session is logged out, so a mount the partition could not take back has become
+    /// a dead mount point by now and is cleared the way a leftover from an earlier run is. The folder
+    /// is removed only when this run created it and it is empty and plain again. Anything written
+    /// into it in the meantime stays where it is, and that is said rather than deleted.
+    /// </remarks>
+    private List<string> PutTheFolderBack(string folder)
+    {
+        var residue = new List<string>(1);
+
+        MountFolderState state = MountFolders.Inspect(folder);
+
+        if (state == MountFolderState.DeadMountPoint && !MountFolders.ClearDeadMountPoint(folder))
+        {
+            residue.Add(AdapterMessageKeys.MountPointLeftInFolder);
+            return residue;
+        }
+
+        if (state == MountFolderState.LiveMountPoint)
+        {
+            residue.Add(AdapterMessageKeys.MountPointLeftInFolder);
+            return residue;
+        }
+
+        if (_mountFolderCreated)
+        {
+            if (MountFolders.Inspect(folder) == MountFolderState.EmptyFolder)
+            {
+                try
+                {
+                    Directory.Delete(folder);
+                }
+                catch (Exception kept) when (kept is IOException or UnauthorizedAccessException)
+                {
+                    residue.Add(AdapterMessageKeys.MountFolderNotRemoved);
+                }
+            }
+            else if (MountFolders.Inspect(folder) != MountFolderState.Missing)
+            {
+                residue.Add(AdapterMessageKeys.MountFolderNotRemoved);
+            }
+        }
+
+        return residue;
     }
 
     /// <summary>Takes down what a creation that threw had built, and says so.</summary>
@@ -1260,6 +1429,17 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             }
         }
 
+        // 🔴 THE FOLDER MOUNT GOES WHILE THE PARTITION IS STILL THERE TO ASK - ADR-64. Measured in
+        // tools/sondy/m1-mountpath: a volume that leaves with its mount point in place leaves a dead
+        // mount point in the folder, and Windows mounts the same volume there again when it returns -
+        // which for our removable device, whose identity Windows remembers (ADR-44), is the next run.
+        // A removal that fails here is caught again after the logout, in PutTheFolderBack.
+        if (_mountPathAdded && _mountFolder is { } mountedIn && _driveNumber >= 0)
+        {
+            WindowsStorage.RemoveMountPath(_driveNumber, Serial, mountedIn);
+            _mountPathAdded = false;
+        }
+
         if (owed.LooksForAVolume && WindowsStorage.FindVolumePath(_driveNumber, Serial) is { } mounted)
         {
             WindowsStorage.DismountVolume(mounted, Serial);
@@ -1281,6 +1461,15 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         }
 
         Dispose();
+
+        // After the logout, so that whatever the partition did not give back is a dead mount point
+        // by now and can be cleared. Guarded by this attempt having settled a folder at all.
+        if (_mountFolder is { } folder)
+        {
+            residue.AddRange(PutTheFolderBack(folder));
+            _mountFolder = null;
+            _mountFolderCreated = false;
+        }
 
         _serial = null;
         _targetName = null;
@@ -1516,6 +1705,41 @@ public static class AdapterMessageKeys
     /// stopped halfway had happened, so it says "may" and nothing more confident.
     /// </remarks>
     public const string CreationCleanupIncomplete = "device.creationCleanupIncomplete";
+
+    // ----- the folder the device is mounted in, ADR-64 ---------------------------------------------
+
+    /// <summary>The folder is not on a local fixed NTFS drive, the only kind Windows mounts a volume in a folder of.</summary>
+    public const string MountFolderNotOnALocalNtfsDrive = "error.device.mountFolderNotLocalNtfs";
+
+    /// <summary>The folder holds files, and mounting would hide them.</summary>
+    public const string MountFolderNotEmpty = "error.device.mountFolderNotEmpty";
+
+    /// <summary>Another volume is mounted in the folder right now.</summary>
+    public const string MountFolderInUse = "error.device.mountFolderInUse";
+
+    /// <summary>Neither the folder nor its parent exists, and only the last level is ever created.</summary>
+    public const string MountFolderParentMissing = "error.device.mountFolderParentMissing";
+
+    /// <summary>The name is a junction, a link or a file rather than a plain folder.</summary>
+    public const string MountFolderNotAPlainFolder = "error.device.mountFolderNotAPlainFolder";
+
+    /// <summary>The missing folder could not be created.</summary>
+    public const string MountFolderNotCreated = "error.device.mountFolderNotCreated";
+
+    /// <summary>A dead mount point was in the folder and could not be cleared.</summary>
+    public const string MountFolderLeftoverNotCleared = "error.device.mountFolderLeftoverNotCleared";
+
+    /// <summary>A dead mount point left by an earlier run was cleared before mounting. A note, not a failure.</summary>
+    public const string MountFolderLeftoverCleared = "device.mountFolderLeftoverCleared";
+
+    /// <summary>The system would not mount the device in the folder.</summary>
+    public const string MountPathNotAdded = "error.device.mountPathNotAdded";
+
+    /// <summary>After the release a mount point is still in the folder.</summary>
+    public const string MountPointLeftInFolder = "device.mountPointLeftInFolder";
+
+    /// <summary>The folder this run created was not removed, because something is in it or it would not go.</summary>
+    public const string MountFolderNotRemoved = "device.mountFolderNotRemoved";
 
     public const string LeftoverDeviceFound = "device.leftoverFound";
     public const string TargetEntryRemains = "device.targetEntryRemains";

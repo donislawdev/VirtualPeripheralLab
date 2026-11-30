@@ -77,6 +77,12 @@ public static class ConsentScreenModel
             notes.Add(Text(UiStrings.ConsentNoWorkingDirectory));
         }
 
+        // ADR-64: a folder on this machine the run will change, shown before the question.
+        if (profile.NamesAMountPath)
+        {
+            parts.Add(Part(Text(UiStrings.ConsentMountPath), profile.MountPath));
+        }
+
         // The working directory counts only when it is shown, as on the command line: a warning
         // about a value nobody can see would send the reader looking for it.
         string?[] values =
@@ -84,6 +90,7 @@ public static class ConsentScreenModel
             profile.Executable,
             .. profile.Arguments,
             profile.NamesAWorkingDirectory ? profile.WorkingDirectory : null,
+            profile.NamesAMountPath ? profile.MountPath : null,
         ];
 
         return new ConsentScreenContent(parts, notes, values.Any(VerbatimDisplay.LooksHostile));

@@ -52,7 +52,7 @@
                 <!-- No action button: choosing a file IS the whole step here, and the row's
                      picker would otherwise press the action right after choosing. Emptying the
                      field is how a person goes back to a run without an application. -->
-                <views:FilePathRow x:Name="ApplicationRow"
+                <views:FilePathRow x:Name="ApplicationRow" PathEdited="OnApplicationPathEdited"
                                    CaptionKey="{x:Static gui:UiStrings.ApplicationFileLabel}"
                                    ActionKey=""
                                    BrowseFilterKey="{x:Static gui:UiStrings.ApplicationFileFilter}"
@@ -60,6 +60,19 @@
                                    BrowseAutomationId="browseApplication" />
                 <TextBlock x:Name="ApplicationHint"
                            AutomationProperties.AutomationId="applicationHint"
+                           Style="{StaticResource TextReadingBlock}"
+                           Foreground="{StaticResource TextSecondary}" />
+                <!-- ADR-64: the folder the device also appears in, for a program that saves to a
+                     folder of its own rather than to a new drive. Same row, folder picker. -->
+                <views:FilePathRow x:Name="MountFolderRow"
+                                   CaptionKey="{x:Static gui:UiStrings.MountFolderLabel}"
+                                   ActionKey=""
+                                   BrowseFilterKey=""
+                                   PicksAFolder="True"
+                                   FieldAutomationId="mountFolderPath"
+                                   BrowseAutomationId="browseMountFolder" />
+                <TextBlock x:Name="MountFolderHint"
+                           AutomationProperties.AutomationId="mountFolderHint"
                            Style="{StaticResource TextReadingBlock}"
                            Foreground="{StaticResource TextSecondary}" />
             </StackPanel>

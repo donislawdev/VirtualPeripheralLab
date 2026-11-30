@@ -152,6 +152,10 @@ public readonly record struct DeviceHold(
     /// </remarks>
     FaultProof Proof)
 {
+    /// <summary>The folder the device was mounted in, read back from the partition before the release, or null - ADR-64.</summary>
+    /// <remarks>Not positional, so the many places that build a hold without a device do not have to say so.</remarks>
+    public string? MountPath { get; init; }
+
     /// <summary>No device was asked for, so none was created and none is owed.</summary>
     public static DeviceHold None =>
         new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],

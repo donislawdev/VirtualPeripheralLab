@@ -104,6 +104,59 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.False(log.Saw("factory:executor"));
     }
 
+    /// <summary>
+    /// ADR-64: the folder comes from the launch profile and reaches the executor with the device,
+    /// and the report carries what the executor read back.
+    /// </summary>
+    [Fact]
+    public void TheProfilesMountFolderReachesTheExecutorAndTheReport()
+    {
+        ScenarioLoadResult profile = ScenarioLoadResult.Loaded(new DocumentMap(
+        [
+            new DocumentField("executable", new DocumentScalar("C:\\Tools\\app.exe")),
+            new DocumentField("mountPath", new DocumentScalar("C:\\Tests\\AppData")),
+        ]));
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch(profile: profile));
+
+        Assert.Equal("C:\\Tests\\AppData", executor.CreatedWith?.MountPath);
+        Assert.Equal("C:\\Tests\\AppData", result.Report!.Hold.MountPath);
+    }
+
+    /// <summary>Without a folder in the profile, nothing is mounted anywhere but on the letter the scenario asks for.</summary>
+    [Fact]
+    public void WithoutAMountFolderTheExecutorIsAskedForNone()
+    {
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.NotNull(executor.CreatedWith);
+        Assert.Null(executor.CreatedWith!.MountPath);
+        Assert.Null(result.Report!.Hold.MountPath);
+    }
+
+    /// <summary>
+    /// A folder that is not a full path to a folder on a lettered drive is refused with the profile,
+    /// before the command is shown and before any device exists - threat model 5a for the share.
+    /// </summary>
+    [Theory]
+    [InlineData("Tests\\AppData")]
+    [InlineData("\\\\server\\share\\AppData")]
+    [InlineData("C:\\")]
+    public void AMountFolderThatIsNotALocalFolderIsRefusedBeforeAnything(string folder)
+    {
+        ScenarioLoadResult profile = ScenarioLoadResult.Loaded(new DocumentMap(
+        [
+            new DocumentField("executable", new DocumentScalar("C:\\Tools\\app.exe")),
+            new DocumentField("mountPath", new DocumentScalar(folder)),
+        ]));
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch(profile: profile));
+
+        Assert.Equal(ExitCode.Config, result.Code);
+        Assert.True(narrator.Said(ApplicationMessageKeys.LaunchProfileMountPathNotAFolder));
+        Assert.False(log.Saw("prompt:show"), "A command was shown with a folder that was going to be refused.");
+        Assert.False(log.Saw("factory:executor"));
+    }
     [Fact]
     public void MissingPropertiesAreRefusedBeforeAnyExecutorIsAskedFor()
     {

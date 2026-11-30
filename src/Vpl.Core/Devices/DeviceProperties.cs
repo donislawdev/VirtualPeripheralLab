@@ -70,6 +70,15 @@ public sealed record DeviceProperties
     /// </remarks>
     public bool WantsADriveLetter => DriveLetter?.WantsOne == true;
 
+    /// <summary>The empty folder the device is mounted in besides any letter, or null - ADR-64.</summary>
+    /// <remarks>
+    /// 🔴 NEVER READ FROM THE SCENARIO. The device section refuses a field of this name and sends
+    /// the reader to the launch profile, and the run copies the profile's folder in here just
+    /// before the device is created - so the one place a device's presentation in the system is
+    /// described stays one place, while the folder itself stays a local choice (D18 reasoning).
+    /// </remarks>
+    public string? MountPath { get; init; }
+
     /// <summary>
     /// Capacity the device REPORTS, when the scenario asks for one different from the
     /// real capacity. Absent means the device reports what it has.

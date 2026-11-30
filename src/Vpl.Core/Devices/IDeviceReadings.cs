@@ -24,6 +24,9 @@ public interface IDeviceReadings
     /// <summary>The letter the partition carries, read from the partition, or null.</summary>
     char? AssignedDriveLetter { get; }
 
+    /// <summary>The folder the partition is mounted in, read from the partition, or null - ADR-64.</summary>
+    string? MountPath { get; }
+
     /// <summary>The highest sector a write landed in, or -1 when none did.</summary>
     long HighestSectorWritten { get; }
 

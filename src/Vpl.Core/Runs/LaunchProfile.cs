@@ -33,6 +33,20 @@ public sealed record LaunchProfile
     /// <summary>Where to start it. Absent means the tool does not choose one.</summary>
     public string? WorkingDirectory { get; init; }
 
+    /// <summary>The empty folder the device is mounted in for this run, besides any drive letter - ADR-64.</summary>
+    /// <remarks>
+    /// 🔴 HERE AND NOT IN THE SCENARIO, decided by the owner 2026-11-30. The folder is a place on
+    /// THIS machine, chosen for THIS application - where it saves, imports to or keeps its data -
+    /// which is the same kind of fact as how to start it. In a scenario it would make the file
+    /// useless on any other machine (D6) and let a downloaded file pick a place on somebody's disk
+    /// (the D18 reasoning). The scenario field of the same name is refused with a sentence that
+    /// sends the reader here.
+    /// </remarks>
+    public string? MountPath { get; init; }
+
+    /// <summary>Whether the profile names a folder for the device at all. Blank counts as not named.</summary>
+    public bool NamesAMountPath => !string.IsNullOrWhiteSpace(MountPath);
+
     /// <summary>
     /// What is missing before this profile could start anything.
     /// </summary>
@@ -99,8 +113,37 @@ public sealed record LaunchProfile
                 fields.Add(ProfileFields.WorkingDirectory);
             }
 
+            if (NamesAMountPath && !IsAFolderOnALocalDrive(MountPath!))
+            {
+                fields.Add(ProfileFields.MountPath);
+            }
+
             return fields;
         }
+    }
+
+    /// <summary>Whether a mount folder is written as a full path to a folder below the root of a lettered drive.</summary>
+    /// <remarks>
+    /// 🔴 THE NETWORK IS REFUSED BY ITS SHAPE, BEFORE ANYTHING IS OPENED - threat model 5a. A path
+    /// starting with two separators is a share (\\server\share) or a device path (\\?\, \\.\), and
+    /// asking the system anything about it can already be a connection under the user's identity.
+    /// A drive root is refused too: Windows mounts a volume in a folder, and C:\ is not one anybody
+    /// can give away. Whether the drive is local, fixed and NTFS is asked by the adapter, which is
+    /// the only place that can look at the machine.
+    /// </remarks>
+    public static bool IsAFolderOnALocalDrive(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string trimmed = Path.TrimEndingDirectorySeparator(path);
+        string? root = Path.GetPathRoot(path);
+
+        return root is not null && !string.Equals(Path.TrimEndingDirectorySeparator(root), trimmed, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The one extension this tool starts, compared without regard to case.</summary>
@@ -124,4 +167,7 @@ public static class ProfileFields
     public const string Executable = "executable";
     public const string Arguments = "arguments";
     public const string WorkingDirectory = "workingDirectory";
+
+    /// <summary>The folder the device is mounted in - ADR-64. Refused in a scenario's device section, read here.</summary>
+    public const string MountPath = "mountPath";
 }

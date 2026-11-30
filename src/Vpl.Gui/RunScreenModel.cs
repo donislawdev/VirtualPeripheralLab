@@ -162,6 +162,12 @@ public static class RunScreenModel
             facts.Add(new RunFactRow(Text(UiStrings.FactApplication), ApplicationFact(report.Launch, culture)));
             facts.Add(new RunFactRow(Text(UiStrings.FactDevice), DeviceFact(report.Hold, culture)));
 
+            // ADR-64: shown only when the device was mounted in a folder, read back from the partition.
+            if (report.Hold.MountPath is { } mountedIn)
+            {
+                facts.Add(new RunFactRow(Text(UiStrings.FactMountFolder), mountedIn));
+            }
+
             verdicts =
             [
                 .. Sorted(report.Verdicts).Select(verdict => new VerdictRow(

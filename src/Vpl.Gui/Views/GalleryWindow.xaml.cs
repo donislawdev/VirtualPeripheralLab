@@ -88,6 +88,7 @@ public partial class GalleryWindow : Window
         PathRowEmpty.FilePath = string.Empty;
         PathRowOverlong.FilePath = Text(UiStrings.SampleOverlongPath);
         PathRowApplication.FilePath = Text(UiStrings.SampleApplicationPath);
+        PathRowFolder.FilePath = Text(UiStrings.SampleMountFolderPath);
 
         StatesCaption.Text = Text(UiStrings.CaptionStates);
         StateReading.Text = Text(UiStrings.ReadingScenario);
