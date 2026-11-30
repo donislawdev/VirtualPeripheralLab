@@ -25,7 +25,10 @@ namespace Vpl.Gui;
 /// HOW IT BEHAVES, IN ORDER: the window measures its content and sizes to it; the
 /// dictionary's maximum keeps that below the screen's working area; this releases the
 /// constraint once the first layout is done, so the size becomes an ordinary window size
-/// that can be dragged, maximised and restored.
+/// that can be dragged, maximised and restored. While it grows, the window is moved into the
+/// work area of the monitor it stands on, and at the release it is shrunk into it if it must
+/// (<see cref="ScreenWorkArea"/>, OBS-109) - the maximum bounds a size and says nothing about
+/// where the window stands.
 ///
 /// 🔴 A WINDOW WHOSE CONTENT ARRIVES AFTER IT OPENS SAYS SO - OBS-98. Released at the first
 /// layout, such a window keeps the size of whatever stood in for the content, and since R11
@@ -142,12 +145,26 @@ public static class WindowSizing
         }
 
         window.Loaded -= ReleaseTheSize;
+        window.SizeChanged -= FollowWhileGrowing;
         window.ClearValue(HandoverProperty);
 
         if (change.NewValue is true)
         {
             window.SetValue(HandoverProperty, new SizeHandover());
             window.Loaded += ReleaseTheSize;
+            window.SizeChanged += FollowWhileGrowing;
+        }
+    }
+
+    /// <summary>
+    /// Each time the window grows or shrinks to its content, it moves into the work area at once
+    /// - OBS-109. Only until the size is handed over: from then on a size change is the person's.
+    /// </summary>
+    private static void FollowWhileGrowing(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is Window window)
+        {
+            ScreenWorkArea.MoveInside(window);
         }
     }
 
@@ -191,11 +208,19 @@ public static class WindowSizing
     /// size for three different contents, where they had been 958x1725, 1067x1317 and
     /// 1067x1499. Identical numbers across different screens are the tell; one wrong
     /// number would have looked like a layout opinion.
+    ///
+    /// 🔴 AND IT IS THE MOMENT THE WINDOW IS SHRUNK INTO THE WORK AREA - OBS-109. Until now it was
+    /// only moved there at each growth (<see cref="FollowWhileGrowing"/>), because setting a size
+    /// ends sizing to content. Here the size is final and nobody but the program has placed the
+    /// window yet, so this is the last moment a move or a shrink is a correction rather than a
+    /// fight with the person. After it the place and the size are theirs.
     /// </remarks>
     private static void HandOver(Window window)
     {
+        window.SizeChanged -= FollowWhileGrowing;
         window.Width = window.ActualWidth;
         window.Height = window.ActualHeight;
         window.SizeToContent = AfterFirstLayout;
+        ScreenWorkArea.KeepInside(window);
     }
 }

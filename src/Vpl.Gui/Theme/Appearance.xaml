@@ -696,23 +696,33 @@
 
          THREE PARTS, AND EACH ONE IS LOAD BEARING ON ITS OWN:
            SizeToContent   the window fits what is in it, as before
-           MaxWidth/Height that fit can never exceed the screen's work area
+           MaxWidth/Height that fit can never grow past a maximised window
+                           on the primary screen
            FitsContentThenFree  the constraint is released after first layout,
                            so the size becomes an ordinary one a person can drag -
                            or, for a window that fills itself after it opens,
-                           once that content is in (OBS-98, WindowSizing)
+                           once that content is in (OBS-98, WindowSizing) - and
+                           the window is moved into the work area of its own
+                           monitor at that moment (OBS-109, ScreenWorkArea)
 
          Remove any one and the fault comes back in a different shape: without
          the maximum the window grows past the screen again, without the
          release it still refuses every size but its own, and without
          SizeToContent there is no computed size left to start from.
 
+         🔴 THE MAXIMUM BOUNDS THE SIZE, NOT THE PLACE, AND IT IS NOT THE WORK
+         AREA. A maximised window is taller than the work area by its frame -
+         736 against 720 on a 1024x768 screen with a 48 pixel taskbar, measured
+         2026-11-30 - and where a window stands is Windows' choice. With the
+         maximum alone the bottom of every window sat under the taskbar there,
+         and so did both buttons of the consent window (OBS-109). The final fit
+         belongs to ScreenWorkArea, at the moment the size is handed over,
+         against the work area of the monitor the window stands on.
+
          ⚠️ THE MAXIMUM IS THE PRIMARY SCREEN'S, AND THAT IS A NAMED LIMIT.
-         A window opened onto a second monitor of a different size is bounded
-         by the primary one's work area. It stays reachable either way -
-         scrolling is what guarantees that, not this - so the cost is a window
-         that can open smaller than it needed to, never one that cannot be
-         used.
+         A window opened onto a larger second monitor is still bounded by the
+         primary one. The cost is a window that can open smaller than it
+         needed to, never one that cannot be used.
          ================================================================ -->
     <!-- 🔴 WHAT MAKES THE OVERFLOW REACHABLE RATHER THAN MERELY SMALLER. The maximum
          above stops a window growing past the screen; it does nothing about the content
