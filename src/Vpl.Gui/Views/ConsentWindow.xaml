@@ -5,7 +5,9 @@
     🔴 THE SAFE ANSWER HOLDS THE KEYBOARD. The window opens with the focus on "Do not start",
     and Escape and the close button both mean no. Start is the filled button because it is
     the step that does something, but nobody starts a program by pressing Enter on a window
-    they did not read - the command line asks the same way, with no as the default.
+    they did not read - the command line asks the same way, with no as the default. The focus
+    is given without scrolling to the button (FocusInPlace, OBS-112): on a low screen the
+    window opens at its top, the question and the program's path first, the answers below.
 
     THE PARTS FILL A CAPPED COLUMN, for the reason FilePathRow gives: a MaxWidth on a
     stretching element centres it, a column cap keeps the left edge. Long values - a full

@@ -44,7 +44,8 @@ public partial class ConsentWindow : Window
 
         StartButton.Click += (_, _) => DialogResult = true;
 
-        // The safe answer holds the keyboard - the view file says why.
-        Loaded += (_, _) => DeclineButton.Focus();
+        // The safe answer holds the keyboard - the view file says why - and the window still opens
+        // at its top, with the command in sight: a plain Focus would scroll to the button (OBS-112).
+        Loaded += (_, _) => FocusInPlace.Give(DeclineButton);
     }
 }
