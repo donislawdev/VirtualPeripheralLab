@@ -74,8 +74,8 @@ internal static class CommandCatalogue
     [
         new(
             Words: ["run"],
-            ArgumentsHint: "<scenario-file> [--launch-profile <path>] [--allow-launch]",
-            AcceptedOptions: [CommandOptions.LaunchProfileFlag, CommandOptions.AllowLaunchFlag],
+            ArgumentsHint: "<scenario-file> [--launch-profile <path>] [--allow-launch] [--junit <path>|-]",
+            AcceptedOptions: [CommandOptions.LaunchProfileFlag, CommandOptions.AllowLaunchFlag, CommandOptions.JUnitFlag],
             MaximumArguments: 1,
             Run: Commands.ScenarioRunCommand.Run),
 

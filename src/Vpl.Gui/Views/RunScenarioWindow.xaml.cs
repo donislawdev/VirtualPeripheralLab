@@ -71,6 +71,10 @@ public partial class RunScenarioWindow : Window
     /// <summary>The report of the last finished run, for the save button.</summary>
     private RunReport? _lastReport;
 
+    /// <summary>The scenario file the last finished run came from, which names it in a JUnit report.</summary>
+    /// <remarks>Kept beside the report rather than read from the row, which the person may have edited since.</remarks>
+    private string _lastScenarioPath = string.Empty;
+
     /// <summary>What the line under the buttons says while the run's own phase does not decide it.</summary>
     private string _runStatusKey = UiStrings.RunIdle;
 
@@ -238,6 +242,7 @@ public partial class RunScenarioWindow : Window
         }
 
         _lastReport = result.Report;
+        _lastScenarioPath = scenario.Path ?? string.Empty;
         Result.Show(RunScreenModel.From(result, active.WithApplication, _culture));
         ResultSection.Visibility = Visibility.Visible;
         HideStopConfirmation();
@@ -418,6 +423,7 @@ public partial class RunScenarioWindow : Window
     /// <remarks>
     /// The same document `vpl run` writes to its data channel, through the same writer, so a
     /// report saved from here and one piped from the command line can be compared line by line.
+    /// The same holds for the JUnit report and `vpl run --junit` (ADR-63): one writer, two surfaces.
     ///
     /// 🔴 WRITTEN OFF THIS THREAD AND ATOMICALLY. The folder can be a network share (threat model
     /// 5a), and an existing file the person chose to replace must never be left empty or cut short
@@ -438,11 +444,23 @@ public partial class RunScenarioWindow : Window
         }
 
         string path = picker.FileName;
+        string scenarioPath = _lastScenarioPath;
+        ReportSaveDialog.Format format = ReportSaveDialog.FormatOf(picker.FilterIndex, path);
         Result.SaveAvailable = false;
 
         try
         {
-            await Task.Run(() => AtomicFile.WriteText(path, writer => RunReportWriter.WriteMachineReport(writer, report)));
+            await Task.Run(() => AtomicFile.WriteText(path, writer =>
+            {
+                if (format == ReportSaveDialog.Format.JUnit)
+                {
+                    JUnitReportWriter.Write(writer, scenarioPath, report);
+                }
+                else
+                {
+                    RunReportWriter.WriteMachineReport(writer, report);
+                }
+            }));
             Result.ShowSaveOutcome(UiStrings.Render(UiStrings.ReportSaved, _culture, path));
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)

@@ -599,8 +599,8 @@ public static class UiStrings
         [FactDeviceNotReleased] = "{0}, not fully released - it may still be attached, see the run log",
         [FactDeviceNoLetter] = "{0}, no drive letter",
 
-        [ReportFileFilter] = "Run reports (*.json)|*.json|All files (*.*)|*.*",
-        [ReportFileName] = "run-report.json",
+        [ReportFileFilter] = "Run reports (*.json)|*.json|JUnit XML test reports for CI (*.xml)|*.xml|All files (*.*)|*.*",
+        [ReportFileName] = "run-report",
         [ReportSaved] = "Report saved to {0}.",
         [ReportNotSaved] =
             "The report was not saved to {0}. Whatever was at that path before is unchanged. The "
@@ -1206,8 +1206,8 @@ public static class UiStrings
         [FactDeviceNotReleased] = "{0}, nie zwolnione w całości - może być nadal podpięte, zobacz dziennik przebiegu",
         [FactDeviceNoLetter] = "{0}, bez litery dysku",
 
-        [ReportFileFilter] = "Raporty przebiegu (*.json)|*.json|Wszystkie pliki (*.*)|*.*",
-        [ReportFileName] = "raport-przebiegu.json",
+        [ReportFileFilter] = "Raporty przebiegu (*.json)|*.json|Raporty testów JUnit XML dla CI (*.xml)|*.xml|Wszystkie pliki (*.*)|*.*",
+        [ReportFileName] = "raport-przebiegu",
         [ReportSaved] = "Raport zapisany: {0}.",
         [ReportNotSaved] =
             "Raport nie został zapisany: {0}. To, co było wcześniej pod tą ścieżką, się nie zmieniło. "

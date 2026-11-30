@@ -87,10 +87,33 @@ public static class ExitCodePrecedence
             return code;
         }
 
+        return OutranksAnInterruption(code) ? code : interrupted;
+    }
+
+    /// <summary>Whether a code stands above an interruption and an unwritten report: a safety refusal or a tool failure.</summary>
+    /// <remarks>
+    /// Bands rather than members, the way ADR-14 reads them, so a code added inside a band later is
+    /// judged with its band. One place for both callers, so the two can never rank differently.
+    /// </remarks>
+    private static bool OutranksAnInterruption(ExitCode code)
+    {
         int value = (int)code;
         bool refusedForSafety = value is >= 20 and <= 29;
         bool toolFailed = value is >= 1 and <= 9;
 
-        return refusedForSafety || toolFailed ? code : interrupted;
+        return refusedForSafety || toolFailed;
     }
+
+    /// <summary>
+    /// The code a run ends with when a report somebody asked for could not be written - ADR-63.
+    /// </summary>
+    /// <remarks>
+    /// IO is a tool failure, so it takes the place ADR-14 gives tool failures: under a safety refusal,
+    /// over everything else. A tool failure already there keeps its code, because it is the first thing
+    /// that went wrong and the one whose repair comes first. Over 12, 10, 11, 0 and an interruption the
+    /// unwritten report wins: a pipeline that asked for a file and did not get one must not go green on
+    /// the strength of a run it cannot read.
+    /// </remarks>
+    public static ExitCode WithReportNotWritten(ExitCode code) =>
+        OutranksAnInterruption(code) ? code : ExitCode.Io;
 }

@@ -39,6 +39,21 @@ internal static class Messages
     /// <summary>The launch profile flag was given with nothing after it.</summary>
     public const string LaunchProfilePathMissing = "error.launch.profilePathMissing";
 
+    /// <summary>The JUnit flag was given with nothing after it.</summary>
+    public const string JUnitPathMissing = "error.junit.pathMissing";
+
+    /// <summary>The JUnit path names the scenario or the launch profile, which would be overwritten.</summary>
+    public const string JUnitPathIsAnInput = "error.junit.pathIsAnInput";
+
+    /// <summary>The JUnit report could not be written where it was asked for.</summary>
+    public const string JUnitNotWritten = "error.junit.notWritten";
+
+    /// <summary>The JUnit report was written, and where.</summary>
+    public const string JUnitWritten = "junit.written";
+
+    /// <summary>An option that takes a value was given twice.</summary>
+    public const string UsageRepeatedOption = "usage.repeatedOption";
+
     /// <summary>Header above the parts of the command, each shown in three forms.</summary>
     public const string LaunchCommandHeading = "launch.commandHeading";
 
@@ -395,6 +410,22 @@ internal static class Messages
             + "run did not quietly carry on as though no profile had been asked for. If "
             + "your path really does begin with two dashes, give it with a directory in "
             + "front of it.",
+        [JUnitPathMissing] =
+            "The option '--junit' needs a path after it, or '-' to write the JUnit report "
+            + "to standard output in place of the JSON report. The next word was another "
+            + "option or there was no next word at all. Nothing was run.",
+        [JUnitPathIsAnInput] =
+            "The JUnit report would be written to {0}, which is a file this run reads. "
+            + "Nothing was run, and the file is unchanged. Give the report a path of its own.",
+        [JUnitNotWritten] =
+            "The JUnit report could not be written to {0}: {1} The run itself finished, and "
+            + "its JSON report below says what it proved, but this ends with the code for a "
+            + "report that could not be written.",
+        [JUnitWritten] =
+            "The JUnit report was written to {0}.",
+        [UsageRepeatedOption] =
+            "The option {0} was given more than once. Nothing was run. Which of the values "
+            + "was meant cannot be told from the line, so neither was picked.",
         [UsageUnknownOption] =
             "This command does not know the option {0}. Nothing was run. Options are not "
             + "shared between commands: one that another command accepts is still unknown "
@@ -651,7 +682,9 @@ internal static class Messages
         [HelpUsageHeading] =
             "Usage:",
         [HelpUsageRun] =
-            "Run a scenario and report what it proved.",
+            "Run a scenario and report what it proved. --junit also writes the run as a JUnit "
+            + "XML test report, and --junit - sends it to standard output in place of the JSON "
+            + "report.",
         [HelpUsageHelp] =
             "Show this help.",
         [HelpExitCodesHeading] =

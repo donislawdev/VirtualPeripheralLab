@@ -28,16 +28,36 @@ public sealed class ReportSaveDialogTests
     public void TheFolderThePersonUsedLastTimeIsNotOverridden() =>
         Assert.True(string.IsNullOrEmpty(ReportSaveDialog.For("en").InitialDirectory));
 
+    /// <summary>
+    /// The name carries no extension, so the dialog adds the one of the type the person picks -
+    /// JSON first, the JUnit report second (ADR-63).
+    /// </summary>
     [Theory]
-    [InlineData("en", "run-report.json")]
-    [InlineData("pl", "raport-przebiegu.json")]
+    [InlineData("en", "run-report")]
+    [InlineData("pl", "raport-przebiegu")]
     public void TheDialogProposesTheReportNameInTheScreenLanguage(string culture, string name)
     {
         SaveFileDialog dialog = ReportSaveDialog.For(culture);
 
         Assert.Equal(name, dialog.FileName);
-        Assert.Contains("*.json", dialog.Filter, StringComparison.Ordinal);
+        // WPF keeps the extension without its dot, whatever it was given.
+        Assert.Equal("json", dialog.DefaultExt);
+        Assert.StartsWith(UiStrings.Render(UiStrings.ReportFileFilter, culture).Split('|')[0], dialog.Filter, StringComparison.Ordinal);
+        Assert.Equal("*.json", dialog.Filter.Split('|')[1]);
+        Assert.Equal("*.xml", dialog.Filter.Split('|')[3]);
         Assert.True(dialog.OverwritePrompt);
         Assert.True(dialog.AddExtension);
     }
+
+    /// <summary>The file is what its name says; only a name with neither extension follows the type picked.</summary>
+    [Theory]
+    [InlineData(1, @"C:\r\run-report.json", ReportSaveDialog.Format.Json)]
+    [InlineData(2, @"C:\r\run-report.xml", ReportSaveDialog.Format.JUnit)]
+    [InlineData(1, @"C:\r\results.XML", ReportSaveDialog.Format.JUnit)]
+    [InlineData(2, @"C:\r\results.json", ReportSaveDialog.Format.Json)]
+    [InlineData(3, @"C:\r\results.txt", ReportSaveDialog.Format.Json)]
+    [InlineData(2, @"C:\r\results.txt", ReportSaveDialog.Format.JUnit)]
+    [InlineData(3, @"C:\r\results", ReportSaveDialog.Format.Json)]
+    public void TheFormatFollowsTheExtensionThenTheTypePicked(int filterIndex, string path, ReportSaveDialog.Format expected) =>
+        Assert.Equal(expected, ReportSaveDialog.FormatOf(filterIndex, path));
 }

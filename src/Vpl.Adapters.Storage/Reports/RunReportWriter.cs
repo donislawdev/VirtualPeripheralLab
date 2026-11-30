@@ -238,8 +238,11 @@ public static class RunReportWriter
     /// <remarks>
     /// Written out for the reason StatusName is: these words travel in other people's pipelines,
     /// and a rename of the enum must not change the contract without anybody deciding to.
+    ///
+    /// Internal rather than private because the JUnit report says the same word for the same step,
+    /// and one spelling is the only way the two reports cannot differ.
     /// </remarks>
-    private static string FindingName(FaultStepFinding finding) => finding switch
+    internal static string FindingName(FaultStepFinding finding) => finding switch
     {
         FaultStepFinding.TookEffect => "tookEffect",
         FaultStepFinding.RefusedByReader => "refusedByReader",

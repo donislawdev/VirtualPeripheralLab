@@ -38,11 +38,24 @@ internal sealed record CommandOptions
     /// </remarks>
     public const string AllowLaunchFlag = "--allow-launch";
 
+    /// <summary>The flag that asks for the run as a JUnit XML test report - ADR-63.</summary>
+    /// <remarks>
+    /// Followed by a path, or by a single dash for the data channel, where the JUnit document then
+    /// takes the JSON report's place (rule 09 section 3, point 5: a dash means standard output).
+    /// </remarks>
+    public const string JUnitFlag = "--junit";
+
+    /// <summary>The value of <see cref="JUnitFlag"/> that means the data channel rather than a file.</summary>
+    public const string DataChannel = "-";
+
     /// <summary>Arguments that were not options, in order.</summary>
     public required string[] Arguments { get; init; }
 
     /// <summary>Where the launch profile is, or null when none was named.</summary>
     public required string? LaunchProfilePath { get; init; }
+
+    /// <summary>Where the JUnit report goes, <see cref="DataChannel"/> for standard output, or null when none was asked for.</summary>
+    public string? JUnitPath { get; init; }
 
     /// <summary>Whether consent to start a program was given in the command.</summary>
     public required bool LaunchAllowed { get; init; }
@@ -83,6 +96,7 @@ internal sealed record CommandOptions
 
         var arguments = new List<string>(remaining.Length);
         string? profilePath = null;
+        string? junitPath = null;
         bool allowed = false;
         string? malformed = null;
         string? malformedArgument = null;
@@ -110,17 +124,38 @@ internal sealed record CommandOptions
                 continue;
             }
 
+            bool forJUnit = string.Equals(word, JUnitFlag, StringComparison.Ordinal);
+
             if (index + 1 >= remaining.Length || LooksLikeAnOption(remaining[index + 1]))
             {
                 // Named the flag and then named no path, either by stopping or by writing
                 // another option. Reported rather than ignored: a run that quietly forgot
                 // the profile would print "nothing to launch" and look like a run nobody
-                // asked to launch anything.
-                malformed = Messages.LaunchProfilePathMissing;
+                // asked to launch anything, and one that forgot the JUnit path would leave a
+                // pipeline publishing whatever file an earlier build left there.
+                malformed = forJUnit ? Messages.JUnitPathMissing : Messages.LaunchProfilePathMissing;
                 break;
             }
 
-            profilePath = remaining[++index];
+            // 🔴 A VALUE GIVEN TWICE IS REFUSED, NOT RESOLVED BY POSITION. Until 2026-11-30 the
+            // second profile path quietly replaced the first, so a line naming two profiles ran
+            // with one of them and said nothing about the other. Which one a person meant is not
+            // something this parser can know.
+            if ((forJUnit ? junitPath : profilePath) is not null)
+            {
+                malformed = Messages.UsageRepeatedOption;
+                malformedArgument = word;
+                break;
+            }
+
+            if (forJUnit)
+            {
+                junitPath = remaining[++index];
+            }
+            else
+            {
+                profilePath = remaining[++index];
+            }
         }
 
         if (malformed is null && arguments.Count > maximumArguments)
@@ -136,6 +171,7 @@ internal sealed record CommandOptions
         {
             Arguments = [.. arguments],
             LaunchProfilePath = profilePath,
+            JUnitPath = junitPath,
             LaunchAllowed = allowed,
             MalformedOptionMessageKey = malformed,
             MalformedOptionArgument = malformedArgument,

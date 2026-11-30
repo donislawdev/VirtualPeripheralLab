@@ -185,4 +185,36 @@ public sealed class ExitCodePrecedenceTests
     {
         Assert.Equal(stop, ExitCodePrecedence.WithInterruption(stop, interruption: null));
     }
+
+    /// <summary>
+    /// A report somebody asked for and did not get is a tool failure (ADR-63): under a safety refusal
+    /// and an earlier tool failure, over every verdict and over an interruption.
+    /// </summary>
+    [Theory]
+    [InlineData(ExitCode.Ok, ExitCode.Io)]
+    [InlineData(ExitCode.AssertionFailed, ExitCode.Io)]
+    [InlineData(ExitCode.NotEvaluable, ExitCode.Io)]
+    [InlineData(ExitCode.FaultNotInjected, ExitCode.Io)]
+    [InlineData(ExitCode.Interrupted, ExitCode.Io)]
+    [InlineData(ExitCode.Terminated, ExitCode.Io)]
+    [InlineData(ExitCode.Runtime, ExitCode.Runtime)]
+    [InlineData(ExitCode.Config, ExitCode.Config)]
+    [InlineData(ExitCode.UnsafeTarget, ExitCode.UnsafeTarget)]
+    [InlineData(ExitCode.InputRefused, ExitCode.InputRefused)]
+    public void AnUnwrittenReportIsAToolFailure(ExitCode run, ExitCode expected)
+    {
+        Assert.Equal(expected, ExitCodePrecedence.WithReportNotWritten(run));
+    }
+
+    /// <summary>The names pipelines match on, spelled once for the help table and the JUnit report.</summary>
+    [Theory]
+    [InlineData(ExitCode.Ok, "OK")]
+    [InlineData(ExitCode.Io, "IO")]
+    [InlineData(ExitCode.SchemaTooNew, "SCHEMA_TOO_NEW")]
+    [InlineData(ExitCode.NotEvaluable, "NOT_EVALUABLE")]
+    [InlineData(ExitCode.FaultNotInjected, "FAULT_NOT_INJECTED")]
+    public void TheContractNameIsUpperCaseWithUnderscores(ExitCode code, string name)
+    {
+        Assert.Equal(name, ExitCodeNames.Contract(code));
+    }
 }

@@ -1,4 +1,3 @@
-using System.Text;
 using Vpl.Core;
 
 namespace Vpl.Cli;
@@ -56,35 +55,15 @@ internal static class Help
 
         // Padded to the longest name rather than to a constant, so that adding a code
         // cannot quietly produce a ragged table.
-        int width = codes.Max(code => ContractName(code).Length);
+        // The name people see in the documents and match on in a pipeline, spelled by the core
+        // so that this table and the JUnit report cannot disagree about it.
+        int width = codes.Max(code => ExitCodeNames.Contract(code).Length);
 
         foreach (ExitCode code in codes)
         {
             string number = ((int)code).ToString(null as IFormatProvider).PadLeft(3);
-            string name = ContractName(code).PadRight(width);
+            string name = ExitCodeNames.Contract(code).PadRight(width);
             output.WriteLine($"  {number}  {name}  {Messages.Render(Messages.ExitCodeDescription(code))}");
         }
-    }
-
-    /// <summary>
-    /// The name people see in the documents and match on in a pipeline, derived from
-    /// the enum member so the two cannot disagree.
-    /// </summary>
-    private static string ContractName(ExitCode code)
-    {
-        string name = code.ToString();
-        var builder = new StringBuilder(name.Length + 4);
-
-        for (int index = 0; index < name.Length; index++)
-        {
-            if (index > 0 && char.IsUpper(name[index]))
-            {
-                builder.Append('_');
-            }
-
-            builder.Append(char.ToUpperInvariant(name[index]));
-        }
-
-        return builder.ToString();
     }
 }
