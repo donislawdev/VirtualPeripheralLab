@@ -822,6 +822,9 @@ public static class UiStrings
             + "finished on its own.",
         [RunMessageKeys.ApplicationNotStartedByInterruption] =
             "The application under test was not started, because the run was stopped just before it.",
+        [RunMessageKeys.ApplicationTreeNotEnded] =
+            "Stopping may not have reached every program the application under test started, so some "
+            + "of them may still be running. Check Task Manager and end any that are left. Windows said: {0}",
         [RunMessageKeys.ApplicationEndedAroundInterruption] =
             "The run was stopped while the application under test was running, and the application "
             + "ended before this tool could end it. The code it ended with may have come from the "
@@ -1507,6 +1510,10 @@ public static class UiStrings
             + "skończyłaby sama.",
         [RunMessageKeys.ApplicationNotStartedByInterruption] =
             "Testowana aplikacja nie została uruchomiona, bo przebieg zatrzymano tuż przed nią.",
+        [RunMessageKeys.ApplicationTreeNotEnded] =
+            "Zatrzymanie mogło nie objąć wszystkich programów uruchomionych przez testowaną aplikację, "
+            + "więc część z nich może nadal działać. Sprawdź Menedżer zadań i zakończ te, które zostały. "
+            + "Odpowiedź Windows: {0}",
         [RunMessageKeys.ApplicationEndedAroundInterruption] =
             "Przebieg zatrzymano w trakcie pracy testowanej aplikacji, a aplikacja zakończyła się, "
             + "zanim to narzędzie zdążyło ją zakończyć. Kod, z jakim skończyła, mógł wynikać "

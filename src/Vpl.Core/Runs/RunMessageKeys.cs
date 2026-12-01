@@ -33,6 +33,11 @@ public static class RunMessageKeys
     public const string ApplicationNotStartedByInterruption = "run.applicationNotStartedByInterruption";
 
     /// <summary>
+    /// The stop may have left part of the application's tree running. Takes what Windows said - OBS-113.
+    /// </summary>
+    public const string ApplicationTreeNotEnded = "run.applicationTreeNotEnded";
+
+    /// <summary>
     /// The application ended on its own while a request to stop was arriving, so its code may be the request's.
     /// </summary>
     public const string ApplicationEndedAroundInterruption = "run.applicationEndedAroundInterruption";

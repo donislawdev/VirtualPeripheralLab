@@ -354,6 +354,44 @@ public sealed class ScenarioRunTests : IDisposable
         log.RequireInOrder("app:end", "executor:close", "executor:release", "executor:dispose");
     }
 
+    /// <summary>
+    /// 🔴 OBS-113: a stop that may have missed part of the application's tree says so, before
+    /// the release that goes ahead regardless.
+    /// </summary>
+    [Fact]
+    public void AStopThatMayHaveMissedPartOfTheTreeSaysSoBeforeTheRelease()
+    {
+        var launcher = new ScriptedLauncher(log, _ =>
+        {
+            interruption.Request(InterruptionSource.Person);
+            return LaunchOutcome.Interrupted(started: true, applicationExitCode: -1, treeNotEnded: "Access is denied.");
+        });
+
+        RunResult result = Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Interrupted, result.Code);
+        log.RequireInOrder(
+            "say:" + RunMessageKeys.ApplicationEndedByInterruption,
+            "say:" + RunMessageKeys.ApplicationTreeNotEnded,
+            "executor:release");
+    }
+
+    /// <summary>A stop that reached the whole tree adds no such sentence.</summary>
+    [Fact]
+    public void AStopThatReachedTheWholeTreeSaysNothingAboutIt()
+    {
+        var launcher = new ScriptedLauncher(log, _ =>
+        {
+            interruption.Request(InterruptionSource.Person);
+            return LaunchOutcome.Interrupted(started: true, applicationExitCode: -1);
+        });
+
+        Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.True(log.Saw("say:" + RunMessageKeys.ApplicationEndedByInterruption));
+        Assert.False(log.Saw("say:" + RunMessageKeys.ApplicationTreeNotEnded));
+    }
+
     [Fact]
     public void ACreationThatFailsSaysWhatTheSystemSaidAndHasNothingToRelease()
     {

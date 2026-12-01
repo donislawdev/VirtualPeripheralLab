@@ -62,7 +62,8 @@ public sealed record LaunchOutcome
         string detail,
         ExitCode exitCode,
         bool wasInterrupted = false,
-        string outputNotRelayed = "")
+        string outputNotRelayed = "",
+        string treeNotEnded = "")
     {
         Started = started;
         ApplicationExitCode = applicationExitCode;
@@ -71,6 +72,7 @@ public sealed record LaunchOutcome
         this.exitCode = exitCode;
         WasInterrupted = wasInterrupted;
         OutputNotRelayed = outputNotRelayed;
+        TreeNotEnded = treeNotEnded;
     }
 
     /// <summary>Whether the launch ended because the run was asked to stop.</summary>
@@ -92,6 +94,20 @@ public sealed record LaunchOutcome
     /// silence inviolable rule 1 forbids.
     /// </remarks>
     public string OutputNotRelayed { get; }
+
+    /// <summary>
+    /// Why a stop may have left part of the application's tree running, in the system's own
+    /// words, or empty when it reached all of it. Only a stopped launch fills it.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE TREE INCLUDES WHAT THE APPLICATION STARTED THROUGH A PROGRAM THAT HAS ENDED -
+    /// applicationTree in the glossary. Such a process is nobody's child any more, so only a
+    /// launcher that held the whole tree from the start can end it, and Windows can refuse
+    /// either step. The run releases the device either way, so a stop that may have missed
+    /// something is said rather than left for a person to discover as a process writing into
+    /// a device that is no longer there (inviolable rule 1).
+    /// </remarks>
+    public string TreeNotEnded { get; }
 
     private readonly ExitCode exitCode;
 
@@ -145,7 +161,8 @@ public sealed record LaunchOutcome
     /// ran is a claim about evidence that does not exist - found on the test machine,
     /// where the first wording also pointed at a code nobody printed.
     /// </remarks>
-    public static LaunchOutcome Interrupted(bool started, int? applicationExitCode, string outputNotRelayed = "") =>
+    public static LaunchOutcome Interrupted(
+        bool started, int? applicationExitCode, string outputNotRelayed = "", string treeNotEnded = "") =>
         new(
             started,
             applicationExitCode,
@@ -153,7 +170,8 @@ public sealed record LaunchOutcome
             string.Empty,
             ExitCode.Interrupted,
             wasInterrupted: true,
-            outputNotRelayed);
+            outputNotRelayed,
+            treeNotEnded);
 
     /// <summary>
     /// The program could not be started at all - missing, not runnable, or refused.

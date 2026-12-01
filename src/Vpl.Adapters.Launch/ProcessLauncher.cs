@@ -34,6 +34,9 @@ public sealed class ProcessLauncher : IApplicationLauncher
     /// <summary>Why relaying stopped, or null while it works. Guarded by the lock above.</summary>
     private string? relayFailure;
 
+    /// <summary>Why a stop may have missed part of the tree, or null. Guarded by the lock above.</summary>
+    private string? treeNotEnded;
+
     /// <summary>Builds a launcher that relays the application's output somewhere.</summary>
     /// <param name="applicationOutput">
     /// Where the started application's own output is written. The caller chooses, and it
@@ -65,6 +68,7 @@ public sealed class ProcessLauncher : IApplicationLauncher
         lock (this.forwarding)
         {
             this.relayFailure = null;
+            this.treeNotEnded = null;
         }
 
         try
@@ -79,6 +83,10 @@ public sealed class ProcessLauncher : IApplicationLauncher
                 return LaunchOutcome.CouldNotStart(LaunchMessageKeys.CouldNotStart);
             }
 
+            // First, before the application can get far: whatever it starts from here on joins
+            // the job, including what it starts through a program that then ends (OBS-113).
+            using ApplicationTreeJob tree = ApplicationTreeJob.Hold(started);
+
             started.OutputDataReceived += this.Relay;
             started.ErrorDataReceived += this.Relay;
             started.BeginOutputReadLine();
@@ -87,23 +95,27 @@ public sealed class ProcessLauncher : IApplicationLauncher
             // 🔴 REGISTERED AFTER THE START, AND A TOKEN CANCELLED IN BETWEEN STILL COUNTS:
             // registering on a cancelled token runs the callback at once, so the program is
             // ended right after it started rather than left running under a stopped run.
-            using (stop.Register(() => EndTheTree(started)))
+            using (stop.Register(() => this.EndTheTree(started, tree)))
             {
                 // The parameterless wait, and the difference matters: it is the one that
                 // also waits for the redirected streams to finish. Waiting with a timeout
                 // returns as soon as the process ends and can leave the application's last
                 // lines unread - evidence lost at exactly the moment it becomes interesting.
+                // A process holding those streams outside the tree a stop can reach would hold
+                // this wait as well, which is what the job above is for.
                 started.WaitForExit();
             }
 
             string notRelayed;
+            string notEnded;
             lock (this.forwarding)
             {
                 notRelayed = this.relayFailure ?? string.Empty;
+                notEnded = this.treeNotEnded ?? string.Empty;
             }
 
             return stop.IsCancellationRequested
-                ? LaunchOutcome.Interrupted(started: true, started.ExitCode, notRelayed)
+                ? LaunchOutcome.Interrupted(started: true, started.ExitCode, notRelayed, notEnded)
                 : LaunchOutcome.Ran(started.ExitCode, notRelayed);
         }
         catch (Win32Exception refused)
@@ -168,24 +180,62 @@ public sealed class ProcessLauncher : IApplicationLauncher
 
     /// <summary>Ends the application and everything it started.</summary>
     /// <remarks>
-    /// 🔴 THE WHOLE TREE - ADR-57. An application under test may hand its work to a
-    /// child, and a child left alive keeps writing into a device the run is about to put
-    /// down, or keeps our pipes open so the wait above never returns.
+    /// 🔴 THE WHOLE TREE - ADR-57, applicationTree in the glossary. An application under test
+    /// may hand its work to a child, and a child left alive keeps writing into a device the run
+    /// is about to put down, or keeps our pipes open so the wait above never returns. The job
+    /// ends everything that joined it, including what was started through a program that has
+    /// already ended. The walk from the top comes second and only matters for a process started
+    /// in the moment before the application joined the job.
     ///
-    /// Nothing here is allowed to throw: it runs on whichever thread cancelled the token,
-    /// and a process that already ended or refuses to be ended leaves nothing more to do.
+    /// 🔴 NOTHING HERE IS ALLOWED TO THROW: it runs on whichever thread cancelled the token - the
+    /// window's worker or the console's Ctrl+C handler - where an exception ends the request
+    /// with the device still attached. What could not be ended is kept and said by the run
+    /// instead (TreeNotEnded), because the device is released either way.
     /// </remarks>
-    private static void EndTheTree(Process started)
+    private void EndTheTree(Process started, ApplicationTreeJob tree)
     {
+        var missed = new List<string>();
+        if (tree.NotHeld.Length > 0)
+        {
+            missed.Add(tree.NotHeld);
+        }
+
+        string refusedByTheJob = tree.EndAll();
+        if (refusedByTheJob.Length > 0)
+        {
+            missed.Add(refusedByTheJob);
+        }
+
+        // When the job ended the tree, the application itself is already ending, and Windows
+        // answers a second request for it with a refusal that means nothing.
+        bool theJobEndedIt = missed.Count == 0;
+
         try
         {
             started.Kill(entireProcessTree: true);
         }
+        catch (AggregateException some)
+        {
+            // Documented for .NET 10: not every process in the descendant tree could be ended.
+            missed.AddRange(some.Flatten().InnerExceptions.Select(failure => failure.Message));
+        }
+        catch (Win32Exception refused) when (!theJobEndedIt)
+        {
+            missed.Add(refused.Message);
+        }
         catch (Exception refused) when (refused is InvalidOperationException or Win32Exception
             or NotSupportedException)
         {
-            // Already gone, or not ours to end. Either way the wait above decides what
-            // happened, and it will.
+            // Already gone, or already ending because the job ended it. Either way the wait
+            // above decides what happened, and it will.
+        }
+
+        if (missed.Count > 0)
+        {
+            lock (this.forwarding)
+            {
+                this.treeNotEnded = string.Join(" | ", missed.Distinct(StringComparer.Ordinal));
+            }
         }
     }
 }

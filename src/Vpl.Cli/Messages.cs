@@ -849,6 +849,10 @@ internal static class Messages
         [RunMessageKeys.ApplicationNotStartedByInterruption] =
             "The application under test was not started, because the run was interrupted "
             + "just before it.",
+        [RunMessageKeys.ApplicationTreeNotEnded] =
+            "The interruption may not have reached every program the application under test "
+            + "started, so some of them may still be running. Check Task Manager and end any "
+            + "that are left. Windows said: {0}",
         [RunMessageKeys.ApplicationEndedAroundInterruption] =
             "The run was interrupted while the application under test was running, and the "
             + "application ended before this tool could end it. The code it ended with may "

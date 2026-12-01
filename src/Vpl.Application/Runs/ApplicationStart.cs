@@ -35,6 +35,14 @@ internal sealed class ApplicationStart(INarrator narrator, IApplicationLauncher 
             narrator.Say(outcome.ApplicationExitCode is { } endedWith
                 ? NarratorLine.Of(outcome.MessageKey ?? string.Empty, endedWith)
                 : NarratorLine.Of(outcome.MessageKey ?? string.Empty));
+
+            // Before the release, which goes ahead regardless: a process the stop missed may
+            // still be writing, and the person has to hear that while it can still be looked for.
+            if (outcome.TreeNotEnded.Length > 0)
+            {
+                narrator.Say(NarratorLine.Of(RunMessageKeys.ApplicationTreeNotEnded, outcome.TreeNotEnded));
+            }
+
             OutputNotRelayed(outcome);
             return LaunchStep.Interrupted(
                 outcome.Started,
