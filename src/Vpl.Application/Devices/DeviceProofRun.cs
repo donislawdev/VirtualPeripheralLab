@@ -221,13 +221,21 @@ public sealed class DeviceProofRun
         // commands is the shape ADR-43 had to repair once already.
         string? deferredProblem = guarded.DeferredArmingProblem;
 
+        // The evidence for no-space, read here with everything else - ADR-65 point 8. The
+        // executor keeps it after the teardown gives the ballast back, but reading it beside
+        // the other numbers keeps the report one moment rather than two.
+        long? faultFreeBytes = guarded.FaultFreeBytes;
+
         _ = interruption.TryEnter(RunPhase.ReleasingDevice);
         ReleaseOutcome released = release.Release();
 
         publishReport(new CreationReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
             observed, layoutAdopted, proof, mediumProtected, servedOperations,
-            delayedOperations, mediumBytesWritten, firedAt, meta));
+            delayedOperations, mediumBytesWritten, firedAt, meta)
+        {
+            FaultFreeBytes = faultFreeBytes,
+        });
 
         if (deferredProblem is not null)
         {
@@ -281,7 +289,7 @@ public sealed class DeviceProofRun
         // It answers "asked and not proven", never "armed and not proven" - a run
         // refused before arming has proved just as little.
         ExitCode faultVerdict = proof.Verdict;
-        NarrateTheProof(proof);
+        NarrateTheProof(proof, faultFreeBytes);
         return faultVerdict;
     }
 
@@ -298,23 +306,14 @@ public sealed class DeviceProofRun
     /// given sentence does not name. The alternative is a switch here, which is the copy
     /// of the decision this method exists to remove.
     /// </remarks>
-    private void NarrateTheProof(FaultProof proof)
+    /// <param name="faultFreeBytes">The free space no-space left, for the one sentence that names it.</param>
+    private void NarrateTheProof(FaultProof proof, long? faultFreeBytes)
     {
         if (ProofNarrationKeys.KeyFor(proof) is not { } key)
         {
             return;
         }
 
-        narrator.Say(NarratorLine.Of(
-            key,
-            proof.FaultName ?? "-",
-            proof.DeliveredErrorCode,
-            proof.DifferingBytes,
-            proof.ProofOffset,
-            proof.ProofLength,
-            proof.DelayedOperations,
-            proof.UnflushedBytes,
-            proof.FlushedBytes,
-            proof.FlushRequests));
+        narrator.Say(NarratorLine.Of(key, ProofNarrationKeys.ArgumentsFor(proof, faultFreeBytes)));
     }
 }

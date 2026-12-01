@@ -43,6 +43,9 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     /// <summary>When true, every write after a successful arming is refused - a write-error device.</summary>
     public bool RefusesWritesOnceArmed { get; set; }
 
+    /// <summary>The free space a no-space arming reads back, once something is armed - ADR-65.</summary>
+    public long? FreeBytesOnceArmed { get; set; }
+
     // ----- what happened --------------------------------------------------
 
     public bool WasCreated => log.Saw("executor:create");
@@ -121,7 +124,8 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
             [.. armed.Entries.Select(_ => 0L)],
             [.. armed.Entries.Select(_ => default(FaultCounters))],
             false,
-            null);
+            null,
+            FaultFreeBytes);
     }
 
     public string? DeferredArmingProblem => null;
@@ -133,6 +137,8 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     public long AlteredBytes => 0;
 
     public bool MediumReportedProtected => false;
+
+    public long? FaultFreeBytes => armed is null ? null : FreeBytesOnceArmed;
 
     public long DelayedOperations => 0;
 

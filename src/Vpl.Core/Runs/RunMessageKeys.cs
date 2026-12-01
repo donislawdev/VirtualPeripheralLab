@@ -61,6 +61,10 @@ public static class RunMessageKeys
     /// <summary>A device existed and the schedule never reached it.</summary>
     public const string StepNotArmed = "run.step.notArmed";
 
+    /// <summary>no-space found the volume fuller than asked and was armed without a ballast - ADR-65 point 5.</summary>
+    /// <remarks>Takes the free space read back and the free space the scenario asked for.</remarks>
+    public const string VolumeWasAlreadyFuller = "run.volumeWasAlreadyFuller";
+
     /// <summary>Arming refused the schedule, so the application was not started. B04.</summary>
     public const string ApplicationNotStartedArmingFailed = "run.applicationNotStartedArmingFailed";
 

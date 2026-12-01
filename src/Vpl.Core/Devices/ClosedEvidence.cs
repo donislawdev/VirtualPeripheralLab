@@ -25,13 +25,18 @@ namespace Vpl.Core.Devices;
 /// </param>
 /// <param name="MediumReportedProtected">Whether the system, asked back, holds the medium read only.</param>
 /// <param name="DeferredArmingProblem">What stopped a switch that owed a system call, if anything.</param>
+/// <param name="FaultFreeBytes">
+/// The free space the system reported once no-space was armed, or null when it never was - ADR-65.
+/// Last and defaulted, because every evidence that never held that fault has nothing to say here.
+/// </param>
 public sealed record ClosedEvidence(
     FaultCounters Counters,
     long MediumBytesWritten,
     IReadOnlyList<long> FiredAtBytes,
     IReadOnlyList<FaultCounters> CountersAtSwitch,
     bool MediumReportedProtected,
-    string? DeferredArmingProblem)
+    string? DeferredArmingProblem,
+    long? FaultFreeBytes = null)
 {
     /// <summary>The evidence of an executor that holds no device.</summary>
     public static ClosedEvidence Nothing { get; } = new(default, 0, [], [], false, null);

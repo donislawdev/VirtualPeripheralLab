@@ -223,6 +223,7 @@ public readonly record struct FaultProof(
         FaultKind.SilentCorruption => ProofEvidence.Content,
         FaultKind.Latency => ProofEvidence.Delay,
         FaultKind.UnflushedWriteCache => ProofEvidence.Loss,
+        FaultKind.NoSpace => ProofEvidence.Space,
 
         // A fault with no branch answers None rather than guessing, and None earns the
         // sentence that names no instrument. Under claiming, which is the safe side.
@@ -322,6 +323,40 @@ public readonly record struct FaultProof(
             ProofEvidence.Delay,
             delayedOperations);
 
+    /// <summary>The proof of a fault whose evidence is the free space left on the volume.</summary>
+    /// <remarks>
+    /// 🔴 THE FIFTH SHAPE, AND THE FIRST WHERE THIS TOOL'S OWN WRITES PROVE NOTHING - ADR-65
+    /// point 8. Every other proof writes to the device raw, around the file system. The
+    /// ballast exists only in the file system, so a raw write would land whatever the volume
+    /// believes. What proves the fault is the system's own account of the volume once the
+    /// ballast stands, read back - the same footing write-protect's proof has.
+    ///
+    /// The route is NotNeeded: no content is compared, so no read of the medium is owed, and
+    /// Missing would earn code 11 for a question nobody asked.
+    /// </remarks>
+    /// <param name="faultFreeBytes">The free space the executor read back, or null when arming did not complete.</param>
+    public static FaultProof FromFreeSpace(string? faultName, long? faultFreeBytes) =>
+        new(
+            faultName,
+            AnyFaultRequested: true,
+            Armed: true,
+            Provoked: FaultBehaviour.TookEffect(
+                FaultKind.NoSpace,
+                refusedOperations: 0,
+                alteredBytes: 0,
+                mediumReportedProtected: false,
+                delayedOperations: 0,
+                unflushedBytes: 0,
+                flushedBytes: 0,
+                faultFreeBytes),
+            RefusedOperations: 0,
+            DeliveredErrorCode: 0,
+            ReadPath.NotNeeded,
+            DifferingBytes: 0,
+            ProofOffset: 0,
+            ProofLength: 0,
+            ProofEvidence.Space);
+
     /// <summary>How far two buffers differ, counting a length mismatch as difference.</summary>
     /// <remarks>
     /// A short read is not an equal read. Comparing only the overlap would report a
@@ -406,4 +441,14 @@ public enum ProofEvidence
     /// device withheld them until asked. The proof carries both numbers.
     /// </remarks>
     Loss = 4,
+
+    /// <summary>
+    /// The volume's free space, read back once the fault was armed. The state is the finding.
+    /// </summary>
+    /// <remarks>
+    /// The fifth shape. Nothing is refused, altered, delayed or withheld on the device: a full
+    /// volume turns writes away in the file system, so the evidence is what the system says
+    /// about the volume - ADR-65.
+    /// </remarks>
+    Space = 5,
 }

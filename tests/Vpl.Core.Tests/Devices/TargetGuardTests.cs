@@ -76,6 +76,8 @@ public sealed class TargetGuardTests
 
         public bool MediumReportedProtected { get; set; }
 
+        public long? FaultFreeBytes { get; set; }
+
         public long DelayedOperations { get; set; }
 
         public long FrequencyCandidates { get; set; }

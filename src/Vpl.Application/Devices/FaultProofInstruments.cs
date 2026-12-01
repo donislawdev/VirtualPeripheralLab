@@ -138,6 +138,15 @@ internal sealed class FaultProofInstruments(INarrator narrator)
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
+        // 🔴 BEFORE THE WRITABLE RANGE IS ASKED FOR, BECAUSE THIS PROOF NEEDS NONE - ADR-65 point 8.
+        // no-space lives in the file system, so its device is always formatted and has no cleared
+        // range, and a raw write of ours would land whatever the volume believes. Its evidence is
+        // the system's account of the volume once the ballast stands.
+        if (carriable.Kind == FaultKind.NoSpace)
+        {
+            return ProveByFreeSpace(guarded, target, carriable);
+        }
+
         // Nothing to write into means nothing to prove with. A formatted device has no
         // cleared range - the volume covers it and Windows refuses raw writes there -
         // so the honest answer is that this device cannot carry the proof, not that the
@@ -236,6 +245,25 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         guarded.ArmSchedule(
             target,
             FaultSchedule.Of([new FaultScheduleEntry(0, carriable.Kind, carriable.Parameters)]));
+
+    /// <summary>Proves a fault whose evidence is the free space left on the volume.</summary>
+    /// <remarks>
+    /// Arming does the work: the executor lays the ballast and reads the free space back before
+    /// it answers, and a read back that does not show the volume as full as asked leaves the
+    /// fault unarmed. So what is left here is to take that number as the proof - with no write
+    /// of ours before it, unlike every other instrument, because none could show anything.
+    /// </remarks>
+    private FaultProof ProveByFreeSpace(IDeviceExecutor guarded, DeviceId target, TimelineStep carriable)
+    {
+        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
+        if (!injected.Armed)
+        {
+            narrator.Say(NarratorLine.Of(injected.MessageKey ?? string.Empty));
+            return FaultProof.AskedAndFailed(carriable.FaultName);
+        }
+
+        return FaultProof.FromFreeSpace(carriable.FaultName, guarded.FaultFreeBytes);
+    }
 
     /// <summary>Proves a fault whose evidence is an operation the device refuses.</summary>
     private FaultProof ProveByRefusedWrite(

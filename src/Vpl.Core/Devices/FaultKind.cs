@@ -158,4 +158,27 @@ public enum FaultKind
     /// data. Faithful to a real device, and the reason the fault has no per file story.
     /// </remarks>
     UnflushedWriteCache = 5,
+
+    /// <summary>
+    /// The volume on the medium is full, apart from the free bytes the scenario asked for.
+    /// Catalogue name: no-space.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE FIRST FAULT HERE THAT LIVES IN THE FILE SYSTEM RATHER THAN IN THE DEVICE, and
+    /// that is a measured choice - ADR-65. A refusal sent from the target collapses into
+    /// ERROR_IO_DEVICE 1117 whatever its sense data says (catalogue 3d), so the application
+    /// would never be told "disk full" at all. A ballast file that takes the free space does
+    /// deliver ERROR_DISK_FULL 112 - on NTFS, exFAT and FAT32 alike, measured 2026-12-01
+    /// (catalogue 3k). The target serves every command as an ordinary device while this is
+    /// armed.
+    ///
+    /// ⚠️ ITS ARMING IS A FILE SYSTEM CALL, AND A FILE SYSTEM CALL WRITES TO THIS DEVICE. The
+    /// library serves the device's commands on one thread, so making that call on the path
+    /// that crossed the threshold would wait on itself. It is deferred like write-protect's
+    /// attribute (ADR-49), and nothing may follow it in a schedule (ADR-58, ADR-65 point 4).
+    ///
+    /// Like write-protect it is proven by a STATE: the free space read back once the ballast
+    /// stands, which the report carries as faultFreeBytes.
+    /// </remarks>
+    NoSpace = 6,
 }

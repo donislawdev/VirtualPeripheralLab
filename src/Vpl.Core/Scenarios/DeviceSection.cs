@@ -218,6 +218,39 @@ public static class DeviceSection
         });
     }
 
+    /// <summary>The two facts about the device a timeline step can depend on.</summary>
+    /// <remarks>
+    /// 🔴 READ WITHOUT JUDGING, AND THAT IS WHY IT IS NOT Read. The timeline is read by
+    /// Read itself (for the write cache bit above), so calling Read from there would go round
+    /// in a circle. And it does not need a verdict on the block: a file system or a size this
+    /// reader refuses is refused by Read in its own words, on every path that creates a
+    /// device. What the timeline needs is only whether a no-space step has a volume to fill
+    /// and how large it may ask that volume to stay empty (ADR-65 point 6).
+    ///
+    /// A value that does not parse reads as unknown here, which asks nothing of the step -
+    /// the device block's own refusal already names the line.
+    /// </remarks>
+    internal static DeviceFactsForTimeline FactsForTimeline(DocumentNode document)
+    {
+        if (document is not DocumentMap root || Find(root, Field) is not DocumentMap device)
+        {
+            return new DeviceFactsForTimeline(CarriesAFileSystem: false, SizeBytes: null);
+        }
+
+        string? fileSystem = Scalar(device, FileSystemField);
+        long? size = long.TryParse(
+            Scalar(device, SizeBytesField),
+            System.Globalization.NumberStyles.Integer,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out long parsed) && parsed > 0 ? parsed : null;
+
+        // The same test DeviceProperties.WillCarryAFileSystem makes, asked of the text rather
+        // than of a record this method deliberately does not build.
+        return new DeviceFactsForTimeline(
+            CarriesAFileSystem: new DeviceProperties { FileSystem = fileSystem }.WillCarryAFileSystem,
+            SizeBytes: size);
+    }
+
     /// <summary>
     /// Only the two spellings the format allows. Deliberately not a permissive parser:
     /// accepting yes, on or 1 here would quietly widen a public contract.
@@ -274,6 +307,11 @@ public static class DeviceSection
         return null;
     }
 }
+
+/// <summary>What the device block says that a timeline step can depend on.</summary>
+/// <param name="CarriesAFileSystem">Whether the device will be formatted with a file system.</param>
+/// <param name="SizeBytes">The device's real size, or null when the block does not give one that parses.</param>
+internal readonly record struct DeviceFactsForTimeline(bool CarriesAFileSystem, long? SizeBytes);
 
 /// <summary>Translation keys for refusals that are about the tool, not the file.</summary>
 /// <remarks>

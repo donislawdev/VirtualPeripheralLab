@@ -156,6 +156,16 @@ public readonly record struct DeviceHold(
     /// <remarks>Not positional, so the many places that build a hold without a device do not have to say so.</remarks>
     public string? MountPath { get; init; }
 
+    /// <summary>The free space the system reported once no-space was armed, or null when it never was - ADR-65.</summary>
+    /// <remarks>
+    /// 🔴 THE EVIDENCE FOR no-space AND NOTHING ELSE CARRIES IT, the same position
+    /// MediumReportedProtected holds for write-protect: a full volume turns writes away in the
+    /// file system, so no counter on the device moves for them. Taken at the moment the
+    /// evidence closed, which for a fault that ends the schedule is the moment it was armed.
+    /// Not positional, for the reason MountPath gives.
+    /// </remarks>
+    public long? FaultFreeBytes { get; init; }
+
     /// <summary>No device was asked for, so none was created and none is owed.</summary>
     public static DeviceHold None =>
         new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],

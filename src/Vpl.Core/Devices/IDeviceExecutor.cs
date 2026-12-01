@@ -104,8 +104,8 @@ public interface IDeviceExecutor
     /// would put a scenario reader behind the port - the executor carries out and never
     /// decides, which is the sentence two paragraphs up.
     ///
-    /// A fault that takes no parameters is passed FaultParameters.None. Three of the
-    /// four in this version do.
+    /// A fault that takes no parameters is passed FaultParameters.None. Four of the six
+    /// in this version do - latency and no-space are the two that take one.
     ///
     /// 🔴 A SCHEDULE RATHER THAN ONE FAULT SINCE 2026-09-07 - ADR-48. The executor is
     /// handed every switch it will ever make, as data, before the device serves anything;
@@ -237,6 +237,21 @@ public interface IDeviceExecutor
     /// medium is not protected. An executor holding no device answers false too.
     /// </remarks>
     bool MediumReportedProtected { get; }
+
+    /// <summary>
+    /// The free space the system reported on this device's volume once no-space was armed,
+    /// or null when it never was.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE EVIDENCE FOR THE SECOND FAULT THAT IS A STATE RATHER THAN AN EVENT - ADR-65. A
+    /// write that meets a full volume is turned away by the file system before any command
+    /// reaches the device, so no counter here moves for it, exactly as for write-protect.
+    ///
+    /// 🔴 READ BACK, NEVER COMPUTED. The ballast's size says what the tool asked for, this says
+    /// what the system reported afterwards, and arming counts as done only when it agrees with
+    /// the scenario. Null therefore means "not armed", never "zero bytes free".
+    /// </remarks>
+    long? FaultFreeBytes { get; }
 
     /// <summary>How many operations an armed fault has held back before serving them.</summary>
     /// <remarks>

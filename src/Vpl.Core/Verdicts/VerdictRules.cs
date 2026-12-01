@@ -113,7 +113,7 @@ public static class VerdictRules
             Name = IgnoredError,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect],
+            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect, FaultNames.NoSpace],
             NeedsAThreshold = true,
         },
         new()
@@ -129,7 +129,7 @@ public static class VerdictRules
             Name = PartialFileLeft,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [FaultNames.WriteError, FaultNames.UnflushedWriteCache],
+            FedBy = [FaultNames.WriteError, FaultNames.UnflushedWriteCache, FaultNames.NoSpace],
             NeedsAThreshold = true,
         },
         new()
@@ -152,7 +152,7 @@ public static class VerdictRules
             Name = NoUserMessage,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Soft,
-            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect],
+            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect, FaultNames.NoSpace],
             NeedsAThreshold = true,
         },
         new()
@@ -170,6 +170,7 @@ public static class VerdictRules
                 FaultNames.WriteProtect,
                 FaultNames.Latency,
                 FaultNames.UnflushedWriteCache,
+                FaultNames.NoSpace,
             ],
             NeedsAThreshold = true,
         },

@@ -258,10 +258,18 @@ internal static class Messages
             + "would already be due when the earlier one arrives and would replace it "
             + "without ever having been the device's state.",
         [TimelineRefusalKeys.StepAfterScheduleEnd] =
-            "  step {0}: comes after 'write-protect', and nothing can follow it in this "
-            + "version. A write protected medium accepts no bytes, so the byte count this "
-            + "step waits for can never be reached. Put this step before 'write-protect' "
-            + "or remove it.",
+            "  step {0}: comes after 'write-protect' or 'no-space', and nothing can follow "
+            + "either of them in this version. Under 'write-protect' the medium accepts no "
+            + "bytes, and under 'no-space' only the file system's own, so the byte count this "
+            + "step waits for cannot be relied on. Put this step before that fault or remove it.",
+        [TimelineRefusalKeys.FaultNeedsAFileSystem] =
+            "  step {0}: '{1}' fills the device's volume, and this device will have none. "
+            + "Set 'device.fileSystem' to a file system other than RAW, for example exFAT.",
+        [TimelineRefusalKeys.FreeBytesIsNotAWholeNumber] =
+            "  step {0}: 'freeBytes' is not a whole number of bytes.",
+        [TimelineRefusalKeys.FreeBytesOutOfRange] =
+            "  step {0}: 'freeBytes' must be from 0 up to the device's 'sizeBytes'. A volume "
+            + "cannot have more free space than the device behind it.",
         [TimelineRefusalKeys.ModifierNotSupported] =
             "  step {0}: this version applies one modifier, 'frequency'. The others "
             + "change which operations a fault touches, so running the step without "
@@ -407,6 +415,12 @@ internal static class Messages
             + "did not bring them there, and {6} bytes are still not on the medium. That "
             + "is a device that loses data whatever the application does, which is not "
             + "this fault. This run proved nothing about the application.",
+        [ProofNarrationKeys.ProvenBySpace] =
+            "The fault '{0}' was armed: the device's volume has {9} bytes free, so a write "
+            + "that needs more space than that is refused with error 112 (disk full).",
+        [ProofNarrationKeys.ArmedButSpaceNotConfirmed] =
+            "The fault '{0}' was armed, but the free space on the volume could not be "
+            + "confirmed afterwards. This run proved nothing about the application.",
         [LaunchProfilePathMissing] =
             "The option '--launch-profile' needs a path after it, and the next word was "
             + "another option or there was no next word at all. Nothing was read, and the "
@@ -776,6 +790,14 @@ internal static class Messages
             + "armed and this run proves nothing about the application. The device itself "
             + "now answers that it is protected, which is why the disk may look read only "
             + "while writes still go through.",
+        [AdapterMessageKeys.VolumeToFillNotFound] =
+            "The volume on this run's device could not be found, so no-space is not armed "
+            + "and this run proves nothing about the application.",
+        [AdapterMessageKeys.VolumeCouldNotBeFilled] =
+            "The volume on this run's device could not be filled, so no-space is not armed "
+            + "and this run proves nothing about the application. Either its free space could "
+            + "not be read, a file named vpl-no-space.ballast was already in its root, or "
+            + "another program kept changing the free space while this tool was taking it.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
             "A disk carrying this tool's serial prefix was already attached before this run started. "
             + "An earlier run did not finish cleaning up. It was left alone, not adopted.",
@@ -867,6 +889,10 @@ internal static class Messages
             + "alter or withhold showed on the device while it held.",
         [RunMessageKeys.StepNotArmed] =
             "  step {0} ('{1}'): the device never received it, for the reason given above.",
+        [RunMessageKeys.VolumeWasAlreadyFuller] =
+            "The device's volume had only {0} bytes free when 'no-space' was armed, fewer than "
+            + "the {1} the scenario asked to leave. Nothing was filled, because the volume was "
+            + "already as full as the scenario asked.",
         [ApplicationMessageKeys.DeviceSectionMissing] =
             "The scenario has no 'device' section, so there is no device to preview.",
         [ApplicationMessageKeys.DeviceFieldNotUnderstood] =

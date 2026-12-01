@@ -105,6 +105,9 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
     public bool MediumReportedProtected => _inner.MediumReportedProtected;
 
     /// <inheritdoc />
+    public long? FaultFreeBytes => _inner.FaultFreeBytes;
+
+    /// <inheritdoc />
     public long DelayedOperations => _inner.DelayedOperations;
 
     public long FrequencyCandidates => _inner.FrequencyCandidates;

@@ -1,0 +1,63 @@
+# A medium that fills up while the application is writing to it.
+#
+# The device behaves like any other until it has taken a megabyte. Then the tool takes
+# every byte of free space left on the volume, and a write that needs space gets
+# ERROR_DISK_FULL 112 from the file system - the real code, the one a full pendrive
+# gives, measured on NTFS, exFAT and FAT32. It stays full until the run ends.
+#
+# ⚠️ EXPECT UP TO ABOUT ONE MORE MEGABYTE ON exFAT. A file that is open and growing has
+# clusters reserved past its end, and exFAT hands them back when the file is closed -
+# after the volume was filled. An application writing at that moment can use them before
+# it meets error 112: measured 1.75 MiB with a writer that appends 64 KiB at a time. A
+# volume filled at one instant by any other program behaves the same way.
+#
+# HOW THE SPACE IS TAKEN, because you may see it. The tool puts a hidden system file
+# named vpl-no-space.ballast in the volume's root and holds it open for the rest of the
+# run. It takes clusters without writing any content into them, and it is deleted when
+# the run ends - by the tool, or by Windows if the tool's process dies. An application
+# that lists the root with hidden files included will see it.
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   fileSystem: exFAT. The fault lives in the file system, so a device without one
+#   cannot carry it and the step is refused. NTFS and FAT32 work the same way.
+#
+#   freeBytes: 0. Zero is also what you get when you leave the line out - "no space"
+#   means nothing left. Any other number leaves that much free, rounded up to a whole
+#   cluster by the file system. ⚠️ Zero does not mean every write fails: NTFS keeps
+#   files of a few hundred bytes inside its own index and accepts them on a full volume.
+#
+#   Nothing after it. A full volume takes almost no bytes, so a later step waiting for
+#   a byte count could not be relied on, and the tool refuses one.
+#
+# 🔴 THE THRESHOLD COUNTS BYTES THE MEDIUM ACCEPTED, NOT BYTES THE APPLICATION WROTE,
+# as in write-error-after-1mb.yaml. Taking the free space writes to the medium too -
+# about 11 KB on exFAT - and those bytes count, so the report's switch position lands a
+# little past the moment the volume filled.
+#
+# Run it against an application that writes more than a megabyte. The report's
+# faultFreeBytes says how much space the volume had left once the fault was armed.
+
+scenarioSchema: 1
+
+meta:
+  name: no-space-after-1mb
+  description: >
+    A medium that accepts a megabyte and then has no free space left, so that an
+    application runs out of room in the middle of its work.
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20261201
+
+device:
+  sizeBytes: 67108864
+  sectorSize: 512
+  fileSystem: exFAT
+  removable: true
+  driveLetter: auto
+
+timeline:
+  - on: { bytesWritten: 1048576 }
+    apply: no-space
+    with:
+      freeBytes: 0

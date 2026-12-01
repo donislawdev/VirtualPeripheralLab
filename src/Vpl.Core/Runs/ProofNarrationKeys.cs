@@ -62,6 +62,45 @@ public static class ProofNarrationKeys
     /// </remarks>
     public const string ArmedButFlushDidNotCommit = "device.faultArmedButFlushDidNotCommit";
 
+    /// <summary>Armed, and the system reported the volume as full as the scenario asked.</summary>
+    /// <remarks>Takes the free space read back as argument 9 - see ArgumentsFor.</remarks>
+    public const string ProvenBySpace = "device.faultProvenBySpace";
+
+    /// <summary>Armed, and the free space could not be confirmed afterwards.</summary>
+    public const string ArmedButSpaceNotConfirmed = "device.faultArmedButSpaceNotConfirmed";
+
+    /// <summary>What every proof sentence is filled with, by position.</summary>
+    /// <remarks>
+    /// 🔴 ONE LIST FOR EVERY SENTENCE, AND IT LIVES BESIDE THE KEYS SO THAT A GUARD CAN USE IT.
+    /// Rendering ignores the arguments a sentence does not name, so each shape of evidence reads
+    /// its own positions out of the same list. Measured 2026-12-01: the no-space sentence asked
+    /// for {10} while the list built at the call site held ten arguments, the format threw, and
+    /// the command line printed the sentence with its braces in it. Nothing reddened, because the
+    /// sentence is only reached with a real device. The list is here now, and
+    /// MessageCatalogueTests renders every proof sentence with it.
+    ///
+    /// 0 fault name, 1 delivered error code, 2 differing bytes, 3 proof offset, 4 proof length,
+    /// 5 delayed operations, 6 unflushed bytes, 7 flushed bytes, 8 flush requests,
+    /// 9 free bytes left by no-space ("-" when none was read).
+    /// </remarks>
+    /// <param name="faultFreeBytes">
+    /// The free space no-space left. From the report rather than the proof, which the verdict
+    /// rules read and which therefore carries nothing only a sentence needs (CreationReport).
+    /// </param>
+    public static object[] ArgumentsFor(FaultProof proof, long? faultFreeBytes) =>
+    [
+        proof.FaultName ?? "-",
+        proof.DeliveredErrorCode,
+        proof.DifferingBytes,
+        proof.ProofOffset,
+        proof.ProofLength,
+        proof.DelayedOperations,
+        proof.UnflushedBytes,
+        proof.FlushedBytes,
+        proof.FlushRequests,
+        faultFreeBytes?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+    ];
+
     /// <summary>The sentence this proof earns, or null when it earns none.</summary>
     /// <remarks>
     /// 🔴 NULL FOR A PROOF THAT WAS NEVER ARMED, and it is a real answer rather than a
@@ -97,6 +136,8 @@ public static class ProofNarrationKeys
             // the shape of mistake OBS-52 was, one shape later.
             (ProofEvidence.Loss, false) when proof.UnflushedBytes > 0 => ArmedButFlushDidNotCommit,
             (ProofEvidence.Loss, false) => ArmedButNothingWithheld,
+            (ProofEvidence.Space, true) => ProvenBySpace,
+            (ProofEvidence.Space, false) => ArmedButSpaceNotConfirmed,
 
             // Refusal is the default arm, so a fault added to the enum without a shape
             // of its own gets the sentence that names an error code. That fails toward

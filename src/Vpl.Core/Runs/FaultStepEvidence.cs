@@ -117,7 +117,8 @@ public sealed record FaultStepEvidence(
                 evidence.MediumReportedProtected,
                 period.DelayedOperations,
                 period.UnflushedBytes,
-                period.FlushedBytes);
+                period.FlushedBytes,
+                evidence.FaultFreeBytes);
 
             FaultStepFinding finding = tookEffect ? FaultStepFinding.TookEffect
                 : replaced && !period.AnyOperation ? FaultStepFinding.ReplacedBeforeAnyOperation

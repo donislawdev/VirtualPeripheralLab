@@ -129,13 +129,20 @@ internal sealed class FaultSwitchboard
     public bool DeferredArmingIsDue => Volatile.Read(ref _deferredEntry) >= 0;
 
     /// <summary>The fault a waiting switch will become, or None when none waits.</summary>
-    public FaultKind PendingDeferredFault
+    public FaultKind PendingDeferredFault => PendingDeferredEntry?.Kind ?? FaultKind.None;
+
+    /// <summary>The whole entry a waiting switch will become, or null when none waits.</summary>
+    /// <remarks>
+    /// The kind alone was enough while the only deferred fault took no parameters. no-space
+    /// takes freeBytes, and the system call it owes cannot be made without it (ADR-65).
+    /// </remarks>
+    public FaultScheduleEntry? PendingDeferredEntry
     {
         get
         {
             lock (_gate)
             {
-                return _deferredEntry >= 0 ? _entries[_deferredEntry].Kind : FaultKind.None;
+                return _deferredEntry >= 0 ? _entries[_deferredEntry] : null;
             }
         }
     }

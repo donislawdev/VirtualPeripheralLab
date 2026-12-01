@@ -49,4 +49,15 @@ public sealed record CreationReport(
     IReadOnlyList<long> FiredAtBytes,
 
     /// <summary>The seed - ADR-52. A report that cannot name it describes a run nobody can repeat.</summary>
-    ScenarioMeta? Meta);
+    ScenarioMeta? Meta)
+{
+    /// <summary>The free space the system reported once no-space was armed, or null when it never was.</summary>
+    /// <remarks>
+    /// ADR-65 point 7 puts the field on BOTH reports, for the reason ADR-43 put the served
+    /// count on both: the report where the proof happens must carry the number the proof
+    /// rests on. Carried beside the proof rather than inside it, for the reason
+    /// MediumReportedProtected above gives. Not positional, so a report built without the
+    /// fault does not have to name its absence.
+    /// </remarks>
+    public long? FaultFreeBytes { get; init; }
+}

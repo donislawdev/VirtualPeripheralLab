@@ -83,8 +83,14 @@ public static class FaultBehaviour
     /// fault nobody put in the scenario. So the switch is deferred - the path raises a
     /// request, somebody else makes the call, and only its return lights the state.
     /// ADR-49, and ADR-51 for what the schedule does while it waits.
+    ///
+    /// no-space is the second, and its reason is sharper than a rule about blocking: its
+    /// ballast is made through the file system, a file system call writes to this very
+    /// device, and the library serves the device's commands on the one thread the trigger
+    /// fired on. Made there, the call would wait for itself (ADR-65 point 3).
     /// </remarks>
-    public static bool NeedsDeferredArming(FaultKind fault) => fault == FaultKind.WriteProtect;
+    public static bool NeedsDeferredArming(FaultKind fault) =>
+        fault is FaultKind.WriteProtect or FaultKind.NoSpace;
 
     /// <summary>Whether nothing may follow this fault in a schedule.</summary>
     /// <remarks>
@@ -106,8 +112,34 @@ public static class FaultBehaviour
     /// The day a trigger exists that moves while the medium accepts nothing - lifting a
     /// fault, time, the application exiting - this stops being true for write-protect, and
     /// leaving it has to become a second deferred system call. ADR-58 names that condition.
+    ///
+    /// no-space is here for the same pair of reasons, one of them softer - ADR-65 point 4.
+    /// A full volume still takes file system metadata, so the counter does not stop dead,
+    /// but a later threshold would depend on whether the application frees anything, and
+    /// lifting the ballast mid run would be a second deferred call. The owner chose the
+    /// narrow contract while widening it later is still free.
     /// </remarks>
-    public static bool EndsTheSchedule(FaultKind fault) => fault == FaultKind.WriteProtect;
+    public static bool EndsTheSchedule(FaultKind fault) =>
+        fault is FaultKind.WriteProtect or FaultKind.NoSpace;
+
+    /// <summary>Whether this fault can only exist on a device that carries a file system.</summary>
+    /// <remarks>
+    /// 🔴 A QUESTION THE TIMELINE ASKS OF THE DEVICE BLOCK, and the only one so far. Every
+    /// other fault acts on blocks and needs nothing above them. no-space takes the free
+    /// space by putting a ballast file on the volume (ADR-65 point 1), so on a RAW device
+    /// there is no volume to fill and no way for an application to be told "disk full".
+    /// Refused when the scenario is read rather than discovered at arming, with the
+    /// application about to start.
+    /// </remarks>
+    public static bool NeedsAFileSystem(FaultKind fault) => fault == FaultKind.NoSpace;
+
+    /// <summary>The code the system delivers when a write meets a volume with no free space.</summary>
+    /// <remarks>
+    /// ERROR_DISK_FULL. Measured 2026-12-01 on NTFS, exFAT and FAT32, through every way an
+    /// application wrote - 42 calls, one code (catalogue 3k). Named here for the reason the
+    /// write-protect code beside it is.
+    /// </remarks>
+    public const int DiskFullErrorCode = 112;
 
     /// <summary>Whether a scenario may ask this fault to strike only some operations.</summary>
     /// <remarks>
@@ -247,6 +279,11 @@ public static class FaultBehaviour
     /// Bytes it acknowledged that the medium does not hold - cached now, or discarded.
     /// </param>
     /// <param name="flushedBytes">Bytes it committed to the medium on flush requests.</param>
+    /// <param name="faultFreeBytes">
+    /// The free space the system reported once no-space was armed, or null when it never
+    /// was. Defaulted because only one fault is proven by it, and every other call site
+    /// would otherwise have to spell out a null it does not care about.
+    /// </param>
     public static bool TookEffect(
         FaultKind fault,
         long refusedOperations,
@@ -254,7 +291,8 @@ public static class FaultBehaviour
         bool mediumReportedProtected,
         long delayedOperations,
         long unflushedBytes,
-        long flushedBytes) => fault switch
+        long flushedBytes,
+        long? faultFreeBytes = null) => fault switch
         {
             FaultKind.WriteError => refusedOperations > 0,
             FaultKind.SilentCorruption => alteredBytes > 0,
@@ -318,6 +356,18 @@ public static class FaultBehaviour
             // take" - measured 2026-09-22, a four second hold with no application wrote
             // nothing on its own.
             FaultKind.UnflushedWriteCache => unflushedBytes + flushedBytes > 0,
+
+            // 🔴 A STATE, LIKE write-protect, AND FOR THE SAME REASON - ADR-65 point 7. A
+            // write that meets a full volume is turned away by the file system before any
+            // command leaves the machine, so no counter on the device moves however hard an
+            // application pushes. The evidence is that the system, asked back, reported the
+            // volume as full as the scenario wanted - and the executor sets the number only
+            // when it did, so its presence is the answer.
+            //
+            // ⚠️ THE SAME HONEST WEAKNESS AS write-protect: a run whose application never
+            // wrote still says the fault took effect. deviceServedOperations beside it tells
+            // the two apart.
+            FaultKind.NoSpace => faultFreeBytes is not null,
 
             // A fault this version cannot carry answers false rather than throwing, and
             // so does one added to the enum without a branch here. False means nothing

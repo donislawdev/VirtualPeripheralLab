@@ -149,6 +149,11 @@ public sealed class ReportFieldsAreMeasuredTests
         ("WriteCreateReport", "scenarioSeed"),
         ("WriteMachineReport", "scenarioSeed"),
 
+        // The evidence for no-space, on both reports by decision (ADR-65 point 7) and pinned
+        // on both in the same edit, for the reason deviceServedOperations above gives.
+        ("WriteCreateReport", "faultFreeBytes"),
+        ("WriteMachineReport", "faultFreeBytes"),
+
         // ⚠️ THE PREVIEW'S PLAN FIELDS LEFT THIS SCAN ON 2026-10-15, and that is a hand
         // over rather than a hole. They are written in a loop over the core's DevicePlan
         // now (OBS-69), so their keys are no longer spelled in this file for a source scan

@@ -315,6 +315,9 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     public FaultKind PendingDeferredFault => _switchboard.PendingDeferredFault;
 
+    /// <summary>The whole entry a waiting switch will become, parameters included, or null.</summary>
+    public FaultScheduleEntry? PendingDeferredEntry => _switchboard.PendingDeferredEntry;
+
     /// <summary>How many data operations an armed delay actually held back.</summary>
     /// <remarks>
     /// Counted AFTER the wait rather than before it, so an operation still sleeping is

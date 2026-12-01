@@ -84,33 +84,33 @@ public sealed class FaultBehaviourTests
     /// thread off to hold a disk read only for a fault about a SLOW medium.
     /// </remarks>
     [Fact]
-    public void OnlyWriteProtectNeedsDeferredArming()
+    public void OnlyWriteProtectAndNoSpaceNeedDeferredArming()
     {
-        Assert.True(FaultBehaviour.NeedsDeferredArming(FaultKind.WriteProtect));
-        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.WriteError));
-        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.SilentCorruption));
-        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.Latency));
-        Assert.False(FaultBehaviour.NeedsDeferredArming(FaultKind.None));
+        // Over the whole enum since ADR-65, so a third deferring fault has to be added here on
+        // purpose - the executor refuses by name any deferred fault it has no branch for.
+        FaultKind[] deferring = [.. Enum.GetValues<FaultKind>().Where(FaultBehaviour.NeedsDeferredArming)];
+
+        Assert.Equal(new[] { FaultKind.WriteProtect, FaultKind.NoSpace }, deferring);
     }
 
-    /// <summary>Exactly write-protect ends a schedule, and nothing else in the enum does.</summary>
+    /// <summary>Exactly write-protect and no-space end a schedule, and nothing else in the enum does.</summary>
     /// <remarks>
-    /// 🔴 OVER THE WHOLE ENUM, NOT A HAND PICKED LIST - ADR-58. The refusal the reader prints
-    /// names write-protect in so many words ("comes after 'write-protect'"), because it is
-    /// the only fault this is true of. A fault added to this predicate later would get that
-    /// sentence about somebody else - so adding one has to fail here, and the person who
-    /// makes it fail is sent to the message in Vpl.Cli/Messages.cs.
+    /// 🔴 OVER THE WHOLE ENUM, NOT A HAND PICKED LIST - ADR-58, ADR-65. The refusal the reader
+    /// prints names the faults in so many words ("comes after 'write-protect' or 'no-space'"),
+    /// because they are the only ones this is true of. A fault added to this predicate later
+    /// would get that sentence about somebody else - so adding one has to fail here, and the
+    /// person who makes it fail is sent to the message in Vpl.Cli/Messages.cs.
     ///
     /// ⚠️ write-error IS THE NEIGHBOUR THAT MUST STAY OUT. It stops the counter too, but it
     /// is switched on on the library's thread straight after the crossing command, so the
     /// step after it is repeatable and replaces it honestly.
     /// </remarks>
     [Fact]
-    public void ExactlyWriteProtectEndsTheSchedule()
+    public void ExactlyWriteProtectAndNoSpaceEndTheSchedule()
     {
         FaultKind[] ending = [.. Enum.GetValues<FaultKind>().Where(FaultBehaviour.EndsTheSchedule)];
 
-        Assert.Equal(new[] { FaultKind.WriteProtect }, ending);
+        Assert.Equal(new[] { FaultKind.WriteProtect, FaultKind.NoSpace }, ending);
     }
 
     /// <summary>
@@ -460,6 +460,49 @@ public sealed class FaultBehaviourTests
     /// would be indistinguishable at the application and one of them would be pointless.
     /// Measured 2026-09-06 on both write routes: ERROR_WRITE_PROTECT 19.
     /// </remarks>
+    /// <summary>no-space is proven by the free space read back, and by nothing else.</summary>
+    /// <remarks>
+    /// 🔴 BOTH DIRECTIONS, THE SHAPE write-protect TAUGHT - ADR-65 point 7. A full volume turns
+    /// writes away in the file system, so no device counter moves for it: every other fault's
+    /// evidence at full strength must not prove it, and its own evidence must not prove theirs.
+    /// Zero bytes free is a reading and proves it, null is "never armed" and does not.
+    /// </remarks>
+    [Fact]
+    public void NoSpaceIsProvenByTheFreeSpaceReadBackAndNothingElse()
+    {
+        Assert.True(FaultBehaviour.TookEffect(
+            FaultKind.NoSpace, 0, 0, mediumReportedProtected: false, 0, 0, 0, faultFreeBytes: 0));
+        Assert.False(FaultBehaviour.TookEffect(
+            FaultKind.NoSpace, 9, 9, mediumReportedProtected: true, 9, 9, 9, faultFreeBytes: null));
+
+        foreach (FaultKind other in Enum.GetValues<FaultKind>().Where(kind => kind != FaultKind.NoSpace))
+        {
+            Assert.False(
+                FaultBehaviour.TookEffect(other, 0, 0, mediumReportedProtected: false, 0, 0, 0, faultFreeBytes: 0),
+                $"{other} took effect on the strength of no-space's evidence alone.");
+        }
+    }
+
+    /// <summary>Only no-space needs a file system, and it takes no frequency.</summary>
+    [Fact]
+    public void OnlyNoSpaceNeedsAFileSystemAndItIsAState()
+    {
+        FaultKind[] needing = [.. Enum.GetValues<FaultKind>().Where(FaultBehaviour.NeedsAFileSystem)];
+
+        Assert.Equal(new[] { FaultKind.NoSpace }, needing);
+        Assert.False(FaultBehaviour.AcceptsFrequency(FaultKind.NoSpace));
+        Assert.False(FaultBehaviour.RefusesWrites(FaultKind.NoSpace), "The target serves a no-space device as an ordinary one.");
+        Assert.False(FaultBehaviour.DelaysOperations(FaultKind.NoSpace));
+        Assert.False(FaultBehaviour.WithholdsDurability(FaultKind.NoSpace));
+        Assert.False(FaultBehaviour.AltersContentOnRead(FaultKind.NoSpace));
+        Assert.False(FaultBehaviour.ReportsMediumProtected(FaultKind.NoSpace));
+    }
+
+    /// <summary>The code a full volume delivers is the measured one - 42 calls, one code, catalogue 3k.</summary>
+    [Fact]
+    public void AFullVolumeDeliversDiskFull() =>
+        Assert.Equal(112, FaultBehaviour.DiskFullErrorCode);
+
     [Fact]
     public void AProtectedMediumDeliversTheCodeThatDescribesIt() =>
         Assert.True(

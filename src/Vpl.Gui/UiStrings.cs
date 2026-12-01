@@ -495,6 +495,12 @@ public static class UiStrings
             "This device is too small to hold the range the fault would touch.",
         [AdapterMessageKeys.MediumCouldNotBeProtected] =
             "Windows would not hold this device as read only, so write-protect is not armed.",
+        [AdapterMessageKeys.VolumeToFillNotFound] =
+            "The volume on this run's device could not be found, so no-space is not armed.",
+        [AdapterMessageKeys.VolumeCouldNotBeFilled] =
+            "The volume on this run's device could not be filled, so no-space is not armed. Its free "
+            + "space could not be read, a file named vpl-no-space.ballast was already in its root, or "
+            + "another program kept changing the free space while this tool was taking it.",
         [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
             "This machine could not give unflushed-write-cache a write cache the size of the device. Nothing was injected.",
         [AdapterMessageKeys.FlushFailed] =
@@ -828,6 +834,10 @@ public static class UiStrings
             + "withhold showed on the device while it held.",
         [RunMessageKeys.StepNotArmed] =
             "Step {0} ('{1}'): the device never received it, for the reason given above.",
+        [RunMessageKeys.VolumeWasAlreadyFuller] =
+            "The device's volume had only {0} bytes free when 'no-space' was armed, fewer than the "
+            + "{1} the scenario asked to leave. Nothing was filled, because the volume was already as "
+            + "full as the scenario asked.",
 
         [DeviceRefusalKeys.SizeBeyondWhatCanBeBacked] =
             "The value {1} given for '{0}' is larger than any device this tool can put behind a "
@@ -871,9 +881,18 @@ public static class UiStrings
             + "when the earlier one arrives and would replace it before the earlier one was ever the "
             + "device's state.",
         [TimelineRefusalKeys.StepAfterScheduleEnd] =
-            "Step {0}: comes after 'write-protect', and nothing can follow it in this version. A "
-            + "write protected medium accepts no bytes, so the byte count this step waits for can "
-            + "never be reached. Put this step before 'write-protect' or remove it.",
+            "Step {0}: comes after 'write-protect' or 'no-space', and nothing can follow either of "
+            + "them in this version. Under 'write-protect' the medium accepts no bytes, and under "
+            + "'no-space' only the file system's own, so the byte count this step waits for cannot be "
+            + "relied on. Put this step before that fault or remove it.",
+        [TimelineRefusalKeys.FaultNeedsAFileSystem] =
+            "Step {0}: '{1}' fills the device's volume, and this device will have none. Set "
+            + "'device.fileSystem' to a file system other than RAW, for example exFAT.",
+        [TimelineRefusalKeys.FreeBytesIsNotAWholeNumber] =
+            "Step {0}: 'freeBytes' is not a whole number of bytes.",
+        [TimelineRefusalKeys.FreeBytesOutOfRange] =
+            "Step {0}: 'freeBytes' must be from 0 up to the device's 'sizeBytes'. A volume cannot "
+            + "have more free space than the device behind it.",
         [TimelineRefusalKeys.ModifierNotSupported] =
             "Step {0}: this version applies one modifier, 'frequency'. The others change which "
             + "operations a fault touches, so running the step without them would be a different "
@@ -1156,6 +1175,12 @@ public static class UiStrings
             "To urządzenie jest za małe, żeby pomieścić zakres, którego dotknęłaby awaria.",
         [AdapterMessageKeys.MediumCouldNotBeProtected] =
             "Windows nie przyjął tego urządzenia jako tylko do odczytu, więc write-protect nie została uzbrojona.",
+        [AdapterMessageKeys.VolumeToFillNotFound] =
+            "Nie udało się znaleźć woluminu na urządzeniu tego przebiegu, więc no-space nie została uzbrojona.",
+        [AdapterMessageKeys.VolumeCouldNotBeFilled] =
+            "Nie udało się zapełnić woluminu na urządzeniu tego przebiegu, więc no-space nie została "
+            + "uzbrojona. Nie dało się odczytać wolnego miejsca, w katalogu głównym był już plik "
+            + "vpl-no-space.ballast albo inny program zmieniał wolne miejsce, gdy narzędzie je zajmowało.",
         [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
             "Ta maszyna nie dała awarii unflushed-write-cache bufora zapisu wielkości urządzenia. Nic nie zostało wstrzyknięte.",
         [AdapterMessageKeys.FlushFailed] =
@@ -1486,6 +1511,10 @@ public static class UiStrings
             + "pokazało się nic, czego mógłby odmówić, co opóźnić, przekłamać albo wstrzymać.",
         [RunMessageKeys.StepNotArmed] =
             "Krok {0} ('{1}'): urządzenie nigdy go nie dostało, z powodu podanego wyżej.",
+        [RunMessageKeys.VolumeWasAlreadyFuller] =
+            "Wolumin urządzenia miał tylko {0} bajtów wolnych, gdy uzbrajano 'no-space', mniej niż "
+            + "{1}, które scenariusz kazał zostawić. Niczego nie zapełniono, bo wolumin był już tak "
+            + "pełny, jak chciał scenariusz.",
 
         [DeviceRefusalKeys.SizeBeyondWhatCanBeBacked] =
             "Wartość {1} podana dla '{0}' jest większa niż jakiekolwiek urządzenie, które to "
@@ -1530,9 +1559,18 @@ public static class UiStrings
             + "gdy nadejdzie wcześniejszy, i zastąpiłby go, zanim wcześniejszy w ogóle stałby się "
             + "stanem urządzenia.",
         [TimelineRefusalKeys.StepAfterScheduleEnd] =
-            "Krok {0}: stoi po 'write-protect', a w tej wersji nic nie może po nim nastąpić. Nośnik "
-            + "chroniony przed zapisem nie przyjmuje bajtów, więc liczba bajtów, na którą czeka ten "
-            + "krok, nigdy nie zostanie osiągnięta. Przenieś ten krok przed 'write-protect' albo go usuń.",
+            "Krok {0}: stoi po 'write-protect' albo 'no-space', a w tej wersji po żadnej z nich nic "
+            + "nie może nastąpić. Pod 'write-protect' nośnik nie przyjmuje bajtów, a pod 'no-space' "
+            + "tylko te systemu plików, więc na liczbie bajtów, na którą czeka ten krok, nie da się "
+            + "polegać. Przenieś ten krok przed tę awarię albo go usuń.",
+        [TimelineRefusalKeys.FaultNeedsAFileSystem] =
+            "Krok {0}: '{1}' zapełnia wolumin urządzenia, a to urządzenie nie będzie go miało. "
+            + "Ustaw 'device.fileSystem' na system plików inny niż RAW, na przykład exFAT.",
+        [TimelineRefusalKeys.FreeBytesIsNotAWholeNumber] =
+            "Krok {0}: 'freeBytes' nie jest całkowitą liczbą bajtów.",
+        [TimelineRefusalKeys.FreeBytesOutOfRange] =
+            "Krok {0}: 'freeBytes' musi wynosić od 0 do 'sizeBytes' urządzenia. Wolumin nie może "
+            + "mieć więcej wolnego miejsca niż urządzenie pod nim.",
         [TimelineRefusalKeys.ModifierNotSupported] =
             "Krok {0}: ta wersja stosuje jeden modyfikator, 'frequency'. Pozostałe zmieniają, "
             + "których operacji dotyka awaria, więc wykonanie kroku bez nich byłoby innym "

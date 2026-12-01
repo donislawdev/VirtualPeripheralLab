@@ -507,6 +507,16 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         _mountFolder = null;
         _mountFolderCreated = false;
         _mountPathAdded = false;
+
+        // A new device has no ballast and no free space read yet. The previous attempt's
+        // teardown gave its ballast back, so only the record is left to clear.
+        lock (_ballastGate)
+        {
+            _ballast = null;
+            _ballastVolume = null;
+            _ballastReleased = false;
+            _faultFreeBytes = null;
+        }
     }
 
     /// <summary>Makes the named folder ready for the device, or says why it cannot be - ADR-64.</summary>
@@ -939,13 +949,23 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
         SwitchboardRecord record = target.CloseSchedule();
 
-        return new ClosedEvidence(
+        var evidence = new ClosedEvidence(
             record.Counters,
             record.MediumBytesWritten,
             record.FiredAtBytes,
             record.CountersAtSwitch,
             _mediumReportedProtected,
-            _deferredArmingProblem);
+            _deferredArmingProblem,
+            FaultFreeBytes);
+
+        // 🔴 THE BALLAST GOES WITH THE EVIDENCE - ADR-65 point 4. The period of no-space ends where
+        // every fault's period ends (ADR-59), and the space goes back now, while the volume is
+        // still mounted and well before it is dismounted - an open handle on it at that moment is
+        // how a volume refuses to let its device go (OBS-107). Its deletion writes to the device,
+        // after the record above was taken, so none of it reaches the report.
+        ReleaseTheBallast();
+
+        return evidence;
     }
 
     public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)
@@ -982,7 +1002,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         foreach (FaultScheduleEntry entry in schedule.Entries)
         {
             if (entry.Kind is not (FaultKind.WriteError or FaultKind.SilentCorruption
-                or FaultKind.WriteProtect or FaultKind.Latency or FaultKind.UnflushedWriteCache))
+                or FaultKind.WriteProtect or FaultKind.Latency or FaultKind.UnflushedWriteCache
+                or FaultKind.NoSpace))
             {
                 return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
             }
@@ -1109,14 +1130,23 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     /// <summary>Makes the system call one waiting switch owes, and tells the target.</summary>
     /// <remarks>
-    /// 🔴 THE KIND IS CHECKED RATHER THAN TAKEN FOR GRANTED. One fault defers today and
-    /// FaultBehaviour.NeedsDeferredArming is the single place that says which - a second
+    /// 🔴 THE KIND IS CHECKED RATHER THAN TAKEN FOR GRANTED. Two faults defer since ADR-65
+    /// and FaultBehaviour.NeedsDeferredArming is the single place that says which - a third
     /// one added there without a branch here would silently have write-protect's system
     /// call made on its behalf, and the run would report a fault it never armed. Refusing
     /// by name costs three lines and removes a defect with a delayed fuse.
     /// </remarks>
     private InjectOutcome FinishDeferredArming(VplScsiTarget target)
     {
+        if (target.PendingDeferredEntry is { Kind: FaultKind.NoSpace } noSpace)
+        {
+            // The ballast first and the switch second, the order write-protect keeps below: the
+            // step counts as fired only once the volume is as full as asked (ADR-51, ADR-65).
+            InjectOutcome filled = FillTheVolume(noSpace.Parameters.FreeBytes);
+            target.CompleteDeferredArming(filled.Armed);
+            return filled;
+        }
+
         if (target.PendingDeferredFault != FaultKind.WriteProtect)
         {
             target.CompleteDeferredArming(armed: false);
@@ -1192,6 +1222,129 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     /// arming thread, and the run reads it on its own before releasing the device.
     /// </remarks>
     private volatile bool _mediumReportedProtected;
+
+    /// <summary>
+    /// Takes the volume's free space down to what the scenario asked for, and reads it back.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 ON THIS RUN'S VOLUME AND NO OTHER - inviolable rule 17. The volume is found by this run's
+    /// disk number AND its serial, asked of the volume's own handle (W16), never by a letter: a
+    /// letter can belong to another disk by now, and a ballast on somebody else's volume would
+    /// fill their disk.
+    ///
+    /// Made on the deferred arming thread, or on the run's thread before the device is handed
+    /// over when the step is due at load - never on the hot path, because laying the ballast
+    /// writes to this very device (ADR-65 point 3).
+    ///
+    /// ⚠️ THE EVIDENCE MAY HAVE CLOSED WHILE THE BALLAST WAS BEING LAID. Then nothing is kept: the
+    /// ballast is closed at once and no free space is recorded, and the switch that would have
+    /// completed finds the schedule stopped - the step reached its threshold and did not switch,
+    /// which is what happened before the evidence closed (ADR-59).
+    /// </remarks>
+    private InjectOutcome FillTheVolume(long wantedFreeBytes)
+    {
+        if (_driveNumber < 0 || WindowsStorage.FindVolumePath(_driveNumber, Serial) is not { } volume)
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.VolumeToFillNotFound);
+        }
+
+        BallastLaying laid = NoSpaceBallast.Lay(volume, wantedFreeBytes);
+
+        if (!laid.Succeeded)
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.VolumeCouldNotBeFilled);
+        }
+
+        lock (_ballastGate)
+        {
+            if (!_ballastReleased)
+            {
+                _ballast = laid.Ballast;
+                _ballastVolume = volume;
+                _faultFreeBytes = laid.FreeBytes;
+                return InjectOutcome.Success();
+            }
+        }
+
+        if (laid.Ballast is { } late)
+        {
+            // Given straight back, and flushed for the reason ReleaseTheBallast gives.
+            late.Dispose();
+            _ = WindowsStorage.FlushVolume(volume, Serial);
+        }
+
+        return InjectOutcome.Success();
+    }
+
+    /// <summary>Gives the volume's space back, once, and refuses any ballast laid after it.</summary>
+    /// <remarks>
+    /// Called when the evidence closes and again in the teardown before the volume is dismounted,
+    /// where the second call finds nothing. Closing the handle deletes the ballast (delete on close), so
+    /// there is no separate delete to forget.
+    /// </remarks>
+    private void ReleaseTheBallast()
+    {
+        NoSpaceBallast? ballast;
+        string? volume;
+
+        lock (_ballastGate)
+        {
+            _ballastReleased = true;
+            ballast = _ballast;
+            volume = _ballastVolume;
+            _ballast = null;
+            _ballastVolume = null;
+        }
+
+        if (ballast is null)
+        {
+            return;
+        }
+
+        ballast.Dispose();
+
+        // 🔴 THE DELETION'S METADATA GOES TO THE DEVICE NOW, NOT WHEN THE LAZY WRITER GETS TO IT -
+        // measured 2026-12-01 on NTFS. Left to the cache, it kept the volume busy for the System
+        // process through the dismount, the volume vetoed the device's removal and the release failed
+        // in two runs out of three (WindowsStorage.FlushVolume). A failed flush is not a sentence of
+        // its own: the release that follows verifies whether the device went away, and that check
+        // tells the truth either way.
+        if (volume is not null)
+        {
+            _ = WindowsStorage.FlushVolume(volume, Serial);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Kept after the ballast is released, for the reason MediumReportedProtected is kept: it is
+    /// read after the evidence closed, and by `device create` after the teardown began.
+    /// </remarks>
+    public long? FaultFreeBytes
+    {
+        get
+        {
+            lock (_ballastGate)
+            {
+                return _faultFreeBytes;
+            }
+        }
+    }
+
+    /// <summary>Guards the ballast and the free space read with it - two threads touch them.</summary>
+    private readonly Lock _ballastGate = new();
+
+    /// <summary>The ballast held while no-space is armed, or null.</summary>
+    private NoSpaceBallast? _ballast;
+
+    /// <summary>Set once the ballast was given back, so that one laid afterwards is not kept.</summary>
+    private bool _ballastReleased;
+
+    /// <summary>The volume the ballast sits on, so that its deletion can be flushed there.</summary>
+    private string? _ballastVolume;
+
+    /// <summary>The free space read back once no-space was armed, or null when it never was.</summary>
+    private long? _faultFreeBytes;
 
     /// <summary>Reads bytes back from the device, bypassing the system cache.</summary>
     /// <remarks>
@@ -1396,6 +1549,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             }
         }
 
+        // 🔴 THE BALLAST GOES BEFORE ANYTHING TOUCHES THE VOLUME - ADR-65 point 4. A run's evidence
+        // has normally given it back already. `device create` closes no evidence, and a run that
+        // failed on the way does not reach that line. An open handle on the volume is what makes a
+        // dismount and a release fail (OBS-107), and its deletion writes to the device, which has
+        // to still be there to take it. After the deferred thread has stopped, so no ballast can be
+        // laid behind this line - and one being laid when it was told to stop is refused here.
+        ReleaseTheBallast();
+
         // 🔴 FIRST OF WHAT TOUCHES THE DISK, because it needs the disk in the state it is
         // in and because leaving it undone is the one failure here that outlives the
         // machine's next reboot. Windows remembers this attribute against a registry key
@@ -1501,6 +1662,10 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     public void Dispose()
     {
+        // While the server still answers: the deletion writes to the device. Every ordinary path
+        // gave the ballast back in the teardown already, and this finds nothing then.
+        ReleaseTheBallast();
+
         _server?.Stop();
         _server = null;
         _disk = null;
@@ -1800,4 +1965,29 @@ public static class AdapterMessageKeys
     /// They send a reader to opposite places.
     /// </remarks>
     public const string MediumCouldNotBeProtected = "error.device.mediumCouldNotBeProtected";
+
+    /// <summary>no-space found no volume on this run's device to fill, so it is not armed.</summary>
+    /// <remarks>
+    /// The timeline refuses no-space on a device without a file system, so reaching this means
+    /// the volume went away or could not be found by this run's serial - a different repair
+    /// from the one below, which is why it is its own sentence.
+    /// </remarks>
+    public const string VolumeToFillNotFound = "error.device.volumeToFillNotFound";
+
+    /// <summary>The ballast could not be laid or the volume would not stay full, so no-space is not armed.</summary>
+    /// <remarks>
+    /// ADR-65: the free space could not be read, the ballast file could not be created (one of
+    /// that name was already there), the allocation was refused for a reason other than the
+    /// volume filling up, or the volume kept changing faster than the allocation could follow.
+    /// </remarks>
+    public const string VolumeCouldNotBeFilled = "error.device.volumeCouldNotBeFilled";
+
+    /// <summary>The sentence for a deferred switch whose system call threw, by the fault it owed.</summary>
+    /// <remarks>
+    /// Asked by the fault rather than fixed, because the loop that catches the throw serves two
+    /// faults since ADR-65 and a write-protect sentence about a volume that would not fill sends
+    /// the reader to the wrong place.
+    /// </remarks>
+    public static string DeferredArmingFailed(FaultKind owed) =>
+        owed == FaultKind.NoSpace ? VolumeCouldNotBeFilled : MediumCouldNotBeProtected;
 }

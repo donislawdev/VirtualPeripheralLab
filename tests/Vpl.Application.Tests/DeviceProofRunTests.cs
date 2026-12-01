@@ -126,6 +126,40 @@ public sealed class DeviceProofRunTests : IDisposable
         Assert.False(narrator.Said(ApplicationMessageKeys.FaultNeedsAProvenWritableRange));
     }
 
+    /// <summary>
+    /// 🔴 ADR-65 point 8: no-space is proven by the free space read back, on a formatted device -
+    /// the one proof that must not stop at "a file system covers the medium".
+    /// </summary>
+    [Fact]
+    public void NoSpaceIsProvenByTheFreeSpaceReadBackOnAFormattedDevice()
+    {
+        executor.FreeBytesOnceArmed = 0;
+
+        ExitCode code = Prove(Scenarios.NoSpaceAtStart());
+
+        Assert.Equal(ExitCode.Ok, code);
+        Assert.True(narrator.Said(ProofNarrationKeys.ProvenBySpace));
+        Assert.False(narrator.Said(ApplicationMessageKeys.FaultCannotBeProvenHere));
+
+        CreationReport report = reports.Single();
+        Assert.Equal(0, report.FaultFreeBytes);
+        Assert.Equal(ProofEvidence.Space, report.Proof.Evidence);
+        Assert.True(report.Proof.Provoked);
+    }
+
+    /// <summary>Armed with nothing read back is not a proof, and says so in its own words.</summary>
+    [Fact]
+    public void NoSpaceWithNoFreeSpaceReadBackIsNotInjected()
+    {
+        executor.FreeBytesOnceArmed = null;
+
+        ExitCode code = Prove(Scenarios.NoSpaceAtStart());
+
+        Assert.Equal(ExitCode.FaultNotInjected, code);
+        Assert.True(narrator.Said(ProofNarrationKeys.ArmedButSpaceNotConfirmed));
+        Assert.Null(reports.Single().FaultFreeBytes);
+    }
+
     [Fact]
     public void MissingPropertiesAreRefusedBeforeAnyExecutorIsAskedFor()
     {

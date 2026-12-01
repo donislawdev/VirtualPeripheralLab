@@ -750,6 +750,42 @@ internal static class WindowsStorage
     private const uint GenericWrite = 0x40000000;
 
     /// <summary>
+    /// Writes everything the file system holds in memory for a volume of ours to the device, now.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 MEASURED, NOT PRECAUTIONARY - 2026-12-01, the no-space proof on NTFS. Deleting the ballast
+    /// right before the teardown left NTFS metadata dirty in the cache, and two releases out of three
+    /// failed: the volume vetoed the device's removal on behalf of the System process (Kernel-PnP 225,
+    /// MSiSCSI 116), and a minute later the system reported a delayed write of $Mft as lost (Ntfs 50).
+    /// FlushFileBuffers on a VOLUME handle writes every file's data and the file system's metadata,
+    /// so nothing is left for the lazy writer to hold the volume for.
+    ///
+    /// 🔴 THE SERIAL IS ASKED OF THE HANDLE THE FLUSH GOES THROUGH, as for the dismount above (W16).
+    /// A flush destroys nothing, and it still makes somebody else's disk do work this tool was never
+    /// pointed at - inviolable rule 17.
+    ///
+    /// Reported, never thrown: it runs on the way to a release, and an exception there abandons the
+    /// steps that follow.
+    /// </remarks>
+    /// <returns>Whether the flush reached the volume, false also when the volume is not ours.</returns>
+    public static bool FlushVolume(string volumePath, string expectedSerial)
+    {
+        string device = volumePath.TrimEnd('\\');
+
+        using SafeFileHandle handle = Open(device, GenericRead | GenericWrite);
+        if (handle.IsInvalid || !DriveIdentity.IsOurs(ReadSerial(handle), expectedSerial))
+        {
+            return false;
+        }
+
+        return FlushFileBuffers(handle);
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FlushFileBuffers(SafeFileHandle handle);
+
+    /// <summary>
     /// Whether a drive letter is free right now, asked before anything is created.
     /// </summary>
     /// <remarks>

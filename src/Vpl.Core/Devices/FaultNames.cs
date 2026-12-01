@@ -52,6 +52,14 @@ public static class FaultNames
     /// </remarks>
     public const string UnflushedWriteCache = "unflushed-write-cache";
 
+    /// <summary>The catalogue name of the fault that leaves the volume without free space.</summary>
+    /// <remarks>
+    /// One of the three D11 faults the first release still lacked, and the sixth name here.
+    /// Measured on the real mechanism 2026-12-01 on three file systems before this line was
+    /// written - catalogue section 3k, ADR-65.
+    /// </remarks>
+    public const string NoSpace = "no-space";
+
     /// <summary>Resolves a catalogue name to a fault this version can carry out.</summary>
     /// <returns><c>true</c> when the name is one this version knows how to inject.</returns>
     public static bool TryResolve(string? catalogueName, out FaultKind kind)
@@ -86,6 +94,12 @@ public static class FaultNames
         if (string.Equals(catalogueName, UnflushedWriteCache, StringComparison.Ordinal))
         {
             kind = FaultKind.UnflushedWriteCache;
+            return true;
+        }
+
+        if (string.Equals(catalogueName, NoSpace, StringComparison.Ordinal))
+        {
+            kind = FaultKind.NoSpace;
             return true;
         }
 

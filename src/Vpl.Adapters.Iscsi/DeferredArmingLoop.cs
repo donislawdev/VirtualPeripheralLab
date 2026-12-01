@@ -36,6 +36,10 @@ internal static class DeferredArmingLoop
         {
             InjectOutcome outcome;
 
+            // Asked before the call, while the switch still waits: a call that throws may have
+            // completed it already, and the sentence has to name the fault that was owed.
+            FaultKind owed = target.PendingDeferredFault;
+
             try
             {
                 outcome = finish(target);
@@ -48,7 +52,7 @@ internal static class DeferredArmingLoop
                 // for the steps that asked for nothing that went wrong. Finishing twice is
                 // harmless: the target ignores a completion with nothing waiting.
                 target.CompleteDeferredArming(armed: false);
-                outcome = InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
+                outcome = InjectOutcome.NotSupported(AdapterMessageKeys.DeferredArmingFailed(owed));
             }
 
             if (!outcome.Armed)

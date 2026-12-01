@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 using static Vpl.Adapters.Storage.Reports.ReportJson;
@@ -110,6 +111,13 @@ public static class CreationReportWriter
         // this line a reader has the zero and nothing to read it against.
         output.WriteLine(
             $"  \"mediumReportedProtected\": {Lower(report.MediumReportedProtected)},");
+
+        // 🔴 THE EVIDENCE FOR no-space, ON BOTH REPORTS IN ONE BREATH - ADR-65 point 7, and for
+        // the reason the next comment tells: a field living on one of the two goes missing from
+        // the other for weeks. Placed where the run report has it. Null unless no-space was
+        // armed, because zero is a reading.
+        output.WriteLine(
+            $"  \"faultFreeBytes\": {report.FaultFreeBytes?.ToString(CultureInfo.InvariantCulture) ?? "null"},");
 
         // 🔴 THE NEIGHBOUR THE LINE ABOVE CANNOT BE READ WITHOUT, and it was missing from
         // THIS report while standing on the run report all along. The glossary entry for

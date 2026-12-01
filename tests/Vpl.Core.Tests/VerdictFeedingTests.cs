@@ -52,6 +52,17 @@ public sealed class VerdictFeedingTests
             VerdictRules.TempLitter,
             VerdictRules.UnflushedCompletion,
         ],
+
+        // Named in the fields of ignored-error and partial-file-left, and fed by the two
+        // collective ones as well: it hands the application ERROR_DISK_FULL (catalogue 3k),
+        // so it is a fault that returns an error, and every fault feeds temp-litter.
+        [FaultNames.NoSpace] =
+        [
+            VerdictRules.IgnoredError,
+            VerdictRules.PartialFileLeft,
+            VerdictRules.NoUserMessage,
+            VerdictRules.TempLitter,
+        ],
     };
 
     [Fact]

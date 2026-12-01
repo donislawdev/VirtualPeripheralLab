@@ -664,7 +664,24 @@ public sealed class ScenarioRun
                 lastPeriod.FlushRequests))
         {
             MountPath = mountPath,
+            FaultFreeBytes = closed.FaultFreeBytes,
         };
+
+        // 🔴 THE VOLUME WAS FULLER THAN THE SCENARIO ASKED, SAID RATHER THAN LEFT IN A NUMBER -
+        // ADR-65 point 5. The fault is armed with no ballast at all, which is the state the
+        // scenario wanted, and a reader comparing freeBytes with faultFreeBytes would otherwise
+        // have to guess whether the tool filled too much or found it that way. A ballast leaves
+        // the requested amount rounded UP to a cluster, so a read back below the request can
+        // only mean the volume was already past it.
+        if (closed.FaultFreeBytes is { } free
+            && timeline.LastOrDefault(step => step.IsCarriable && step.Kind == FaultKind.NoSpace) is { } noSpace
+            && free < noSpace.Parameters.FreeBytes)
+        {
+            narrator.Say(NarratorLine.Of(
+                RunMessageKeys.VolumeWasAlreadyFuller,
+                free.ToString(CultureInfo.InvariantCulture),
+                noSpace.Parameters.FreeBytes.ToString(CultureInfo.InvariantCulture)));
+        }
 
         if (!released.Succeeded)
         {

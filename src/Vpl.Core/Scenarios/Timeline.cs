@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vpl.Core.Devices;
 
 namespace Vpl.Core.Scenarios;
@@ -33,8 +34,11 @@ public static class Timeline
     private const string ParametersField = "with";
     private const string ModifiersField = "modifiers";
 
-    /// <summary>The only fault parameter this version reads.</summary>
+    /// <summary>The parameter latency takes: how long each data operation waits.</summary>
     private const string DelayMsParameter = "delayMs";
+
+    /// <summary>The parameter no-space takes: how much of the volume stays free.</summary>
+    private const string FreeBytesParameter = "freeBytes";
 
     /// <summary>The only modifier this version applies.</summary>
     private const string FrequencyModifier = "frequency";
@@ -96,9 +100,15 @@ public static class Timeline
                 // "every reason at once" rule exists to save.
                 bool afterScheduleEnd = false;
 
+                // 🔴 THE ONLY TWO FACTS FROM OUTSIDE THE TIMELINE A STEP MAY DEPEND ON - ADR-65.
+                // no-space fills a volume, so it needs one, and asks for a free space no larger
+                // than the device. Read once, without judging the device block, which refuses
+                // its own values in its own words.
+                DeviceFactsForTimeline device = DeviceSection.FactsForTimeline(document);
+
                 foreach (DocumentNode item in steps.Items)
                 {
-                    TimelineStep step = ReadStep(item, previousThreshold, afterScheduleEnd);
+                    TimelineStep step = ReadStep(item, previousThreshold, afterScheduleEnd, device);
                     read.Add(step);
 
                     if (step.FaultName is { } named
@@ -132,7 +142,8 @@ public static class Timeline
         return [];
     }
 
-    private static TimelineStep ReadStep(DocumentNode node, long previousThreshold, bool afterScheduleEnd)
+    private static TimelineStep ReadStep(
+        DocumentNode node, long previousThreshold, bool afterScheduleEnd, DeviceFactsForTimeline device)
     {
         if (node is not DocumentMap step)
         {
@@ -258,9 +269,18 @@ public static class Timeline
         if (nameResolved)
         {
             FaultNames.TryResolve(faultName, out FaultKind named);
-            if (!TryReadParameters(named, parameters, out faultParameters, out string? parameterRefusal))
+            if (!TryReadParameters(named, parameters, device.SizeBytes, out faultParameters, out string? parameterRefusal))
             {
                 refusals.Add(parameterRefusal!);
+            }
+
+            // 🔴 A STEP REFUSED FOR THE DEVICE IT WOULD RUN ON, NOT FOR ITSELF - ADR-65 point 6.
+            // no-space puts a ballast file on the volume, and a RAW device has none: armed
+            // anyway, the run would either fail at the threshold with the application already
+            // writing, or claim a full medium nobody could ever have been told about.
+            if (FaultBehaviour.NeedsAFileSystem(named) && !device.CarriesAFileSystem)
+            {
+                refusals.Add(TimelineRefusalKeys.FaultNeedsAFileSystem);
             }
         }
         else if (parameters is not null)
@@ -485,11 +505,17 @@ public static class Timeline
     private static bool TryReadParameters(
         FaultKind kind,
         DocumentNode? parameters,
+        long? deviceSizeBytes,
         out FaultParameters read,
         out string? refusalKey)
     {
         read = FaultParameters.None;
         refusalKey = null;
+
+        if (kind == FaultKind.NoSpace)
+        {
+            return TryReadFreeBytes(parameters, deviceSizeBytes, out read, out refusalKey);
+        }
 
         if (kind != FaultKind.Latency)
         {
@@ -561,7 +587,85 @@ public static class Timeline
         }
 
         // The cast is safe because the range check above is narrower than the field.
-        read = new FaultParameters((int)delayMs);
+        read = FaultParameters.ForLatency((int)delayMs);
+        return true;
+    }
+
+    /// <summary>Reads the `with` block of a no-space step.</summary>
+    /// <remarks>
+    /// 🔴 THE ONE PARAMETER WITH A DEFAULT, AND THE DEFAULT IS THE FAULT'S OWN NAME - ADR-65
+    /// point 6. latency refuses a missing delay because every value the tool could pick would
+    /// decide the size of somebody else's experiment. "No space" with nothing left free is not
+    /// a magnitude the tool picked - it is what the scenario already said by naming the fault.
+    ///
+    /// The block is otherwise as closed as latency's: a key other than freeBytes refuses the
+    /// step rather than being skipped (format 3b, second exception).
+    ///
+    /// ⚠️ THE UPPER BOUND IS THE DEVICE'S REAL SIZE, NOT ITS DECLARED ONE. A volume cannot have
+    /// more free space than the medium behind it, so a larger number would arm a fault that
+    /// can only ever find the volume already "full enough" - a step that asks for nothing.
+    /// When the size is unknown the device cannot be created anyway, and that is refused on
+    /// its own, and only the sign is judged here then.
+    /// </remarks>
+    private static bool TryReadFreeBytes(
+        DocumentNode? parameters,
+        long? deviceSizeBytes,
+        out FaultParameters read,
+        out string? refusalKey)
+    {
+        read = FaultParameters.ForNoSpace(0);
+        refusalKey = null;
+
+        if (parameters is null)
+        {
+            return true;
+        }
+
+        if (parameters is not DocumentMap map)
+        {
+            refusalKey = TimelineRefusalKeys.ParametersAreNotAMapping;
+            return false;
+        }
+
+        string? freeText = null;
+        bool sawFree = false;
+
+        foreach (DocumentField field in map.Fields)
+        {
+            if (string.Equals(field.Name, FreeBytesParameter, StringComparison.Ordinal))
+            {
+                sawFree = true;
+                freeText = (field.Value as DocumentScalar)?.Value;
+                continue;
+            }
+
+            refusalKey = TimelineRefusalKeys.ParameterNotSupported;
+            return false;
+        }
+
+        // `with: {}` says no more than leaving the block out, and the default answers both.
+        if (!sawFree)
+        {
+            return true;
+        }
+
+        // 🔴 PARSED WIDER THAN THE FIELD IT LANDS IN, for the reason delayMs gives above: a
+        // number too large to fit is complained about as a SIZE rather than as a non number.
+        if (freeText is null
+            || !Int128.TryParse(freeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out Int128 freeBytes))
+        {
+            refusalKey = TimelineRefusalKeys.FreeBytesIsNotAWholeNumber;
+            return false;
+        }
+
+        if (freeBytes < 0 || freeBytes > (deviceSizeBytes ?? long.MaxValue))
+        {
+            refusalKey = TimelineRefusalKeys.FreeBytesOutOfRange;
+            return false;
+        }
+
+        // The cast is safe because the range check above is narrower than the field.
+        read = FaultParameters.ForNoSpace((long)freeBytes);
         return true;
     }
 
@@ -889,6 +993,22 @@ public static class TimelineRefusalKeys
     /// ⚠️ TEMPORARY, WITH ITS CONDITION NAMED. A trigger that moves while nothing is being
     /// accepted - lifting a fault, time, the application exiting - would give such a step a
     /// moment of its own, and this refusal goes when one arrives.
+    ///
+    /// no-space ends the schedule too since ADR-65, so the sentence names both faults rather
+    /// than the one the step came after - the step's own fault name is what it quotes.
     /// </remarks>
     public const string StepAfterScheduleEnd = "error.timeline.stepAfterScheduleEnd";
+
+    /// <summary>The fault needs a volume and the device block names no file system.</summary>
+    /// <remarks>
+    /// About the DEVICE the step would run on, which makes it the first refusal here that a
+    /// change outside the timeline can lift. The sentence says which line to change.
+    /// </remarks>
+    public const string FaultNeedsAFileSystem = "error.timeline.faultNeedsAFileSystem";
+
+    /// <summary>`freeBytes` is present but is not a whole number of bytes.</summary>
+    public const string FreeBytesIsNotAWholeNumber = "error.timeline.freeBytesIsNotAWholeNumber";
+
+    /// <summary>`freeBytes` is a number, and negative or larger than the device.</summary>
+    public const string FreeBytesOutOfRange = "error.timeline.freeBytesOutOfRange";
 }

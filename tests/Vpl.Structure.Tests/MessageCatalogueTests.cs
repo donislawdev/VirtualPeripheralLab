@@ -96,6 +96,64 @@ public sealed class MessageCatalogueTests
         "TimelineRefusalKeys",
     ];
 
+    /// <summary>Every proof sentence formats with the arguments the proof run hands it.</summary>
+    /// <remarks>
+    /// 🔴 MEASURED 2026-12-01 ON THE TEST MACHINE, NOT IMAGINED. The no-space sentence asked for
+    /// {10} while the proof run passed ten arguments, the format threw, and `vpl device create`
+    /// printed the sentence with its braces in it. The sentence is only reached with a real
+    /// device, so nothing else could see it. The arguments come from the core's own builder
+    /// (ProofNarrationKeys.ArgumentsFor), the one the use case calls, so this renders exactly
+    /// what a person would read.
+    /// </remarks>
+    [Fact]
+    public void EveryProofSentenceFormatsWithTheArgumentsTheProofRunPasses()
+    {
+        IReadOnlyDictionary<string, string> catalogue = Catalogue();
+        Assembly core = ProjectGraph.Built("Vpl.Core");
+        Type keys = core.GetType("Vpl.Core.Runs.ProofNarrationKeys", throwOnError: true)!;
+        Type proof = core.GetType("Vpl.Core.Runs.FaultProof", throwOnError: true)!;
+
+        object nothingAsked = proof.GetMethod("NothingAsked", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, null)!;
+        var arguments = (object[])keys.GetMethod("ArgumentsFor", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [nothingAsked, (long?)0])!;
+
+        string[] proofKeys =
+        [
+            .. keys.GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+                .Select(field => (string)field.GetRawConstantValue()!),
+        ];
+
+        // A floor, so a renamed type cannot leave this checking nothing: eleven sentences today.
+        Assert.True(proofKeys.Length >= 10, $"Only {proofKeys.Length} proof sentences were found.");
+
+        string[] broken = [.. proofKeys.Where(key => !FormatsCompletely(catalogue[key], arguments))];
+
+        Assert.True(
+            broken.Length == 0,
+            "These proof sentences do not format with the arguments the proof run passes, so a "
+            + "person would read them with braces in them: " + string.Join(", ", broken));
+
+        // 🔴 THE CANARY: the defect this test was written for, put through the same check.
+        Assert.False(
+            FormatsCompletely("the volume has {" + arguments.Length + "} bytes free", arguments),
+            "A placeholder one past the last argument was not caught - the check above measures nothing.");
+    }
+
+    private static bool FormatsCompletely(string sentence, object[] arguments)
+    {
+        try
+        {
+            string formatted = string.Format(System.Globalization.CultureInfo.InvariantCulture, sentence, arguments);
+            return !System.Text.RegularExpressions.Regex.IsMatch(formatted, @"\{\d+\}");
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
     [Fact]
     public void EveryDeclaredKeyHasASentenceInTheCatalogue()
     {
