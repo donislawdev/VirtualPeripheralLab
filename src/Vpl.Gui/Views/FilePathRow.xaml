@@ -1,7 +1,11 @@
 <!--
-    The file path row: a caption, the path, a button that opens a file picker, and the button
-    that acts on the path. Every screen asks for a file the same way, so it asks through this
-    one control.
+    The file path row: a caption, the path and a button that opens a file picker. Every screen
+    asks for a file the same way, so it asks through this one control.
+
+    NO BUTTON THAT ACTS ON THE PATH. A Load button beside Browse is a step with no decision in
+    it - a person picks the file and presses Run, which is what the owner's first real use
+    found (2026-12-01). The row says when the path is settled (FilePathRow.PathSettled) and the
+    screen reads the file then.
 
     ONE COPY RATHER THAN SEVERAL, and the copies are what made this a control. The row stood
     written out in both device screens until 2026-10-15, and both carried the same fault:
@@ -10,12 +14,12 @@
     ScenarioPathRow until 2026-11-17, when the run screen needed the same row for the
     application under test and the name stopped being true.
 
-    🔴 THE FIELD GIVES WAY, THE BUTTONS DO NOT. The field used to have a fixed width in a
+    🔴 THE FIELD GIVES WAY, THE BUTTON DOES NOT. The field used to have a fixed width in a
     horizontal stack, and a stack has no way to get narrower - so when the scroll bar took
     its 21 pixels, the row pushed the button past the edge and the scroller clipped it.
     Here the field sits in a column that takes whatever the row has left and stops at the
-    reading column, and the buttons sit in a column sized to their own captions. Wide, the
-    row looks as it always did. Narrow, the field shortens and the buttons stay whole.
+    reading column, and the button sits in a column sized to its own caption. Wide, the
+    row looks as it always did. Narrow, the field shortens and the button stays whole.
 
     THE CAP IS ON THE COLUMN, NOT ON THE ROW. A MaxWidth on a stretching element CENTRES it
     once its slot is wider - measured on the gallery as a box drifting to the middle of the
@@ -25,11 +29,12 @@
     ⚠️ ONE NUMBERED POSITION, AND IT IS A DECISION RATHER THAN A SLIP. The owner's interface
     rules forbid numbered positions in a layout, because a form numbered row by row has to
     be renumbered to take a section out of it. This index cannot block that: it sits inside
-    a control that is already the extracted piece, and it names the second of two cells -
-    the two buttons share that cell in a panel of their own, so a third button would not
-    add a second number. The alternatives were weighed on 2026-10-15 and lost. A docked
-    panel puts the buttons ahead of the field in the tab order, which takes TabIndex numbers
-    to repair, and a layout panel of our own would be a new primitive to keep correct for
+    a control that is already the extracted piece, and it names the second of two cells, the
+    button's. A second button would join it in a panel of its own there, so it would not add
+    a second number. The alternatives were
+    weighed on 2026-10-15 and lost. A docked panel
+    puts the buttons ahead of the field in the tab order, which takes TabIndex numbers to
+    repair, and a layout panel of our own would be a new primitive to keep correct for
     years where the framework's grid has two decades of material behind it.
 
     Not a single design value is written here, and no text a person reads either. Both are
@@ -56,21 +61,17 @@
                  trigger inside the stock template. The create screen sends this whole
                  control inert while a device is built, and the field inherits that.
 
-                 No margin on the field and a leading one on each button, so the field fills
+                 No margin on the field and a leading one on the button, so the field fills
                  its whole column and ends exactly at the reading column, level with every
                  other input. With the gap on the field's own side it stopped 8 units short -
                  seen on the gallery on 2026-10-15, beside the plain inputs. -->
             <TextBox x:Name="PathInput"
                      Margin="{StaticResource SpacingNone}" />
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <Button x:Name="BrowseAction"
-                        Click="OnBrowseClick"
-                        Margin="{StaticResource SpacingInlineLeadSnug}" />
-                <Button x:Name="LoadAction"
-                        Click="OnLoadClick"
-                        Margin="{StaticResource SpacingInlineLeadSnug}" />
-            </StackPanel>
+            <Button x:Name="BrowseAction"
+                    Grid.Column="1"
+                    Click="OnBrowseClick"
+                    Margin="{StaticResource SpacingInlineLeadSnug}" />
         </Grid>
 
     </StackPanel>

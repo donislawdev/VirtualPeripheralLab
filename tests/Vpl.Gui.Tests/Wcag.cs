@@ -29,6 +29,14 @@ internal static class Wcag
     /// <summary>WCAG 1.4.11. A user interface component has to reach this against its background.</summary>
     public const double NonTextThreshold = 3.0;
 
+    /// <summary>
+    /// The fills of the filled buttons - the primary's accent and Stop's danger red, each at
+    /// rest and under the pointer. Both carry TextOnAccent captions and the focus ring drawn in
+    /// it, so both guards that check those read this one list.
+    /// </summary>
+    public static readonly string[] FilledButtonFills =
+        ["AccentBaseColor", "AccentHoverColor", "DangerBaseColor", "DangerHoverColor"];
+
     public static double Contrast(
         (double R, double G, double B) first,
         (double R, double G, double B) second)

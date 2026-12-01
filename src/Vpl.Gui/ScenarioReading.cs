@@ -11,9 +11,11 @@ namespace Vpl.Gui;
 /// (section 5a) - a window frozen that long says nothing about why, and Windows offers to
 /// end it.
 ///
-/// ONE READ AT A TIME. The screens put their inputs out of reach while a read is under
-/// way, so a second one cannot be asked for, and this refuses one anyway: a later answer
-/// arriving before an earlier one would show the plan of a file the path no longer names.
+/// ONE READ AT A TIME. A later answer arriving before an earlier one would show the plan of a
+/// file the path no longer names, so a second read asked for while one is under way is
+/// refused. The screens keep the path field open during a read, because a pause in typing
+/// starts one, and <see cref="SettledRead"/> has the read under way read the field again
+/// when it ends and finds it changed.
 ///
 /// AN ABANDONED READ ANSWERS NOTHING. A window closed while its file is still being read
 /// has no screen left for the answer, and nothing is held yet, so the answer is dropped

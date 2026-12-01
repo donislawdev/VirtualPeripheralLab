@@ -41,7 +41,7 @@
         <!-- The same row the preview screen uses - FilePathRow says why it is a
              control. W6 sends it inert while a device is built, which is why its disabled
              look is on the gallery. -->
-        <views:FilePathRow x:Name="PathRow" LoadRequested="OnLoad" />
+        <views:FilePathRow x:Name="PathRow" PathSettled="OnPathSettled" />
 
         <TextBlock x:Name="Status"
                    AutomationProperties.AutomationId="status"

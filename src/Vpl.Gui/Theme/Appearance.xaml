@@ -87,6 +87,30 @@
     <Color x:Key="TextOnAccentColor">#141414</Color>
     <SolidColorBrush x:Key="TextOnAccent" Color="{StaticResource TextOnAccentColor}" />
 
+    <!-- THE FILL OF A BUTTON THAT ENDS SOMETHING, which only Stop does. Added 2026-12-01: the
+         owner's first real use of the run screen asked for Stop to stand out from the buttons
+         around it, since it is the one a person looks for in a hurry.
+
+         WHY NOT VerdictFailed: the value is shared today, the role is not - the reason
+         TextOnAccent has a colour of its own. A verdict colour moved for readability must not
+         quietly repaint a button, and a button colour moved for a design must not change what
+         a failed rule looks like. The caption on it is TextOnAccent, dark on a light fill, and
+         TextContrastTests holds that pair the way it holds the accent ones. -->
+    <Color x:Key="DangerBaseColor">#E57369</Color>
+    <Color x:Key="DangerHoverColor">#EE8F87</Color>
+    <SolidColorBrush x:Key="DangerBase" Color="{StaticResource DangerBaseColor}" />
+    <SolidColorBrush x:Key="DangerHover" Color="{StaticResource DangerHoverColor}" />
+
+    <!-- THE MARK BESIDE A RUN IN PROGRESS. Added 2026-12-01 with the run screen's activity
+         badge (RunActivityBadge): green while the application works, amber while the run is
+         getting there or getting out. A mark, never words - the badge says the state in words
+         beside it, so colour alone carries nothing (WCAG 1.4.1). Own colours for the reason
+         above: a run being under way is not a verdict having passed. -->
+    <Color x:Key="ActivityWorkingColor">#4FB477</Color>
+    <Color x:Key="ActivityChangingColor">#E0A54B</Color>
+    <SolidColorBrush x:Key="ActivityWorking" Color="{StaticResource ActivityWorkingColor}" />
+    <SolidColorBrush x:Key="ActivityChanging" Color="{StaticResource ActivityChangingColor}" />
+
     <!-- ================================================================
          SPACING - six steps and no seventh. Values that are not on this
          list are not available, which is what kills "six here, eight there".
@@ -243,6 +267,15 @@
          is talking. -->
     <sys:Double x:Key="HeightLogVisible">292</sys:Double>
 
+    <!-- How big the activity badge's mark is. Added 2026-12-01 with the badge.
+
+         WHY THE EXISTING NAMES DID NOT DO: every size above is a column or a well, and a mark
+         is drawn, not laid out around text. Ten is the height of a capital in body text (14
+         with a cap height near 0.7), so the mark sits level with the word beside it rather
+         than over or under it. Put on the grid of 2, not 4, because 8 reads as a full stop
+         and 12 as a bullet larger than the word. -->
+    <sys:Double x:Key="SizeActivityMark">10</sys:Double>
+
     <!-- How a grid column takes its width. Added 2026-10-15 with the scenario path row.
 
          WHY THE EXISTING NAMES DID NOT DO: every width above is a sys:Double, and a grid
@@ -376,7 +409,21 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource RadiusControl}"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <!-- 🔴 THE CAPTION TAKES THE BUTTON'S COLOUR ONLY BECAUSE OF THE EMPTY STYLE
+                             BELOW. A text caption is drawn by a TextBlock this presenter makes, and the
+                             type keyed TextBlock style of this dictionary reaches into it and paints it
+                             TextPrimary - a style setter outranks the colour the TextBlock would
+                             otherwise inherit from the button. Measured 2026-12-01 on the gallery
+                             render and on the guest's desktop: the primary button's caption was
+                             #F2F2F2 on the accent (2.83:1), not TextOnAccent, since 2026-11-17, while
+                             TextContrastTests stayed green on the dictionary's values. An implicit
+                             style nearer to the TextBlock wins over the dictionary's, and this one
+                             sets nothing, so the caption inherits Foreground from the button. -->
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock" />
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
@@ -390,9 +437,12 @@
                             <Setter TargetName="Shell" Property="Background"
                                     Value="{Binding Path=(gui:ButtonLook.PressedBackground), RelativeSource={RelativeSource TemplatedParent}}" />
                         </Trigger>
+                        <!-- The shell dims, and the caption with it. No second colour for the
+                             caption: the disabled look every screenshot since 2026-08-18 shows is
+                             the caption's own colour under this opacity, and TextDisabled under it
+                             as well dims it twice, to a grey nobody reads. -->
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
-                            <Setter Property="Foreground" Value="{StaticResource TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -410,9 +460,9 @@
          no change at all, so hover brightens the whole button instead, and a press returns it
          to the base accent - visible against the hover it comes from.
 
-         DISABLED needs nothing here. The template's own trigger dims the shell and greys the
-         caption, and a template trigger outranks this style's setters, so a primary button
-         that cannot be pressed looks like every other control that cannot. -->
+         DISABLED needs nothing here. The template's own trigger dims the shell, caption and
+         all, and a template trigger outranks this style's setters, so a primary button that
+         cannot be pressed looks like every other control that cannot. -->
     <Style x:Key="ButtonPrimary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{StaticResource AccentBase}" />
         <Setter Property="BorderBrush" Value="{StaticResource AccentBase}" />
@@ -422,6 +472,28 @@
         <Setter Property="gui:ButtonLook.HoverBackground" Value="{StaticResource AccentHover}" />
         <Setter Property="gui:ButtonLook.HoverBorderBrush" Value="{StaticResource AccentHover}" />
         <Setter Property="gui:ButtonLook.PressedBackground" Value="{StaticResource AccentBase}" />
+    </Style>
+
+    <!-- THE BUTTON THAT ENDS SOMETHING - Stop, filled red so a person in a hurry finds it among
+         the others. Added 2026-12-01 at the owner's request after the first real use.
+
+         The same named variant as the primary button, with the danger fill instead of the
+         accent: same template, same hover that brightens the whole button, same press that
+         returns it to the base fill. Its caption is TextOnAccent for the reason the primary's
+         is, dark text on a light fill.
+
+         DISABLED needs nothing here either. Stop is disabled whenever there is nothing to stop,
+         and then it dims like every other control that cannot be pressed - the red is what a
+         person sees exactly while stopping is possible. -->
+    <Style x:Key="ButtonDanger" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{StaticResource DangerBase}" />
+        <Setter Property="BorderBrush" Value="{StaticResource DangerBase}" />
+        <Setter Property="Foreground" Value="{StaticResource TextOnAccent}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualOnAccent}" />
+        <Setter Property="gui:ButtonLook.HoverBackground" Value="{StaticResource DangerHover}" />
+        <Setter Property="gui:ButtonLook.HoverBorderBrush" Value="{StaticResource DangerHover}" />
+        <Setter Property="gui:ButtonLook.PressedBackground" Value="{StaticResource DangerBase}" />
     </Style>
 
     <!-- The text box carries a template for the SAME MEASURED REASON the button does,

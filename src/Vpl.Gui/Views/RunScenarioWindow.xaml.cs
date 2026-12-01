@@ -127,7 +127,7 @@ public partial class RunScenarioWindow : Window
         }
     }
 
-    private void OnLoad(object sender, RoutedEventArgs e)
+    private void OnScenarioPathSettled(object sender, RoutedEventArgs e)
     {
         // The row is inert during a run, so this is a second line rather than the first: a
         // scenario replaced under a run would leave its result describing another file.
@@ -148,6 +148,10 @@ public partial class RunScenarioWindow : Window
     /// A result and the logs of an earlier run are taken down when a new file arrives, because
     /// beside another scenario they would read as belonging to it - the create screen learned that
     /// one in W12 (OBS-83).
+    ///
+    /// The field stays open while the file is read, because a path is read when the person stops
+    /// typing and they may not have stopped. SettledRead says what happens to an answer the field
+    /// has moved on from.
     /// </remarks>
     private async void ReadScenario(string? path)
     {
@@ -155,21 +159,29 @@ public partial class RunScenarioWindow : Window
         Task<RunScenarioOutcome?> pending = _reading.ReadAsync(path);
         Refresh();
 
+        RunScenarioOutcome? outcome = null;
+
         try
         {
-            if (await pending is not { } outcome)
+            outcome = await pending;
+
+            if (outcome is not null && SettledRead.StillNamed(path, ScenarioRow.FilePath))
             {
-                return;
+                _scenario = outcome;
+                ClearEarlierRun();
             }
 
-            _scenario = outcome;
-            ClearEarlierRun();
             Refresh();
             FocusReturn.GiveBack(focused, this);
         }
         finally
         {
             WindowSizing.ContentSettled(this);
+        }
+
+        if (_active is null && SettledRead.ReadAgain(outcome is not null, path, ScenarioRow.FilePath))
+        {
+            ReadScenario(ScenarioRow.FilePath);
         }
     }
 
@@ -275,11 +287,15 @@ public partial class RunScenarioWindow : Window
 
     private void OnStop(object sender, RoutedEventArgs e)
     {
-        if (_active is { StopRequested: false })
+        if (OffersStop(_active))
         {
             ShowStopConfirmation(UiStrings.StopQuestion);
         }
     }
+
+    /// <summary>Whether this run can still be stopped - RunScreenModel.OffersStop.</summary>
+    private static bool OffersStop(ActiveRun? active) => active is { } run
+        && RunScreenModel.OffersStop(running: true, run.WithApplication, run.StopRequested, run.Interruption.Phase);
 
     private void OnConfirmStop(object sender, RoutedEventArgs e)
     {
@@ -388,14 +404,27 @@ public partial class RunScenarioWindow : Window
         ScenarioStatus.Text = Text(_reading.StatusKey(
             stale ? UiStrings.RunScenarioPathChanged : _scenario?.StatusKey ?? UiStrings.NothingLoadedYet));
 
-        ScenarioRow.IsEnabled = !reading && !running;
+        // Open during a read, which a pause in typing starts (FilePathRow) - SettledRead.
+        ScenarioRow.IsEnabled = !running;
         ApplicationRow.IsEnabled = !running;
 
         // A launch profile names its own folder (mountPath), so the row is for a program named
         // directly - ApplicationChoice reads it only then, and the hint says so.
         MountFolderRow.IsEnabled = !running && ApplicationChoice.NamesAProgram(ApplicationRow.FilePath);
         RunButton.IsEnabled = !reading && !running && ScenarioToRun() is not null;
-        StopButton.IsEnabled = _active is { WithApplication: true, StopRequested: false };
+
+        bool stopOffered = OffersStop(_active);
+        StopButton.IsEnabled = stopOffered;
+
+        // A question nobody can answer any more goes: the run moved into the release, or ended.
+        if (!stopOffered)
+        {
+            HideStopConfirmation();
+        }
+
+        ActivityBadge.Activity = _active is { } activeRun
+            ? RunScreenModel.ActivityOf(running: true, activeRun.WithApplication, activeRun.StopRequested, activeRun.Interruption.Phase)
+            : RunActivity.None;
 
         RunStatus.Text = Text(_active switch
         {
@@ -508,7 +537,8 @@ public partial class RunScenarioWindow : Window
 
         _closeWhenStopped = true;
 
-        if (active.WithApplication && !active.StopRequested)
+        // During the release there is nothing to ask: the window closes when it is done.
+        if (OffersStop(active))
         {
             ShowStopConfirmation(UiStrings.StopQuestionClosing);
         }

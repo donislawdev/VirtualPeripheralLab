@@ -54,10 +54,13 @@ public sealed class GalleryCoverageTests
     /// line - and a component the gallery places shows every style it wears, so those count as
     /// shown. A style worn bare on a screen still has to appear on the gallery by name.
     /// </remarks>
+    /// <remarks>
+    /// ButtonDanger JOINED ON 2026-12-01, worn by the run screen's Stop.
+    /// </remarks>
     private static readonly string[] NamedTextRoles =
     [
         "TextReadingBlock", "TextResidueLine", "ToolWindow",
-        "TextScreenTitle", "ScreenSection", "ButtonPrimary",
+        "TextScreenTitle", "ScreenSection", "ButtonPrimary", "ButtonDanger",
         "SurfaceCard", "SurfaceWell", "TextVerdictMark", "TextVerdictToned",
     ];
 

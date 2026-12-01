@@ -56,6 +56,8 @@ public partial class GalleryWindow : Window
         ButtonOverlong.Content = Text(UiStrings.ActionOverlong);
         ButtonPrimaryNormal.Content = Text(UiStrings.ActionRun);
         ButtonPrimaryDisabled.Content = Text(UiStrings.ActionRun);
+        ButtonDangerNormal.Content = Text(UiStrings.ActionStop);
+        ButtonDangerDisabled.Content = Text(UiStrings.ActionStop);
 
         TypeCaption.Text = Text(UiStrings.CaptionType);
         TypeDisplaySample.Text = Text(UiStrings.SampleDisplay);
@@ -152,6 +154,21 @@ public partial class GalleryWindow : Window
         {
             LogFilledSample.Append(line);
         }
+
+        CopyButtonCaption.Text = Text(UiStrings.CaptionCopyButton);
+        foreach (CopyButton sample in new[] { CopyReadySample, CopyDisabledSample, CopyDoneSample, CopyRefusedSample })
+        {
+            sample.TextToCopy = () => Text(UiStrings.SampleScenarioPath);
+        }
+
+        CopyDoneSample.Confirmation = CopyConfirmation.Copied;
+        CopyRefusedSample.Confirmation = CopyConfirmation.NotCopied;
+
+        ActivityCaption.Text = Text(UiStrings.CaptionActivityBadge);
+        ActivityStartingSample.Activity = RunActivity.Starting;
+        ActivityWorkingSample.Activity = RunActivity.Working;
+        ActivityStoppingSample.Activity = RunActivity.Stopping;
+        ActivityFinishingSample.Activity = RunActivity.Finishing;
 
         LongestCaption.Text = Text(UiStrings.CaptionLongest);
         LongestSample.Text = Text(UiStrings.SampleLongest);

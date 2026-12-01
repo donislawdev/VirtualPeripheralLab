@@ -69,7 +69,6 @@ public static class UiStrings
     // language, exactly as fault names and verdict statuses do. Translating them
     // would teach a Polish reader a vocabulary their scenario file cannot use.
     public const string ScenarioFileLabel = "gui.device.scenarioFile";
-    public const string ActionLoad = "gui.action.load";
     public const string PlanHeading = "gui.device.planHeading";
     public const string Unspecified = "gui.device.unspecified";
     public const string MissingForCreation = "gui.device.missingForCreation";
@@ -163,6 +162,12 @@ public static class UiStrings
     public const string ApplicationOutputEmpty = "gui.run.outputEmpty";
     public const string RunLogLinesDropped = "gui.run.logLinesDropped";
     public const string ActionCopyLog = "gui.action.copyLog";
+    public const string ActionCopied = "gui.action.copied";
+    public const string ActionNotCopied = "gui.action.notCopied";
+    public const string ActivityStarting = "gui.run.activityStarting";
+    public const string ActivityWorking = "gui.run.activityWorking";
+    public const string ActivityStopping = "gui.run.activityStopping";
+    public const string ActivityFinishing = "gui.run.activityFinishing";
     public const string ActionSaveReport = "gui.action.saveReport";
     public const string RunVerdictsCaption = "gui.run.verdictsCaption";
 
@@ -215,6 +220,8 @@ public static class UiStrings
     public const string CaptionBadge = "gui.caption.badge";
     public const string CaptionResult = "gui.caption.result";
     public const string CaptionLog = "gui.caption.log";
+    public const string CaptionCopyButton = "gui.caption.copyButton";
+    public const string CaptionActivityBadge = "gui.caption.activityBadge";
     public const string SampleSectionHeading = "gui.sample.sectionHeading";
     public const string SampleApplicationPath = "gui.sample.applicationPath";
     public const string SampleMountFolderPath = "gui.sample.mountFolderPath";
@@ -285,14 +292,14 @@ public static class UiStrings
         [ActionPreview] = "Preview device",
         [ActionClose] = "Close",
         [ActionOverlong] = "A caption far longer than any button should ever be given",
-        [CaptionButtons] = "Buttons: normal, disabled, empty, overlong, then primary and disabled primary",
+        [CaptionButtons] = "Buttons: normal, disabled, empty, overlong, then primary and danger, each also disabled",
         [CaptionType] = "Typography: every step of the closed scale",
         [CaptionVerdicts] = "Verdicts: shape and label, never colour alone",
         [CaptionLongest] = "The longest translation this project allows",
         [CaptionInputs] = "Inputs: normal, disabled",
         [CaptionStates] = "In progress, then the two endings a run can have",
         [CaptionResidue] = "What a run could not tidy up",
-        [CaptionPathRow] = "File path row: normal, disabled, empty, overlong path, and the application row with no action",
+        [CaptionPathRow] = "File path row: normal, disabled, empty, overlong path, then the application row and the folder row",
         [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
         [SampleOverlongPath] =
             "scenarios/library/removable/a-scenario-name-far-longer-than-any-field-"
@@ -308,11 +315,10 @@ public static class UiStrings
             + "that depends on them.",
 
         [ScenarioFileLabel] = "Scenario file",
-        [ActionLoad] = "Load",
         [PlanHeading] = "Device plan",
         [Unspecified] = "The scenario does not say:",
         [MissingForCreation] = "Creating a device needs these stated:",
-        [NothingLoadedYet] = "No scenario loaded yet.",
+        [NothingLoadedYet] = "No scenario yet. Choose a file with Browse, or type or paste its path.",
         [ReadingScenario] =
             "Reading the scenario. A file on a slow or remote drive can take a while, and "
             + "this window stays usable while it happens.",
@@ -540,6 +546,12 @@ public static class UiStrings
         [ApplicationOutputEmpty] = "What the application prints appears here.",
         [RunLogLinesDropped] = "Older lines not shown: {0}. The log keeps only the newest.",
         [ActionCopyLog] = "Copy",
+        [ActionCopied] = "Copied",
+        [ActionNotCopied] = "Not copied",
+        [ActivityStarting] = "Starting",
+        [ActivityWorking] = "Running",
+        [ActivityStopping] = "Stopping",
+        [ActivityFinishing] = "Finishing",
         [ActionSaveReport] = "Save report...",
         [RunVerdictsCaption] = "Verdict for each rule",
 
@@ -604,6 +616,8 @@ public static class UiStrings
         [CaptionBadge] = "Virtual device badge",
         [CaptionResult] = "Run result: headline, facts and a verdict for each rule",
         [CaptionLog] = "Log: empty, then with lines",
+        [CaptionCopyButton] = "Copy button: ready, disabled, after a copy, after the clipboard refused",
+        [CaptionActivityBadge] = "Run activity: starting, running, stopping, finishing",
         [SampleSectionHeading] = "Scenario",
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
         [SampleMountFolderPath] = "C:\\Tests\\example-app\\Data",
@@ -624,7 +638,7 @@ public static class UiStrings
 
         [RunScenarioReady] = "Scenario loaded. Press Run to see what it proves.",
         [RunScenarioPathChanged] =
-            "The path now names another file than the one loaded. Load it before running.",
+            "The path now names another file. It is read as soon as you stop typing or press Enter.",
         [RunWorkingReadOnly] = "Reading the scenario and working out what it can prove. Nothing is created.",
         [RunPhaseBeforeDevice] = "Preparing the run. Nothing has been created yet.",
         [RunPhaseCreatingDevice] =
@@ -971,14 +985,14 @@ public static class UiStrings
         [ActionPreview] = "Podejrzyj urządzenie",
         [ActionClose] = "Zamknij",
         [ActionOverlong] = "Podpis znacznie dłuższy, niż jakikolwiek przycisk powinien dostać",
-        [CaptionButtons] = "Przyciski: zwykły, wyłączony, pusty, za długi, potem główny i wyłączony główny",
+        [CaptionButtons] = "Przyciski: zwykły, wyłączony, pusty, za długi, potem główny i zatrzymujący, każdy też wyłączony",
         [CaptionType] = "Typografia: każdy stopień zamkniętej skali",
         [CaptionVerdicts] = "Werdykty: kształt i etykieta, nigdy sam kolor",
         [CaptionLongest] = "Najdłuższe tłumaczenie, jakie ten projekt dopuszcza",
         [CaptionInputs] = "Pola tekstowe: zwykłe, wyłączone",
         [CaptionStates] = "Praca w toku, a potem dwa zakończenia, jakie przebieg może mieć",
         [CaptionResidue] = "Czego przebieg nie umiał posprzątać",
-        [CaptionPathRow] = "Wiersz ścieżki pliku: zwykły, wyłączony, pusty, za długa ścieżka, i wiersz aplikacji bez akcji",
+        [CaptionPathRow] = "Wiersz ścieżki pliku: zwykły, wyłączony, pusty, za długa ścieżka, potem wiersz aplikacji i wiersz folderu",
         // A path is not prose and is not translated, exactly as fault names and
         // scenario field names are not: it is a value a person types into a file.
         [SampleScenarioPath] = "scenarios/dying-pendrive.yaml",
@@ -996,11 +1010,10 @@ public static class UiStrings
             + "która od nich zależy.",
 
         [ScenarioFileLabel] = "Plik scenariusza",
-        [ActionLoad] = "Wczytaj",
         [PlanHeading] = "Plan urządzenia",
         [Unspecified] = "Scenariusz nie mówi o:",
         [MissingForCreation] = "Utworzenie urządzenia wymaga podania:",
-        [NothingLoadedYet] = "Nie wczytano jeszcze żadnego scenariusza.",
+        [NothingLoadedYet] = "Nie ma jeszcze scenariusza. Wybierz plik przyciskiem Przeglądaj albo wpisz lub wklej jego ścieżkę.",
         [ReadingScenario] =
             "Wczytuję scenariusz. Plik na wolnym albo zdalnym dysku może czytać się dłużej, "
             + "a to okno pozostaje w tym czasie używalne.",
@@ -1220,6 +1233,12 @@ public static class UiStrings
         [ApplicationOutputEmpty] = "Tu pojawi się to, co wypisuje aplikacja.",
         [RunLogLinesDropped] = "Starszych linii nie pokazano: {0}. Dziennik trzyma tylko najnowsze.",
         [ActionCopyLog] = "Kopiuj",
+        [ActionCopied] = "Skopiowano",
+        [ActionNotCopied] = "Nie skopiowano",
+        [ActivityStarting] = "Uruchamianie",
+        [ActivityWorking] = "Działa",
+        [ActivityStopping] = "Zatrzymywanie",
+        [ActivityFinishing] = "Kończenie",
         [ActionSaveReport] = "Zapisz raport...",
         [RunVerdictsCaption] = "Werdykt dla każdej reguły",
 
@@ -1284,6 +1303,8 @@ public static class UiStrings
         [CaptionBadge] = "Plakietka urządzenia wirtualnego",
         [CaptionResult] = "Wynik przebiegu: nagłówek, fakty i werdykt dla każdej reguły",
         [CaptionLog] = "Dziennik: pusty, potem z liniami",
+        [CaptionCopyButton] = "Przycisk kopiowania: gotowy, wyłączony, po skopiowaniu, po odmowie schowka",
+        [CaptionActivityBadge] = "Stan przebiegu: uruchamianie, działa, zatrzymywanie, kończenie",
         [SampleSectionHeading] = "Scenariusz",
         // A path is a value, not prose, and stays as it is in every language.
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
@@ -1304,7 +1325,7 @@ public static class UiStrings
 
         [RunScenarioReady] = "Scenariusz wczytany. Naciśnij Uruchom, żeby zobaczyć, czego dowodzi.",
         [RunScenarioPathChanged] =
-            "Ścieżka wskazuje teraz inny plik niż wczytany. Wczytaj go przed uruchomieniem.",
+            "Ścieżka wskazuje teraz inny plik. Zostanie wczytany, gdy przestaniesz pisać albo naciśniesz Enter.",
         [RunWorkingReadOnly] = "Czytam scenariusz i ustalam, czego może dowieść. Nic nie powstaje.",
         [RunPhaseBeforeDevice] = "Przygotowuję przebieg. Nic jeszcze nie powstało.",
         [RunPhaseCreatingDevice] =

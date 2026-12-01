@@ -40,7 +40,7 @@
 
         <HeaderedContentControl x:Name="ScenarioSection" Style="{StaticResource ScreenSection}">
             <StackPanel>
-                <views:FilePathRow x:Name="ScenarioRow" LoadRequested="OnLoad" PathEdited="OnScenarioPathEdited" />
+                <views:FilePathRow x:Name="ScenarioRow" PathSettled="OnScenarioPathSettled" PathEdited="OnScenarioPathEdited" />
                 <TextBlock x:Name="ScenarioStatus"
                            AutomationProperties.AutomationId="scenarioStatus"
                            Style="{StaticResource TextReadingBlock}" />
@@ -54,7 +54,6 @@
                      field is how a person goes back to a run without an application. -->
                 <views:FilePathRow x:Name="ApplicationRow" PathEdited="OnApplicationPathEdited"
                                    CaptionKey="{x:Static gui:UiStrings.ApplicationFileLabel}"
-                                   ActionKey=""
                                    BrowseFilterKey="{x:Static gui:UiStrings.ApplicationFileFilter}"
                                    FieldAutomationId="applicationPath"
                                    BrowseAutomationId="browseApplication" />
@@ -66,7 +65,6 @@
                      folder of its own rather than to a new drive. Same row, folder picker. -->
                 <views:FilePathRow x:Name="MountFolderRow"
                                    CaptionKey="{x:Static gui:UiStrings.MountFolderLabel}"
-                                   ActionKey=""
                                    BrowseFilterKey=""
                                    PicksAFolder="True"
                                    FieldAutomationId="mountFolderPath"
@@ -78,9 +76,14 @@
             </StackPanel>
         </HeaderedContentControl>
 
-        <!-- THE ACTIONS. Run is the one filled button on the screen. Stop is ordinary and stays
-             disabled until there is a run to stop - and stopping ends the application under
-             test with everything it started, so it asks first (the screen says so). -->
+        <!-- THE ACTIONS. Run is filled with the accent, Stop with the danger red - and the two are
+             never pressable at once, so at any moment one filled button says what can be done.
+             Stop stays disabled until there is a run to stop, and again while the device is
+             being released. Stopping ends the application under test with everything it
+             started, so it asks first (the screen says so).
+
+             The activity badge follows them: a mark and a word while a run is under way, and
+             nothing between runs (RunActivityBadge). -->
         <WrapPanel Margin="{StaticResource SpacingSectionGap}">
             <Button x:Name="RunButton"
                     AutomationProperties.AutomationId="runScenario"
@@ -90,9 +93,11 @@
                     Margin="{StaticResource SpacingSnug}" />
             <Button x:Name="StopButton"
                     AutomationProperties.AutomationId="stopRun"
+                    Style="{StaticResource ButtonDanger}"
                     IsEnabled="False"
                     Click="OnStop"
                     Margin="{StaticResource SpacingSnug}" />
+            <views:RunActivityBadge x:Name="ActivityBadge" />
         </WrapPanel>
 
         <!-- STOPPING ASKS ONCE, ON THE SCREEN RATHER THAN IN A DIALOG. The question sits right

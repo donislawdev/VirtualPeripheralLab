@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -18,8 +17,8 @@ namespace Vpl.Gui.Views;
 /// usable during a run. Over the ceiling the oldest lines go, and the first line says how many
 /// went - the log never pretends to be whole when it is not (inviolable rule 1).
 ///
-/// Copying can fail when another program holds the clipboard. That is not this screen's fault
-/// and not worth a dialog, so the button simply does nothing that time.
+/// Copying, and saying whether it worked, is the copy button's (CopyButton). The log only hands
+/// it every line it holds, the note about dropped lines included.
 /// </remarks>
 public partial class NarrationLog : UserControl
 {
@@ -32,8 +31,7 @@ public partial class NarrationLog : UserControl
     {
         InitializeComponent();
         Lines.ItemsSource = _lines;
-        CopyAction.Content = UiStrings.Render(UiStrings.ActionCopyLog, _culture);
-        CopyAction.Click += (_, _) => CopyAll();
+        CopyAction.TextToCopy = () => string.Join(Environment.NewLine, _lines);
         Render();
     }
 
@@ -54,8 +52,8 @@ public partial class NarrationLog : UserControl
     /// <summary>The automation handle of the copy button. Stable across languages.</summary>
     public string CopyAutomationId
     {
-        get => System.Windows.Automation.AutomationProperties.GetAutomationId(CopyAction);
-        set => System.Windows.Automation.AutomationProperties.SetAutomationId(CopyAction, value);
+        get => CopyAction.AutomationId;
+        set => CopyAction.AutomationId = value;
     }
 
     /// <summary>Adds a line at the end. Interface thread only.</summary>
@@ -145,18 +143,5 @@ public partial class NarrationLog : UserControl
         EmptyNote.Text = UiStrings.Render(_emptyKey, _culture);
         EmptyNote.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         CopyAction.IsEnabled = !empty;
-    }
-
-    private void CopyAll()
-    {
-        try
-        {
-            Clipboard.SetText(string.Join(Environment.NewLine, _lines));
-        }
-        catch (ExternalException)
-        {
-            // Another program holds the clipboard - see the remarks. COMException, which is
-            // what the clipboard throws then, is one of these.
-        }
     }
 }

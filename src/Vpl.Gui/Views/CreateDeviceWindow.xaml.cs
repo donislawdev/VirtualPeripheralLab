@@ -122,7 +122,7 @@ public partial class CreateDeviceWindow : Window
         }
     }
 
-    private void OnLoad(object sender, RoutedEventArgs e)
+    private void OnPathSettled(object sender, RoutedEventArgs e)
     {
         // The row is disabled while anything is held, so this is a second line rather than
         // the first: a plan replaced beside a device made from another one would describe
@@ -142,6 +142,9 @@ public partial class CreateDeviceWindow : Window
     ///
     /// Every read that ends settles the window's size, whatever it answered - as on the preview
     /// screen, and for the same reason.
+    ///
+    /// The field stays open while the file is read - SettledRead says why, and what happens to
+    /// an answer the field has moved on from.
     /// </remarks>
     private async void ReadScenario(string? path)
     {
@@ -149,19 +152,31 @@ public partial class CreateDeviceWindow : Window
         Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
         Refresh();
 
+        DeviceScreenOutcome? outcome = null;
+
         try
         {
-            if (await pending is not { } outcome)
+            outcome = await pending;
+
+            if (outcome is not null && SettledRead.StillNamed(path, PathRow.FilePath))
             {
-                return;
+                Show(outcome);
+            }
+            else
+            {
+                Refresh();
             }
 
-            Show(outcome);
             FocusReturn.GiveBack(focused, this);
         }
         finally
         {
             WindowSizing.ContentSettled(this);
+        }
+
+        if (_custody.CanLoad && SettledRead.ReadAgain(outcome is not null, path, PathRow.FilePath))
+        {
+            ReadScenario(PathRow.FilePath);
         }
     }
 
@@ -206,7 +221,8 @@ public partial class CreateDeviceWindow : Window
 
         Status.Text = Text(_custody.StatusKey(_reading.StatusKey(_scenarioStatusKey)));
         CreateButton.IsEnabled = !reading && _custody.CanCreate(_device);
-        PathRow.IsEnabled = !reading && _custody.CanLoad;
+        // Open during a read, which a pause in typing starts (FilePathRow) - SettledRead.
+        PathRow.IsEnabled = _custody.CanLoad;
 
         // No spinner, and the view file says why: the freeze this replaces is gone because
         // the work left this thread, and a progress control would mean styling one for the

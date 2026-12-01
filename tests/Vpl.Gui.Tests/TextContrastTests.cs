@@ -57,22 +57,28 @@ public sealed class TextContrastTests
     /// </summary>
     private static readonly string[] ExemptTextColours = ["TextDisabledColor"];
 
-    /// <summary>Text that only ever sits on the accent fill - the primary button's caption.</summary>
+    /// <summary>Text that only ever sits on a filled button - the primary's and Stop's caption.</summary>
     /// <remarks>
     /// Kept apart from TextColours because it fails on every surface on purpose: it is dark
-    /// text, chosen to read on the accent, which is light. Checking it against the surfaces
+    /// text, chosen to read on the fills, which are light. Checking it against the surfaces
     /// would redden for the right colour, and leaving it out would leave it unwatched. So it is
-    /// checked against the fills it sits on, the base accent and the hover accent.
+    /// checked against the fills it sits on, Wcag.FilledButtonFills.
     /// </remarks>
     private static readonly string[] TextOnAccentColours = ["TextOnAccentColor"];
-    private static readonly string[] AccentFills = ["AccentBaseColor", "AccentHoverColor"];
 
     /// <summary>
-    /// Colours that never paint text. They answer to WCAG 1.4.11 at 3:1 instead, and the
-    /// one of them that carries meaning - the focus ring - is measured in
-    /// <see cref="FocusContrastTests"/>. AccentHover is declared and currently unused.
+    /// Colours that never paint text. They answer to WCAG 1.4.11 at 3:1 instead. The focus ring
+    /// is measured in <see cref="FocusContrastTests"/>, the activity marks below. The button
+    /// fills are checked as what a caption sits on, above.
     /// </summary>
-    private static readonly string[] NonTextColours = ["StrokeSubtleColor", "AccentHoverColor"];
+    private static readonly string[] NonTextColours =
+    [
+        "StrokeSubtleColor", "AccentHoverColor", "DangerBaseColor", "DangerHoverColor",
+        "ActivityWorkingColor", "ActivityChangingColor",
+    ];
+
+    /// <summary>The marks of the run activity badge, which carry its state to the eye.</summary>
+    private static readonly string[] ActivityMarkColours = ["ActivityWorkingColor", "ActivityChangingColor"];
 
     [Fact]
     public void EveryTextColourIsReadableOnEverySurface()
@@ -102,16 +108,16 @@ public sealed class TextContrastTests
     }
 
     [Fact]
-    public void TextOnTheAccentIsReadableOnEveryAccentFill()
+    public void ACaptionOnAFilledButtonIsReadableOnEveryFill()
     {
         IReadOnlyDictionary<string, (double R, double G, double B)> palette = Wcag.Palette();
         Assert.True(TextOnAccentColours.All(palette.ContainsKey), "A text-on-accent colour is missing from the palette.");
-        Assert.True(AccentFills.All(palette.ContainsKey), "An accent fill is missing from the palette.");
+        Assert.True(Wcag.FilledButtonFills.All(palette.ContainsKey), "A filled button's fill is missing from the palette.");
 
         var tooFaint = new List<string>();
         foreach (string colour in TextOnAccentColours)
         {
-            foreach (string fill in AccentFills)
+            foreach (string fill in Wcag.FilledButtonFills)
             {
                 double ratio = Wcag.Contrast(palette[colour], palette[fill]);
                 if (ratio < Wcag.TextThreshold)
@@ -124,6 +130,36 @@ public sealed class TextContrastTests
         Assert.True(
             tooFaint.Count == 0,
             $"A caption on the accent needs {Wcag.TextThreshold:0.0}:1 like any other text:"
+            + $"{Environment.NewLine}  {string.Join(Environment.NewLine + "  ", tooFaint)}");
+    }
+
+    /// <summary>The activity marks are seen on every surface, so a state is not shown in a mark nobody sees.</summary>
+    /// <remarks>
+    /// The badge sits on the raised surface today. Every surface is checked for the reason the
+    /// text colours are: the guard should not depend on where the badge happens to sit.
+    /// </remarks>
+    [Fact]
+    public void EveryActivityMarkStandsOutOnEverySurface()
+    {
+        IReadOnlyDictionary<string, (double R, double G, double B)> palette = Wcag.Palette();
+        Assert.True(ActivityMarkColours.All(palette.ContainsKey), "An activity mark colour is missing from the palette.");
+
+        var tooFaint = new List<string>();
+        foreach (string colour in ActivityMarkColours)
+        {
+            foreach (string surface in Surfaces)
+            {
+                double ratio = Wcag.Contrast(palette[colour], palette[surface]);
+                if (ratio < Wcag.NonTextThreshold)
+                {
+                    tooFaint.Add($"{colour} on {surface} is {ratio:0.00}:1");
+                }
+            }
+        }
+
+        Assert.True(
+            tooFaint.Count == 0,
+            $"A mark needs {Wcag.NonTextThreshold:0.0}:1 under WCAG 1.4.11:"
             + $"{Environment.NewLine}  {string.Join(Environment.NewLine + "  ", tooFaint)}");
     }
 

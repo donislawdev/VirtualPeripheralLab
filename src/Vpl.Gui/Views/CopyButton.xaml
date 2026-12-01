@@ -1,0 +1,39 @@
+<!--
+    The button that copies text, and says for a moment that it did - or that it could not.
+
+    ONE CONTROL FOR EVERY COPY BUTTON. Both logs on the run screen copy, more will, and a button
+    that only changes its caption is exactly the behaviour that drifts when each screen writes
+    its own: one says "Copied", another forgets, a third shifts the row by its new width.
+
+    🔴 THE WIDTH DOES NOT MOVE. All three captions sit in one cell and only one is visible. The
+    other two are Hidden, which keeps their size in the layout. So the button is as wide as its
+    longest caption from the start ("Nie skopiowano" in Polish), and the row beside it does not
+    jump when the caption changes. Laid out, not measured: no width is worked out anywhere.
+
+    The captions take the button's own foreground, so the template's disabled look greys them
+    like any other button caption. Without the binding the type keyed text style would paint
+    them in the ordinary text colour whatever the button's state.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.CopyButton"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Button x:Name="Action" Click="OnClick">
+        <Grid>
+            <TextBlock x:Name="CopyCaption"
+                       HorizontalAlignment="Center"
+                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <TextBlock x:Name="CopiedCaption"
+                       Visibility="Hidden"
+                       HorizontalAlignment="Center"
+                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <TextBlock x:Name="NotCopiedCaption"
+                       Visibility="Hidden"
+                       HorizontalAlignment="Center"
+                       Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+        </Grid>
+    </Button>
+</UserControl>

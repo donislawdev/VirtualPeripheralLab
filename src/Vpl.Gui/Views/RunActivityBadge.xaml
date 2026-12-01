@@ -1,0 +1,50 @@
+<!--
+    The activity badge: a coloured mark and a word that say at a glance whether a run is under
+    way, and in which part of it - beside the buttons that start and stop it.
+
+    WHY IT EXISTS. The owner's first real use of the run screen (2026-12-01) found that nothing
+    on the screen said loudly that the program was running: the line under the buttons says it
+    in a sentence, and a sentence is read, not seen. A mark is seen.
+
+    TWO MARKS IN ONE CELL, ONE VISIBLE. Each carries its colour here in the markup, so no colour
+    is worked out in code, and the badge does not change size when it changes state - the word
+    beside them is the only thing that does, and the badge grows to the right, away from the
+    buttons it follows.
+
+    COLOUR NEVER CARRIES THE STATE ALONE. The word says it, and the word is ordinary text in the
+    ordinary text colour - the mark is for the eye, the word for everyone.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.RunActivityBadge"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    HorizontalAlignment="Left"
+    VerticalAlignment="Center">
+
+    <Border Background="{StaticResource SurfaceRaised}"
+            BorderBrush="{StaticResource StrokeSubtle}"
+            BorderThickness="{StaticResource StrokeHairline}"
+            CornerRadius="{StaticResource RadiusControl}"
+            Padding="{StaticResource SpacingTight}"
+            Margin="{StaticResource SpacingSnug}">
+        <StackPanel Orientation="Horizontal">
+            <Grid VerticalAlignment="Center" Margin="{StaticResource SpacingInlineSnug}">
+                <Ellipse x:Name="WorkingMark"
+                         Width="{StaticResource SizeActivityMark}"
+                         Height="{StaticResource SizeActivityMark}"
+                         Fill="{StaticResource ActivityWorking}" />
+                <Ellipse x:Name="ChangingMark"
+                         Width="{StaticResource SizeActivityMark}"
+                         Height="{StaticResource SizeActivityMark}"
+                         Fill="{StaticResource ActivityChanging}" />
+            </Grid>
+            <TextBlock x:Name="Label"
+                       AutomationProperties.AutomationId="runActivity"
+                       VerticalAlignment="Center"
+                       FontWeight="{StaticResource TypeWeightStrong}"
+                       Margin="{StaticResource SpacingNone}" />
+        </StackPanel>
+    </Border>
+</UserControl>

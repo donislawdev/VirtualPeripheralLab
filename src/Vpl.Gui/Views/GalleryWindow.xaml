@@ -107,6 +107,12 @@
                     Style="{StaticResource ButtonPrimary}" Margin="{StaticResource SpacingInlineSnug}" />
             <Button x:Name="ButtonPrimaryDisabled" AutomationProperties.AutomationId="buttonPrimaryDisabled"
                     Style="{StaticResource ButtonPrimary}" Margin="{StaticResource SpacingInlineSnug}" IsEnabled="False" />
+            <!-- The danger variant, the run screen's Stop, ordinary and disabled - beside the
+                 primary, because on the screen the two stand side by side. -->
+            <Button x:Name="ButtonDangerNormal" AutomationProperties.AutomationId="buttonDanger"
+                    Style="{StaticResource ButtonDanger}" Margin="{StaticResource SpacingInlineSnug}" />
+            <Button x:Name="ButtonDangerDisabled" AutomationProperties.AutomationId="buttonDangerDisabled"
+                    Style="{StaticResource ButtonDanger}" Margin="{StaticResource SpacingInlineSnug}" IsEnabled="False" />
         </WrapPanel>
 
         <!-- TEXT at every step of the closed typography scale. -->
@@ -201,14 +207,12 @@
         <!-- The run screen's second row: a picker and no action button. -->
         <views:FilePathRow x:Name="PathRowApplication"
                            CaptionKey="{x:Static gui:UiStrings.ApplicationFileLabel}"
-                           ActionKey=""
                            BrowseFilterKey="{x:Static gui:UiStrings.ApplicationFileFilter}"
                            FieldAutomationId="sampleApplicationPath"
                            BrowseAutomationId="sampleBrowseApplication" />
                 <!-- The run screen's folder row (ADR-64): the same row picking a folder. -->
                 <views:FilePathRow x:Name="PathRowFolder"
                            CaptionKey="{x:Static gui:UiStrings.MountFolderLabel}"
-                           ActionKey=""
                            BrowseFilterKey=""
                            PicksAFolder="True"
                            FieldAutomationId="sampleMountFolderPath"
@@ -261,6 +265,33 @@
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <views:NarrationLog x:Name="LogEmptySample" />
         <views:NarrationLog x:Name="LogFilledSample" />
+
+        <!-- The copy button standing still in each state it can show. The two confirmations
+             last a moment on a screen, so this is the one place they can be looked at side by
+             side, and where anyone sees that all four have one width. -->
+        <TextBlock x:Name="CopyButtonCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <WrapPanel Margin="{StaticResource SpacingSnug}">
+            <views:CopyButton x:Name="CopyReadySample" AutomationId="sampleCopyReady"
+                              Margin="{StaticResource SpacingInlineSnug}" />
+            <views:CopyButton x:Name="CopyDisabledSample" AutomationId="sampleCopyDisabled"
+                              Margin="{StaticResource SpacingInlineSnug}" IsEnabled="False" />
+            <views:CopyButton x:Name="CopyDoneSample" AutomationId="sampleCopyDone"
+                              Margin="{StaticResource SpacingInlineSnug}" />
+            <views:CopyButton x:Name="CopyRefusedSample" AutomationId="sampleCopyRefused"
+                              Margin="{StaticResource SpacingInlineSnug}" />
+        </WrapPanel>
+
+        <!-- The run activity badge in each state a run passes through. Between runs it is not
+             shown at all, so that state has nothing to show here. -->
+        <TextBlock x:Name="ActivityCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <WrapPanel>
+            <views:RunActivityBadge x:Name="ActivityStartingSample" />
+            <views:RunActivityBadge x:Name="ActivityWorkingSample" />
+            <views:RunActivityBadge x:Name="ActivityStoppingSample" />
+            <views:RunActivityBadge x:Name="ActivityFinishingSample" />
+        </WrapPanel>
 
         <!-- THE LONGEST TRANSLATION the project allows. A control that comes apart on a longer
              string is the commonest visual fault there is, and it is never visible on a screen

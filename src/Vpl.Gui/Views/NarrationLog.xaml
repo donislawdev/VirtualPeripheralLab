@@ -11,14 +11,18 @@
 
     A NESTED SCROLLER, AND THAT IS ALLOWED HERE. The rule in the dictionary is that a window's
     content sits in one; this well has a height of its own, so its scroller measures against a
-    bounded box and wraps its lines like every other text on the screen.
+    bounded box and wraps its lines like every other text on the screen. At either end it hands
+    the mouse wheel to the page (WheelHandover), or the page could not be scrolled with the
+    pointer over a log.
 
     Not a single design value is written here, and no text a person reads either.
 -->
 <UserControl
     x:Class="Vpl.Gui.Views.NarrationLog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="clr-namespace:Vpl.Gui.Views"
+    xmlns:gui="clr-namespace:Vpl.Gui">
 
     <StackPanel>
         <Grid Margin="{StaticResource SpacingSnug}">
@@ -29,7 +33,7 @@
             <Border Style="{StaticResource SurfaceWell}" Height="{StaticResource HeightLogVisible}">
                 <Grid>
                     <TextBlock x:Name="EmptyNote" Foreground="{StaticResource TextSecondary}" />
-                    <ScrollViewer x:Name="Scroller">
+                    <ScrollViewer x:Name="Scroller" gui:WheelHandover.ToPageAtTheEnds="True">
                         <ItemsControl x:Name="Lines">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -42,8 +46,8 @@
             </Border>
         </Grid>
 
-        <Button x:Name="CopyAction"
-                HorizontalAlignment="Left"
-                Margin="{StaticResource SpacingSnug}" />
+        <views:CopyButton x:Name="CopyAction"
+                          HorizontalAlignment="Left"
+                          Margin="{StaticResource SpacingSnug}" />
     </StackPanel>
 </UserControl>

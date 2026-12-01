@@ -19,6 +19,25 @@ public sealed record RunScenarioOutcome(string StatusKey, string? Path, Document
     public bool CanRun => this.Document is not null;
 }
 
+/// <summary>What the run screen's activity badge says about the run under way.</summary>
+public enum RunActivity
+{
+    /// <summary>No run is under way. The badge is not shown.</summary>
+    None,
+
+    /// <summary>The run is getting ready or creating the device. Nothing works on it yet.</summary>
+    Starting,
+
+    /// <summary>The application works on the device, or a run without one reads the scenario.</summary>
+    Working,
+
+    /// <summary>Somebody asked the run to stop, and the application and device are being put down.</summary>
+    Stopping,
+
+    /// <summary>The application ended by itself and the device is being released.</summary>
+    Finishing,
+}
+
 /// <summary>One fact about a finished run: what it is, and its value, both ready to show.</summary>
 /// <remarks>
 /// A record of its own rather than the device plan's row, although both have a field and a
@@ -106,6 +125,60 @@ public static class RunScreenModel
         ExitCode.Data => (UiStrings.RunNotPossibleHeadline, UiStrings.RunNotPossibleExplanation),
         _ => (UiStrings.RunToolFailedHeadline, UiStrings.RunToolFailedExplanation),
     };
+
+    /// <summary>What the activity badge says about a run, from what the screen knows of it.</summary>
+    /// <param name="running">Whether a run is under way at all.</param>
+    /// <param name="withApplication">Whether the person named an application, which is what makes a device.</param>
+    /// <param name="stopRequested">Whether Stop was confirmed, by the button or by a close.</param>
+    /// <param name="phase">Where the run is in the life of its device.</param>
+    /// <remarks>
+    /// 🔴 GREEN ONLY WHILE SOMETHING WORKS. The owner asked for a mark that says at a glance that
+    /// the program is running (2026-12-01). A mark that turned green the moment Run was pressed
+    /// would say so during the minute the device is being created, while the application has not
+    /// started - so getting there and getting out wear the amber, and only the stretch in which
+    /// the application really works on the device wears the green.
+    ///
+    /// A stop wins over the phase. Once somebody asked, "stopping" is what they need to read,
+    /// whether the device is still being created or already being released.
+    /// </remarks>
+    public static RunActivity ActivityOf(bool running, bool withApplication, bool stopRequested, RunPhase phase)
+    {
+        if (!running)
+        {
+            return RunActivity.None;
+        }
+
+        if (stopRequested)
+        {
+            return RunActivity.Stopping;
+        }
+
+        if (!withApplication)
+        {
+            return RunActivity.Working;
+        }
+
+        return phase switch
+        {
+            RunPhase.HoldingDevice => RunActivity.Working,
+            RunPhase.ReleasingDevice => RunActivity.Finishing,
+            _ => RunActivity.Starting,
+        };
+    }
+
+    /// <summary>Whether Stop can be pressed for a run in this state.</summary>
+    /// <remarks>
+    /// 🔴 NOT WHILE THE DEVICE IS BEING RELEASED. The owner found Stop still offered under
+    /// "releasing the virtual device" after the application had ended (2026-12-01). There is
+    /// nothing left to stop then: the application is gone, and the release is never cut short,
+    /// because a release cut short is a device left on the machine (RunInterruption answers a
+    /// request in that phase with "the release goes on"). A button that can only be answered
+    /// with "no" should not be there to press.
+    ///
+    /// Not without an application either: such a run creates nothing and ends in a moment.
+    /// </remarks>
+    public static bool OffersStop(bool running, bool withApplication, bool stopRequested, RunPhase phase) =>
+        running && withApplication && !stopRequested && phase != RunPhase.ReleasingDevice;
 
     /// <summary>Reads the scenario a run would use, or says why there is none.</summary>
     /// <remarks>

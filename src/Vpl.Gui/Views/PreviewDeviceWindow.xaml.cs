@@ -67,7 +67,7 @@ public partial class PreviewDeviceWindow : Window
         }
     }
 
-    private void OnLoad(object sender, RoutedEventArgs e) => ReadScenario(PathRow.FilePath);
+    private void OnPathSettled(object sender, RoutedEventArgs e) => ReadScenario(PathRow.FilePath);
 
     /// <summary>Reads the scenario off this thread and shows it when it arrives.</summary>
     /// <remarks>
@@ -78,6 +78,9 @@ public partial class PreviewDeviceWindow : Window
     /// Every read that ends settles the window's size, whatever it answered. A read that failed
     /// still has a sentence to show, and a window left waiting would refuse every size but its
     /// content's for as long as it stays open.
+    ///
+    /// The field stays open while the file is read - SettledRead says why, and what happens to
+    /// an answer the field has moved on from.
     /// </remarks>
     private async void ReadScenario(string? path)
     {
@@ -85,15 +88,18 @@ public partial class PreviewDeviceWindow : Window
         Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
         Refresh();
 
+        DeviceScreenOutcome? outcome = null;
+
         try
         {
-            if (await pending is not { } outcome)
+            outcome = await pending;
+
+            if (outcome is not null && SettledRead.StillNamed(path, PathRow.FilePath))
             {
-                return;
+                _statusKey = outcome.StatusKey;
+                Plan.Show(outcome.Properties);
             }
 
-            _statusKey = outcome.StatusKey;
-            Plan.Show(outcome.Properties);
             Refresh();
             FocusReturn.GiveBack(focused, this);
         }
@@ -101,13 +107,17 @@ public partial class PreviewDeviceWindow : Window
         {
             WindowSizing.ContentSettled(this);
         }
+
+        if (SettledRead.ReadAgain(outcome is not null, path, PathRow.FilePath))
+        {
+            ReadScenario(PathRow.FilePath);
+        }
     }
 
-    /// <summary>Makes the status line, the path row and the pointer say what the read says.</summary>
+    /// <summary>Makes the status line and the pointer say what the read says.</summary>
     private void Refresh()
     {
         Status.Text = Text(_reading.StatusKey(_statusKey));
-        PathRow.IsEnabled = !_reading.IsReading;
         Cursor = _reading.IsReading ? Cursors.Wait : null;
     }
 

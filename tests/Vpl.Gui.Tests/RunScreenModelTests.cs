@@ -264,4 +264,63 @@ public sealed class RunScreenModelTests
         Assert.Equal(En(UiStrings.RunReadOnlyHeadline), model.Headline);
         Assert.Contains(new RunFactRow(En(UiStrings.FactApplication), En(UiStrings.FactApplicationNotRequested)), model.Facts);
     }
+
+    // ----- the activity badge and the Stop button -----------------------------
+
+    /// <summary>
+    /// Green only while the application works on the device, amber getting there and getting
+    /// out, "stopping" once somebody asked, nothing between runs.
+    /// </summary>
+    /// <remarks>
+    /// Every phase with and without a stop, so a mapping that turned green on Run, or that let a
+    /// phase win over a stop, fails a row.
+    /// </remarks>
+    [Theory]
+    [InlineData(false, true, false, RunPhase.HoldingDevice, RunActivity.None)]
+    [InlineData(true, true, false, RunPhase.BeforeDevice, RunActivity.Starting)]
+    [InlineData(true, true, false, RunPhase.CreatingDevice, RunActivity.Starting)]
+    [InlineData(true, true, false, RunPhase.HoldingDevice, RunActivity.Working)]
+    [InlineData(true, true, false, RunPhase.ReleasingDevice, RunActivity.Finishing)]
+    [InlineData(true, true, true, RunPhase.CreatingDevice, RunActivity.Stopping)]
+    [InlineData(true, true, true, RunPhase.HoldingDevice, RunActivity.Stopping)]
+    [InlineData(true, true, true, RunPhase.ReleasingDevice, RunActivity.Stopping)]
+    [InlineData(true, false, false, RunPhase.BeforeDevice, RunActivity.Working)]
+    public void TheBadgeSaysWhichPartOfTheRunIsUnderWay(
+        bool running, bool withApplication, bool stopRequested, RunPhase phase, RunActivity expected)
+    {
+        Assert.Equal(expected, RunScreenModel.ActivityOf(running, withApplication, stopRequested, phase));
+    }
+
+    /// <summary>
+    /// Stop is offered while there is an application to end - and not while the device is being
+    /// released, which the owner found offered after the application had ended (2026-12-01).
+    /// </summary>
+    [Theory]
+    [InlineData(true, true, false, RunPhase.BeforeDevice, true)]
+    [InlineData(true, true, false, RunPhase.CreatingDevice, true)]
+    [InlineData(true, true, false, RunPhase.HoldingDevice, true)]
+    [InlineData(true, true, false, RunPhase.ReleasingDevice, false)]
+    [InlineData(true, true, true, RunPhase.HoldingDevice, false)]
+    [InlineData(true, false, false, RunPhase.HoldingDevice, false)]
+    [InlineData(false, true, false, RunPhase.HoldingDevice, false)]
+    public void StopIsOfferedOnlyWhileThereIsSomethingToStop(
+        bool running, bool withApplication, bool stopRequested, RunPhase phase, bool expected)
+    {
+        Assert.Equal(expected, RunScreenModel.OffersStop(running, withApplication, stopRequested, phase));
+    }
+
+    /// <summary>Every state the badge can show has a word in both languages, and no two share one.</summary>
+    [Fact]
+    public void EveryActivityHasItsOwnWordInEveryLanguage()
+    {
+        string[] keys = [UiStrings.ActivityStarting, UiStrings.ActivityWorking, UiStrings.ActivityStopping, UiStrings.ActivityFinishing];
+
+        foreach (string language in new[] { "en", "pl" })
+        {
+            string[] words = [.. keys.Select(key => UiStrings.Render(key, language))];
+
+            Assert.DoesNotContain(words, word => string.IsNullOrWhiteSpace(word) || keys.Contains(word));
+            Assert.Equal(words.Length, words.Distinct().Count());
+        }
+    }
 }
