@@ -866,10 +866,7 @@ public static class UiStrings
             + "number is from the RemoveAccessPath table, or from the common return codes of the "
             + "storage API one page away, and can be looked up there.",
 
-        // 🔴 NOT THE COMMAND LINE'S SENTENCE. That one says the device "was created, proven and
-        // released" and that "a scenario run will" keep one attached - written for device create
-        // and wrong on a run (OBS-82). Here only a run says it.
-        [ApplicationMessageKeys.DeviceCreatedAndReleased] =
+        [ApplicationMessageKeys.DeviceReleasedAfterApplication] =
             "The virtual device was released after the application ended.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] = "The device was released before the run ended.",
 
@@ -1614,7 +1611,7 @@ public static class UiStrings
             "Warstwa magazynowa odpowiedziała statusem {0} na prośbę o zdjęcie litery dysku. Ta "
             + "liczba pochodzi z tabeli RemoveAccessPath albo ze wspólnych kodów zwrotnych API "
             + "magazynu stronę dalej i można ją tam sprawdzić.",
-        [ApplicationMessageKeys.DeviceCreatedAndReleased] =
+        [ApplicationMessageKeys.DeviceReleasedAfterApplication] =
             "Urządzenie wirtualne zostało zwolnione po zakończeniu aplikacji.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] =
             "Urządzenie zostało zwolnione, zanim przebieg się zakończył.",

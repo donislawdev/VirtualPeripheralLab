@@ -186,8 +186,12 @@ public sealed class ScenarioRunTests : IDisposable
             "app:end",
             "executor:close",
             "executor:release",
-            "say:" + ApplicationMessageKeys.DeviceCreatedAndReleased,
+            "say:" + ApplicationMessageKeys.DeviceReleasedAfterApplication,
             "executor:dispose");
+
+        // OBS-82: the sentence of `vpl device create` says this tool does not keep a device
+        // attached, and a run has just held one for the whole of the application.
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceCreatedAndReleased));
 
         RunReport report = result.Report!;
         Assert.True(report.Hold.Created);
@@ -330,7 +334,7 @@ public sealed class ScenarioRunTests : IDisposable
         RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
 
         log.RequireInOrder(
-            "say:" + ApplicationMessageKeys.DeviceCreatedAndReleased,
+            "say:" + ApplicationMessageKeys.DeviceReleasedAfterApplication,
             "say:" + ApplicationMessageKeys.DeviceNeverUsedByApplication);
         Assert.False(narrator.Said(ApplicationMessageKeys.DeviceUsedWhileApplicationRan));
 
@@ -455,7 +459,7 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.True(result.Report!.Launch.Performed, "A program that did its whole job was reported as never started.");
         Assert.Equal(7, result.Report.Launch.ApplicationExitCode);
         Assert.False(result.Report.Hold.Released);
-        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceCreatedAndReleased));
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceReleasedAfterApplication));
 
         // ADR-66: what the device did while the application ran is a fact, and it stays.
         Assert.True(narrator.Said(ApplicationMessageKeys.DeviceNeverUsedByApplication));

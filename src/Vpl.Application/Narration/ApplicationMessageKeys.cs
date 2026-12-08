@@ -125,7 +125,16 @@ public static class ApplicationMessageKeys
     /// <summary>A letter or a folder was asked for, and the partition carries neither.</summary>
     public const string DeviceFoundNowhere = "device.foundNowhere";
 
+    /// <summary>`vpl device create` released the device it created and proved a fault on.</summary>
+    /// <remarks>
+    /// Said by DeviceProofRun only. Its sentence says the command does not keep a device
+    /// attached, which is true of that command and false of a scenario run - a run says
+    /// DeviceReleasedAfterApplication instead (OBS-82).
+    /// </remarks>
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
+
+    /// <summary>A scenario run released the device it held for as long as the application ran.</summary>
+    public const string DeviceReleasedAfterApplication = "device.releasedAfterApplication";
 
     /// <summary>Nothing reached the device while the application ran, not one read or write - ADR-66.</summary>
     /// <remarks>

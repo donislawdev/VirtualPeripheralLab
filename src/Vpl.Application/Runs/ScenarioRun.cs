@@ -777,7 +777,7 @@ public sealed class ScenarioRun
             return (hold, launch with { Stop = released.ExitCode });
         }
 
-        narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceCreatedAndReleased));
+        narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceReleasedAfterApplication));
         WhatTheDeviceDidWhileTheApplicationRan(period);
 
         return (hold, launch);

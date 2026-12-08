@@ -854,6 +854,8 @@ internal static class Messages
         [ApplicationMessageKeys.DeviceCreatedAndReleased] =
             "The device was created, proven and released again. This version does not keep it "
             + "attached - a scenario run will.",
+        [ApplicationMessageKeys.DeviceReleasedAfterApplication] =
+            "The virtual device was released after the application ended.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] =
             "The device was released before the run ended.",
 

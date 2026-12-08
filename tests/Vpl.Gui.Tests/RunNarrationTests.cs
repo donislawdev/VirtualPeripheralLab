@@ -58,6 +58,7 @@ public sealed class RunNarrationTests
         ApplicationMessageKeys.FaultHasNoWholeSectorToAlter,
         ApplicationMessageKeys.FaultControlReadDisagrees,
         ApplicationMessageKeys.LayoutClearFailed,
+        ApplicationMessageKeys.DeviceCreatedAndReleased,
 
         // The command line's entry point, for a failure nothing else caught. The interface's
         // own entry point says UnhandledFailure instead.
