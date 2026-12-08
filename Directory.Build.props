@@ -18,4 +18,22 @@
        promise (D24), and number formatting and text sorting taken from the machine
        locale would break it silently on someone else's computer. -->
 
+  <!-- The version, set by the owner and changed only by the owner: a version is a
+       statement to users, not housekeeping. Without one the SDK stamps 1.0.0.0, which
+       would claim a first release that has not happened. -->
+  <PropertyGroup>
+    <Version>0.2.0</Version>
+  </PropertyGroup>
+
+  <!-- Identity of the product, in one place so the name never drifts between the two
+       executables. Windows shows these in a file's properties and in Task Manager; each
+       executable adds its own AssemblyTitle, which Windows shows as the file description.
+       The holder and the wording match the owner's other projects. -->
+  <PropertyGroup>
+    <Product>Virtual Peripheral Lab</Product>
+    <Company>DonislawDev</Company>
+    <Copyright>Copyright (C) 2026 DonislawDev. Licensed under the GNU General Public License version 3.</Copyright>
+    <Description>Virtual storage devices with faults you control, and evidence of how an application handled them.</Description>
+  </PropertyGroup>
+
 </Project>

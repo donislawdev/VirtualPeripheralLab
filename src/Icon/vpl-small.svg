@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    The same pod for 32 px and below, used only by vpl.ico for its 16, 20, 24
+    and 32 px entries. The pod and the plug are the master's shapes (vpl.svg),
+    fitted to the canvas on their own because the heavier outline makes them a
+    little larger. The outlines are about twice as heavy, the fills are flat,
+    and three larger peas stand in for five, because detail finer than a pixel
+    turns into noise rather than into a smaller picture.
+  -->
+  <g transform="translate(137.99 126.05) scale(0.9962) rotate(-35) translate(-104 -132)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- far wall of the pod, seen from the inside -->
+    <path d="M24 132 C60 102 100 90 138 90 C176 90 214 98 238 118 C206 142 172 152 132 152 C92 152 56 148 24 132 Z" fill="#CDEBA4" stroke="#1B4D22" stroke-width="10"/>
+    <!-- three peas instead of five: at 16 px five merge into one green bar -->
+    <g stroke="#1F6428" stroke-width="6" fill="#86CC4C">
+      <circle cx="80" cy="124" r="25"/>
+      <circle cx="188" cy="120" r="25"/>
+      <circle cx="134" cy="117" r="28"/>
+    </g>
+    <!-- near wall of the pod -->
+    <path d="M238 118 C212 134 174 140 132 140 C92 140 58 138 24 132 C54 170 94 186 136 186 C180 186 216 162 238 118 Z" fill="#2E8B36" stroke="#1B4D22" stroke-width="10"/>
+    <!-- the USB plug and the collar that holds it -->
+    <rect x="-38" y="116" width="54" height="32" rx="2.5" fill="#C9CFD6" stroke="#39424C" stroke-width="8"/>
+    <rect x="-28" y="121" width="13" height="11" fill="#39424C"/>
+    <rect x="-5" y="121" width="13" height="11" fill="#39424C"/>
+    <rect x="10" y="110" width="26" height="44" rx="7" fill="#2E8B36" stroke="#1B4D22" stroke-width="9"/>
+  </g>
+</svg>

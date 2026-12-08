@@ -11,6 +11,15 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>vpl-gui</AssemblyName>
     <RootNamespace>Vpl.Gui</RootNamespace>
+    <!-- Windows shows this as the file description, in properties and in Task Manager. -->
+    <AssemblyTitle>Virtual Peripheral Lab</AssemblyTitle>
+    <!-- ONE ICON FILE FOR BOTH EXECUTABLES, beside them rather than in either, because two
+         copies are two icons that will one day differ. It is also every window's icon: a
+         WPF window with no Icon of its own takes the executable's, in the title bar, on the
+         taskbar and in Alt+Tab, so no window repeats it.
+         https://learn.microsoft.com/dotnet/api/system.windows.window.icon
+         src/Icon/README.md says how the file is made. -->
+    <ApplicationIcon>..\Icon\vpl.ico</ApplicationIcon>
 
     <!-- 🔴 THE CARET NEEDS A CULTURE OBJECT, AND UNDER INVARIANT GLOBALIZATION
          BUILDING ONE THREW. Measured 2026-09-12: keyboard focus landing on any

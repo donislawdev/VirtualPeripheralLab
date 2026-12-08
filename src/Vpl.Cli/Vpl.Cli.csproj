@@ -6,6 +6,12 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>vpl</AssemblyName>
     <RootNamespace>Vpl.Cli</RootNamespace>
+    <!-- Windows shows this as the file description, in properties and in Task Manager. -->
+    <AssemblyTitle>Virtual Peripheral Lab (command line)</AssemblyTitle>
+    <!-- The same file the window uses: one product, one mark. A console program's icon is
+         still seen - in Explorer, on a shortcut and on the taskbar while it runs.
+         src/Icon/README.md says how the file is made. -->
+    <ApplicationIcon>..\Icon\vpl.ico</ApplicationIcon>
   </PropertyGroup>
 
   <!-- The command line is a surface and a composition root: it reads the command, composes

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    The application icon: a pea pod that ends in a USB plug, because the program
+    makes storage devices that exist only for as long as a run needs them.
+
+    This is the master. Every size of vpl.ico from 36 px up is this file
+    rasterised. 32 px and below use vpl-small.svg, the same drawing with a
+    heavier outline, three peas instead of five and no shading, because the fine
+    lines here do not survive a 16 px grid. See README.md in this directory.
+
+    The pod is drawn lying flat and the outer group turns it 35 degrees and fits
+    it to the canvas, so the shapes read in their own coordinates.
+  -->
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4FB34A"/>
+      <stop offset="1" stop-color="#22712E"/>
+    </linearGradient>
+    <linearGradient id="lining" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D9F2B4"/>
+      <stop offset="1" stop-color="#B6DE8C"/>
+    </linearGradient>
+    <radialGradient id="pea" cx="0.36" cy="0.32" r="0.85">
+      <stop offset="0" stop-color="#D4F78A"/>
+      <stop offset="0.55" stop-color="#7FCB45"/>
+      <stop offset="1" stop-color="#3F9A2F"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F1F3F6"/>
+      <stop offset="1" stop-color="#9DA6B1"/>
+    </linearGradient>
+    <linearGradient id="collar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3C9A3E"/>
+      <stop offset="1" stop-color="#1F6428"/>
+    </linearGradient>
+  </defs>
+
+  <g transform="translate(138.5 125.7) scale(1.0158) rotate(-35) translate(-104 -132)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- far wall of the pod, seen from the inside -->
+    <path d="M24 132 C60 102 100 90 138 90 C176 90 214 98 238 118 C206 142 172 152 132 152 C92 152 56 148 24 132 Z" fill="url(#lining)" stroke="#1B4D22" stroke-width="4.8"/>
+    <!-- the peas, round and smaller than a bean, the middle one largest -->
+    <g stroke="#2F7F2A" stroke-width="2.4" fill="url(#pea)">
+      <circle cx="66" cy="126" r="18"/>
+      <circle cx="203" cy="121" r="18"/>
+      <circle cx="100" cy="121" r="20"/>
+      <circle cx="170" cy="119" r="20"/>
+      <circle cx="135" cy="118" r="21"/>
+    </g>
+    <g fill="#FFFFFF" opacity="0.45">
+      <ellipse cx="59" cy="118" rx="5.5" ry="3.4" transform="rotate(-35 59 118)"/>
+      <ellipse cx="92" cy="112" rx="6" ry="3.6" transform="rotate(-35 92 112)"/>
+      <ellipse cx="127" cy="108" rx="6.5" ry="3.9" transform="rotate(-35 127 108)"/>
+      <ellipse cx="162" cy="110" rx="6" ry="3.6" transform="rotate(-35 162 110)"/>
+      <ellipse cx="196" cy="113" rx="5.5" ry="3.4" transform="rotate(-35 196 113)"/>
+    </g>
+    <!-- near wall of the pod, in front of the lower half of the peas -->
+    <path d="M238 118 C212 134 174 140 132 140 C92 140 58 138 24 132 C54 170 94 186 136 186 C180 186 216 162 238 118 Z" fill="url(#shell)" stroke="#1B4D22" stroke-width="4.8"/>
+    <!-- a light seam along the near wall -->
+    <path d="M44 150 C76 168 108 174 140 174 C176 174 204 160 222 140" fill="none" stroke="#7CCB5C" stroke-width="3.2" opacity="0.7"/>
+    <!-- a USB plug where the stalk would be: the pod is the stick -->
+    <rect x="-38" y="116" width="54" height="32" rx="2.5" fill="url(#metal)" stroke="#39424C" stroke-width="4"/>
+    <rect x="-26" y="123" width="11" height="8" fill="#39424C"/>
+    <rect x="-4" y="123" width="11" height="8" fill="#39424C"/>
+    <path d="M-36 140 L14 140" stroke="#FFFFFF" stroke-width="2.4" opacity="0.5"/>
+    <rect x="10" y="110" width="26" height="44" rx="7" fill="url(#collar)" stroke="#1B4D22" stroke-width="4.4"/>  </g>
+  </g>
+</svg>
