@@ -166,6 +166,15 @@ public readonly record struct DeviceHold(
     /// </remarks>
     public long? FaultFreeBytes { get; init; }
 
+    /// <summary>What the device did while the application ran, or null when no application ran - ADR-66.</summary>
+    /// <remarks>
+    /// 🔴 NULL AND ZERO ARE TWO ANSWERS. Null is an application that was never started - refused,
+    /// stopped before it, or unable to start - so there is no period to speak of. A period of zero
+    /// operations is an application that ran and left the device alone, which is a finding about
+    /// where it was saving. Not positional, for the reason MountPath gives.
+    /// </remarks>
+    public ApplicationPeriod? ApplicationPeriod { get; init; }
+
     /// <summary>No device was asked for, so none was created and none is owed.</summary>
     public static DeviceHold None =>
         new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],

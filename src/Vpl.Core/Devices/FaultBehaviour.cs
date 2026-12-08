@@ -330,9 +330,10 @@ public static class FaultBehaviour
             // the medium BEING protected. Its shape in the catalogue is a period rather
             // than an event, so being true for the whole run is what it means for it to
             // be in effect - but it does follow that a run where the application never
-            // wrote still says the fault took effect. The report carries
-            // servedOperations beside this, which is how a reader tells those apart, and
-            // the verdict rules judge the application rather than this flag.
+            // wrote still says the fault took effect. The run report carries the
+            // application's period beside this (ADR-66) - nothing reached the device while
+            // the application ran, or the numbers that did - which is how a reader tells
+            // those apart, and the verdict rules judge the application rather than this flag.
             //
             // The variant rejected: requiring a refused write here as well. It would
             // make the flag stronger and make it unreachable in the launch path, where

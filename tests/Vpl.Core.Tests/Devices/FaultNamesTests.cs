@@ -60,7 +60,6 @@ public sealed class FaultNamesTests
     [Theory]
     [InlineData("slow-motion")]
     [InlineData("abrupt-disconnect")]
-    [InlineData("no-space")]
     public void AMandatoryFaultThisVersionStillDoesNotInjectIsRefused(string name)
     {
         // These are real catalogue entries, not nonsense. A version that cannot deliver

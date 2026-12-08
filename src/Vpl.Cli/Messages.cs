@@ -570,10 +570,14 @@ internal static class Messages
             "A drive letter or a folder was asked for, and the device carries neither, so a "
             + "program that saves files cannot find it. The run goes on.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
-            "The application finished without asking this device for anything at all. "
-            + "Nothing can be concluded about the fault from that: it is not evidence "
-            + "that the injection failed, it means the application was working "
-            + "somewhere else. Check which drive it was pointed at.",
+            "While the application ran, nothing reached this device - not a single read or "
+            + "write. Nothing can be concluded about the fault from that: it is not evidence "
+            + "that the injection failed, the application most likely saved its files "
+            + "somewhere else. Check which drive or folder it was pointed at.",
+        [ApplicationMessageKeys.DeviceUsedWhileApplicationRan] =
+            "While the application ran, the device served {0} operations, refused {1} and its "
+            + "medium accepted {2} bytes. Windows also reads and writes on the device by itself, "
+            + "so these numbers alone do not show that the application used it.",
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "A fault took effect on the device: it refused, delayed, altered or withheld "
             + "operations it served, or reported the medium read only, as a step asked. "
@@ -919,6 +923,17 @@ internal static class Messages
             + "alter or withhold showed on the device while it held.",
         [RunMessageKeys.StepNotArmed] =
             "  step {0} ('{1}'): the device never received it, for the reason given above.",
+        [RunMessageKeys.StepTookEffect] =
+            "  step {0} ('{1}'): took effect - {2}.",
+        [RunMessageKeys.StepEffectRefused] = "refused operations: {0}",
+        [RunMessageKeys.StepEffectReadOnly] = "the system holds the medium read only",
+        [RunMessageKeys.StepEffectAltered] = "altered bytes: {0}",
+        [RunMessageKeys.StepEffectDelayed] = "delayed operations: {0}",
+        [RunMessageKeys.StepEffectWithheld] =
+            "bytes not kept: {0}, kept on request: {1}, flush requests: {2}",
+        [RunMessageKeys.StepEffectFreeSpace] = "free bytes left: {0}",
+        [RunMessageKeys.StepEffectUnnamed] = "no counter names what it did",
+        [RunMessageKeys.StepEffectWithStrikes] = "{0}, strikes: {1} of {2} judged operations",
         [RunMessageKeys.VolumeWasAlreadyFuller] =
             "The device's volume had only {0} bytes free when 'no-space' was armed, fewer than "
             + "the {1} the scenario asked to leave. Nothing was filled, because the volume was "

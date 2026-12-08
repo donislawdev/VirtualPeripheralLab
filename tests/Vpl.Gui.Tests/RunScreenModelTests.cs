@@ -28,7 +28,8 @@ public sealed class RunScreenModelTests
         IReadOnlyList<Verdict>? verdicts = null,
         LaunchStep? launch = null,
         DeviceHold? hold = null,
-        ExitCode code = ExitCode.NotEvaluable) =>
+        ExitCode code = ExitCode.NotEvaluable,
+        IReadOnlyList<FaultStepEvidence>? steps = null) =>
         new(
             code,
             new RunOutcome
@@ -43,9 +44,16 @@ public sealed class RunScreenModelTests
             },
             launch ?? LaunchStep.Ran(0),
             hold ?? DeviceHold.None,
-            [],
+            steps ?? [],
             verdicts ?? [],
             null);
+
+    private static FaultStepEvidence Step(int number, string fault, FaultKind kind, FaultCounters counters, FaultStepFinding finding) =>
+        new(number, fault, kind, 1048576, finding == FaultStepFinding.TookEffect ? 1064960 : null, counters, finding);
+
+    private static FaultCounters Counters(
+        long served = 0, long refused = 0, long delayed = 0, long unflushed = 0, long candidates = 0, long strikes = 0) =>
+        new(served, refused, 0, delayed, unflushed, 0, 0, candidates, strikes);
 
     // ----- reading the scenario -----------------------------------------------
 
@@ -226,6 +234,120 @@ public sealed class RunScreenModelTests
             new RunFactRow(En(UiStrings.FactDevice), En(UiStrings.FactDeviceValue, "VPL0001", 'E')),
         ],
         model.Facts);
+    }
+
+    /// <summary>
+    /// What each step did and what the device did while the application ran stand where a person
+    /// reads them: under the fault count and under the application.
+    /// </summary>
+    [Fact]
+    public void TheCardSaysWhatEachStepDidAndWhatReachedTheDeviceWhileTheApplicationRan()
+    {
+        DeviceHold hold = DeviceHold.None with
+        {
+            Created = true,
+            DeviceId = "VPL0001",
+            DriveLetter = 'E',
+            Released = true,
+            ApplicationPeriod = new ApplicationPeriod(Counters(served: 7), 11776),
+        };
+        FaultStepEvidence[] steps =
+        [
+            Step(1, "latency", FaultKind.Latency, Counters(served: 6, delayed: 6), FaultStepFinding.TookEffect),
+            Step(2, "write-error", FaultKind.WriteError, default, FaultStepFinding.ThresholdNotReached),
+        ];
+        RunReport report = ReportWith(launch: LaunchStep.Ran(0), hold: hold, steps: steps);
+
+        RunResultModel model = RunScreenModel.From(new RunResult(report.Code, report), true, "en");
+
+        Assert.Equal(
+        [
+            En(UiStrings.FactExitCode),
+            En(UiStrings.FactFaults),
+            En(UiStrings.FactFaultEffects),
+            En(UiStrings.FactApplication),
+            En(UiStrings.FactApplicationPeriod),
+            En(UiStrings.FactDevice),
+        ],
+        model.Facts.Select(fact => fact.Field));
+
+        Assert.Equal(
+            En(UiStrings.FactFaultEffectLine, 1, "latency", En(RunMessageKeys.StepEffectDelayed, "6"))
+            + Environment.NewLine
+            + En(UiStrings.FactFaultEffectLine, 2, "write-error", En(UiStrings.FactFaultEffectNone)),
+            model.Facts[2].Value);
+        Assert.Equal(En(UiStrings.FactApplicationPeriodValue, "7", "0", "11776"), model.Facts[4].Value);
+    }
+
+    /// <summary>
+    /// The application's period has three answers, and none of them is a zero standing in for another:
+    /// no application, nothing reached the device, and numbers said with what they cannot show.
+    /// </summary>
+    [Fact]
+    public void TheApplicationsPeriodIsNothingOnlyWhenNothingReachedTheDevice()
+    {
+        Assert.Null(RunScreenModel.ApplicationPeriodFact(null, "en"));
+        Assert.Equal(
+            En(UiStrings.FactApplicationPeriodNothing),
+            RunScreenModel.ApplicationPeriodFact(new ApplicationPeriod(default, 0), "en"));
+
+        // A refusal is a use - an application whose every write was turned away was there.
+        Assert.Equal(
+            En(UiStrings.FactApplicationPeriodValue, "0", "5", "0"),
+            RunScreenModel.ApplicationPeriodFact(new ApplicationPeriod(Counters(refused: 5), 0), "en"));
+    }
+
+    /// <summary>
+    /// The line a step that took effect gets is the evidence its fault leaves: write-protect is the
+    /// medium's state, a frequency modifier adds its pair. No device, no lines.
+    /// </summary>
+    [Fact]
+    public void EachStepIsDescribedByTheEvidenceItsFaultLeaves()
+    {
+        DeviceHold hold = DeviceHold.None with { Created = true };
+        FaultStepEvidence[] steps =
+        [
+            Step(1, "write-error", FaultKind.WriteError, Counters(served: 61, refused: 12, candidates: 61, strikes: 12), FaultStepFinding.TookEffect),
+            Step(2, "write-protect", FaultKind.WriteProtect, default, FaultStepFinding.TookEffect),
+            Step(3, "unflushed-write-cache", FaultKind.UnflushedWriteCache, Counters(unflushed: 7168), FaultStepFinding.TookEffect),
+        ];
+
+        string[] lines = RunScreenModel.FaultEffectsFact(steps, hold, "en")!.Split(Environment.NewLine);
+
+        Assert.Equal(
+        [
+            En(UiStrings.FactFaultEffectLine, 1, "write-error",
+                En(RunMessageKeys.StepEffectWithStrikes, En(RunMessageKeys.StepEffectRefused, "12"), "12", "61")),
+            En(UiStrings.FactFaultEffectLine, 2, "write-protect", En(RunMessageKeys.StepEffectReadOnly)),
+            En(UiStrings.FactFaultEffectLine, 3, "unflushed-write-cache", En(RunMessageKeys.StepEffectWithheld, "7168", "0", "0")),
+        ],
+        lines);
+
+        Assert.Null(RunScreenModel.FaultEffectsFact(steps, DeviceHold.None, "en"));
+    }
+
+    /// <summary>Both new values read in Polish without a placeholder left in them.</summary>
+    [Fact]
+    public void TheNewValuesAreWholeSentencesInPolish()
+    {
+        DeviceHold hold = DeviceHold.None with { Created = true };
+        FaultStepEvidence[] steps =
+        [
+            Step(1, "latency", FaultKind.Latency, Counters(delayed: 6), FaultStepFinding.TookEffect),
+            Step(2, "write-error", FaultKind.WriteError, default, FaultStepFinding.NoEffect),
+        ];
+
+        string effects = RunScreenModel.FaultEffectsFact(steps, hold, "pl")!;
+        string period = RunScreenModel.ApplicationPeriodFact(new ApplicationPeriod(Counters(served: 7), 11776), "pl")!;
+
+        foreach (string value in new[] { effects, period })
+        {
+            Assert.DoesNotContain("{", value, StringComparison.Ordinal);
+            Assert.NotEqual(En(UiStrings.FactApplicationPeriodValue, "7", "0", "11776"), value);
+        }
+
+        Assert.Contains("6", effects, StringComparison.Ordinal);
+        Assert.Contains("11776", period, StringComparison.Ordinal);
     }
 
     /// <summary>

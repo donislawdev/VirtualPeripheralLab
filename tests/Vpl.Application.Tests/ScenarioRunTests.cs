@@ -314,6 +314,81 @@ public sealed class ScenarioRunTests : IDisposable
     }
 
     /// <summary>
+    /// 🔴 ADR-66: "nothing reached the device" is asked of the application's period. The canary is
+    /// the formatting - 313 operations before the application, the number measured on the test
+    /// machine (OBS-117) - which must not count, and which kept this sentence from ever being said
+    /// while it was asked of the whole run.
+    /// </summary>
+    [Fact]
+    public void NothingReachingTheDeviceWhileTheApplicationRanIsSaidThoughFormattingUsedIt()
+    {
+        executor.CountersNow = Counters(served: 313);
+        executor.MediumBytesNow = 54784;
+        executor.CountersAtClose = Counters(served: 313);
+        executor.MediumBytesAtClose = 54784;
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        log.RequireInOrder(
+            "say:" + ApplicationMessageKeys.DeviceCreatedAndReleased,
+            "say:" + ApplicationMessageKeys.DeviceNeverUsedByApplication);
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceUsedWhileApplicationRan));
+
+        ApplicationPeriod period = Assert.NotNull(result.Report!.Hold.ApplicationPeriod);
+        Assert.True(period.DeviceUntouched);
+        Assert.Equal(0, period.MediumBytesWritten);
+
+        // The whole run's number stays the whole run's.
+        Assert.Equal(313, result.Report.Hold.ServedOperations);
+    }
+
+    /// <summary>
+    /// What reached the device while the application ran is said in numbers, and a refusal is a
+    /// use: an application whose every write a fault turned away served nothing and was there.
+    /// </summary>
+    [Theory]
+    [InlineData(7L, 0L, 11776L)]
+    [InlineData(0L, 5L, 0L)]
+    public void WhatReachedTheDeviceWhileTheApplicationRanIsSaidInNumbers(long served, long refused, long bytes)
+    {
+        executor.CountersNow = Counters(served: 313);
+        executor.MediumBytesNow = 54784;
+        executor.CountersAtClose = Counters(served: 313 + served, refused: refused);
+        executor.MediumBytesAtClose = 54784 + bytes;
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceNeverUsedByApplication));
+        NarratorLine said = narrator.The(ApplicationMessageKeys.DeviceUsedWhileApplicationRan);
+        Assert.Equal(
+            [Invariant(served), Invariant(refused), Invariant(bytes)],
+            said.Arguments.Select(argument => argument?.ToString()));
+
+        ApplicationPeriod period = Assert.NotNull(result.Report!.Hold.ApplicationPeriod);
+        Assert.Equal(served, period.Counters.ServedOperations);
+        Assert.Equal(refused, period.Counters.RefusedOperations);
+        Assert.Equal(bytes, period.MediumBytesWritten);
+    }
+
+    /// <summary>An application that never started has no period, and nothing is said about one.</summary>
+    [Fact]
+    public void AnApplicationThatNeverStartedHasNoPeriod()
+    {
+        var launcher = new ScriptedLauncher(log, _ => LaunchOutcome.CouldNotStart("error.launch.couldNotStart", "not found"));
+
+        RunResult result = Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Null(result.Report!.Hold.ApplicationPeriod);
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceNeverUsedByApplication));
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceUsedWhileApplicationRan));
+    }
+
+    private static FaultCounters Counters(long served, long refused = 0) =>
+        new(served, refused, 0, 0, 0, 0, 0, 0, 0);
+
+    private static string Invariant(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
     /// 🔴 ADR-65: no-space takes effect on the free space read back, the report carries it, and a
     /// volume found fuller than asked is said in a sentence rather than left in two numbers.
     /// </summary>
@@ -353,6 +428,9 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.Equal(7, result.Report.Launch.ApplicationExitCode);
         Assert.False(result.Report.Hold.Released);
         Assert.False(narrator.Said(ApplicationMessageKeys.DeviceCreatedAndReleased));
+
+        // ADR-66: what the device did while the application ran is a fact, and it stays.
+        Assert.True(narrator.Said(ApplicationMessageKeys.DeviceNeverUsedByApplication));
     }
 
     /// <summary>B04: a schedule that would not arm stops the run before the application, and the device still goes.</summary>

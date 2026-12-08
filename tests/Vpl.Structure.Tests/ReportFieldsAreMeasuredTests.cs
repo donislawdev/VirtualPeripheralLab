@@ -85,6 +85,7 @@ public sealed class ReportFieldsAreMeasuredTests
         "WriteMachineReport",
         "WriteVerdicts",
         "WriteFaultSteps",
+        "WriteApplicationPeriod",
     ];
 
     /// <summary>
@@ -103,8 +104,13 @@ public sealed class ReportFieldsAreMeasuredTests
     /// "faultSteps" joined on 2026-10-28 (W14, ADR-59) for the reason "verdicts" stands here:
     /// it opens the array of timeline steps, and every field of every step is judged below
     /// under its own writer, WriteFaultSteps.
+    ///
+    /// "applicationPeriod" (ADR-66) opens an object when an application ran and is null when
+    /// none did - which of the two is the run's own answer, taken by a branch on the period, not a
+    /// value typed into the line. The three numbers inside are judged below under
+    /// WriteApplicationPeriod like any other field.
     /// </remarks>
-    private static readonly string[] KeysThatOpenAContainer = ["verdicts", "faultSteps"];
+    private static readonly string[] KeysThatOpenAContainer = ["verdicts", "faultSteps", "applicationPeriod"];
 
     /// <summary>
     /// Fields this scan must find, each pinned to the report it belongs to.
@@ -170,6 +176,12 @@ public sealed class ReportFieldsAreMeasuredTests
         // and nothing a person can act on.
         ("WriteFaultSteps", "reason"),
         ("WriteFaultSteps", "firedAtBytes"),
+
+        // 🔴 THE APPLICATION'S PERIOD (ADR-66). The whole run's served operations hold the
+        // formatting, so these are the only numbers that can come down to zero for an application
+        // saving somewhere else - the finding the run says in a sentence.
+        ("WriteApplicationPeriod", "deviceServedOperations"),
+        ("WriteApplicationPeriod", "deviceBytesWritten"),
     ];
 
     /// <summary>A report key as it appears in the source of an interpolated string.</summary>

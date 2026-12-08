@@ -1,6 +1,7 @@
 using System.Windows;
 using Vpl.Adapters.Iscsi;
 using Vpl.Core.Devices;
+using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 
 namespace Vpl.Gui.Views;
@@ -137,14 +138,29 @@ public partial class GalleryWindow : Window
         // red, and every status appears in its list. The facts are formatted through the
         // same keys the screen will use; only the numbers and the device name are samples.
         ResultCaption.Text = Text(UiStrings.CaptionResult);
+
+        // The two values the screen computes from the report rather than a single key: one line
+        // per step (a step with a frequency modifier, a plain one, one that did not take effect),
+        // and the numbers of the application's period, the longest value the card wraps.
+        DeviceHold sampleHold = DeviceHold.None with { Created = true };
+        FaultStepEvidence[] sampleSteps =
+        [
+            new(1, "write-error", FaultKind.WriteError, 1048576, 1064960, new FaultCounters(61, 12, 0, 0, 0, 0, 0, 61, 12), FaultStepFinding.TookEffect),
+            new(2, "latency", FaultKind.Latency, 4194304, 4211712, new FaultCounters(40, 0, 0, 40, 0, 0, 0, 0, 0), FaultStepFinding.TookEffect),
+            new(3, "write-protect", FaultKind.WriteProtect, 8388608, null, default, FaultStepFinding.ThresholdNotReached),
+        ];
+        var samplePeriod = new ApplicationPeriod(new FaultCounters(1146, 12, 0, 40, 0, 0, 0, 61, 12), 4894208);
+
         ResultSample.Show(new RunResultModel(
             RunScreenModel.ToneOf(Vpl.Core.ExitCode.AssertionFailed),
             Text(UiStrings.RunAssertionFailedHeadline),
             Text(UiStrings.RunAssertionFailedExplanation),
             [
                 new RunFactRow(Text(UiStrings.FactExitCode), "10"),
-                new RunFactRow(Text(UiStrings.FactFaults), UiStrings.Render(UiStrings.FactFaultsValue, culture, 3, 3)),
+                new RunFactRow(Text(UiStrings.FactFaults), UiStrings.Render(UiStrings.FactFaultsValue, culture, 3, 2)),
+                new RunFactRow(Text(UiStrings.FactFaultEffects), RunScreenModel.FaultEffectsFact(sampleSteps, sampleHold, culture)!),
                 new RunFactRow(Text(UiStrings.FactApplication), UiStrings.Render(UiStrings.FactApplicationExited, culture, 0)),
+                new RunFactRow(Text(UiStrings.FactApplicationPeriod), RunScreenModel.ApplicationPeriodFact(samplePeriod, culture)!),
                 new RunFactRow(Text(UiStrings.FactDevice), UiStrings.Render(UiStrings.FactDeviceValue, culture, "VPL7C1E0A9B33D2", "E")),
             ],
             [

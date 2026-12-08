@@ -53,15 +53,20 @@ public sealed class ScreenNarrator : INarrator
     /// a rule could not be judged is a key, and its sentence sits inside the sentence about that
     /// rule.
     /// </remarks>
-    public string Render(NarratorLine line)
+    public string Render(NarratorLine line) => Render(line, this.culture);
+
+    /// <summary>A line in the given language, for a screen that shows one without a log - the result card.</summary>
+    public static string Render(NarratorLine line, string culture)
     {
+        ArgumentNullException.ThrowIfNull(culture);
+
         if (line.AsIs is { } words)
         {
             return words;
         }
 
-        object?[] arguments = [.. line.Arguments.Select(argument => argument is NarratorLine inner ? this.Render(inner) : argument)];
+        object?[] arguments = [.. line.Arguments.Select(argument => argument is NarratorLine inner ? Render(inner, culture) : argument)];
 
-        return UiStrings.Render(line.Key!, this.culture, arguments!);
+        return UiStrings.Render(line.Key!, culture, arguments!);
     }
 }

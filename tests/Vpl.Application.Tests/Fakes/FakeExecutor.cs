@@ -40,6 +40,18 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     /// <summary>The counters the evidence closes with.</summary>
     public FaultCounters CountersAtClose { get; set; }
 
+    /// <summary>The medium's accepted byte count the evidence closes with.</summary>
+    public long MediumBytesAtClose { get; set; }
+
+    /// <summary>
+    /// The counters the port answers while the device is held - what formatting and the mount left
+    /// before the application starts. Refusals the fake counts itself are added on top.
+    /// </summary>
+    public FaultCounters CountersNow { get; set; }
+
+    /// <summary>The medium's accepted byte count the port answers while the device is held.</summary>
+    public long MediumBytesNow { get; set; }
+
     /// <summary>When true, every write after a successful arming is refused - a write-error device.</summary>
     public bool RefusesWritesOnceArmed { get; set; }
 
@@ -105,7 +117,7 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
         return outcome;
     }
 
-    public long MediumBytesWritten => 0;
+    public long MediumBytesWritten => MediumBytesNow;
 
     public IReadOnlyList<long> FaultFiredAtBytes => armed is null ? [] : [.. armed.Entries.Select(_ => 0L)];
 
@@ -115,12 +127,12 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
         if (armed is null)
         {
-            return new ClosedEvidence(CountersAtClose, 0, [], [], false, null);
+            return new ClosedEvidence(CountersAtClose, MediumBytesAtClose, [], [], false, null);
         }
 
         return new ClosedEvidence(
             CountersAtClose,
-            0,
+            MediumBytesAtClose,
             [.. armed.Entries.Select(_ => 0L)],
             [.. armed.Entries.Select(_ => default(FaultCounters))],
             false,
@@ -130,27 +142,27 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     public string? DeferredArmingProblem => null;
 
-    public long RefusedOperations => refused;
+    public long RefusedOperations => refused + CountersNow.RefusedOperations;
 
-    public long ServedOperations => 0;
+    public long ServedOperations => CountersNow.ServedOperations;
 
-    public long AlteredBytes => 0;
+    public long AlteredBytes => CountersNow.AlteredBytes;
 
     public bool MediumReportedProtected => false;
 
     public long? FaultFreeBytes => armed is null ? null : FreeBytesOnceArmed;
 
-    public long DelayedOperations => 0;
+    public long DelayedOperations => CountersNow.DelayedOperations;
 
-    public long FrequencyCandidates => 0;
+    public long FrequencyCandidates => CountersNow.FrequencyCandidates;
 
-    public long FrequencyStrikes => 0;
+    public long FrequencyStrikes => CountersNow.FrequencyStrikes;
 
-    public long UnflushedBytes => 0;
+    public long UnflushedBytes => CountersNow.UnflushedBytes;
 
-    public long FlushedBytes => 0;
+    public long FlushedBytes => CountersNow.FlushedBytes;
 
-    public long FlushRequests => 0;
+    public long FlushRequests => CountersNow.FlushRequests;
 
     public ReleaseOutcome Release(DeviceId target)
     {

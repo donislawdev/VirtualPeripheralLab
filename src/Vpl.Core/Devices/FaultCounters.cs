@@ -42,6 +42,30 @@ public readonly record struct FaultCounters(
         FrequencyCandidates - earlier.FrequencyCandidates,
         FrequencyStrikes - earlier.FrequencyStrikes);
 
+    /// <summary>The counters an executor holds now, read through the port.</summary>
+    /// <remarks>
+    /// ⚠️ NINE READS ONE AFTER ANOTHER, NOT ONE MOMENT - the switchboard takes its snapshots under
+    /// its own lock, and the port has no such call. Used where only the system can be using the
+    /// device, as an application is about to start (ADR-66): an operation landing between two
+    /// reads moves one count across that boundary and no more, and the period it opens is read
+    /// against the closed evidence, which comes later, so no difference can go below zero.
+    /// </remarks>
+    public static FaultCounters ReadFrom(IDeviceExecutor device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+
+        return new FaultCounters(
+            device.ServedOperations,
+            device.RefusedOperations,
+            device.AlteredBytes,
+            device.DelayedOperations,
+            device.UnflushedBytes,
+            device.FlushedBytes,
+            device.FlushRequests,
+            device.FrequencyCandidates,
+            device.FrequencyStrikes);
+    }
+
     /// <summary>Whether any operation reached the device, served or refused.</summary>
     /// <remarks>
     /// Both halves, because the port counts a refused operation in RefusedOperations and never

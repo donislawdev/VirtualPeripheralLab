@@ -119,13 +119,21 @@ public static class ApplicationMessageKeys
 
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
 
-    /// <summary>The application finished without ever asking the device for anything.</summary>
+    /// <summary>Nothing reached the device while the application ran, not one read or write - ADR-66.</summary>
     /// <remarks>
     /// 🔴 ITS OWN SENTENCE BECAUSE IT IS ITS OWN FINDING. Without it, an application
     /// pointed at the wrong drive produces the same report as a fault that failed to
     /// bite, and the person goes looking for a bug in this tool.
     /// </remarks>
     public const string DeviceNeverUsedByApplication = "device.neverUsedByApplication";
+
+    /// <summary>What the device served, refused and accepted while the application ran - ADR-66.</summary>
+    /// <remarks>
+    /// 🔴 THE SENTENCE CARRIES ITS OWN LIMIT. The counters are the device's, and Windows uses the
+    /// device by itself (OBS-117), so the numbers are said together with the fact that they do
+    /// not show the application used it.
+    /// </remarks>
+    public const string DeviceUsedWhileApplicationRan = "device.usedWhileApplicationRan";
 
     /// <summary>A release made on the way out of a failure, rather than at the end of a run.</summary>
     public const string DeviceReleasedAfterFailure = "device.releasedAfterFailure";

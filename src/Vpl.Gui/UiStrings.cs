@@ -184,6 +184,17 @@ public static class UiStrings
     public const string FactDeviceValue = "gui.run.fact.deviceValue";
     public const string FactDeviceNone = "gui.run.fact.deviceNone";
 
+    // What each timeline step did, one line per step - the line itself is the run's own
+    // (FaultStepEffect), so the card and the command line say it the same way.
+    public const string FactFaultEffects = "gui.run.fact.faultEffects";
+    public const string FactFaultEffectLine = "gui.run.fact.faultEffectLine";
+    public const string FactFaultEffectNone = "gui.run.fact.faultEffectNone";
+
+    // What the device did while the application ran - ADR-66.
+    public const string FactApplicationPeriod = "gui.run.fact.applicationPeriod";
+    public const string FactApplicationPeriodNothing = "gui.run.fact.applicationPeriodNothing";
+    public const string FactApplicationPeriodValue = "gui.run.fact.applicationPeriodValue";
+
     /// <summary>The headline of a finished run and the sentence under it, one pair per way it can end.</summary>
     /// <remarks>
     /// Which pair a run gets is RunScreenModel.HeadlineKeysOf. Each headline says first
@@ -572,6 +583,15 @@ public static class UiStrings
         [FactDevice] = "Device",
         [FactDeviceValue] = "{0}, drive {1}",
         [FactDeviceNone] = "none was created",
+        [FactFaultEffects] = "What each fault did",
+        [FactFaultEffectLine] = "{0}. {1} - {2}",
+        [FactFaultEffectNone] = "did not take effect, the log says why",
+        [FactApplicationPeriod] = "While the application ran",
+        [FactApplicationPeriodNothing] =
+            "nothing reached the device - the application most likely saved somewhere else",
+        [FactApplicationPeriodValue] =
+            "operations served: {0}, refused: {1}, bytes accepted: {2} - Windows uses the device too, "
+            + "so some of them may not be the application's",
 
         [RunReadOnlyHeadline] = "Read only - no application was run",
         [RunReadOnlyExplanation] =
@@ -808,10 +828,14 @@ public static class UiStrings
             "A drive letter or a folder was asked for, and the device carries neither, so a program that "
             + "saves files cannot find it. The run goes on.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
-            "The application finished without asking this device for anything at all. Nothing can "
-            + "be concluded about the fault from that: it is not evidence that the injection "
-            + "failed, it means the application was working somewhere else. Check which drive it "
-            + "was pointed at.",
+            "While the application ran, nothing reached this device - not a single read or write. "
+            + "Nothing can be concluded about the fault from that: it is not evidence that the "
+            + "injection failed, the application most likely saved its files somewhere else. Check "
+            + "which drive or folder it was pointed at.",
+        [ApplicationMessageKeys.DeviceUsedWhileApplicationRan] =
+            "While the application ran, the device served {0} operations, refused {1} and its medium "
+            + "accepted {2} bytes. Windows also reads and writes on the device by itself, so these "
+            + "numbers alone do not show that the application used it.",
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "A fault took effect on the device: it refused, delayed, altered or withheld operations "
             + "it served, or reported the medium read only, as a step asked. Those operations come "
@@ -893,6 +917,15 @@ public static class UiStrings
             + "withhold showed on the device while it held.",
         [RunMessageKeys.StepNotArmed] =
             "Step {0} ('{1}'): the device never received it, for the reason given above.",
+        [RunMessageKeys.StepTookEffect] = "Step {0} ('{1}'): took effect - {2}.",
+        [RunMessageKeys.StepEffectRefused] = "refused operations: {0}",
+        [RunMessageKeys.StepEffectReadOnly] = "the system holds the medium read only",
+        [RunMessageKeys.StepEffectAltered] = "altered bytes: {0}",
+        [RunMessageKeys.StepEffectDelayed] = "delayed operations: {0}",
+        [RunMessageKeys.StepEffectWithheld] = "bytes not kept: {0}, kept on request: {1}, flush requests: {2}",
+        [RunMessageKeys.StepEffectFreeSpace] = "free bytes left: {0}",
+        [RunMessageKeys.StepEffectUnnamed] = "no counter names what it did",
+        [RunMessageKeys.StepEffectWithStrikes] = "{0}, strikes: {1} of {2} judged operations",
         [RunMessageKeys.VolumeWasAlreadyFuller] =
             "The device's volume had only {0} bytes free when 'no-space' was armed, fewer than the "
             + "{1} the scenario asked to leave. Nothing was filled, because the volume was already as "
@@ -1297,6 +1330,15 @@ public static class UiStrings
         [FactDevice] = "Urządzenie",
         [FactDeviceValue] = "{0}, dysk {1}",
         [FactDeviceNone] = "nie powstało",
+        [FactFaultEffects] = "Co zrobiła awaria",
+        [FactFaultEffectLine] = "{0}. {1} - {2}",
+        [FactFaultEffectNone] = "nie zadziałała, powód jest w dzienniku",
+        [FactApplicationPeriod] = "W czasie pracy aplikacji",
+        [FactApplicationPeriodNothing] =
+            "do urządzenia nic nie dotarło - aplikacja najpewniej zapisywała gdzie indziej",
+        [FactApplicationPeriodValue] =
+            "obsłużone operacje: {0}, odmowy: {1}, przyjęte bajty: {2} - Windows też korzysta "
+            + "z urządzenia, więc nie wszystkie muszą pochodzić od aplikacji",
 
         [RunReadOnlyHeadline] = "Tylko odczyt - żadna aplikacja nie została uruchomiona",
         [RunReadOnlyExplanation] =
@@ -1533,9 +1575,14 @@ public static class UiStrings
             "Przebieg prosił o literę dysku albo folder, a urządzenie nie ma żadnego z nich, więc "
             + "program, który zapisuje pliki, go nie znajdzie. Przebieg idzie dalej.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
-            "Aplikacja skończyła pracę, nie prosząc tego urządzenia o nic. Z tego nie da się nic "
-            + "wywnioskować o awarii: to nie dowód, że wstrzyknięcie zawiodło, tylko znak, że "
-            + "aplikacja pracowała gdzie indziej. Sprawdź, na który dysk była skierowana.",
+            "Podczas pracy aplikacji do tego urządzenia nie dotarł żaden odczyt ani zapis. Z tego nie "
+            + "da się nic wywnioskować o awarii: to nie dowód, że wstrzyknięcie zawiodło, aplikacja "
+            + "najpewniej zapisywała pliki gdzie indziej. Sprawdź, na który dysk albo folder była "
+            + "skierowana.",
+        [ApplicationMessageKeys.DeviceUsedWhileApplicationRan] =
+            "Podczas pracy aplikacji urządzenie obsłużyło operacji: {0}, odmówiło: {1}, a nośnik "
+            + "przyjął bajtów: {2}. Windows też sam czyta i zapisuje na urządzeniu, więc same te "
+            + "liczby nie pokazują, że aplikacja go użyła.",
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "Awaria zadziałała na urządzeniu: odmawiało, opóźniało, przekłamywało albo wstrzymywało "
             + "obsługiwane operacje albo zgłaszało nośnik tylko do odczytu, tak jak kazał krok. Te "
@@ -1615,6 +1662,15 @@ public static class UiStrings
             + "pokazało się nic, czego mógłby odmówić, co opóźnić, przekłamać albo wstrzymać.",
         [RunMessageKeys.StepNotArmed] =
             "Krok {0} ('{1}'): urządzenie nigdy go nie dostało, z powodu podanego wyżej.",
+        [RunMessageKeys.StepTookEffect] = "Krok {0} ('{1}'): zadziałał - {2}.",
+        [RunMessageKeys.StepEffectRefused] = "odmówione operacje: {0}",
+        [RunMessageKeys.StepEffectReadOnly] = "system traktuje nośnik jako tylko do odczytu",
+        [RunMessageKeys.StepEffectAltered] = "przekłamane bajty: {0}",
+        [RunMessageKeys.StepEffectDelayed] = "opóźnione operacje: {0}",
+        [RunMessageKeys.StepEffectWithheld] = "bajty niezachowane: {0}, zachowane na żądanie: {1}, żądania zrzutu: {2}",
+        [RunMessageKeys.StepEffectFreeSpace] = "zostawione wolne bajty: {0}",
+        [RunMessageKeys.StepEffectUnnamed] = "żaden licznik nie mówi, co zrobił",
+        [RunMessageKeys.StepEffectWithStrikes] = "{0}, trafienia: {1}, ocenione operacje: {2}",
         [RunMessageKeys.VolumeWasAlreadyFuller] =
             "Wolumin urządzenia miał tylko {0} bajtów wolnych, gdy uzbrajano 'no-space', mniej niż "
             + "{1}, które scenariusz kazał zostawić. Niczego nie zapełniono, bo wolumin był już tak "

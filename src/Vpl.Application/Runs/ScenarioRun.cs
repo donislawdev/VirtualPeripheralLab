@@ -245,7 +245,7 @@ public sealed class ScenarioRun
         // fine. Steps the reader refused were named when the scenario was read.
         if (hold.Created && outcome.FaultsRequested > 0)
         {
-            StepsThatTookEffect(outcome, steps, hold.MediumBytesWritten);
+            StepsThatTookEffect(outcome, steps, hold);
         }
 
         // The single sentence names every category of incomplete success, not only the
@@ -272,15 +272,18 @@ public sealed class ScenarioRun
         return new RunResult(code, new RunReport(code, outcome, launchStep, hold, steps, verdicts, meta));
     }
 
-    /// <summary>Says how many requested faults took effect, and one sentence for each step that did not.</summary>
+    /// <summary>Says how many requested faults took effect, and one sentence for every step the device carried.</summary>
     /// <remarks>
     /// Refused steps get no second sentence here - the reader named each of them, with every
-    /// reason, before the device existed. Neither do steps that took effect: the count says
-    /// them, and faultSteps in the report carries their numbers.
+    /// reason, before the device existed. A step that took effect is said with what it did, in
+    /// the line the result card shows beside it (FaultStepEffect), because a count alone does not
+    /// tell a delay of one operation from a delay of a thousand.
     /// </remarks>
     private void StepsThatTookEffect(
-        RunOutcome outcome, IReadOnlyList<FaultStepEvidence> steps, long mediumBytesWritten)
+        RunOutcome outcome, IReadOnlyList<FaultStepEvidence> steps, DeviceHold hold)
     {
+        long mediumBytesWritten = hold.MediumBytesWritten;
+
         narrator.Say(NarratorLine.Of(
             RunMessageKeys.StepsTookEffect, outcome.FaultsInjected, outcome.FaultsRequested));
 
@@ -292,6 +295,8 @@ public sealed class ScenarioRun
 
             NarratorLine? line = step.Finding switch
             {
+                FaultStepFinding.TookEffect when FaultStepEffect.Of(step, hold) is { } effect => NarratorLine.Of(
+                    RunMessageKeys.StepTookEffect, step.Step, fault, effect),
                 FaultStepFinding.ThresholdNotReached => NarratorLine.Of(
                     RunMessageKeys.StepThresholdNotReached, step.Step, fault, threshold,
                     mediumBytesWritten.ToString(CultureInfo.InvariantCulture)),
@@ -522,6 +527,10 @@ public sealed class ScenarioRun
     {
         LaunchStep launch;
 
+        // Where the application period opens - ADR-66. Null until the application is started.
+        FaultCounters? countersAtStart = null;
+        long bytesAtStart = 0;
+
         // 🔴 REFUSED WHEN A REQUEST ARRIVED WHILE THE DEVICE WAS BEING CREATED - ADR-57.
         // Creation could not be stopped halfway, so it finished; now nothing is laid out,
         // armed or started, and the run goes straight to the release below with the
@@ -575,6 +584,12 @@ public sealed class ScenarioRun
                     narrator.Say(where);
                 }
 
+                // 🔴 THE LAST THING BEFORE THE APPLICATION - ADR-66. Formatting, the mount, arming
+                // and the readings above all happened already, so the period holds the application
+                // and whatever the system does beside it, and nothing this run did itself.
+                countersAtStart = FaultCounters.ReadFrom(guarded);
+                bytesAtStart = guarded.MediumBytesWritten;
+
                 launch = applicationStart.Start(profile);
             }
         }
@@ -594,6 +609,12 @@ public sealed class ScenarioRun
         // the whole run (OBS-62 was the same mistake made in a call argument).
         ClosedEvidence closed = guarded.CloseEvidence();
         FaultCounters counters = closed.Counters;
+
+        // Only for an application that really ran. One refused, stopped before it or unable to
+        // start has no period, and a zero here would say it ran and left the device alone.
+        ApplicationPeriod? period = launch.Performed && countersAtStart is { } atStart
+            ? ApplicationPeriod.Between(atStart, bytesAtStart, closed)
+            : null;
 
         // 🔴 EVERY STEP JUDGED ON ITS OWN PERIOD - ADR-59. faultsInjected counts the steps that
         // took effect, so a timeline whose every step worked is no longer reported as a fault
@@ -716,6 +737,7 @@ public sealed class ScenarioRun
         {
             MountPath = mountPath,
             FaultFreeBytes = closed.FaultFreeBytes,
+            ApplicationPeriod = period,
         };
 
         // 🔴 THE VOLUME WAS FULLER THAN THE SCENARIO ASKED, SAID RATHER THAN LEFT IN A NUMBER -
@@ -744,19 +766,45 @@ public sealed class ScenarioRun
             // application ran and how it ended are still true after a failed release.
             // Until 2026-10-15 this line threw both away, so a report said "not launched"
             // about a program that had done its whole job (OBS-74).
+            WhatTheDeviceDidWhileTheApplicationRan(period);
             return (hold, launch with { Stop = released.ExitCode });
         }
 
         narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceCreatedAndReleased));
-
-        // Said only when the device really was served nothing. It is the difference
-        // between "the fault did not bite" and "the application never opened this
-        // device", and those two send a person to opposite repairs.
-        if (counters.ServedOperations == 0)
-        {
-            narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceNeverUsedByApplication));
-        }
+        WhatTheDeviceDidWhileTheApplicationRan(period);
 
         return (hold, launch);
+    }
+
+    /// <summary>Says what the device did while the application ran, or that nothing reached it - ADR-66.</summary>
+    /// <remarks>
+    /// 🔴 THE NUMBERS ARE SAID WITH WHAT THEY CANNOT SHOW. The device counts every program, and
+    /// Windows reads and writes on it by itself (OBS-117), so a person reading "7 operations" next
+    /// to an application that saved elsewhere must not take them for the application's. No
+    /// threshold decides between the two sentences: zero is the one number that needs none.
+    ///
+    /// Nothing at all is the finding that tells "the fault did not bite" apart from "the
+    /// application was saving somewhere else", and the two send a person to opposite repairs.
+    /// It is asked of the application's period, not of the whole run: the whole run holds the
+    /// formatting and the mount, so on a device with a file system it never comes down to zero.
+    /// </remarks>
+    private void WhatTheDeviceDidWhileTheApplicationRan(ApplicationPeriod? period)
+    {
+        if (period is not { } measured)
+        {
+            return;
+        }
+
+        if (measured.DeviceUntouched)
+        {
+            narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceNeverUsedByApplication));
+            return;
+        }
+
+        narrator.Say(NarratorLine.Of(
+            ApplicationMessageKeys.DeviceUsedWhileApplicationRan,
+            measured.Counters.ServedOperations.ToString(CultureInfo.InvariantCulture),
+            measured.Counters.RefusedOperations.ToString(CultureInfo.InvariantCulture),
+            measured.MediumBytesWritten.ToString(CultureInfo.InvariantCulture)));
     }
 }

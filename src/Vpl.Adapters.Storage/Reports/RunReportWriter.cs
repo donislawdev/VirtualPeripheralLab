@@ -158,6 +158,8 @@ public static class RunReportWriter
         // device it wrote to all run, and the repairs point in opposite directions.
         output.WriteLine($"  \"deviceServedOperations\": {hold.ServedOperations},");
 
+        WriteApplicationPeriod(output, hold.ApplicationPeriod);
+
         // Taken from the outcome, never written as a constant. On the create path this
         // line once said true unconditionally while the device was still attached.
         output.WriteLine($"  \"released\": {Lower(hold.Released)},");
@@ -243,6 +245,31 @@ public static class RunReportWriter
         }
 
         output.WriteLine("  ],");
+    }
+
+    /// <summary>What the device did while the application ran, or null when no application ran - ADR-66.</summary>
+    /// <remarks>
+    /// 🔴 THE NUMBER deviceServedOperations ABOVE COULD NOT GIVE. That one is the whole run, with the
+    /// formatting and the mount in it, so on a device with a file system it is never zero - and zero
+    /// is the reading that says the application was saving somewhere else (OBS-117).
+    ///
+    /// The keys inside are the whole run's names over a shorter period, so one word keeps one meaning
+    /// in the report. ⚠️ The device's counters, not the application's: Windows uses the device too.
+    /// Null rather than zeroes when nothing was started, because zeroes would say it ran.
+    /// </remarks>
+    private static void WriteApplicationPeriod(TextWriter output, ApplicationPeriod? period)
+    {
+        if (period is not { } measured)
+        {
+            output.WriteLine("  \"applicationPeriod\": null,");
+            return;
+        }
+
+        output.WriteLine("  \"applicationPeriod\": {");
+        output.WriteLine($"    \"deviceServedOperations\": {measured.Counters.ServedOperations},");
+        output.WriteLine($"    \"faultRefusedOperations\": {measured.Counters.RefusedOperations},");
+        output.WriteLine($"    \"deviceBytesWritten\": {measured.MediumBytesWritten}");
+        output.WriteLine("  },");
     }
 
     /// <summary>A step's finding as the report spells it, never as the enum happens to.</summary>

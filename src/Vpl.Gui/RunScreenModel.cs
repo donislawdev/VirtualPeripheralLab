@@ -247,7 +247,19 @@ public static class RunScreenModel
             facts.Add(new RunFactRow(
                 Text(UiStrings.FactFaults),
                 UiStrings.Render(UiStrings.FactFaultsValue, culture, report.Outcome.FaultsRequested, report.Outcome.FaultsInjected)));
+
+            if (FaultEffectsFact(report.Steps, report.Hold, culture) is { } effects)
+            {
+                facts.Add(new RunFactRow(Text(UiStrings.FactFaultEffects), effects));
+            }
+
             facts.Add(new RunFactRow(Text(UiStrings.FactApplication), ApplicationFact(report.Launch, culture)));
+
+            if (ApplicationPeriodFact(report.Hold.ApplicationPeriod, culture) is { } period)
+            {
+                facts.Add(new RunFactRow(Text(UiStrings.FactApplicationPeriod), period));
+            }
+
             facts.Add(new RunFactRow(Text(UiStrings.FactDevice), DeviceFact(report.Hold, culture)));
 
             // ADR-64: shown only when the device was mounted in a folder, read back from the partition.
@@ -333,6 +345,59 @@ public static class RunScreenModel
         return launch.EndedByInterruption
             ? UiStrings.Render(UiStrings.FactApplicationStopped, culture)
             : UiStrings.Render(UiStrings.FactApplicationExited, culture, launch.ApplicationExitCode ?? 0);
+    }
+
+    /// <summary>What each step of the timeline did, one line per step, or null when no device carried any.</summary>
+    /// <remarks>
+    /// 🔴 EVERY STEP, SO THE LINES ADD UP TO THE COUNT ABOVE THEM. A step that took effect shows the
+    /// run's own line for it (FaultStepEffect, the one the command line says), a step that did not
+    /// points at the log, which carries its reason with the numbers behind it. Public so that the
+    /// gallery shows the value the screen will, from the same code.
+    /// </remarks>
+    public static string? FaultEffectsFact(IReadOnlyList<FaultStepEvidence> steps, DeviceHold hold, string culture)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        ArgumentNullException.ThrowIfNull(culture);
+
+        if (!hold.Created || steps.Count == 0)
+        {
+            return null;
+        }
+
+        return string.Join(
+            Environment.NewLine,
+            steps.Select(step => UiStrings.Render(
+                UiStrings.FactFaultEffectLine,
+                culture,
+                step.Step,
+                step.FaultName ?? "-",
+                FaultStepEffect.Of(step, hold) is { } effect
+                    ? ScreenNarrator.Render(effect, culture)
+                    : UiStrings.Render(UiStrings.FactFaultEffectNone, culture))));
+    }
+
+    /// <summary>What the device did while the application ran, or null when no application ran - ADR-66.</summary>
+    /// <remarks>
+    /// The numbers go out with what they cannot show: they are the device's, and Windows uses the
+    /// device too (OBS-117). Digits are invariant (D24). Public for the reason FaultEffectsFact is.
+    /// </remarks>
+    public static string? ApplicationPeriodFact(ApplicationPeriod? period, string culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+
+        if (period is not { } measured)
+        {
+            return null;
+        }
+
+        return measured.DeviceUntouched
+            ? UiStrings.Render(UiStrings.FactApplicationPeriodNothing, culture)
+            : UiStrings.Render(
+                UiStrings.FactApplicationPeriodValue,
+                culture,
+                measured.Counters.ServedOperations.ToString(CultureInfo.InvariantCulture),
+                measured.Counters.RefusedOperations.ToString(CultureInfo.InvariantCulture),
+                measured.MediumBytesWritten.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>What became of the device, in one value.</summary>

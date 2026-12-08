@@ -66,6 +66,33 @@ public static class RunMessageKeys
     /// <summary>A device existed and the schedule never reached it.</summary>
     public const string StepNotArmed = "run.step.notArmed";
 
+    /// <summary>A step took effect. Takes its number, its fault and what it did (one of the StepEffect lines).</summary>
+    public const string StepTookEffect = "run.step.tookEffect";
+
+    /// <summary>What a step refusing operations did over its own period. Takes the count.</summary>
+    public const string StepEffectRefused = "run.step.effect.refused";
+
+    /// <summary>What write-protect did: the system holds the medium read only. Takes nothing.</summary>
+    public const string StepEffectReadOnly = "run.step.effect.readOnly";
+
+    /// <summary>What a step altering data did over its own period. Takes the byte count.</summary>
+    public const string StepEffectAltered = "run.step.effect.altered";
+
+    /// <summary>What a step delaying operations did over its own period. Takes the count.</summary>
+    public const string StepEffectDelayed = "run.step.effect.delayed";
+
+    /// <summary>What a step withholding writes did. Takes the bytes not kept, the bytes flushed and the flush requests.</summary>
+    public const string StepEffectWithheld = "run.step.effect.withheld";
+
+    /// <summary>What no-space did: the free space left once it was armed. Takes the byte count.</summary>
+    public const string StepEffectFreeSpace = "run.step.effect.freeSpace";
+
+    /// <summary>A step took effect and no instrument names what it did. Takes nothing.</summary>
+    public const string StepEffectUnnamed = "run.step.effect.unnamed";
+
+    /// <summary>A step's effect with its frequency modifier. Takes the effect, the strikes and the candidates.</summary>
+    public const string StepEffectWithStrikes = "run.step.effect.withStrikes";
+
     /// <summary>no-space found the volume fuller than asked and was armed without a ballast - ADR-65 point 5.</summary>
     /// <remarks>Takes the free space read back and the free space the scenario asked for.</remarks>
     public const string VolumeWasAlreadyFuller = "run.volumeWasAlreadyFuller";
