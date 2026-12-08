@@ -780,10 +780,17 @@ internal static class Messages
             + "be attached to this machine.",
         [AdapterMessageKeys.DeviceNotHeld] =
             "That device is not held by this run.",
+        // 🔴 THE REPAIR IS THE MEASURED ONE - OBS-107, 2026-12-08 on the test machine with a release
+        // failed on purpose: restarting the iSCSI service left the session where it was, and logging
+        // it out by its id removed it. A sentence promising the restart would send people the wrong way.
         [AdapterMessageKeys.DeviceStillAttached] =
-            "The device was asked to go away and it is still attached. It will show as a disk "
-            + "with no media until the iSCSI service restarts. This run left something behind "
-            + "and is saying so rather than reporting a clean exit.",
+            "The device was asked to go away and it is still attached: Windows most likely refused "
+            + "to remove it because something still had its volume open. Its iSCSI session stays on "
+            + "this machine until it is logged out - restarting the iSCSI service does not remove it. "
+            + "To log it out, run \"iscsicli SessionList\" as administrator, find the session whose "
+            + "target name starts with iqn.2026-08.dev.vpl, and run \"iscsicli LogoutTarget\" with "
+            + "that session's id. This run left something behind and is saying so rather than "
+            + "reporting a clean exit.",
         [AdapterMessageKeys.WriteFailed] =
             "Writing to the device failed.",
         // 🔴 THE VERIFYING READ IS NOT THE APPLICATION'S READ, and this sentence has to

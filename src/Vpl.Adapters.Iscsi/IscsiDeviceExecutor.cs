@@ -89,6 +89,10 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     private bool _loginAttempted;
 
+    /// <summary>Whether the last teardown gave up with this run's iSCSI session still listed.</summary>
+    /// <remarks>Set by every teardown, read by <see cref="Release"/> right after it (OBS-107).</remarks>
+    private bool _sessionLeftBehind;
+
     /// <summary>How long to wait for Windows to surface a freshly attached device.</summary>
     /// <remarks>
     /// A named limit rather than an unbounded wait. Exceeding it ends as an explicit
@@ -98,6 +102,19 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     /// <summary>How long to wait for the initiator service to actually be running.</summary>
     private static readonly TimeSpan ServiceStartTimeout = TimeSpan.FromSeconds(20);
+
+    /// <summary>How long a refused logout is asked again before the release reports the device attached - OBS-107.</summary>
+    /// <remarks>
+    /// Paid only when the first logout is refused. Measured 2026-12-08 on the test machine: a logout
+    /// the volume vetoes came back after 4 to 10 seconds, so this allows three to five attempts, and
+    /// the release waits at most one more attempt past it. A volume held open for the whole release
+    /// ended the run in 58 s, with the sentence about it. A volume let go after about 20 s was
+    /// released on the third try.
+    /// </remarks>
+    private static readonly TimeSpan LogoutPatience = TimeSpan.FromSeconds(30);
+
+    /// <summary>The pause between two logouts of the same session.</summary>
+    private static readonly TimeSpan LogoutRetryPause = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// What the initiator was asked to do and what it answered, for a failed run.
@@ -1442,7 +1459,23 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         // down, and only one of them worked.
         List<string> residue = TearDown();
 
-        if (serial.Length > 0 && WindowsStorage.FindDriveBySerial(serial, wasDriveNumber) >= 0)
+        // 🔴 THE SESSION COUNTS AS WELL AS THE DISK, because the disk alone answered "gone" while
+        // it was not - OBS-107, measured 2026-12-08 on the test machine. Once our server has
+        // stopped, a disk whose removal a busy volume vetoed is half way out: opening it to read its
+        // serial failed, the run reported the device released with code 11, and the disk and the
+        // session were both still there. The session does not go away by itself - only logging it
+        // out by its id removed it - so it is the steadier witness, and the disk is asked only
+        // when no session was left.
+        //
+        // 🔴 THE SESSION IS THE ONE THE LOGOUT SAW, NOT ASKED AGAIN HERE. Measured the same day: the
+        // session list read after our server stopped took 82 s and 95 s to answer, because the
+        // initiator holds it while it tries to win the lost connection back, until Windows gives
+        // up on the disk. The logout reads the list while our server still answers.
+        bool stays = _sessionLeftBehind
+            || (serial.Length > 0
+                && WindowsStorage.FindDriveBySerial(serial, wasDriveNumber) >= 0);
+
+        if (stays)
         {
             residue.Add(AdapterMessageKeys.DeviceStillAttached);
             return ReleaseOutcome.Failed(
@@ -1601,16 +1634,14 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             _mountPathAdded = false;
         }
 
-        if (owed.LooksForAVolume && WindowsStorage.FindVolumePath(_driveNumber, Serial) is { } mounted)
+        if (owed.LooksForAVolume)
         {
-            WindowsStorage.DismountVolume(mounted, Serial);
+            PutTheVolumeDown();
         }
 
-        if (owed.LogsOut && _targetName is { } name
-            && WindowsStorage.FindSessionId(name) is { } session)
-        {
-            WindowsStorage.Run("iscsicli.exe", "LogoutTarget", session);
-        }
+        _sessionLeftBehind = owed.LogsOut
+            && _targetName is { } name
+            && LogOut(name, owed.LooksForAVolume);
 
         if (owed.RemovesThePortal)
         {
@@ -1645,6 +1676,72 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         residue.AddRange(owed.Residue);
         _teardown = TeardownProgress.Finished;
         return residue;
+    }
+
+    /// <summary>Writes out what the volume holds in memory, then dismounts it.</summary>
+    /// <remarks>
+    /// 🔴 THE FLUSH COMES FIRST - OBS-107. A dismount with the file system's metadata still dirty in
+    /// the cache left the volume busy for the System process, the volume vetoed the device's removal
+    /// (MSiSCSI 116, Kernel-PnP 225) and the release failed - measured 2026-12-01 after the no-space
+    /// ballast, where a flush turned two failures in three into four clean releases out of four. The
+    /// same cause fits the failures without a ballast: Windows writes to a fresh volume by itself in
+    /// its first minute (OBS-117), and the failures cluster on runs whose application ended seconds
+    /// after the volume was mounted.
+    /// </remarks>
+    private void PutTheVolumeDown()
+    {
+        if (WindowsStorage.FindVolumePath(_driveNumber, Serial) is { } mounted)
+        {
+            _ = WindowsStorage.FlushVolume(mounted, Serial);
+            WindowsStorage.DismountVolume(mounted, Serial);
+        }
+    }
+
+    /// <summary>Logs this run's session out, and asks again while it is still there.</summary>
+    /// <remarks>
+    /// 🔴 ASKED AGAIN, BECAUSE A REFUSED LOGOUT IS TEMPORARY AND WHAT COMES AFTER IT IS NOT - OBS-107.
+    /// A volume busy at the moment of the logout vetoes the device's removal and the logout fails. Our
+    /// server stops right after this, the session loses its connection, and the initiator then keeps
+    /// it for good: measured, neither the disk nor a restart of the iSCSI service took it away, only
+    /// logging it out by its id did. So while the session is listed, the volume is put down again
+    /// (whatever opened it in the meantime mounted it again) and the logout asked again, until
+    /// <see cref="LogoutPatience"/> runs out.
+    ///
+    /// Only this run's session: the target name carries this run's serial.
+    /// </remarks>
+    /// <returns>
+    /// Whether the session was still listed when this gave up, read while our server still answers -
+    /// <see cref="Release"/> reports the device as still attached on it.
+    /// </returns>
+    private bool LogOut(string targetName, bool looksForAVolume)
+    {
+        long deadline = Environment.TickCount64 + (long)LogoutPatience.TotalMilliseconds;
+        string? session = WindowsStorage.FindSessionId(targetName);
+
+        while (session is not null)
+        {
+            WindowsStorage.Run("iscsicli.exe", "LogoutTarget", session);
+            session = WindowsStorage.FindSessionId(targetName);
+
+            if (session is null)
+            {
+                return false;
+            }
+
+            if (Environment.TickCount64 >= deadline)
+            {
+                return true;
+            }
+
+            Thread.Sleep(LogoutRetryPause);
+
+            if (looksForAVolume)
+            {
+                PutTheVolumeDown();
+            }
+        }
+
+        return false;
     }
 
     /// <summary>How far the teardown of the current attempt got.</summary>

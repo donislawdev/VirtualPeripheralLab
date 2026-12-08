@@ -425,9 +425,13 @@ public static class UiStrings
             "Taking the device down after that error did not finish, so it may still be "
             + "attached to this machine.",
         [AdapterMessageKeys.DeviceNotHeld] = "That device is not held by this run.",
+        // The repair is the measured one (OBS-107): a restart of the iSCSI service leaves the session.
         [AdapterMessageKeys.DeviceStillAttached] =
-            "The device was asked to go away and is still attached. It will show as a disk "
-            + "with no media until the iSCSI service restarts.",
+            "The device was asked to go away and is still attached: Windows most likely refused to "
+            + "remove it because something still had its volume open. Its iSCSI session stays on this "
+            + "machine until it is logged out - restarting the iSCSI service does not remove it. To log "
+            + "it out, run \"iscsicli SessionList\" as administrator, find the session whose target name "
+            + "starts with iqn.2026-08.dev.vpl, and run \"iscsicli LogoutTarget\" with that session's id.",
         [AdapterMessageKeys.WriteFailed] = "Writing to the device failed.",
         [AdapterMessageKeys.FileSystemNotCreated] =
             "The file system could not be created on the new device.",
@@ -1179,8 +1183,12 @@ public static class UiStrings
             + "podpięte do tej maszyny.",
         [AdapterMessageKeys.DeviceNotHeld] = "To urządzenie nie należy do tego przebiegu.",
         [AdapterMessageKeys.DeviceStillAttached] =
-            "Urządzenie dostało polecenie odejścia i nadal jest podpięte. Będzie widoczne "
-            + "jako dysk bez nośnika, dopóki usługa iSCSI się nie zrestartuje.",
+            "Urządzenie dostało polecenie odejścia i nadal jest podpięte: Windows najpewniej odmówił "
+            + "jego usunięcia, bo coś miało jeszcze otwarty jego wolumin. Jego sesja iSCSI zostaje na "
+            + "tym komputerze, dopóki ktoś jej nie wyloguje - restart usługi iSCSI jej nie usuwa. Aby "
+            + "ją wylogować, uruchom jako administrator „iscsicli SessionList”, znajdź sesję, której "
+            + "nazwa celu zaczyna się od iqn.2026-08.dev.vpl, i uruchom „iscsicli LogoutTarget” "
+            + "z identyfikatorem tej sesji.",
         [AdapterMessageKeys.WriteFailed] = "Zapis na urządzenie nie powiódł się.",
         [AdapterMessageKeys.FileSystemNotCreated] =
             "Nie udało się utworzyć systemu plików na nowym urządzeniu.",
