@@ -748,6 +748,9 @@ public static class UiStrings
         [ApplicationMessageKeys.ScenarioProvedNothing] =
             "This run proved nothing. No fault reached the device, so no rule had anything to judge. "
             + "Every rule's verdict is in the result.",
+        [ApplicationMessageKeys.ScenarioAsksForNoFault] =
+            "This scenario asks for no fault, so none was injected and no rule had anything to judge. "
+            + "Every rule's verdict is in the result.",
         [ApplicationMessageKeys.SoftRuleRaisedToAssertion] =
             "Rule '{0}' is a soft rule and this scenario raised it to a hard assertion. Soft rules "
             + "describe behaviour that is sometimes correct, so expect it to fail on applications "
@@ -816,22 +819,23 @@ public static class UiStrings
             + "files cannot find it. Add 'driveLetter: auto' to the scenario's device section, choose a "
             + "folder for the device in the Application to test section, or name one with 'mountPath' in a "
             + "launch profile.",
+        // Said for every scenario, the ones that ask for no fault included, so they speak of what
+        // reaches the device rather than of faults reaching it.
         [ApplicationMessageKeys.DeviceFoundAtLetter] =
-            "The device is drive {0}:. The application has to save there for the faults to reach it.",
+            "The device is drive {0}:. Only what the application saves there reaches the device.",
         [ApplicationMessageKeys.DeviceFoundInFolder] =
-            "The device is mounted in the folder {0}. The application has to save there for the faults "
-            + "to reach it.",
+            "The device is mounted in the folder {0}. Only what the application saves there reaches "
+            + "the device.",
         [ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder] =
-            "The device is drive {0}: and is also mounted in the folder {1}. The application has to save "
-            + "to one of them for the faults to reach it.",
+            "The device is drive {0}: and is also mounted in the folder {1}. Only what the application "
+            + "saves in one of them reaches the device.",
         [ApplicationMessageKeys.DeviceFoundNowhere] =
             "A drive letter or a folder was asked for, and the device carries neither, so a program that "
             + "saves files cannot find it. The run goes on.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
             "While the application ran, nothing reached this device - not a single read or write. "
-            + "Nothing can be concluded about the fault from that: it is not evidence that the "
-            + "injection failed, the application most likely saved its files somewhere else. Check "
-            + "which drive or folder it was pointed at.",
+            + "That is not a sign that the device or the scenario failed: the application most likely "
+            + "saved its files somewhere else. Check which drive or folder it was pointed at.",
         [ApplicationMessageKeys.DeviceUsedWhileApplicationRan] =
             "While the application ran, the device served {0} operations, refused {1} and its medium "
             + "accepted {2} bytes. Windows also reads and writes on the device by itself, so these "
@@ -1497,6 +1501,9 @@ public static class UiStrings
         [ApplicationMessageKeys.ScenarioProvedNothing] =
             "Ten przebieg niczego nie dowiódł. Żadna awaria nie dotarła do urządzenia, więc żadna "
             + "reguła nie miała czego ocenić. Werdykt każdej reguły jest w wyniku.",
+        [ApplicationMessageKeys.ScenarioAsksForNoFault] =
+            "Ten scenariusz nie prosi o żadną awarię, więc żadnej nie wstrzyknięto i żadna reguła "
+            + "nie miała czego ocenić. Werdykt każdej reguły jest w wyniku.",
         [ApplicationMessageKeys.SoftRuleRaisedToAssertion] =
             "Reguła '{0}' jest miękka, a ten scenariusz podniósł ją do twardej asercji. Reguły "
             + "miękkie opisują zachowanie, które bywa poprawne, więc spodziewaj się, że nie przejdzie "
@@ -1564,21 +1571,20 @@ public static class UiStrings
             + "wybierz folder dla urządzenia w sekcji Aplikacja do przetestowania albo podaj go jako "
             + "'mountPath' w profilu uruchomienia.",
         [ApplicationMessageKeys.DeviceFoundAtLetter] =
-            "Urządzenie to dysk {0}:. Aplikacja musi zapisywać właśnie tam, żeby awarie ją dosięgły.",
+            "Urządzenie to dysk {0}:. Do urządzenia trafia tylko to, co aplikacja zapisze właśnie tam.",
         [ApplicationMessageKeys.DeviceFoundInFolder] =
-            "Urządzenie jest podpięte w folderze {0}. Aplikacja musi zapisywać właśnie tam, żeby awarie "
-            + "ją dosięgły.",
+            "Urządzenie jest podpięte w folderze {0}. Do urządzenia trafia tylko to, co aplikacja "
+            + "zapisze właśnie tam.",
         [ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder] =
-            "Urządzenie to dysk {0}: i jest też podpięte w folderze {1}. Aplikacja musi zapisywać "
-            + "w jednym z tych miejsc, żeby awarie ją dosięgły.",
+            "Urządzenie to dysk {0}: i jest też podpięte w folderze {1}. Do urządzenia trafia tylko to, "
+            + "co aplikacja zapisze w jednym z tych miejsc.",
         [ApplicationMessageKeys.DeviceFoundNowhere] =
             "Przebieg prosił o literę dysku albo folder, a urządzenie nie ma żadnego z nich, więc "
             + "program, który zapisuje pliki, go nie znajdzie. Przebieg idzie dalej.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
-            "Podczas pracy aplikacji do tego urządzenia nie dotarł żaden odczyt ani zapis. Z tego nie "
-            + "da się nic wywnioskować o awarii: to nie dowód, że wstrzyknięcie zawiodło, aplikacja "
-            + "najpewniej zapisywała pliki gdzie indziej. Sprawdź, na który dysk albo folder była "
-            + "skierowana.",
+            "Podczas pracy aplikacji do tego urządzenia nie dotarł żaden odczyt ani zapis. To nie "
+            + "znaczy, że zawiodło urządzenie albo scenariusz: aplikacja najpewniej zapisywała pliki "
+            + "gdzie indziej. Sprawdź, na który dysk albo folder była skierowana.",
         [ApplicationMessageKeys.DeviceUsedWhileApplicationRan] =
             "Podczas pracy aplikacji urządzenie obsłużyło operacji: {0}, odmówiło: {1}, a nośnik "
             + "przyjął bajtów: {2}. Windows też sam czyta i zapisuje na urządzeniu, więc same te "

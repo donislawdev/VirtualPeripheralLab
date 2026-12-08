@@ -1,0 +1,43 @@
+# A healthy fixed disk, for an application that saves files.
+#
+# Nothing goes wrong on this device. It is a working fixed disk for as long as the
+# application runs: use it to watch how an application behaves with a second internal
+# disk, or as the start of a scenario of your own - add a step to timeline.
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   timeline: []. No step, so no fault is requested and no rule has anything to judge.
+#   The run still reports what reached the device while the application ran.
+#
+#   fileSystem: exFAT and driveLetter: auto. Without them the device has no volume a
+#   program saving files can reach.
+#
+#   removable: false. Windows treats the device as a fixed disk. The same device as a
+#   USB stick is plain-pendrive.yaml.
+#
+# On a Windows that encrypts devices automatically (device encryption), Windows starts
+# BitLocker on a fixed disk as soon as it is mounted and writes megabytes to it on its own.
+# That is Windows, not a fault, and the run counts those writes with everything else.
+#
+# Run it with an application: `vpl run <this file> --launch-profile <profile>`. The device
+# exists for as long as the application does. `vpl device create` creates the device,
+# checks it and removes it straight away.
+
+scenarioSchema: 1
+
+meta:
+  name: plain-disk
+  description: >
+    A healthy fixed disk with no fault, for as long as the application runs.
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20261208
+
+device:
+  sizeBytes: 67108864
+  sectorSize: 512
+  fileSystem: exFAT
+  removable: false
+  driveLetter: auto
+
+timeline: []

@@ -53,6 +53,8 @@ public sealed class ShippedScenariosTests
         "dying-pendrive.yaml",
         "locked-memory-card.yaml",
         "no-space-after-1mb.yaml",
+        "plain-disk.yaml",
+        "plain-pendrive.yaml",
         "pulled-out-too-early.yaml",
         "slow-pendrive.yaml",
         "write-error-after-1mb.yaml",

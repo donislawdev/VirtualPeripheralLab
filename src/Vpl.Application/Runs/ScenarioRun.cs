@@ -252,25 +252,32 @@ public sealed class ScenarioRun
         // one the exit code carries. A sentence listing just the loudest category is
         // true and still leaves a false impression of how much was examined.
         //
-        // 🔴 TWO SENTENCES SINCE 2026-09-01, because the first one stopped being true for
-        // every run. "No fault was injected" was a safe thing to say while nothing could
-        // inject one - now a run can arm a fault that really bites somebody's application,
-        // and telling that run it proved nothing would be the tool understating its own
-        // evidence.
+        // 🔴 THREE SENTENCES, ONE PER ANSWER (ClosingSentence). A run whose fault bit somebody's
+        // application must not be told it proved nothing - the tool would be understating its
+        // own evidence - and neither must a scenario that asks for no fault, where nothing was
+        // meant to be proved.
         //
-        // 🔴 THE FIRST SENTENCE SPEAKS OF THE DEVICE SINCE W14 - B03. It used to say the device
-        // did what the scenario asked to "the operations the application performed", while
-        // the counters behind it also hold formatting, the system's own writes and any other
-        // program. Until the input-output monitor can tell those apart (P7-0) the sentence
-        // claims what the evidence carries and no more.
-        narrator.Say(NarratorLine.Of(outcome.FaultsInjected > 0
-            ? ApplicationMessageKeys.FaultTookEffectOnTheDevice
-            : ApplicationMessageKeys.ScenarioProvedNothing));
+        // 🔴 THE SENTENCE ABOUT A FAULT SPEAKS OF THE DEVICE - B03, W14. The counters behind it
+        // hold formatting, the system's own writes and any other program as well as the
+        // application, and until the input-output monitor can tell those apart (P7-0) the
+        // sentence claims what the evidence carries and no more.
+        narrator.Say(NarratorLine.Of(ClosingSentence(outcome)));
 
         BlockedRules(verdicts);
 
         return new RunResult(code, new RunReport(code, outcome, launchStep, hold, steps, verdicts, meta));
     }
+
+    /// <summary>The one sentence that says what the scenario's faults came to.</summary>
+    /// <remarks>
+    /// A step the reader refused still counts as asked for (RequestedFaults), so a scenario whose
+    /// every step was refused gets "proved nothing", never the sentence for a scenario that asked
+    /// for no fault at all.
+    /// </remarks>
+    private static string ClosingSentence(RunOutcome outcome) =>
+        outcome.FaultsInjected > 0 ? ApplicationMessageKeys.FaultTookEffectOnTheDevice
+        : outcome.FaultsRequested == 0 ? ApplicationMessageKeys.ScenarioAsksForNoFault
+        : ApplicationMessageKeys.ScenarioProvedNothing;
 
     /// <summary>Says how many requested faults took effect, and one sentence for every step the device carried.</summary>
     /// <remarks>

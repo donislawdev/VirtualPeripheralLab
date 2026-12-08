@@ -46,6 +46,14 @@ internal static class Scenarios
         ]);
     }
 
+    /// <summary>A healthy device on purpose, as plain-pendrive.yaml: exFAT, a drive letter and an empty timeline.</summary>
+    public static DocumentNode NoFault() =>
+        new DocumentMap(
+        [
+            new DocumentField("device", Device(fileSystem: "exFAT", driveLetter: "auto")),
+            new DocumentField("timeline", DocumentSequence.Of()),
+        ]);
+
     /// <summary>The device block, with a file system and a drive letter when one is named.</summary>
     public static DocumentNode Device(long sizeBytes = 16777216, string? fileSystem = null, string? driveLetter = null)
     {

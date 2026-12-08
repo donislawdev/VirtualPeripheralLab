@@ -21,6 +21,14 @@ public static class ApplicationMessageKeys
 
     public const string ScenarioProvedNothing = "run.provedNothing";
 
+    /// <summary>The scenario asks for no fault, so none was injected and no rule had anything to judge.</summary>
+    /// <remarks>
+    /// 🔴 NOT "THIS RUN PROVED NOTHING". A scenario with an empty timeline is a healthy device on
+    /// purpose, for someone who needs a device and no damage, and there nothing was meant to be
+    /// proved - the other sentence would read as a failure of what the scenario asked for.
+    /// </remarks>
+    public const string ScenarioAsksForNoFault = "run.asksForNoFault";
+
     /// <summary>At least one requested fault took effect on the operations the device served.</summary>
     /// <remarks>
     /// 🔴 ABOUT THE DEVICE, NOT THE APPLICATION - B03, W14. Until then this key was

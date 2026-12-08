@@ -383,6 +383,34 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.False(narrator.Said(ApplicationMessageKeys.DeviceUsedWhileApplicationRan));
     }
 
+    /// <summary>
+    /// The closing sentence has three answers, and a scenario that asks for no fault gets its own:
+    /// a healthy device on purpose is not a run that proved nothing. Every row requires the other
+    /// two sentences to be absent, so a choice stuck on any one answer fails two rows.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 0L, ApplicationMessageKeys.ScenarioAsksForNoFault, ExitCode.NotEvaluable)]
+    [InlineData(true, 3L, ApplicationMessageKeys.FaultTookEffectOnTheDevice, ExitCode.NotEvaluable)]
+    [InlineData(true, 0L, ApplicationMessageKeys.ScenarioProvedNothing, ExitCode.FaultNotInjected)]
+    public void TheClosingSentenceSaysWhatTheScenariosFaultsCameTo(
+        bool asksForAFault, long refused, string expected, ExitCode code)
+    {
+        executor.CountersAtClose = Counters(served: 10, refused: refused);
+
+        RunResult result = Run().Execute(
+            asksForAFault ? Scenarios.WriteErrorAtStart() : Scenarios.NoFault(), Scenarios.Meta, Launch());
+
+        string[] closing =
+        [
+            ApplicationMessageKeys.ScenarioAsksForNoFault,
+            ApplicationMessageKeys.FaultTookEffectOnTheDevice,
+            ApplicationMessageKeys.ScenarioProvedNothing,
+        ];
+        Assert.Equal([expected], closing.Where(key => narrator.Said(key)));
+        Assert.Equal(asksForAFault ? 1 : 0, result.Report!.Outcome.FaultsRequested);
+        Assert.Equal(code, result.Code);
+    }
+
     private static FaultCounters Counters(long served, long refused = 0) =>
         new(served, refused, 0, 0, 0, 0, 0, 0, 0);
 

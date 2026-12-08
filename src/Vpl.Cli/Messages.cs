@@ -181,6 +181,9 @@ internal static class Messages
         [ApplicationMessageKeys.ScenarioProvedNothing] =
             "This run proved nothing. No fault reached the device, so no rule had anything "
             + "to judge. Every rule's verdict is in the report.",
+        [ApplicationMessageKeys.ScenarioAsksForNoFault] =
+            "This scenario asks for no fault, so none was injected and no rule had anything "
+            + "to judge. Every rule's verdict is in the report.",
 
         // ⚠️ A WARNING RATHER THAN A REFUSAL. Raising a soft rule is the user's call -
         // D5 puts the consequence axis in their hands - but the catalogue asks the tool
@@ -557,23 +560,24 @@ internal static class Messages
             "The device gets a file system but no drive letter and no folder, so a program that "
             + "saves files cannot find it. Add driveLetter: auto to the scenario's device "
             + "section, or name a folder with mountPath in the launch profile.",
+        // Said for every scenario, the ones that ask for no fault included, so they speak of
+        // what reaches the device rather than of faults reaching it.
         [ApplicationMessageKeys.DeviceFoundAtLetter] =
-            "The device is drive {0}:. The application has to save there for the faults to "
-            + "reach it.",
+            "The device is drive {0}:. Only what the application saves there reaches the device.",
         [ApplicationMessageKeys.DeviceFoundInFolder] =
-            "The device is mounted in the folder {0}. The application has to save there for "
-            + "the faults to reach it.",
+            "The device is mounted in the folder {0}. Only what the application saves there "
+            + "reaches the device.",
         [ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder] =
-            "The device is drive {0}: and is also mounted in the folder {1}. The application "
-            + "has to save to one of them for the faults to reach it.",
+            "The device is drive {0}: and is also mounted in the folder {1}. Only what the "
+            + "application saves in one of them reaches the device.",
         [ApplicationMessageKeys.DeviceFoundNowhere] =
             "A drive letter or a folder was asked for, and the device carries neither, so a "
             + "program that saves files cannot find it. The run goes on.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
             "While the application ran, nothing reached this device - not a single read or "
-            + "write. Nothing can be concluded about the fault from that: it is not evidence "
-            + "that the injection failed, the application most likely saved its files "
-            + "somewhere else. Check which drive or folder it was pointed at.",
+            + "write. That is not a sign that the device or the scenario failed: the "
+            + "application most likely saved its files somewhere else. Check which drive or "
+            + "folder it was pointed at.",
         [ApplicationMessageKeys.DeviceUsedWhileApplicationRan] =
             "While the application ran, the device served {0} operations, refused {1} and its "
             + "medium accepted {2} bytes. Windows also reads and writes on the device by itself, "
