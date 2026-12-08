@@ -120,4 +120,118 @@ public sealed class LastResortTests
     {
         Assert.Throws<ArgumentNullException>(() => LastResort.Register(null!));
     }
+
+    /// <summary>
+    /// 🔴 OBS-108: A RELEASE ASKED FOR WHILE A DEVICE IS BEING CREATED WAITS FOR THE CREATION, tells
+    /// the holder to go no further, and runs the release registered when creation answered.
+    /// </summary>
+    /// <remarks>
+    /// Before OBS-108 this release found nothing registered, returned at once, and the process
+    /// ended with whatever the storage layer had built still attached.
+    /// </remarks>
+    [Fact]
+    public void AReleaseDuringACreationWaitsForItStopsWhatFollowsAndRunsWhatItRegistered()
+    {
+        var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var stopAsked = new ManualResetEventSlim();
+        using var inScope = new ManualResetEventSlim();
+
+        var creator = new Thread(() =>
+        {
+            using (LastResort.CreationUnderWay(() => { order.Enqueue("stop"); stopAsked.Set(); }))
+            {
+                inScope.Set();
+
+                // The storage layer answers only after the release has started waiting. No
+                // assertion on this thread: one failing here would end the test host, not the test.
+                _ = stopAsked.Wait(TimeSpan.FromSeconds(10));
+                order.Enqueue("created");
+                LastResort.Register(() => { order.Enqueue("released"); return ["released"]; });
+            }
+        });
+
+        creator.Start();
+        Assert.True(inScope.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        IReadOnlyList<string> said = LastResort.Release(TimeSpan.FromSeconds(10));
+        creator.Join();
+
+        Assert.Equal(["stop", "created", "released"], order.ToArray());
+        Assert.Equal(["released"], said);
+        Assert.False(LastResort.IsHoldingSomething, "The release taken by the wait was left registered to run again.");
+    }
+
+    /// <summary>A creation that ends without a device lets the waiting release go with nothing to do.</summary>
+    [Fact]
+    public void ACreationThatEndsWithoutADeviceEndsTheWaitWithNothingToRelease()
+    {
+        using var inScope = new ManualResetEventSlim();
+        using var stopAsked = new ManualResetEventSlim();
+
+        var creator = new Thread(() =>
+        {
+            using (LastResort.CreationUnderWay(stopAsked.Set))
+            {
+                inScope.Set();
+                _ = stopAsked.Wait(TimeSpan.FromSeconds(10));
+            }
+        });
+
+        creator.Start();
+        Assert.True(inScope.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        long started = Environment.TickCount64;
+        IReadOnlyList<string> said = LastResort.Release(TimeSpan.FromSeconds(30));
+        long waited = Environment.TickCount64 - started;
+        creator.Join();
+
+        Assert.Empty(said);
+        Assert.True(waited < 10_000, $"The release waited {waited} ms for a creation that had already ended.");
+    }
+
+    /// <summary>
+    /// 🔴 THE CREATING THREAD ITSELF NEVER WAITS. A failure nothing caught on that thread reports
+    /// from it, and the creation it would wait for is the one that just failed.
+    /// </summary>
+    [Fact]
+    public void TheCreatingThreadDoesNotWaitForItself()
+    {
+        using IDisposable underWay = LastResort.CreationUnderWay();
+
+        long started = Environment.TickCount64;
+        IReadOnlyList<string> said = LastResort.Release(TimeSpan.FromSeconds(30));
+
+        Assert.Empty(said);
+        Assert.True(Environment.TickCount64 - started < 10_000, "The creating thread waited for its own creation.");
+    }
+
+    /// <summary>A creation that never answers is waited for no longer than the patience given.</summary>
+    [Fact]
+    public void TheWaitForACreationIsBounded()
+    {
+        using var inScope = new ManualResetEventSlim();
+        using var done = new ManualResetEventSlim();
+
+        var creator = new Thread(() =>
+        {
+            using (LastResort.CreationUnderWay())
+            {
+                inScope.Set();
+                _ = done.Wait(TimeSpan.FromSeconds(30));
+            }
+        });
+
+        creator.Start();
+        Assert.True(inScope.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        long started = Environment.TickCount64;
+        IReadOnlyList<string> said = LastResort.Release(TimeSpan.FromMilliseconds(300));
+        long waited = Environment.TickCount64 - started;
+
+        done.Set();
+        creator.Join();
+
+        Assert.Empty(said);
+        Assert.InRange(waited, 250, 10_000);
+    }
 }

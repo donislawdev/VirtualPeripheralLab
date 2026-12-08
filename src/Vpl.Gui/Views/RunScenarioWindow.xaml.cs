@@ -583,10 +583,11 @@ public partial class RunScenarioWindow : Window
     /// release, arriving second, finds it done (SingleRelease). Nobody reads a sentence now, so
     /// none is shown. The next run names anything left behind.
     ///
-    /// ⚠️ A SHUTDOWN WHILE THE DEVICE IS BEING CREATED IS NOT COVERED, and that is named rather than
-    /// hidden: the last resort is registered only once creation has answered, so a process ending
-    /// in the middle of it leaves whatever the storage layer had built. The create screen has the
-    /// same gap for the same reason.
+    /// 🔴 A SHUTDOWN WHILE THE DEVICE IS BEING CREATED WAITS FOR THE CREATION - OBS-108. The run
+    /// registers its release the moment the executor answers, and the last resort waits for that
+    /// (LastResort.CreationUnderWay) - so this thread blocks for up to the creation's length. The
+    /// run's thread never waits for this one: consent was given before creation, and its lines are
+    /// queued, never handed over synchronously (ScreenNarrator).
     /// </remarks>
     protected override void OnClosed(EventArgs e)
     {

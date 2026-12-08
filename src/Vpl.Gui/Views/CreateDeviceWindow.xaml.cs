@@ -268,6 +268,12 @@ public partial class CreateDeviceWindow : Window
         {
             CreateOutcome created = await Task.Run(() =>
             {
+                // 🔴 INSIDE A CREATION THE LAST RESORT WAITS FOR - OBS-108. A process ending
+                // while this runs (logging off, the application shutting down) waits for the
+                // executor to answer and then releases what it made. Nothing follows the
+                // creation on this thread, so there is nothing to stop.
+                using IDisposable underWay = LastResort.CreationUnderWay();
+
                 CreateOutcome outcome = executor.Create(device);
 
                 // 🔴 HELD ON THIS THREAD, THE MOMENT THE EXECUTOR ANSWERS. Waiting for the
@@ -466,11 +472,21 @@ public partial class CreateDeviceWindow : Window
     ///
     /// What it found is not shown, because there is no screen left. The next run names
     /// anything left behind (NoteLeftoversFromEarlierRuns in the executor).
+    ///
+    /// 🔴 A CREATION UNDER WAY IS WAITED FOR FIRST - OBS-108. The last resort waits for the
+    /// executor to answer and runs the release custody registered then. Only after that may
+    /// the executor be disposed: disposing it under a creation stops our server beneath a
+    /// login in progress.
     /// </remarks>
     protected override void OnClosed(EventArgs e)
     {
         // A read still under way has no screen left to answer on, and nothing is held yet.
         _reading.Abandon();
+
+        if (_custody.Phase == CustodyPhase.Creating)
+        {
+            _ = LastResort.Release();
+        }
 
         _ = _custody.Release();
 

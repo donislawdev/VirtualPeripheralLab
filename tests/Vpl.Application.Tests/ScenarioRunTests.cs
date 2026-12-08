@@ -525,6 +525,35 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.Contains("say:" + ApplicationMessageKeys.DeviceReleasedAfterFailure, saidByTheLastResort);
     }
 
+    /// <summary>
+    /// 🔴 OBS-108: the process ending while the device is created - the last resort asked for on
+    /// another thread - waits for creation, releases the device once, and nothing is armed or started.
+    /// </summary>
+    [Fact]
+    public void TheLastResortDuringCreationWaitsReleasesOnceAndStartsNothing()
+    {
+        IReadOnlyList<string> saidByTheLastResort = [];
+        Thread? ending = null;
+
+        executor.DuringCreate = () =>
+        {
+            ending = new Thread(() => saidByTheLastResort = LastResort.Release(TimeSpan.FromSeconds(10)));
+            ending.Start();
+
+            // The storage layer answers only once the waiting release has asked the run to stop.
+            _ = interruption.StopRequested.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
+        };
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+        ending!.Join();
+
+        Assert.Equal(ExitCode.Terminated, result.Code);
+        Assert.False(log.Saw("executor:arm"), "A device being put down by the last resort was armed.");
+        Assert.False(log.Saw("app:start"), "The application was started on a device the last resort was putting down.");
+        Assert.Equal(1, log.CountOf("executor:release"));
+        Assert.Contains("say:" + ApplicationMessageKeys.DeviceReleasedAfterFailure, saidByTheLastResort);
+    }
+
     /// <summary>ADR-57: a request arriving while the device is created lets creation finish, then arms and starts nothing.</summary>
     [Fact]
     public void AnInterruptionWhileCreatingArmsNothingAndStartsNothing()

@@ -88,11 +88,38 @@ public sealed class DeviceProofRun
         ExecutorHandle handle = executors();
         using IDisposable lifetime = handle.Lifetime;
 
-        CreateOutcome created = handle.Executor.Create(device);
+        // 🔴 THE RELEASE IS REGISTERED INSIDE THE CREATION, the moment the executor answers -
+        // OBS-108, the same as a scenario run.
+        CreateOutcome created;
+        GuardedDeviceExecutor? guarded = null;
+        SingleRelease? release = null;
+
+        using (LastResort.CreationUnderWay(() => interruption.Request(InterruptionSource.System)))
+        {
+            created = handle.Executor.Create(device);
+
+            if (created.Succeeded)
+            {
+                // The claim is minted HERE, from what the system reported, and the guard is
+                // built around it. Everything below this line is checked against it.
+                var claim = new DeviceClaim(runId, created.Device);
+                guarded = new GuardedDeviceExecutor(handle.Executor, runId, [claim]);
+
+                // 🔴 FROM HERE THE DEVICE EXISTS, AND IT IS RELEASED ON EVERY WAY OUT - W11. The
+                // ordinary path releases inside ProveAndRelease. An exception releases in the
+                // `finally` before the entry point reports it. A failure on another thread releases
+                // through the last resort. All three go through one SingleRelease, so whichever
+                // comes second waits for the first and nothing is torn down twice.
+                GuardedDeviceExecutor holding = guarded;
+                release = new SingleRelease(() => holding.Release(created.Device));
+                SingleRelease single = release;
+                LastResort.Register(() => DeviceRelease.SentencesAbout(single, narrator));
+            }
+        }
 
         CreationNarration.Leftovers(created, handle.Readings, narrator);
 
-        if (!created.Succeeded)
+        if (guarded is null || release is null)
         {
             narrator.Say(NarratorLine.Of(
                 created.MessageKey ?? string.Empty,
@@ -101,19 +128,6 @@ public sealed class DeviceProofRun
             CreationNarration.EvidenceOfAFailedCreation(handle.Readings, narrator);
             return ExitCodePrecedence.WithInterruption(created.ExitCode, interruption.ExitCode);
         }
-
-        // The claim is minted HERE, from what the system reported, and the guard is
-        // built around it. Everything below this line is checked against it.
-        var claim = new DeviceClaim(runId, created.Device);
-        var guarded = new GuardedDeviceExecutor(handle.Executor, runId, [claim]);
-
-        // 🔴 FROM HERE THE DEVICE EXISTS, AND IT IS RELEASED ON EVERY WAY OUT - W11. The
-        // ordinary path releases inside ProveAndRelease. An exception releases in the
-        // `finally` before the entry point reports it. A failure on another thread releases
-        // through the last resort. All three go through one SingleRelease, so whichever comes
-        // second waits for the first and nothing is torn down twice.
-        var release = new SingleRelease(() => guarded.Release(created.Device));
-        LastResort.Register(() => DeviceRelease.SentencesAbout(release, narrator));
 
         try
         {
