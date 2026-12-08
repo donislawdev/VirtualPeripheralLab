@@ -1,0 +1,50 @@
+# A pendrive that answers correctly and slowly, for an application that saves files.
+#
+# Every read and write the device serves comes back a quarter of a second late. Nothing
+# fails and no error is delivered - what a QA team looks for is whether the application
+# freezes its window, gives up on its own timeout, or offers no way to cancel.
+#
+# ⚠️ THE DELAY IS PER OPERATION, NOT PER FILE, and a small file costs more operations per
+# byte than a large one. Measured on exFAT at this delay: 128 KiB took about 1.5 s in 7
+# operations, and 4 KiB took 11 operations - catalogue section 3g.
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   fileSystem: exFAT and driveLetter: auto. Without them the device has no volume a
+#   program saving files can reach, and the run would say nothing about it. The same
+#   fault on an unformatted device, for proving the mechanism itself, is
+#   tests/scenarios/latency-at-start.yaml.
+#
+#   delayMs: 250. The value the signature preset uses, so the two measure the same
+#   thing. It is required, not defaulted: any number the tool picked would decide the
+#   size of the experiment. The accepted range stops at 20000.
+#
+#   start: true. The device is slow before the application touches it, like a worn
+#   pendrive is slow from the moment it is plugged in.
+#
+# Run it with an application: `vpl run <this file> --launch-profile <profile>`.
+# `vpl device create` cannot prove a fault on a formatted device and says so.
+
+scenarioSchema: 1
+
+meta:
+  name: slow-pendrive
+  description: >
+    A pendrive that answers every operation a quarter of a second late, so saving even
+    a small file takes seconds.
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20261208
+
+device:
+  sizeBytes: 67108864
+  sectorSize: 512
+  fileSystem: exFAT
+  removable: true
+  driveLetter: auto
+
+timeline:
+  - on: { start: true }
+    apply: latency
+    with:
+      delayMs: 250

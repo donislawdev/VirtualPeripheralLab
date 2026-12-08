@@ -9,7 +9,7 @@ namespace Vpl.Gui.Tests;
 
 /// <summary>
 /// What the run screen shows under the scenario row: the scenario's name and description, and
-/// whether a program saving files will find its device (docs/urlop.txt points 2 and 8).
+/// whether a program saving files will find its device.
 /// </summary>
 public sealed class ScenarioSummaryModelTests
 {

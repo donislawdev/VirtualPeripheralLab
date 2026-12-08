@@ -1,0 +1,45 @@
+# A memory card with its lock switch on, for an application that saves files.
+#
+# The card is formatted and has a drive letter, so a program that saves files finds it
+# like any other card. From the moment the application starts, every write is refused,
+# and the application gets ERROR_WRITE_PROTECT 19 - "The media is write protected" -
+# the code a real locked card gives. What a QA team looks for is whether the
+# application says so to a person, or loses the work quietly.
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   fileSystem: exFAT and driveLetter: auto. Without them the device has no volume a
+#   program saving files can reach, and the run would say nothing about it. The same
+#   fault on an unformatted device, for proving the mechanism itself, is
+#   tests/scenarios/write-protect-at-start.yaml.
+#
+#   start: true. The card is locked before the application writes anything. Protecting
+#   it in the middle of a write gives a different code, ERROR_NOT_READY 21, and that is
+#   what the last step of dying-pendrive.yaml does - catalogue section 3f.1.
+#
+#   removable: true. A lock switch is a removable card's feature.
+#
+# Run it with an application: `vpl run <this file> --launch-profile <profile>`.
+# `vpl device create` cannot prove a fault on a formatted device and says so.
+
+scenarioSchema: 1
+
+meta:
+  name: locked-memory-card
+  description: >
+    A memory card with its lock switch on, so every write the application makes is
+    refused as write protected.
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20261208
+
+device:
+  sizeBytes: 67108864
+  sectorSize: 512
+  fileSystem: exFAT
+  removable: true
+  driveLetter: auto
+
+timeline:
+  - on: { start: true }
+    apply: write-protect

@@ -1,0 +1,53 @@
+# A pendrive with a write cache, for an application that saves files.
+#
+# The device acknowledges every write and keeps it in a volatile cache. A flush request
+# commits the cache to the medium. Whatever nobody asked to flush is lost when the
+# device goes away at the end of the run - as if the pendrive was pulled out right after
+# the application finished. The application sees no error at all while it runs: what a
+# QA team looks for is whether it flushes what it promised to keep before it says done.
+#
+# 🔴 THE LOSS IS IN THE REPORT, NOT ON THE SCREEN OF THE APPLICATION. The report's
+# faultUnflushedBytes says how many acknowledged bytes never reached the medium, and
+# faultFlushRequests how many flushes arrived. Measured on exFAT: a 1 MiB file closed
+# without a flush left 1057792 bytes unflushed, and the same file flushed before close
+# left 2560 - the file system's own metadata, written after the flush and never flushed
+# by anyone. "Flushed and closed" saves the file, not the volume - catalogue section 3j.
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   fileSystem: exFAT and driveLetter: auto. Without them the device has no volume a
+#   program saving files can reach, and the run would say nothing about it. The same
+#   fault on an unformatted device, for proving the mechanism itself, is
+#   tests/scenarios/unflushed-write-cache-at-start.yaml.
+#
+#   start: true. The cache holds from the first write the application makes. The device
+#   advertises a write cache from the moment it attaches, because Windows sends a flush
+#   request only to a device that says it has something to flush.
+#
+#   removable: true. The honest shape of the device this imitates: a stick that was
+#   pulled with its cache still full.
+#
+# Run it with an application: `vpl run <this file> --launch-profile <profile>`.
+# `vpl device create` cannot prove a fault on a formatted device and says so.
+
+scenarioSchema: 1
+
+meta:
+  name: pulled-out-too-early
+  description: >
+    A pendrive that acknowledges every write but keeps it in a cache, so whatever the
+    application did not flush is lost when the pendrive goes away at the end of the run.
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20261208
+
+device:
+  sizeBytes: 67108864
+  sectorSize: 512
+  fileSystem: exFAT
+  removable: true
+  driveLetter: auto
+
+timeline:
+  - on: { start: true }
+    apply: unflushed-write-cache

@@ -66,7 +66,7 @@ public sealed class HarnessSafetyTests : IDisposable
     {
         InvalidOperationException refusal = Assert.Throws<InvalidOperationException>(
             () => CommandRunner.Run(
-                "run", "scenarios/write-error-at-start.yaml",
+                "run", "tests/scenarios/write-error-at-start.yaml",
                 "--launch-profile", this.profile, "--allow-launch"));
 
         // The sentence has to point somewhere. A refusal that only says no leaves the
@@ -84,7 +84,7 @@ public sealed class HarnessSafetyTests : IDisposable
     {
         string[] line =
         [
-            "run", "scenarios/write-error-at-start.yaml",
+            "run", "tests/scenarios/write-error-at-start.yaml",
             "--launch-profile", this.profile, "--allow-launch",
         ];
 
@@ -101,7 +101,7 @@ public sealed class HarnessSafetyTests : IDisposable
     public void ConsentWithoutAProfileIsNotRefused()
     {
         Assert.False(CommandRunner.CouldReachTheMachine(
-            ["device", "preview", "scenarios/write-error-at-start.yaml", "--allow-launch"]));
+            ["device", "preview", "tests/scenarios/write-error-at-start.yaml", "--allow-launch"]));
     }
 
     /// <summary>
@@ -112,7 +112,7 @@ public sealed class HarnessSafetyTests : IDisposable
     public void AProfileWithoutConsentIsNotRefused()
     {
         Assert.False(CommandRunner.CouldReachTheMachine(
-            ["run", "scenarios/write-error-at-start.yaml", "--launch-profile", this.profile]));
+            ["run", "tests/scenarios/write-error-at-start.yaml", "--launch-profile", this.profile]));
     }
 
     /// <summary>
@@ -127,7 +127,7 @@ public sealed class HarnessSafetyTests : IDisposable
     public void AProfileFlagFollowedByAnotherFlagIsNotRefused()
     {
         Assert.False(CommandRunner.CouldReachTheMachine(
-            ["run", "scenarios/write-error-at-start.yaml", "--launch-profile", "--allow-launch"]));
+            ["run", "tests/scenarios/write-error-at-start.yaml", "--launch-profile", "--allow-launch"]));
     }
 
     /// <summary>
@@ -143,7 +143,7 @@ public sealed class HarnessSafetyTests : IDisposable
     {
         Assert.False(CommandRunner.CouldReachTheMachine(
         [
-            "run", "scenarios/write-error-at-start.yaml",
+            "run", "tests/scenarios/write-error-at-start.yaml",
             "--launch-profile", Path.Combine(this.directory, "absent.yaml"), "--allow-launch",
         ]));
     }
@@ -153,7 +153,7 @@ public sealed class HarnessSafetyTests : IDisposable
     public void AnOrdinaryLineIsNotRefused()
     {
         Assert.False(CommandRunner.CouldReachTheMachine(
-            ["device", "preview", "scenarios/write-error-at-start.yaml"]));
+            ["device", "preview", "tests/scenarios/write-error-at-start.yaml"]));
     }
 
     /// <summary>

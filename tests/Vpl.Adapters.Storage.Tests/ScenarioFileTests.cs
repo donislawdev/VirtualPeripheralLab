@@ -310,7 +310,8 @@ public sealed class ScenarioFileTests : IDisposable
     /// <remarks>
     /// The narrowing is allowed because nothing written for this format is refused by it -
     /// and that claim stands on this test rather than on a reading of the files. The floor
-    /// on the count is there because a directory that moved would otherwise pass with none.
+    /// on the count is there because a directory that moved would otherwise pass with none -
+    /// and it did catch one: the scenarios for tests moving out of the library.
     /// </remarks>
     [Fact]
     public void EveryScenarioThisRepositoryShipsStillLoads()
@@ -323,8 +324,12 @@ public sealed class ScenarioFileTests : IDisposable
 
         Assert.NotNull(directory);
 
-        string[] shipped = Directory.GetFiles(Path.Combine(directory.FullName, "scenarios"), "*.yaml");
-        Assert.True(shipped.Length >= 7, $"Expected the seven shipped scenarios and found {shipped.Length}.");
+        string[] shipped =
+        [
+            .. Directory.GetFiles(Path.Combine(directory.FullName, "scenarios"), "*.yaml"),
+            .. Directory.GetFiles(Path.Combine(directory.FullName, "tests", "scenarios"), "*.yaml"),
+        ];
+        Assert.True(shipped.Length >= 11, $"Expected the library and the scenarios for tests, eleven files, and found {shipped.Length}.");
 
         string[] refused =
         [

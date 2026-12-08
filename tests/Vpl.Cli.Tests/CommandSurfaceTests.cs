@@ -274,7 +274,7 @@ public sealed class CommandSurfaceTests
     [Fact]
     public void UnflushedScenario_ReportsTheThreeCountsTheFaultIsProvenBy()
     {
-        CommandResult result = CommandRunner.Run("run", "scenarios/unflushed-write-cache-at-start.yaml");
+        CommandResult result = CommandRunner.Run("run", "tests/scenarios/unflushed-write-cache-at-start.yaml");
 
         Assert.Contains("\"exitCode\": 12", result.StandardOutput, StringComparison.Ordinal);
         Assert.Contains("\"faultUnflushedBytes\": 0", result.StandardOutput, StringComparison.Ordinal);
@@ -287,7 +287,7 @@ public sealed class CommandSurfaceTests
     /// THE TIMELINE.
     /// </summary>
     /// <remarks>
-    /// Two shipped scenarios with the same device block and a different fault: one asks
+    /// Two test scenarios with the same device block and a different fault: one asks
     /// for the cache, one does not. Asserted on both, because a preview printing true
     /// for every scenario would pass a test that only looked at the first - and would
     /// make every device answer MODE SENSE differently from the one the four measured
@@ -296,8 +296,8 @@ public sealed class CommandSurfaceTests
     [Fact]
     public void DevicePreview_AdvertisesAWriteCacheExactlyWhenTheTimelineNeedsOne()
     {
-        CommandResult withholding = CommandRunner.Run("device", "preview", "scenarios/unflushed-write-cache-at-start.yaml");
-        CommandResult slow = CommandRunner.Run("device", "preview", "scenarios/latency-at-start.yaml");
+        CommandResult withholding = CommandRunner.Run("device", "preview", "tests/scenarios/unflushed-write-cache-at-start.yaml");
+        CommandResult slow = CommandRunner.Run("device", "preview", "tests/scenarios/latency-at-start.yaml");
 
         Assert.Equal(0, withholding.ExitCode);
         Assert.Contains("\"advertisesWriteCache\": true", withholding.StandardOutput, StringComparison.Ordinal);
