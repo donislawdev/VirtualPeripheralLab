@@ -1,5 +1,7 @@
 using System.Windows;
 using Vpl.Adapters.Iscsi;
+using Vpl.Core.Devices;
+using Vpl.Core.Scenarios;
 
 namespace Vpl.Gui.Views;
 
@@ -112,6 +114,24 @@ public partial class GalleryWindow : Window
         SectionCaption.Text = Text(UiStrings.CaptionSection);
         SectionSample.Header = Text(UiStrings.SampleSectionHeading);
         SectionSampleBody.Text = Text(UiStrings.SampleBody);
+
+        // Built by the screen's own model, so a change to how a description is cleaned, cut or
+        // warned about shows here too. The scenario names are identifiers and stay as they are, the
+        // description is a scenario's own words in the file's language.
+        ScenarioSummaryCaption.Text = Text(UiStrings.CaptionScenarioSummary);
+        string description = Text(UiStrings.SampleScenarioDescription);
+        SummaryPlainSample.Show(ScenarioSummaryModel.Of(
+            new ScenarioMeta("dying-pendrive", description, 0),
+            new DeviceProperties { FileSystem = "exFAT", DriveLetter = RequestedDriveLetter.Auto },
+            folder: null,
+            culture));
+        SummaryNoVolumeSample.Show(ScenarioSummaryModel.Of(
+            new ScenarioMeta("no-file-system", description, 0), new DeviceProperties(), folder: null, culture));
+        SummaryShortenedSample.Show(ScenarioSummaryModel.Of(
+            new ScenarioMeta("long-description", string.Join(" ", Enumerable.Repeat(description, 4)), 0),
+            new DeviceProperties { FileSystem = "exFAT" },
+            folder: null,
+            culture));
 
         // A run that broke an assertion, because that is the one tone this screen paints
         // red, and every status appears in its list. The facts are formatted through the

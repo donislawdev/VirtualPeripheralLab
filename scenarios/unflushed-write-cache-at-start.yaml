@@ -55,7 +55,9 @@ scenarioSchema: 1
 
 meta:
   name: unflushed-write-cache-at-start
-  description: proves the medium withholds an acknowledged write until asked to keep it
+  description: >
+    A device that loses writes nobody asked it to keep, like a pendrive pulled out too
+    early.
   # Arbitrary and required: the format asks for a seed even where nothing is
   # random, so that no scenario in a library is quietly unreproducible.
   seed: 20260922

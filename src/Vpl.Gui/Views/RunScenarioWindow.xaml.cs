@@ -65,6 +65,9 @@ public partial class RunScenarioWindow : Window
     /// <summary>What the last finished read gave, or null before the first one.</summary>
     private RunScenarioOutcome? _scenario;
 
+    /// <summary>The summary under the scenario row as last shown, so it is shown again only when it changes.</summary>
+    private ScenarioSummaryModel? _summary;
+
     /// <summary>The run in progress, or null when none is.</summary>
     private ActiveRun? _active;
 
@@ -142,6 +145,9 @@ public partial class RunScenarioWindow : Window
 
     /// <summary>A program or a profile in the application row decides whether the folder row applies.</summary>
     private void OnApplicationPathEdited(object sender, RoutedEventArgs e) => Refresh();
+
+    /// <summary>A folder for the device decides whether a program saving files will find it.</summary>
+    private void OnMountFolderPathEdited(object sender, RoutedEventArgs e) => Refresh();
 
     /// <summary>Reads the scenario off this thread and shows what it found.</summary>
     /// <remarks>
@@ -404,6 +410,18 @@ public partial class RunScenarioWindow : Window
         ScenarioStatus.Text = Text(_reading.StatusKey(
             stale ? UiStrings.RunScenarioPathChanged : _scenario?.StatusKey ?? UiStrings.NothingLoadedYet));
 
+        // Shown again only when it changed: this runs on every pulse of a run, and handing the
+        // list a new source each time would rebuild its rows five times a second.
+        ScenarioSummaryModel? summary = ScenarioToRun() is { } readable
+            ? ScenarioSummaryModel.Of(readable.Meta, readable.Device, FolderForTheDevice(), _culture)
+            : null;
+
+        if (summary != _summary)
+        {
+            _summary = summary;
+            Summary.Show(summary);
+        }
+
         // Open during a read, which a pause in typing starts (FilePathRow) - SettledRead.
         ScenarioRow.IsEnabled = !running;
         ApplicationRow.IsEnabled = !running;
@@ -438,6 +456,16 @@ public partial class RunScenarioWindow : Window
         // works, and Stop is in reach the whole time.
         Cursor = reading ? Cursors.Wait : null;
     }
+
+    /// <summary>The folder the run will mount the device in, as far as this screen knows it.</summary>
+    /// <remarks>
+    /// Only with a program named directly - the one case the row is read (ApplicationChoice). A launch
+    /// profile names its own folder, and the run says what it found once it has read it.
+    /// </remarks>
+    private string? FolderForTheDevice() =>
+        ApplicationChoice.NamesAProgram(ApplicationRow.FilePath) && !string.IsNullOrWhiteSpace(MountFolderRow.FilePath)
+            ? MountFolderRow.FilePath
+            : null;
 
     /// <summary>The sentence for where the run is, read from its interruption.</summary>
     private static string PhaseKey(ActiveRun active)

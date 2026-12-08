@@ -54,7 +54,7 @@ scenarioSchema: 1
 
 meta:
   name: latency-at-start
-  description: proves a slow medium serves an operation late, nothing more
+  description: A device that answers every operation a quarter of a second late.
   # Arbitrary and required: the format asks for a seed even where nothing is
   # random, so that no scenario in a library is quietly unreproducible.
   seed: 20260908

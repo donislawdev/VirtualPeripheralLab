@@ -222,6 +222,8 @@ public static class UiStrings
     public const string CaptionLog = "gui.caption.log";
     public const string CaptionCopyButton = "gui.caption.copyButton";
     public const string CaptionActivityBadge = "gui.caption.activityBadge";
+    public const string CaptionScenarioSummary = "gui.caption.scenarioSummary";
+    public const string SampleScenarioDescription = "gui.sample.scenarioDescription";
     public const string SampleSectionHeading = "gui.sample.sectionHeading";
     public const string SampleApplicationPath = "gui.sample.applicationPath";
     public const string SampleMountFolderPath = "gui.sample.mountFolderPath";
@@ -232,6 +234,11 @@ public static class UiStrings
     public const string ScenarioSchemaRefused = "gui.scenario.schemaRefused";
     public const string ScenarioSchemaTooNew = "gui.scenario.schemaTooNew";
     public const string ScenarioMetaRefused = "gui.scenario.metaRefused";
+
+    // ----- what a scenario says about itself, under its row ---------------------
+    public const string ScenarioNameField = "gui.scenario.nameField";
+    public const string ScenarioDescriptionField = "gui.scenario.descriptionField";
+    public const string ScenarioDescriptionShortened = "gui.scenario.descriptionShortened";
 
     // ----- the run screen while it works ---------------------------------------
     public const string RunScenarioReady = "gui.run.scenarioReady";
@@ -618,6 +625,12 @@ public static class UiStrings
         [CaptionLog] = "Log: empty, then with lines",
         [CaptionCopyButton] = "Copy button: ready, disabled, after a copy, after the clipboard refused",
         [CaptionActivityBadge] = "Run activity: starting, running, stopping, finishing",
+        [CaptionScenarioSummary] =
+            "Scenario summary: name and description, then a device no program saving files finds, then one "
+            + "with a description too long to show whole",
+        [SampleScenarioDescription] =
+            "A pendrive wearing out while the application writes to it. After the first megabyte it slows "
+            + "down, after four it refuses one write in five, and after eight it turns read only.",
         [SampleSectionHeading] = "Scenario",
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
         [SampleMountFolderPath] = "C:\\Tests\\example-app\\Data",
@@ -635,6 +648,10 @@ public static class UiStrings
         [ScenarioMetaRefused] =
             "The scenario's 'meta' section is missing, lacks a name, a description or a seed, or "
             + "writes one of them in a form this tool cannot read.",
+
+        [ScenarioNameField] = "Scenario",
+        [ScenarioDescriptionField] = "Description",
+        [ScenarioDescriptionShortened] = "{0}... (shortened here, the scenario file has the rest)",
 
         [RunScenarioReady] = "Scenario loaded. Press Run to see what it proves.",
         [RunScenarioPathChanged] =
@@ -765,6 +782,31 @@ public static class UiStrings
         [ApplicationMessageKeys.DeviceHeldForApplication] =
             "The virtual device {0} exists and stays for exactly as long as the application does. "
             + "It is released when the application ends, however it ends.",
+
+        // Also under the scenario row, before anything runs (ScenarioSummary) - one sentence for
+        // both places, so the warning cannot say one thing there and another in the log.
+        [ApplicationMessageKeys.DeviceWithoutVolume] =
+            "The device gets no file system, so it has no drive letter and no folder. A program that "
+            + "saves files cannot find it and keeps saving somewhere else, so the run says nothing about "
+            + "how it copes with the faults. Such a device suits only a program that writes to the disk "
+            + "directly. For one that saves files, add 'fileSystem: exFAT' and 'driveLetter: auto' to the "
+            + "scenario's device section.",
+        [ApplicationMessageKeys.DeviceWithoutPath] =
+            "The device gets a file system but no drive letter and no folder, so a program that saves "
+            + "files cannot find it. Add 'driveLetter: auto' to the scenario's device section, choose a "
+            + "folder for the device in the Application to test section, or name one with 'mountPath' in a "
+            + "launch profile.",
+        [ApplicationMessageKeys.DeviceFoundAtLetter] =
+            "The device is drive {0}:. The application has to save there for the faults to reach it.",
+        [ApplicationMessageKeys.DeviceFoundInFolder] =
+            "The device is mounted in the folder {0}. The application has to save there for the faults "
+            + "to reach it.",
+        [ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder] =
+            "The device is drive {0}: and is also mounted in the folder {1}. The application has to save "
+            + "to one of them for the faults to reach it.",
+        [ApplicationMessageKeys.DeviceFoundNowhere] =
+            "A drive letter or a folder was asked for, and the device carries neither, so a program that "
+            + "saves files cannot find it. The run goes on.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
             "The application finished without asking this device for anything at all. Nothing can "
             + "be concluded about the fault from that: it is not evidence that the injection "
@@ -1308,6 +1350,14 @@ public static class UiStrings
         [CaptionLog] = "Dziennik: pusty, potem z liniami",
         [CaptionCopyButton] = "Przycisk kopiowania: gotowy, wyłączony, po skopiowaniu, po odmowie schowka",
         [CaptionActivityBadge] = "Stan przebiegu: uruchamianie, działa, zatrzymywanie, kończenie",
+        [CaptionScenarioSummary] =
+            "Podsumowanie scenariusza: nazwa i opis, potem urządzenie, którego program zapisujący pliki nie "
+            + "znajdzie, potem opis za długi, żeby pokazać go w całości",
+        // A description is the scenario's own words and comes in the file's language, which for the
+        // shipped library is English - so the sample is the same in every interface language.
+        [SampleScenarioDescription] =
+            "A pendrive wearing out while the application writes to it. After the first megabyte it slows "
+            + "down, after four it refuses one write in five, and after eight it turns read only.",
         [SampleSectionHeading] = "Scenariusz",
         // A path is a value, not prose, and stays as it is in every language.
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
@@ -1325,6 +1375,10 @@ public static class UiStrings
         [ScenarioMetaRefused] =
             "W scenariuszu brakuje sekcji 'meta', brakuje w niej nazwy, opisu albo ziarna (seed), "
             + "albo któreś z nich jest zapisane w postaci, której to narzędzie nie czyta.",
+
+        [ScenarioNameField] = "Scenariusz",
+        [ScenarioDescriptionField] = "Opis",
+        [ScenarioDescriptionShortened] = "{0}... (tu skrócone, resztę ma plik scenariusza)",
 
         [RunScenarioReady] = "Scenariusz wczytany. Naciśnij Uruchom, żeby zobaczyć, czego dowodzi.",
         [RunScenarioPathChanged] =
@@ -1456,6 +1510,28 @@ public static class UiStrings
         [ApplicationMessageKeys.DeviceHeldForApplication] =
             "Urządzenie wirtualne {0} istnieje i zostaje dokładnie tak długo jak aplikacja. Zostanie "
             + "zwolnione, gdy aplikacja się zakończy, jakkolwiek się zakończy.",
+        [ApplicationMessageKeys.DeviceWithoutVolume] =
+            "Urządzenie nie dostanie systemu plików, więc nie będzie miało litery dysku ani folderu. "
+            + "Program, który zapisuje pliki, go nie znajdzie i będzie zapisywał gdzie indziej, więc "
+            + "przebieg nie powie nic o tym, jak radzi sobie z awariami. Takie urządzenie nadaje się "
+            + "tylko dla programu, który pisze prosto na dysk. Dla programu zapisującego pliki dopisz "
+            + "w sekcji device scenariusza 'fileSystem: exFAT' i 'driveLetter: auto'.",
+        [ApplicationMessageKeys.DeviceWithoutPath] =
+            "Urządzenie dostanie system plików, ale nie dostanie litery dysku ani folderu, więc program, "
+            + "który zapisuje pliki, go nie znajdzie. Dopisz w sekcji device scenariusza 'driveLetter: auto', "
+            + "wybierz folder dla urządzenia w sekcji Aplikacja do przetestowania albo podaj go jako "
+            + "'mountPath' w profilu uruchomienia.",
+        [ApplicationMessageKeys.DeviceFoundAtLetter] =
+            "Urządzenie to dysk {0}:. Aplikacja musi zapisywać właśnie tam, żeby awarie ją dosięgły.",
+        [ApplicationMessageKeys.DeviceFoundInFolder] =
+            "Urządzenie jest podpięte w folderze {0}. Aplikacja musi zapisywać właśnie tam, żeby awarie "
+            + "ją dosięgły.",
+        [ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder] =
+            "Urządzenie to dysk {0}: i jest też podpięte w folderze {1}. Aplikacja musi zapisywać "
+            + "w jednym z tych miejsc, żeby awarie ją dosięgły.",
+        [ApplicationMessageKeys.DeviceFoundNowhere] =
+            "Przebieg prosił o literę dysku albo folder, a urządzenie nie ma żadnego z nich, więc "
+            + "program, który zapisuje pliki, go nie znajdzie. Przebieg idzie dalej.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
             "Aplikacja skończyła pracę, nie prosząc tego urządzenia o nic. Z tego nie da się nic "
             + "wywnioskować o awarii: to nie dowód, że wstrzyknięcie zawiodło, tylko znak, że "

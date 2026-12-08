@@ -44,6 +44,8 @@
                 <TextBlock x:Name="ScenarioStatus"
                            AutomationProperties.AutomationId="scenarioStatus"
                            Style="{StaticResource TextReadingBlock}" />
+                <!-- Shown once a file was read and while the field still names it. -->
+                <views:ScenarioSummary x:Name="Summary" />
             </StackPanel>
         </HeaderedContentControl>
 
@@ -63,7 +65,7 @@
                            Foreground="{StaticResource TextSecondary}" />
                 <!-- ADR-64: the folder the device also appears in, for a program that saves to a
                      folder of its own rather than to a new drive. Same row, folder picker. -->
-                <views:FilePathRow x:Name="MountFolderRow"
+                <views:FilePathRow x:Name="MountFolderRow" PathEdited="OnMountFolderPathEdited"
                                    CaptionKey="{x:Static gui:UiStrings.MountFolderLabel}"
                                    BrowseFilterKey=""
                                    PicksAFolder="True"

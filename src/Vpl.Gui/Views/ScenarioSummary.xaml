@@ -1,0 +1,52 @@
+<!--
+    What a scenario says about itself, under the row it was read from: its name, its description,
+    and - when it is so - that a program saving files will not find the device it describes.
+
+    THE TWO FACTS USE THE ROW TEMPLATE THE RESULT CARD USES, so a field and its value line up the
+    same way wherever the screen lists them.
+
+    THE WARNING WEARS THE BLOCKED TONE AND ITS MARK, not the failed one: nothing is wrong with the
+    scenario, but a run of it against a program saving files cannot tell anything about that
+    program. The mark carries that without colour, as everywhere a verdict tone appears.
+
+    THE COLUMN IS CAPPED, NOT THE TEXT, for the reason RunResultView gives: a MaxWidth on a
+    stretching element centres it, a capped column keeps the left edge.
+
+    ⚠️ ONE NUMBERED POSITION, for the reason FilePathRow gives: the warning needs a column of its
+    own to wrap in, beside the mark.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.ScenarioSummary"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{StaticResource ColumnFill}" MaxWidth="{StaticResource WidthReadingColumn}" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel>
+            <ItemsControl x:Name="Facts"
+                          AutomationProperties.AutomationId="scenarioSummary"
+                          ItemTemplate="{StaticResource FieldValueRowTemplate}"
+                          Margin="{StaticResource SpacingSnug}" />
+
+            <Grid x:Name="WarningLine" Visibility="Collapsed" Margin="{StaticResource SpacingSnug}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{StaticResource ColumnFitContent}" />
+                    <ColumnDefinition Width="{StaticResource ColumnFill}" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="WarningMark"
+                           Style="{StaticResource TextVerdictMark}"
+                           Margin="{StaticResource SpacingInlineSnug}" />
+                <TextBlock x:Name="WarningText"
+                           Grid.Column="1"
+                           AutomationProperties.AutomationId="scenarioWarning"
+                           Style="{StaticResource TextVerdictToned}" />
+            </Grid>
+        </StackPanel>
+    </Grid>
+</UserControl>

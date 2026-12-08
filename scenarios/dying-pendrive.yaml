@@ -8,7 +8,9 @@ scenarioSchema: 1
 
 meta:
   name: dying-pendrive
-  description: rising latency, then write errors, then a read only medium
+  description: >
+    A pendrive wearing out while the application writes to it. After the first megabyte it
+    slows down, after four it refuses one write in five, and after eight it turns read only.
   # Arbitrary and required: the format asks for a seed even where nothing is
   # random, so that no scenario in a library is quietly unreproducible.
   seed: 20260908

@@ -152,6 +152,35 @@ public sealed class DeviceCreationTests
         Assert.True(new DeviceProperties { FileSystem = "exFAT" }.WillCarryAFileSystem);
     }
 
+    public static TheoryData<string?, RequestedDriveLetter?, string?, VolumeReach> Reaches => new()
+    {
+        // No volume whatever else is asked: a letter or a folder needs a volume to point at.
+        { null, null, null, VolumeReach.NoVolume },
+        { "RAW", RequestedDriveLetter.Auto, null, VolumeReach.NoVolume },
+        { null, RequestedDriveLetter.Exactly('R'), @"C:\vpl\device", VolumeReach.NoVolume },
+
+        // A volume nobody can find by a path: silence and an explicit none alike.
+        { "exFAT", null, null, VolumeReach.NoPath },
+        { "exFAT", RequestedDriveLetter.None, null, VolumeReach.NoPath },
+        { "NTFS", RequestedDriveLetter.None, "   ", VolumeReach.NoPath },
+
+        // A letter, a folder, or both.
+        { "exFAT", RequestedDriveLetter.Auto, null, VolumeReach.ByPath },
+        { "FAT32", RequestedDriveLetter.Exactly('R'), null, VolumeReach.ByPath },
+        { "NTFS", null, @"C:\vpl\device", VolumeReach.ByPath },
+        { "exFAT", RequestedDriveLetter.Auto, @"C:\vpl\device", VolumeReach.ByPath },
+    };
+
+    [Theory]
+    [MemberData(nameof(Reaches))]
+    public void VolumeReach_SaysWhetherAProgramSavingFilesCanFindTheDevice(
+        string? fileSystem, RequestedDriveLetter? letter, string? folder, VolumeReach expected)
+    {
+        var device = new DeviceProperties { FileSystem = fileSystem, DriveLetter = letter, MountPath = folder };
+
+        Assert.Equal(expected, device.VolumeReach);
+    }
+
     [Fact]
     public void RangesToClearAfterPartitioning_ClearsNothingOnADeviceTooSmallToHaveTwoEnds()
     {

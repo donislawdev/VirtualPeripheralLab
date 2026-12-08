@@ -46,7 +46,9 @@ scenarioSchema: 1
 
 meta:
   name: write-protect-at-start
-  description: proves a protected medium refuses a write, nothing more
+  description: >
+    A device that reports itself write protected from the moment it appears, like a
+    memory card with its lock switch on.
   # Arbitrary and required: the format asks for a seed even where nothing is
   # random, so that no scenario in a library is quietly unreproducible.
   seed: 20260908

@@ -160,7 +160,8 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     // ----- IDeviceReadings -------------------------------------------------
 
-    public char? AssignedDriveLetter => 'T';
+    /// <summary>The letter the partition is read to carry. Settable for a letter asked for and not there.</summary>
+    public char? AssignedDriveLetter { get; set; } = 'T';
 
     /// <summary>The properties the last Create was handed, so a test can see what reached the executor.</summary>
     public DeviceProperties? CreatedWith { get; private set; }

@@ -384,6 +384,23 @@ public sealed class ScenarioRun
             return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Data));
         }
 
+        // 🔴 SAID, NOT REFUSED, AND SAID BEFORE THE DEVICE EXISTS. A device a program saving files
+        // cannot find leaves such a program working somewhere else, and the run then reads as an
+        // application that coped with every fault. A program writing to the disk directly is a
+        // real target, so the run goes on. Here rather than before consent because only now is
+        // the folder from the profile known.
+        string? unreachable = device.VolumeReach switch
+        {
+            VolumeReach.NoVolume => ApplicationMessageKeys.DeviceWithoutVolume,
+            VolumeReach.NoPath => ApplicationMessageKeys.DeviceWithoutPath,
+            _ => null,
+        };
+
+        if (unreachable is not null)
+        {
+            narrator.Say(NarratorLine.Of(unreachable));
+        }
+
         // 🔴 BUILT BEFORE THE DEVICE EXISTS - W10. A pure function of the document, and until
         // 2026-10-26 it ran after creation: a timeline the reader let through out of order made
         // FaultSchedule.Of throw with a device attached and nothing left to release it. The
@@ -456,6 +473,35 @@ public sealed class ScenarioRun
         }
     }
 
+    /// <summary>Where the held device stands, as the sentence a person points their application by.</summary>
+    /// <remarks>
+    /// 🔴 READ FROM THE PARTITION, NEVER ECHOED FROM THE REQUEST. With "auto" nobody knows the letter
+    /// before creation, and a named one or a folder can have failed - and this is the one sentence a
+    /// person acts on while the run goes on. It costs a system query each, once per run, before the
+    /// application starts.
+    ///
+    /// Nothing when nothing was asked: a device without a volume, or a volume without a letter or a
+    /// folder, was named a moment ago, before the device existed. A letter or a folder that was asked
+    /// for and is not there is said, because it is a surprise.
+    ///
+    /// The folder came from a file, so it travels in the form that cannot rewrite a terminal.
+    /// </remarks>
+    private static NarratorLine? WhereTheDeviceStands(DeviceProperties device, IDeviceReadings readings)
+    {
+        char? letter = readings.AssignedDriveLetter;
+        string? folder = readings.MountPath;
+
+        return (letter, folder) switch
+        {
+            ({ } drive, { } path) => NarratorLine.Of(
+                ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder, drive, VerbatimDisplay.Of(path).Source),
+            ({ } drive, null) => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundAtLetter, drive),
+            (null, { } path) => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundInFolder, VerbatimDisplay.Of(path).Source),
+            _ when device.VolumeReach == VolumeReach.ByPath => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundNowhere),
+            _ => null,
+        };
+    }
+
     /// <summary>
     /// Lays the held device out, arms it, runs the application, reads what happened and
     /// releases the device.
@@ -523,6 +569,11 @@ public sealed class ScenarioRun
                 // 🔴 THE DEVICE IS NOW ALIVE AND ARMED. From here to the release, nothing returns.
                 narrator.Say(NarratorLine.Of(
                     ApplicationMessageKeys.DeviceHeldForApplication, created.Device.Value));
+
+                if (WhereTheDeviceStands(device, readings) is { } where)
+                {
+                    narrator.Say(where);
+                }
 
                 launch = applicationStart.Start(profile);
             }

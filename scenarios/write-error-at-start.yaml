@@ -21,7 +21,7 @@ scenarioSchema: 1
 
 meta:
   name: write-error-at-start
-  description: proves a write error reaches the application, nothing more
+  description: A device that refuses every write from the moment it appears.
   # Arbitrary and required: the format asks for a seed even where nothing is
   # random, so that no scenario in a library is quietly unreproducible.
   seed: 20260908

@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using Vpl.Application.Runs;
 using Vpl.Core;
+using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 using Vpl.Core.Verdicts;
 using Vpl.Gui;
@@ -79,6 +80,32 @@ public sealed class RunScreenModelTests
 
         // The seed goes into the run, so the meta block has to come along with the document.
         Assert.NotNull(outcome.Meta);
+
+        // The device section comes along too, for the summary's question about the device.
+        Assert.Equal(VolumeReach.ByPath, outcome.Device?.VolumeReach);
+    }
+
+    /// <summary>
+    /// A device section the run would refuse is not refused here - the run says why, in its order -
+    /// and leaves the summary nothing to warn about.
+    /// </summary>
+    [Fact]
+    public void ARefusedDeviceSectionStillRunsAndCarriesNoDevice()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "vpl-gui-run-bad-device-" + System.Guid.NewGuid().ToString("N") + ".yaml");
+        File.WriteAllText(path, "scenarioSchema: 1\nmeta:\n  name: n\n  description: d\n  seed: 1\ndevice:\n  sizeBytes: many\n");
+
+        try
+        {
+            RunScenarioOutcome outcome = RunScreenModel.ReadScenario(path);
+
+            Assert.True(outcome.CanRun);
+            Assert.Null(outcome.Device);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     /// <summary>

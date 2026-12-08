@@ -198,6 +198,98 @@ public sealed class ScenarioRunTests : IDisposable
     }
 
     /// <summary>
+    /// A device a program saving files cannot find is named before it exists - the owner's
+    /// applications "coped" with every scenario because they were saving somewhere else.
+    /// </summary>
+    [Theory]
+    [InlineData(null, ApplicationMessageKeys.DeviceWithoutVolume)]
+    [InlineData("RAW", ApplicationMessageKeys.DeviceWithoutVolume)]
+    [InlineData("exFAT", ApplicationMessageKeys.DeviceWithoutPath)]
+    public void ADeviceNoProgramSavingFilesCanFindIsNamedBeforeItExists(string? fileSystem, string expected)
+    {
+        executor.AssignedDriveLetter = null;
+
+        RunResult result = Run().Execute(
+            Scenarios.WriteErrorAtStart(Scenarios.Device(fileSystem: fileSystem)), Scenarios.Meta, Launch());
+
+        // Said, not refused: a program writing to the disk directly is a real target.
+        Assert.True(result.Report!.Launch.Performed);
+        log.RequireInOrder("say:" + expected, "executor:create", "app:start");
+
+        // Named once, before: nothing about where the device stands once it is held.
+        Assert.DoesNotContain(narrator.Lines, line => line.Key is ApplicationMessageKeys.DeviceFoundAtLetter
+            or ApplicationMessageKeys.DeviceFoundInFolder or ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder
+            or ApplicationMessageKeys.DeviceFoundNowhere);
+    }
+
+    /// <summary>A device a program can find says nothing before it exists - the control for the theory above.</summary>
+    [Fact]
+    public void ADeviceWithALetterIsNotWarnedAbout()
+    {
+        Run().Execute(Scenarios.WriteErrorAtStart(Scenarios.Device(fileSystem: "exFAT", driveLetter: "auto")), Scenarios.Meta, Launch());
+
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceWithoutVolume));
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceWithoutPath));
+    }
+
+    /// <summary>
+    /// The letter the application is pointed at, said while the device is held and before the
+    /// application starts - read from the partition, not echoed from the scenario's "auto".
+    /// </summary>
+    [Fact]
+    public void TheHeldDeviceSaysWhichLetterItWasGivenBeforeTheApplicationStarts()
+    {
+        executor.AssignedDriveLetter = 'K';
+
+        Run().Execute(Scenarios.WriteErrorAtStart(Scenarios.Device(fileSystem: "exFAT", driveLetter: "auto")), Scenarios.Meta, Launch());
+
+        log.RequireInOrder(
+            "say:" + ApplicationMessageKeys.DeviceHeldForApplication,
+            "say:" + ApplicationMessageKeys.DeviceFoundAtLetter,
+            "app:start");
+        Assert.Equal('K', narrator.The(ApplicationMessageKeys.DeviceFoundAtLetter).Arguments[0]);
+    }
+
+    /// <summary>
+    /// A folder from the profile, alone and beside a letter. The folder came from a file, so it is
+    /// said in the form that cannot rewrite a terminal - the canary is a direction override in it.
+    /// </summary>
+    [Theory]
+    [InlineData('K', ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder)]
+    [InlineData(null, ApplicationMessageKeys.DeviceFoundInFolder)]
+    public void TheHeldDeviceSaysWhichFolderItStandsIn(char? letter, string expected)
+    {
+        executor.AssignedDriveLetter = letter;
+        string folder = "C:\\Tests\\App" + (char)0x202E + "Data";
+        ScenarioLoadResult profile = ScenarioLoadResult.Loaded(new DocumentMap(
+        [
+            new DocumentField("executable", new DocumentScalar("C:\\Tools\\app.exe")),
+            new DocumentField("mountPath", new DocumentScalar(folder)),
+        ]));
+
+        Run().Execute(Scenarios.WriteErrorAtStart(Scenarios.Device(fileSystem: "exFAT")), Scenarios.Meta, Launch(profile: profile));
+
+        log.RequireInOrder("say:" + ApplicationMessageKeys.DeviceHeldForApplication, "say:" + expected, "app:start");
+
+        NarratorLine said = narrator.The(expected);
+        Assert.Equal("C:\\Tests\\App" + (char)0xFFFD + "Data", said.Arguments[^1]);
+
+        // A volume with a folder is found by it: nothing was owed before creation.
+        Assert.False(narrator.Said(ApplicationMessageKeys.DeviceWithoutPath));
+    }
+
+    /// <summary>A letter asked for that the partition does not carry is a surprise, and is said.</summary>
+    [Fact]
+    public void ALetterAskedForAndNotThereIsSaid()
+    {
+        executor.AssignedDriveLetter = null;
+
+        Run().Execute(Scenarios.WriteErrorAtStart(Scenarios.Device(fileSystem: "exFAT", driveLetter: "auto")), Scenarios.Meta, Launch());
+
+        log.RequireInOrder("say:" + ApplicationMessageKeys.DeviceFoundNowhere, "app:start");
+    }
+
+    /// <summary>
     /// 🔴 W14 (ADR-59): the evidence closes after the application, every step is judged on its own
     /// period, and only a step whose own counters show the fault counts as injected. Until A4a only
     /// the preset on the test machine could show this wiring, and a run that counted a step as

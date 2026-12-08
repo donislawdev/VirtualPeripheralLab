@@ -35,7 +35,7 @@ scenarioSchema: 1
 
 meta:
   name: silent-corruption-at-start
-  description: proves the medium can lie about its content without reporting an error
+  description: A device that hands back different bytes than it stored, without reporting any error.
   # Arbitrary and required: the format asks for a seed even where nothing is
   # random, so that no scenario in a library is quietly unreproducible.
   seed: 20260908

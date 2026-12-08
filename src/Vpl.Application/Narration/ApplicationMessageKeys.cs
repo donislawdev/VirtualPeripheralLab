@@ -96,6 +96,27 @@ public static class ApplicationMessageKeys
     /// <summary>The device exists and will stay for as long as the application does.</summary>
     public const string DeviceHeldForApplication = "device.heldForApplication";
 
+    /// <summary>
+    /// Said before creation: the device will have no file system, so no program saving files
+    /// can find it - VolumeReach.NoVolume.
+    /// </summary>
+    public const string DeviceWithoutVolume = "device.withoutVolume";
+
+    /// <summary>Said before creation: the volume will have neither a drive letter nor a folder - VolumeReach.NoPath.</summary>
+    public const string DeviceWithoutPath = "device.withoutPath";
+
+    /// <summary>Where the held device stands, read from its partition: a drive letter.</summary>
+    public const string DeviceFoundAtLetter = "device.foundAtLetter";
+
+    /// <summary>Where the held device stands, read from its partition: a folder.</summary>
+    public const string DeviceFoundInFolder = "device.foundInFolder";
+
+    /// <summary>Where the held device stands, read from its partition: a drive letter and a folder.</summary>
+    public const string DeviceFoundAtLetterAndInFolder = "device.foundAtLetterAndInFolder";
+
+    /// <summary>A letter or a folder was asked for, and the partition carries neither.</summary>
+    public const string DeviceFoundNowhere = "device.foundNowhere";
+
     public const string DeviceCreatedAndReleased = "device.createdAndReleased";
 
     /// <summary>The application finished without ever asking the device for anything.</summary>

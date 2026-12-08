@@ -167,6 +167,15 @@ public sealed record DeviceProperties
     public bool WillCarryAFileSystem =>
         FileSystem is not null && !FileSystem.Equals("RAW", StringComparison.Ordinal);
 
+    /// <summary>Whether a program that saves files will find this device - see <see cref="Devices.VolumeReach"/>.</summary>
+    /// <remarks>
+    /// The folder counts only once the run has copied it in from the launch profile, so a screen
+    /// asking before that passes the folder it knows of itself.
+    /// </remarks>
+    public VolumeReach VolumeReach => !WillCarryAFileSystem
+        ? VolumeReach.NoVolume
+        : WantsADriveLetter || !string.IsNullOrWhiteSpace(MountPath) ? VolumeReach.ByPath : VolumeReach.NoPath;
+
     /// <summary>Capacity the device reports, which is the real one unless the scenario says otherwise.</summary>
     public long? ReportedSizeBytes => DeclaredSizeBytes ?? SizeBytes;
 

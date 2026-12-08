@@ -43,8 +43,8 @@ scenarioSchema: 1
 meta:
   name: no-space-after-1mb
   description: >
-    A medium that accepts a megabyte and then has no free space left, so that an
-    application runs out of room in the middle of its work.
+    A pendrive that fills up after the first megabyte, so the application runs out of
+    space in the middle of its work.
   # Arbitrary and required: the format asks for a seed even where nothing is
   # random, so that no scenario in a library is quietly unreproducible.
   seed: 20261201

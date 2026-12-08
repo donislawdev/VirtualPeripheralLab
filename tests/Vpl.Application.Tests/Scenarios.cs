@@ -46,8 +46,8 @@ internal static class Scenarios
         ]);
     }
 
-    /// <summary>The device block, with a file system when one is named.</summary>
-    public static DocumentNode Device(long sizeBytes = 16777216, string? fileSystem = null)
+    /// <summary>The device block, with a file system and a drive letter when one is named.</summary>
+    public static DocumentNode Device(long sizeBytes = 16777216, string? fileSystem = null, string? driveLetter = null)
     {
         var fields = new List<DocumentField>
         {
@@ -59,6 +59,11 @@ internal static class Scenarios
         if (fileSystem is not null)
         {
             fields.Add(new("fileSystem", new DocumentScalar(fileSystem)));
+        }
+
+        if (driveLetter is not null)
+        {
+            fields.Add(new("driveLetter", new DocumentScalar(driveLetter)));
         }
 
         return new DocumentMap(fields);

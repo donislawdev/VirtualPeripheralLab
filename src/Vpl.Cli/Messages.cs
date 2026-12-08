@@ -543,6 +543,32 @@ internal static class Messages
             "The virtual device {0} exists and stays for exactly as long as the "
             + "application does. It is released when the application ends, however it "
             + "ends.",
+
+        // 🔴 Said before the device exists and said, never refused: a program that writes to
+        // the disk directly is a real target, and a program that saves files would otherwise
+        // carry on somewhere else while the run reads as one that coped with every fault.
+        [ApplicationMessageKeys.DeviceWithoutVolume] =
+            "The device gets no file system, so it has no drive letter and no folder. A program "
+            + "that saves files cannot find it and keeps saving somewhere else, so the run says "
+            + "nothing about how it copes with the faults. Such a device suits only a program "
+            + "that writes to the disk directly. For one that saves files, add fileSystem: exFAT "
+            + "and driveLetter: auto to the scenario's device section.",
+        [ApplicationMessageKeys.DeviceWithoutPath] =
+            "The device gets a file system but no drive letter and no folder, so a program that "
+            + "saves files cannot find it. Add driveLetter: auto to the scenario's device "
+            + "section, or name a folder with mountPath in the launch profile.",
+        [ApplicationMessageKeys.DeviceFoundAtLetter] =
+            "The device is drive {0}:. The application has to save there for the faults to "
+            + "reach it.",
+        [ApplicationMessageKeys.DeviceFoundInFolder] =
+            "The device is mounted in the folder {0}. The application has to save there for "
+            + "the faults to reach it.",
+        [ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder] =
+            "The device is drive {0}: and is also mounted in the folder {1}. The application "
+            + "has to save to one of them for the faults to reach it.",
+        [ApplicationMessageKeys.DeviceFoundNowhere] =
+            "A drive letter or a folder was asked for, and the device carries neither, so a "
+            + "program that saves files cannot find it. The run goes on.",
         [ApplicationMessageKeys.DeviceNeverUsedByApplication] =
             "The application finished without asking this device for anything at all. "
             + "Nothing can be concluded about the fault from that: it is not evidence "

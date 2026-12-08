@@ -257,6 +257,14 @@
             <TextBlock x:Name="SectionSampleBody" Style="{StaticResource TextReadingBlock}" />
         </HeaderedContentControl>
 
+        <!-- The summary under the scenario row in the three states it can show. Hidden is the
+             fourth, and has nothing to look at. -->
+        <TextBlock x:Name="ScenarioSummaryCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <views:ScenarioSummary x:Name="SummaryPlainSample" />
+        <views:ScenarioSummary x:Name="SummaryNoVolumeSample" />
+        <views:ScenarioSummary x:Name="SummaryShortenedSample" />
+
         <TextBlock x:Name="ResultCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
         <views:RunResultView x:Name="ResultSample" />

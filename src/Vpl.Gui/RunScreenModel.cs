@@ -2,6 +2,7 @@ using System.Globalization;
 using Vpl.Adapters.Storage;
 using Vpl.Application.Runs;
 using Vpl.Core;
+using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
@@ -12,8 +13,13 @@ namespace Vpl.Gui;
 /// <param name="StatusKey">Translation key for the line under the scenario row. Never a sentence.</param>
 /// <param name="Path">The path that was read, so the screen can tell when the field names another file.</param>
 /// <param name="Document">The scenario to run, or null when there is nothing to run.</param>
-/// <param name="Meta">What the scenario said about itself - the seed goes into the run.</param>
-public sealed record RunScenarioOutcome(string StatusKey, string? Path, DocumentNode? Document, ScenarioMeta? Meta)
+/// <param name="Meta">What the scenario said about itself - the seed goes into the run, the name and description onto the screen.</param>
+/// <param name="Device">
+/// The device the scenario describes, or null when its section is missing or refused - which the run
+/// says in its log. Read only so the screen can say whether a program saving files will find it.
+/// </param>
+public sealed record RunScenarioOutcome(
+    string StatusKey, string? Path, DocumentNode? Document, ScenarioMeta? Meta, DeviceProperties? Device = null)
 {
     /// <summary>True when there is a scenario to run.</summary>
     public bool CanRun => this.Document is not null;
@@ -184,9 +190,12 @@ public static class RunScreenModel
     /// <remarks>
     /// The same file reading the command line does before `vpl run` (ScenarioFile.Load), so a file
     /// one surface runs the other runs too, and the same refusal sentences the device screens use.
-    /// The device section is NOT asked for here: a run without an application never needs one,
-    /// and a run with one says what is wrong with it in its log, in the order the command line
-    /// says it.
+    ///
+    /// The device section is read but never REFUSED here: a run without an application never
+    /// needs one, and a run with one says what is wrong with it in its log, in the order the
+    /// command line says it. What a section that reads cleanly gives is kept for one question the
+    /// screen answers before anything runs - whether a program saving files will find the device.
+    /// The reading is a function of the document, so it costs nothing a file read had not already.
     /// </remarks>
     public static RunScenarioOutcome ReadScenario(string? path)
     {
@@ -198,9 +207,15 @@ public static class RunScreenModel
 
         ScenarioLoadResult loaded = ScenarioFile.Load(path);
 
-        return loaded.Document is { } document
-            ? new RunScenarioOutcome(UiStrings.RunScenarioReady, path, document, loaded.Meta)
-            : new RunScenarioOutcome(DeviceScreenModel.RefusalKey(loaded), path, null, null);
+        if (loaded.Document is not { } document)
+        {
+            return new RunScenarioOutcome(DeviceScreenModel.RefusalKey(loaded), path, null, null);
+        }
+
+        DeviceReadResult device = DeviceSection.Read(document);
+
+        return new RunScenarioOutcome(
+            UiStrings.RunScenarioReady, path, document, loaded.Meta, device.IsAccepted ? device.Properties : null);
     }
 
     /// <summary>Everything the result card shows about a finished run, in the screen's language.</summary>
