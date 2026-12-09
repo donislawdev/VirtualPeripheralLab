@@ -70,6 +70,32 @@ public sealed class MachineRunLockTests
     }
 
     /// <summary>
+    /// Asking keeps nothing - OBS-118: a run asks before it shows the command and takes the lock
+    /// only before the device. A question must neither hold the lock nor miss a run that does.
+    /// </summary>
+    [Fact]
+    public void AQuestionKeepsNothingAndSeesARunThatHoldsTheLock()
+    {
+        string name = FreshName();
+
+        Assert.Equal(RunLockAnswer.Taken, LockNamed(name).Ask().Answer);
+
+        RunLockTaking taken = LockNamed(name).TryTake();
+        Assert.Equal(RunLockAnswer.Taken, taken.Answer);
+
+        try
+        {
+            RunLockTaking asked = LockNamed(name).Ask();
+            Assert.Equal(RunLockAnswer.HeldByAnotherRun, asked.Answer);
+            Assert.False(asked.MayGoOn);
+        }
+        finally
+        {
+            taken.Hold!.Dispose();
+        }
+    }
+
+    /// <summary>
     /// A run that ended while holding the lock - killed, or the power gone - costs the next run
     /// nothing: the system hands over a mutex whose owner died.
     /// </summary>

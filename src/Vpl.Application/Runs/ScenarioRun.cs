@@ -165,47 +165,77 @@ public sealed class ScenarioRun
 
         if (launch is { } request)
         {
-            LaunchPlan plan = preparation.Prepare(request.Profile, request.ConsentGivenInAdvance);
-
-            if (plan.Stop is { } refused)
+            // 🔴 THE REPORT IS OWED ON EVERY WAY OF STOPPING BEFORE A DEVICE EXISTS. The scenario
+            // was read and the timeline was reported, and then the run declined to go on. Leaving
+            // the data channel empty would mean the only artifact a pipeline keeps says nothing
+            // about a run that did happen, which is inviolable rule 1 read one artifact too
+            // shallowly.
+            RunResult StoppedBeforeAnyDevice(ExitCode stop)
             {
-                // 🔴 THE REPORT IS OWED HERE TOO, and until 2026-09-01 it was not written.
-                // Every earlier way of stopping happens before the scenario is accepted,
-                // so there is no run to account for. This one happens after: the scenario
-                // was read, the timeline was reported, and then the run declined to start
-                // a program. Leaving the data channel empty would mean the only artifact
-                // a pipeline keeps says nothing about a run that did happen, which is
-                // inviolable rule 1 read one artifact too shallowly.
-                IReadOnlyList<Verdict> refusedVerdicts = VerdictsFor(FaultProof.NothingAsked());
-                return new RunResult(refused, new RunReport(
-                    refused, OutcomeOf(0, refusedVerdicts), LaunchStep.StoppedAt(refused), hold,
-                    StepsOf(hold), refusedVerdicts, meta));
+                IReadOnlyList<Verdict> stoppedVerdicts = VerdictsFor(FaultProof.NothingAsked());
+                return new RunResult(stop, new RunReport(
+                    stop, OutcomeOf(0, stoppedVerdicts), LaunchStep.StoppedAt(stop), hold,
+                    StepsOf(hold), stoppedVerdicts, meta));
+            }
+
+            // 🔴 THE FILES, THEN THE MACHINE, THEN THE PERSON - OBS-118. The profile and the device
+            // section first, because they are wrong every time and a machine that is busy for now
+            // must not hide them. Then whether another run holds a device, so nobody approves a
+            // command that nothing would start. Then consent.
+            //
+            // ⚠️ THE PROPERTIES A DEVICE NEEDS STAY AFTER CONSENT, deliberately. That refusal is
+            // the one stop past the gate that touches nothing, and the command line tests stand on
+            // it: they show the consent screen and prove the gate opened with a scenario no device
+            // can be made from, on whatever machine runs them (LaunchProfileSurfaceTests).
+            LaunchPlan read = preparation.Read(request.Profile);
+
+            if (read.Stop is { } unusable)
+            {
+                return StoppedBeforeAnyDevice(unusable);
             }
 
             // 🔴 THE DEVICE IS CREATED ONLY BECAUSE SOMETHING WILL USE IT - ADR-33. Its
             // life is the application's life, so with no application there is no lifetime
             // to hold one for, and a run without a profile stays the reading it has always
             // been: what this scenario would prove, creating nothing.
-            DeviceReadResult read = DeviceSection.Read(document);
+            DeviceReadResult section = DeviceSection.Read(document);
 
-            if (read.IsMissing)
+            if (section.IsMissing)
             {
                 narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceSectionMissing));
                 return new RunResult(ExitCode.Config, null);
             }
 
-            if (!read.IsAccepted)
+            if (!section.IsAccepted)
             {
-                RefusalNarration.DeviceRefusal(narrator, read);
-                return new RunResult(read.RefusalExitCode, null);
+                RefusalNarration.DeviceRefusal(narrator, section);
+                return new RunResult(section.RefusalExitCode, null);
             }
 
             // 🔴 THE FOLDER COMES FROM THE PROFILE, NEVER FROM THE SCENARIO - ADR-64. The device
             // section refuses a field of that name, so this line is the only way one arrives.
-            LaunchProfile profile = plan.Profile!;
+            LaunchProfile profile = read.Profile!;
             DeviceProperties properties = profile.NamesAMountPath
-                ? read.Properties! with { MountPath = profile.MountPath }
-                : read.Properties!;
+                ? section.Properties! with { MountPath = profile.MountPath }
+                : section.Properties!;
+
+            // 🔴 ANOTHER RUN HOLDING A DEVICE, ASKED BEFORE THE COMMAND IS SHOWN - OBS-118. The
+            // answer binds nothing: the lock is taken for real just before the device is created,
+            // and a run that gets in between is refused there with the same sentence.
+            RunLockTaking asked = runLock.Ask();
+
+            if (!asked.MayGoOn)
+            {
+                RunLockRefusal.Say(narrator, asked);
+                return StoppedBeforeAnyDevice(ExitCode.Runtime);
+            }
+
+            LaunchPlan settled = preparation.Settle(profile, request.ConsentGivenInAdvance);
+
+            if (settled.Stop is { } refused)
+            {
+                return StoppedBeforeAnyDevice(refused);
+            }
 
             (hold, launchStep, runClock) = HoldADeviceAndRun(
                 profile, properties, timeline, meta?.Seed ?? 0);
@@ -379,7 +409,8 @@ public sealed class ScenarioRun
     /// covers other threads, and an interruption ends the application and comes back here
     /// to release - ADR-57.
     ///
-    /// Consent was settled before this was called. A refused launch therefore costs
+    /// Consent and the question whether another run holds a device were settled before this
+    /// was called. A refused launch therefore costs
     /// nothing: no device is created, no session is opened, and there is nothing to
     /// clean up after a person has said no.
     /// </remarks>
@@ -408,8 +439,8 @@ public sealed class ScenarioRun
         // 🔴 SAID, NOT REFUSED, AND SAID BEFORE THE DEVICE EXISTS. A device a program saving files
         // cannot find leaves such a program working somewhere else, and the run then reads as an
         // application that coped with every fault. A program writing to the disk directly is a
-        // real target, so the run goes on. Here rather than before consent because only now is
-        // the folder from the profile known.
+        // real target, so the run goes on. Said after the properties a device needs, so a device
+        // that cannot be built is never warned about.
         string? unreachable = device.VolumeReach switch
         {
             VolumeReach.NoVolume => ApplicationMessageKeys.DeviceWithoutVolume,

@@ -172,6 +172,34 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.Equal(ExitCode.Data, result.Code);
         Assert.True(narrator.Said(DeviceRefusalKeys.PropertiesMissingForCreation));
         Assert.False(log.Saw("factory:executor"));
+
+        // 🔴 PAST THE CONSENT GATE AND SHORT OF THE MACHINE, deliberately: the command line tests
+        // prove the gate opened by stopping here on whatever machine runs them
+        // (LaunchProfileSurfaceTests). Moving this refusal before consent leaves them nothing to
+        // stand on, and moving it after the lock is taken leaves the lock held for nothing.
+        log.RequireInOrder("prompt:show", "say:" + DeviceRefusalKeys.PropertiesMissingForCreation);
+        Assert.False(log.Saw("runLock:take"), "The lock was taken for a device that could not be built.");
+        Assert.Equal(LaunchStep.StoppedAt(ExitCode.Data), result.Report!.Launch);
+    }
+
+    /// <summary>
+    /// A scenario with no device section is named before the machine and the person are asked,
+    /// even while another run holds a device - a machine busy for now must not hide what a rerun
+    /// would meet later (OBS-118).
+    /// </summary>
+    [Fact]
+    public void AScenarioWithoutADeviceIsNamedBeforeTheMachineOrThePersonIsAsked()
+    {
+        var noDevice = new DocumentMap([new DocumentField("timeline", DocumentSequence.Of())]);
+
+        RunResult result = Run(runLock: new ScriptedRunLock(log, RunLockAnswer.HeldByAnotherRun))
+            .Execute(noDevice, Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Config, result.Code);
+        Assert.True(narrator.Said(ApplicationMessageKeys.DeviceSectionMissing));
+        Assert.False(narrator.Said(ApplicationMessageKeys.RunLockHeldByAnotherRun));
+        Assert.False(log.Saw("runLock:ask"), "The machine was asked about before the files were settled.");
+        Assert.False(log.Saw("prompt:show"), "A command was shown for a scenario with no device.");
     }
 
     /// <summary>
@@ -666,6 +694,11 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.False(report.Hold.Created);
         Assert.Null(report.Clock);
         Assert.Equal(0, clock.Starts);
+        Assert.Equal(LaunchStep.StoppedAt(ExitCode.Runtime), report.Launch);
+
+        // OBS-118: nobody is asked to approve a command that nothing would start.
+        Assert.False(log.Saw("prompt:show"), "The command was shown on a machine where another run holds a device.");
+        Assert.False(log.Saw("runLock:take"), "The lock was taken after the question had already refused.");
     }
 
     /// <summary>The lock could not be asked for: our sentence, then the system's words after it.</summary>
@@ -679,6 +712,7 @@ public sealed class ScenarioRunTests : IDisposable
         log.RequireInOrder("say:" + ApplicationMessageKeys.RunLockUnavailable, "said:Access is denied.");
         Assert.False(narrator.Said(ApplicationMessageKeys.RunLockHeldByAnotherRun));
         Assert.False(log.Saw("factory:executor"), "A refused run asked for an executor.");
+        Assert.False(log.Saw("prompt:show"), "The command was shown although the lock could not be asked for.");
     }
 
     /// <summary>
@@ -726,6 +760,36 @@ public sealed class ScenarioRunTests : IDisposable
             () => Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch()));
 
         log.RequireInOrder("runLock:take", "executor:release", "runLock:letGo");
+    }
+
+    /// <summary>
+    /// OBS-118: the files first, then the machine, then the person, then the lock for real - and
+    /// only then anything built.
+    /// </summary>
+    [Fact]
+    public void TheLockIsAskedAboutAfterTheFilesAndBeforeTheCommandIsShown()
+    {
+        _ = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        log.RequireInOrder("profile:load", "runLock:ask", "prompt:show", "runLock:take", "factory:executor");
+    }
+
+    /// <summary>
+    /// The question binds nothing: a run that takes the lock between the question and the taking
+    /// still refuses this one before anything is built, with the same sentence and code.
+    /// </summary>
+    [Fact]
+    public void ARunThatTakesTheLockAfterTheQuestionStillRefusesThisOneBeforeAnythingIsBuilt()
+    {
+        RunResult result = Run(runLock: new ScriptedRunLock(
+                log, RunLockAnswer.HeldByAnotherRun, askAnswer: RunLockAnswer.Taken))
+            .Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Runtime, result.Code);
+        log.RequireInOrder(
+            "runLock:ask", "prompt:show", "runLock:take", "say:" + ApplicationMessageKeys.RunLockHeldByAnotherRun);
+        Assert.False(log.Saw("factory:executor"), "A refused run asked for an executor.");
+        Assert.False(result.Report!.Hold.Created);
     }
 
     /// <summary>

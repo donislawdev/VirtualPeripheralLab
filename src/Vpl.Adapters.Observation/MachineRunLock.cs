@@ -63,6 +63,20 @@ public sealed class MachineRunLock : IRunLock
         return MutexHolder.TryTake(name);
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// A real taking, let go of at once: a mutex cannot be asked whether it is free without being
+    /// waited on. For that moment the lock is held, so a run whose own TryTake falls inside it is
+    /// refused - the same as losing to this run a moment later, which is where a run given consent
+    /// in advance goes next.
+    /// </remarks>
+    public RunLockTaking Ask()
+    {
+        RunLockTaking taking = TryTake();
+        taking.Hold?.Dispose();
+        return taking;
+    }
+
     private static bool IsAdministrator()
     {
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();

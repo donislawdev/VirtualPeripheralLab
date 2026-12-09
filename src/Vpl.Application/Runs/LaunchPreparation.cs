@@ -27,10 +27,15 @@ namespace Vpl.Application.Runs;
 /// nothing. Everything expensive and everything that touches the machine - creating a device,
 /// opening an iSCSI session, arming a fault - happens after this returns, so a person who says
 /// no leaves a machine in the state they found it.
+///
+/// 🔴 READING IS SEPARATE FROM SHOWING - OBS-118. Between the two the run reads the device
+/// section and asks whether another run holds a device on this machine, so a person is not shown
+/// a command for a scenario with no usable device, or on a machine where nothing would start.
 /// </remarks>
 internal sealed class LaunchPreparation(INarrator narrator, IConsentPrompt consent)
 {
-    public LaunchPlan Prepare(ILaunchProfileSource source, bool consentGivenInAdvance)
+    /// <summary>Reads the profile and refuses what cannot be shown truthfully. Shows nothing.</summary>
+    public LaunchPlan Read(ILaunchProfileSource source)
     {
         ScenarioLoadResult loaded = source.Load();
 
@@ -71,6 +76,14 @@ internal sealed class LaunchPreparation(INarrator narrator, IConsentPrompt conse
             NotWrittenInFull(source.Location, profile);
             return new LaunchPlan(null, ExitCode.Config);
         }
+
+        return new LaunchPlan(profile, null);
+    }
+
+    /// <summary>Shows the command a read profile would start and settles whether it may run.</summary>
+    public LaunchPlan Settle(LaunchProfile profile, bool consentGivenInAdvance)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
 
         consent.ShowTheCommand(profile);
 

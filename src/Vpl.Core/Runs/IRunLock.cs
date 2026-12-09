@@ -16,6 +16,18 @@ public interface IRunLock
 {
     /// <summary>Takes the lock without waiting.</summary>
     RunLockTaking TryTake();
+
+    /// <summary>Asks whether this run could take the lock now, and keeps nothing.</summary>
+    /// <remarks>
+    /// 🔴 ASKED BEFORE A PERSON IS ASKED - OBS-118. A run shows the command it would start and waits
+    /// for consent only on a machine where no other run holds a device. The answer binds nothing:
+    /// TryTake before the device is created stays the one that decides, so a run that takes the
+    /// lock between the two still refuses this one there, with the same sentence.
+    ///
+    /// Taken here means the lock was free at the moment of the question. Its hold has already been
+    /// let go of and disposing it again does nothing.
+    /// </remarks>
+    RunLockTaking Ask();
 }
 
 /// <summary>What asking for the run lock came to.</summary>
