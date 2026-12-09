@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Vpl.Adapters.Iscsi/Vpl.Adapters.Iscsi.csproj" />
     <Project Path="src/Vpl.Adapters.Launch/Vpl.Adapters.Launch.csproj" />
+    <Project Path="src/Vpl.Adapters.Observation/Vpl.Adapters.Observation.csproj" />
     <Project Path="src/Vpl.Adapters.Storage/Vpl.Adapters.Storage.csproj" />
     <Project Path="src/Vpl.Application/Vpl.Application.csproj" />
     <Project Path="src/Vpl.Cli/Vpl.Cli.csproj" />
@@ -11,6 +12,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Vpl.Adapters.Iscsi.Tests/Vpl.Adapters.Iscsi.Tests.csproj" />
     <Project Path="tests/Vpl.Adapters.Launch.Tests/Vpl.Adapters.Launch.Tests.csproj" />
+    <Project Path="tests/Vpl.Adapters.Observation.Tests/Vpl.Adapters.Observation.Tests.csproj" />
     <Project Path="tests/Vpl.Adapters.Storage.Tests/Vpl.Adapters.Storage.Tests.csproj" />
     <Project Path="tests/Vpl.Application.Tests/Vpl.Application.Tests.csproj" />
     <Project Path="tests/Vpl.Cli.Tests/Vpl.Cli.Tests.csproj" />

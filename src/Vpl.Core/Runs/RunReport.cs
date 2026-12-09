@@ -28,4 +28,12 @@ public sealed record RunReport(
     DeviceHold Hold,
     IReadOnlyList<FaultStepEvidence> Steps,
     IReadOnlyList<Verdict> Verdicts,
-    ScenarioMeta? Meta);
+    ScenarioMeta? Meta)
+{
+    /// <summary>Where the run's clock started, or null when the run held no device - ADR-67 point 3.</summary>
+    /// <remarks>
+    /// Every instant in the report becomes seconds from this anchor. A run without a device has no
+    /// moment worth placing, and its report stays the same from one run to the next.
+    /// </remarks>
+    public RunClockAnchor? Clock { get; init; }
+}

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Vpl.Adapters.Launch;
+using Vpl.Adapters.Observation;
 using Vpl.Adapters.Storage;
 using Vpl.Adapters.Storage.Reports;
 using Vpl.Application.Runs;
@@ -229,7 +230,9 @@ public partial class RunScenarioWindow : Window
             active.Interruption,
             DeviceExecutors.Create,
             new ProcessLauncher(active.Output),
-            new WindowConsentPrompt(this, _culture, active.Interruption.StopRequested));
+            new WindowConsentPrompt(this, _culture, active.Interruption.StopRequested),
+            new PerformanceCounterClock(),
+            new MachineRunLock());
         DocumentNode document = scenario.Document!;
         ScenarioMeta? meta = scenario.Meta;
 

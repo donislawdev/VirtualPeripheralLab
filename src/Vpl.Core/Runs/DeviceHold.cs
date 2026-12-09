@@ -175,6 +175,14 @@ public readonly record struct DeviceHold(
     /// </remarks>
     public ApplicationPeriod? ApplicationPeriod { get; init; }
 
+    /// <summary>The run instant at which the evidence closed, or null when it never did.</summary>
+    /// <remarks>Not positional, for the reason MountPath gives.</remarks>
+    public RunInstant? EvidenceClosedAt { get; init; }
+
+    /// <summary>The run instant at which the release returned, whatever it answered, or null when none was made.</summary>
+    /// <remarks>Not positional, for the reason MountPath gives.</remarks>
+    public RunInstant? ReleasedAt { get; init; }
+
     /// <summary>No device was asked for, so none was created and none is owed.</summary>
     public static DeviceHold None =>
         new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],

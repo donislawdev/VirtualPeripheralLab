@@ -39,11 +39,10 @@ internal sealed record MatrixRow
 /// somebody wrote it down on purpose. That is the same narrow promise the parity
 /// registry makes: the register makes a change visible, never correct.
 ///
-/// ONE UNIT OF THE SEVEN IS MISSING AND THAT IS NOT A HOLE IN THIS FILE.
-/// Vpl.Adapters.Observation has not been built. Rows are keyed to what is on disk, so it
-/// arrives with the project rather than being guessed at now. A row written in advance
-/// for a unit nobody has built would be a decision taken without the case that forces
-/// it. Vpl.Application arrived that way in A4a, with the run that forced it.
+/// ROWS ARE KEYED TO WHAT IS ON DISK, so a unit arrives here with its project rather than
+/// being guessed at in advance. A row written for a unit nobody has built would be a
+/// decision taken without the case that forces it. Vpl.Application arrived that way in
+/// A4a, with the run that forced it, and Vpl.Adapters.Observation in A4b with the run lock.
 /// </remarks>
 internal static class ReferenceMatrix
 {
@@ -103,10 +102,23 @@ internal static class ReferenceMatrix
         },
         new()
         {
+            Name = "Vpl.Adapters.Observation",
+            Location = "src/Vpl.Adapters.Observation",
+            MayReference = ["Vpl.Core"],
+            Reason = "The same as the other adapters, and a unit of its own because it observes "
+                   + "the whole machine rather than our device: the run's clock, the run lock and, "
+                   + "from A4b-2, the input-output monitor that reads file names system wide "
+                   + "(architecture 5e). Keeping that capability in one unit keeps the question "
+                   + "'what can read other programs' activity' down to one place, and ADR-62 "
+                   + "condition 3 keeps it free of packages.",
+        },
+        new()
+        {
             Name = "Vpl.Cli",
             Location = "src/Vpl.Cli",
             MayReference =
-                ["Vpl.Core", "Vpl.Application", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch"],
+                ["Vpl.Core", "Vpl.Application", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch",
+                 "Vpl.Adapters.Observation"],
             Reason = "An adapter referencing three other adapters, which looks wrong until the "
                    + "reason is read: the command line IS the composition root, and something has "
                    + "to hand the use cases their ports. Resolved 2026-08-21 by ADR-17.\n"
@@ -119,14 +131,17 @@ internal static class ReferenceMatrix
                    + "beside it: referencing the launch adapter does NOT give this project a "
                    + "reference to System.Diagnostics.Process, checked by ExecutionBoundaryTests "
                    + "on the same build. Composing a port is not the same as being able to use "
-                   + "what implements it, and that difference is the whole execution boundary.",
+                   + "what implements it, and that difference is the whole execution boundary.\n"
+                   + "Widened 2026-12-09 by A4b with the observation adapter, for the clock and "
+                   + "the run lock every run is now handed (ADR-67).",
         },
         new()
         {
             Name = "Vpl.Gui",
             Location = "src/Vpl.Gui",
             MayReference =
-                ["Vpl.Core", "Vpl.Application", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch"],
+                ["Vpl.Core", "Vpl.Application", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch",
+                 "Vpl.Adapters.Observation"],
             Reason = "The only unit that knows WPF and WPF-UI exist. Widened 2026-08-23 by the "
                    + "slice that built the device preview and device create screens, and the "
                    + "previous wording asked for exactly that: the row was left narrow so this "
@@ -140,7 +155,9 @@ internal static class ReferenceMatrix
                    + "test. ⚠️ This row used to say it would shrink the day Vpl.Application arrived; "
                    + "the command line row showed in A4a that a composition root keeps its adapter "
                    + "edges. ExecutionBoundaryTests holds this unit to the command line's terms: it "
-                   + "composes the launcher and may not start a process itself.",
+                   + "composes the launcher and may not start a process itself.\n"
+                   + "Widened 2026-12-09 by A4b with the observation adapter, as on the command "
+                   + "line: both windows that create a device take the run lock (ADR-67).",
         },
 
         // ----- test units ----------------------------------------------------
@@ -200,6 +217,15 @@ internal static class ReferenceMatrix
                    + "its job rather than an accident: the shaping half is a pure function and "
                    + "is asserted directly, and the half that crosses into the operating system "
                    + "cannot be proved any other way.",
+        },
+        new()
+        {
+            Name = "Vpl.Adapters.Observation.Tests",
+            Location = "tests/Vpl.Adapters.Observation.Tests",
+            MayReference = ["Vpl.Adapters.Observation", "Vpl.Core"],
+            Reason = "The adapter under test, plus the core because the answers it gives are core "
+                   + "types and the assertions name them. The run lock is tested on a real mutex "
+                   + "under a name of the test's own, so no test can meet a real run.",
         },
         new()
         {

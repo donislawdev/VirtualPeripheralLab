@@ -36,6 +36,9 @@ public sealed record FaultStepEvidence(
     FaultCounters Counters,
     FaultStepFinding Finding)
 {
+    /// <summary>The run instant at which it switched, or null when it never did or nobody recorded when.</summary>
+    public RunInstant? FiredAt { get; init; }
+
     /// <summary>Whether this step counts as injected.</summary>
     public bool TookEffect => Finding == FaultStepFinding.TookEffect;
 
@@ -124,7 +127,10 @@ public sealed record FaultStepEvidence(
                 : replaced && !period.AnyOperation ? FaultStepFinding.ReplacedBeforeAnyOperation
                 : FaultStepFinding.NoEffect;
 
-            steps.Add(new(number, step.FaultName, step.Kind, threshold, firedAt, period, finding));
+            steps.Add(new(number, step.FaultName, step.Kind, threshold, firedAt, period, finding)
+            {
+                FiredAt = own < evidence.FiredAt.Count ? evidence.FiredAt[own] : null,
+            });
         }
 
         return steps;

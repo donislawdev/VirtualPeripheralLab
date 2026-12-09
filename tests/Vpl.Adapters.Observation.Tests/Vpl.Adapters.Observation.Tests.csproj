@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+
+       The run lock is tested on a real system mutex, under a name of the test's own in the
+       session's Local namespace, so no test can meet - or block - a real run on the same
+       machine. Nothing here creates a device or a trace session. -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Vpl.Adapters.Observation\Vpl.Adapters.Observation.csproj" />
+    <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

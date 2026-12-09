@@ -32,23 +32,31 @@ public sealed class ScenarioRun
     private readonly Func<ExecutorHandle> executors;
     private readonly LaunchPreparation preparation;
     private readonly ApplicationStart applicationStart;
+    private readonly IRunClock clock;
+    private readonly IRunLock runLock;
 
     public ScenarioRun(
         INarrator narrator,
         RunInterruption interruption,
         Func<ExecutorHandle> executors,
         IApplicationLauncher launcher,
-        IConsentPrompt consent)
+        IConsentPrompt consent,
+        IRunClock clock,
+        IRunLock runLock)
     {
         ArgumentNullException.ThrowIfNull(narrator);
         ArgumentNullException.ThrowIfNull(interruption);
         ArgumentNullException.ThrowIfNull(executors);
         ArgumentNullException.ThrowIfNull(launcher);
         ArgumentNullException.ThrowIfNull(consent);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(runLock);
 
         this.narrator = narrator;
         this.interruption = interruption;
         this.executors = executors;
+        this.clock = clock;
+        this.runLock = runLock;
         this.preparation = new LaunchPreparation(narrator, consent);
         this.applicationStart = new ApplicationStart(narrator, launcher, interruption);
     }
@@ -153,6 +161,7 @@ public sealed class ScenarioRun
         // somebody's download would be enough to hand them execution (ADR-31).
         LaunchStep launchStep = LaunchStep.NotRequested;
         DeviceHold hold = DeviceHold.None;
+        RunClockAnchor? runClock = null;
 
         if (launch is { } request)
         {
@@ -198,7 +207,7 @@ public sealed class ScenarioRun
                 ? read.Properties! with { MountPath = profile.MountPath }
                 : read.Properties!;
 
-            (hold, launchStep) = HoldADeviceAndRun(
+            (hold, launchStep, runClock) = HoldADeviceAndRun(
                 profile, properties, timeline, meta?.Seed ?? 0);
 
             // 🔴 ASKED AFTER THE RELEASE, NOT ONLY WHEN THE SIGNAL CAME - ADR-57. The
@@ -230,7 +239,7 @@ public sealed class ScenarioRun
                 IReadOnlyList<Verdict> stoppedVerdicts = VerdictsFor(hold.Proof);
                 return new RunResult(stop, new RunReport(
                     stop, OutcomeOf(hold.FaultsInjected, stoppedVerdicts), launchStep, hold,
-                    StepsOf(hold), stoppedVerdicts, meta));
+                    StepsOf(hold), stoppedVerdicts, meta) { Clock = runClock });
             }
         }
 
@@ -265,7 +274,7 @@ public sealed class ScenarioRun
 
         BlockedRules(verdicts);
 
-        return new RunResult(code, new RunReport(code, outcome, launchStep, hold, steps, verdicts, meta));
+        return new RunResult(code, new RunReport(code, outcome, launchStep, hold, steps, verdicts, meta) { Clock = runClock });
     }
 
     /// <summary>The one sentence that says what the scenario's faults came to.</summary>
@@ -380,7 +389,7 @@ public sealed class ScenarioRun
     /// would let a later edit reach for the name or the description from a place whose
     /// job is holding a device.
     /// </param>
-    private (DeviceHold Hold, LaunchStep Launch) HoldADeviceAndRun(
+    private (DeviceHold Hold, LaunchStep Launch, RunClockAnchor? Clock) HoldADeviceAndRun(
         LaunchProfile profile,
         DeviceProperties device,
         IReadOnlyList<TimelineStep> timeline,
@@ -393,7 +402,7 @@ public sealed class ScenarioRun
             narrator.Say(NarratorLine.Of(
                 DeviceRefusalKeys.PropertiesMissingForCreation,
                 string.Join(", ", device.MissingForCreation)));
-            return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Data));
+            return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Data), null);
         }
 
         // 🔴 SAID, NOT REFUSED, AND SAID BEFORE THE DEVICE EXISTS. A device a program saving files
@@ -435,8 +444,24 @@ public sealed class ScenarioRun
         if (!interruption.TryEnter(RunPhase.CreatingDevice))
         {
             return (DeviceHold.None,
-                LaunchStep.StoppedAt(interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted)));
+                LaunchStep.StoppedAt(interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted)), null);
         }
+
+        // 🔴 THE RUN LOCK, BEFORE ANYTHING IS BUILT - ADR-67 point 4. A second run on this machine is
+        // refused here, with a sentence, instead of colliding on the port halfway through creation.
+        // Declared before the executor's lifetime, so it is let go of last - after the release.
+        RunLockTaking taking = runLock.TryTake();
+
+        if (taking.Hold is not { } lockHeld)
+        {
+            RunLockRefusal.Say(narrator, taking);
+            return (DeviceHold.None, LaunchStep.StoppedAt(ExitCode.Runtime), null);
+        }
+
+        using IDisposable runLockHeld = lockHeld;
+
+        // The run's one clock starts here, with the lock held and nothing built yet (ADR-67 point 3).
+        RunClockAnchor runClock = clock.Start();
 
         var runId = new RunId(Guid.NewGuid());
         ExecutorHandle handle = executors();
@@ -489,12 +514,14 @@ public sealed class ScenarioRun
                 string.Join(", ", device.MissingForCreation)));
 
             CreationNarration.EvidenceOfAFailedCreation(handle.Readings, narrator);
-            return (DeviceHold.None, LaunchStep.StoppedAt(created.ExitCode));
+            return (DeviceHold.None, LaunchStep.StoppedAt(created.ExitCode), null);
         }
 
         try
         {
-            return UseTheDevice(profile, device, timeline, schedule, handle.Readings, created, guarded, release);
+            (DeviceHold held, LaunchStep launched) = UseTheDevice(
+                profile, device, timeline, schedule, handle.Readings, created, guarded, release);
+            return (held, launched, runClock);
         }
         finally
         {
@@ -632,6 +659,7 @@ public sealed class ScenarioRun
         // cache, and the port counts held plus dropped so that this read is the truth about
         // the whole run (OBS-62 was the same mistake made in a call argument).
         ClosedEvidence closed = guarded.CloseEvidence();
+        RunInstant evidenceClosedAt = clock.Now();
         FaultCounters counters = closed.Counters;
 
         // Only for an application that really ran. One refused, stopped before it or unable to
@@ -672,6 +700,7 @@ public sealed class ScenarioRun
 
         _ = interruption.TryEnter(RunPhase.ReleasingDevice);
         ReleaseOutcome released = release.Release();
+        RunInstant releasedAt = clock.Now();
 
         foreach (string residue in released.ResidueMessageKeys)
         {
@@ -762,6 +791,8 @@ public sealed class ScenarioRun
             MountPath = mountPath,
             FaultFreeBytes = closed.FaultFreeBytes,
             ApplicationPeriod = period,
+            EvidenceClosedAt = evidenceClosedAt,
+            ReleasedAt = releasedAt,
         };
 
         // 🔴 THE VOLUME WAS FULLER THAN THE SCENARIO ASKED, SAID RATHER THAN LEFT IN A NUMBER -

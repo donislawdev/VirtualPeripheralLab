@@ -73,6 +73,10 @@ public sealed class ProcessLauncher : IApplicationLauncher
 
         try
         {
+            // 🔴 READ BEFORE THE PROCESS IS ASKED FOR - ADR-62, A3. The system creates it somewhere
+            // inside the call, so its own start lies after this instant, which is the window the
+            // input-output monitor picks the root of the application's tree by.
+            var startRequestedAt = new RunInstant(Stopwatch.GetTimestamp());
             using Process? started = Process.Start(request);
 
             if (started is null)
@@ -106,6 +110,9 @@ public sealed class ProcessLauncher : IApplicationLauncher
                 started.WaitForExit();
             }
 
+            var launched = new LaunchedProcess(
+                started.Id, startRequestedAt, new RunInstant(Stopwatch.GetTimestamp()));
+
             string notRelayed;
             string notEnded;
             lock (this.forwarding)
@@ -114,9 +121,11 @@ public sealed class ProcessLauncher : IApplicationLauncher
                 notEnded = this.treeNotEnded ?? string.Empty;
             }
 
-            return stop.IsCancellationRequested
+            LaunchOutcome outcome = stop.IsCancellationRequested
                 ? LaunchOutcome.Interrupted(started: true, started.ExitCode, notRelayed, notEnded)
                 : LaunchOutcome.Ran(started.ExitCode, notRelayed);
+
+            return outcome with { Process = launched };
         }
         catch (Win32Exception refused)
         {

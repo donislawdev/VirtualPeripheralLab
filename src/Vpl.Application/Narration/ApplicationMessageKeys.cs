@@ -101,6 +101,12 @@ public static class ApplicationMessageKeys
 
     // ----- the device -----------------------------------------------------
 
+    /// <summary>Another run on this machine holds the run lock, so this one created nothing - ADR-67 point 4.</summary>
+    public const string RunLockHeldByAnotherRun = "device.runLockHeldByAnotherRun";
+
+    /// <summary>The run lock could not be asked for at all, so this run created nothing. The system's words follow.</summary>
+    public const string RunLockUnavailable = "device.runLockUnavailable";
+
     /// <summary>The device exists and will stay for as long as the application does.</summary>
     public const string DeviceHeldForApplication = "device.heldForApplication";
 

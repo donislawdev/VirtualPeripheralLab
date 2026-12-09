@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shared settings live in Directory.Build.props and are not repeated here.
+
+       WHAT A RUN OBSERVES ABOUT THE MACHINE IT RUNS ON, behind ports the core defines
+       (architecture 1a and 5e): the run's one clock, the lock that lets one run at a
+       time hold a device, and - from step A4b-2 - the input-output monitor.
+
+       No package reference, and that is ADR-62 condition 3: the monitor is built on the
+       system's own calls, chosen over a tracing library after sonda A2 held every floor
+       without one. A dependency here would also be a dependency of the one component
+       that reads file names from the whole machine. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+</Project>

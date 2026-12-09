@@ -1,6 +1,7 @@
 using Vpl.Application.Devices;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Runs;
 
 namespace Vpl.Application.Tests.Fakes;
 
@@ -54,6 +55,9 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     /// <summary>When true, every write after a successful arming is refused - a write-error device.</summary>
     public bool RefusesWritesOnceArmed { get; set; }
+
+    /// <summary>The instant every armed step switched at, as the evidence closes with it - ADR-67.</summary>
+    public RunInstant? FiredAt { get; set; }
 
     /// <summary>The free space a no-space arming reads back, once something is armed - ADR-65.</summary>
     public long? FreeBytesOnceArmed { get; set; }
@@ -137,7 +141,10 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
             [.. armed.Entries.Select(_ => default(FaultCounters))],
             false,
             null,
-            FaultFreeBytes);
+            FaultFreeBytes)
+        {
+            FiredAt = [.. armed.Entries.Select(_ => FiredAt)],
+        };
     }
 
     public string? DeferredArmingProblem => null;

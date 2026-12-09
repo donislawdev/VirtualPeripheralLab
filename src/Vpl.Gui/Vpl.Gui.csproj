@@ -79,6 +79,7 @@
     <ProjectReference Include="..\Vpl.Adapters.Storage\Vpl.Adapters.Storage.csproj" />
     <ProjectReference Include="..\Vpl.Adapters.Iscsi\Vpl.Adapters.Iscsi.csproj" />
     <ProjectReference Include="..\Vpl.Adapters.Launch\Vpl.Adapters.Launch.csproj" />
+    <ProjectReference Include="..\Vpl.Adapters.Observation\Vpl.Adapters.Observation.csproj" />
   </ItemGroup>
 
 </Project>

@@ -768,6 +768,12 @@ internal static class Messages
         [AdapterMessageKeys.PortUnavailable] =
             "Port 3260 on 127.0.0.1 is already in use, so this run could not listen on it. "
             + "An interrupted run may still be holding it.",
+        [ApplicationMessageKeys.RunLockHeldByAnotherRun] =
+            "Another run of this tool is holding a device on this machine, so this one created "
+            + "nothing. Wait until it has finished and released its device, then run again.",
+        [ApplicationMessageKeys.RunLockUnavailable] =
+            "The tool could not check whether another run is holding a device on this machine, "
+            + "so it created nothing. What the system said follows.",
         [AdapterMessageKeys.DeviceNeverAppeared] =
             "The target was created and the initiator logged in, and no disk carrying this run's "
             + "serial number appeared. The device cannot be identified, so nothing was written to it.",

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Vpl.Core.Devices;
 
 namespace Vpl.Adapters.Iscsi;
@@ -68,6 +69,15 @@ internal sealed class FaultSwitchboard
     /// nothing it did not pay before.
     /// </remarks>
     private FaultCounters[] _countersAtSwitch = [];
+
+    /// <summary>The performance counter at the moment of each switch, -1 where none happened.</summary>
+    /// <remarks>
+    /// 🔴 THE SAME MOMENT AS _firedAtBytes, ON THE RUN'S ONE CLOCK - ADR-62, A3. A byte count says
+    /// where in the application's writing a step began, which is what makes a run repeatable (D24).
+    /// This says when, so that the monitor's events can be placed before or after it. Read under the
+    /// lock, once per switch, never on the path of a write that crosses nothing.
+    /// </remarks>
+    private long[] _firedAtTicks = [];
 
     private int _nextEntry;
 
@@ -198,6 +208,8 @@ internal sealed class FaultSwitchboard
             Volatile.Write(ref _entries, entries);
             Volatile.Write(ref _firedAtBytes, firedAtBytes);
             _countersAtSwitch = new FaultCounters[entries.Length];
+            _firedAtTicks = new long[entries.Length];
+            Array.Fill(_firedAtTicks, -1L);
             Volatile.Write(ref _nextEntry, 0);
             Volatile.Write(ref _deferredEntry, -1);
             _stopped = false;
@@ -268,6 +280,7 @@ internal sealed class FaultSwitchboard
             // step this one replaces (ADR-59).
             Volatile.Write(ref _firedAtBytes[next], written);
             _countersAtSwitch[next] = _counters();
+            _firedAtTicks[next] = Stopwatch.GetTimestamp();
             Volatile.Write(ref _nextThreshold, ThresholdAfter(next));
 
             // Arming cannot fail here: every entry was checked against CanCarry before the
@@ -337,6 +350,7 @@ internal sealed class FaultSwitchboard
             {
                 Volatile.Write(ref _firedAtBytes[waiting], _bytesWritten());
                 _countersAtSwitch[waiting] = _counters();
+                _firedAtTicks[waiting] = Stopwatch.GetTimestamp();
                 _arm(_entries[waiting]);
             }
 
@@ -406,7 +420,7 @@ internal sealed class FaultSwitchboard
         {
             StopUnderGate();
             record = new SwitchboardRecord(
-                [.. _firedAtBytes], [.. _countersAtSwitch], _counters(), _bytesWritten());
+                [.. _firedAtBytes], [.. _countersAtSwitch], _counters(), _bytesWritten(), [.. _firedAtTicks]);
         }
 
         _deferredDue.Set();
@@ -433,8 +447,10 @@ internal sealed class FaultSwitchboard
 /// <param name="CountersAtSwitch">A copy of the counters at each switch, zero where none happened.</param>
 /// <param name="Counters">The device's counters at the moment of closing.</param>
 /// <param name="MediumBytesWritten">The medium's accepted byte count at that moment.</param>
+/// <param name="FiredAtTicks">A copy of the performance counter at each switch, -1 where none happened.</param>
 internal readonly record struct SwitchboardRecord(
     IReadOnlyList<long> FiredAtBytes,
     IReadOnlyList<FaultCounters> CountersAtSwitch,
     FaultCounters Counters,
-    long MediumBytesWritten);
+    long MediumBytesWritten,
+    IReadOnlyList<long> FiredAtTicks);

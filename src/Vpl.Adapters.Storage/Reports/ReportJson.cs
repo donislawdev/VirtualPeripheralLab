@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using Vpl.Core.Runs;
 
 namespace Vpl.Adapters.Storage.Reports;
 
@@ -15,6 +17,16 @@ internal static class ReportJson
     public static string Flag(bool? value) => value is null ? "null" : Lower(value.Value);
 
     public static string Lower(bool value) => value ? "true" : "false";
+
+    /// <summary>An instant as seconds from the run's start, or null when either is missing - ADR-67 point 3.</summary>
+    /// <remarks>
+    /// Six decimal places, a microsecond, and the invariant culture: the report is read by machines in
+    /// every locale, and a Polish decimal comma would end the number in the middle.
+    /// </remarks>
+    public static string Seconds(RunClockAnchor? clock, RunInstant? at) =>
+        clock is { } anchor && at is { } instant
+            ? anchor.SecondsTo(instant).ToString("0.000000", CultureInfo.InvariantCulture)
+            : "null";
 
     /// <summary>The count each switch fired at, as a JSON array, in schedule order.</summary>
     /// <remarks>

@@ -4,6 +4,7 @@ using System.Runtime.Versioning;
 using ISCSI.Server;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Runs;
 
 namespace Vpl.Adapters.Iscsi;
 
@@ -973,7 +974,10 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             record.CountersAtSwitch,
             _mediumReportedProtected,
             _deferredArmingProblem,
-            FaultFreeBytes);
+            FaultFreeBytes)
+        {
+            FiredAt = [.. record.FiredAtTicks.Select(ticks => ticks < 0 ? (RunInstant?)null : new RunInstant(ticks))],
+        };
 
         // 🔴 THE BALLAST GOES WITH THE EVIDENCE - ADR-65 point 4. The period of no-space ends where
         // every fault's period ends (ADR-59), and the space goes back now, while the volume is

@@ -81,10 +81,15 @@ public sealed class ExecutionBoundaryTests
     /// Vpl.Gui joined with the run screen, when the interface began running scenarios and
     /// composing the launcher. Same terms again: a screen hands the use case a launcher and
     /// never starts a program itself.
+    ///
+    /// Vpl.Adapters.Observation joined in A4b with the run's clock and lock. It is the unit that
+    /// will watch the application's process tree, and it watches it from the system's events -
+    /// a unit that observes processes has no reason to be able to start one.
     /// </remarks>
     private static readonly string[] OnTheScenarioPath =
     [
         "Vpl.Adapters.Storage",
+        "Vpl.Adapters.Observation",
         "Vpl.Core",
         "Vpl.Application",
         "Vpl.Cli",

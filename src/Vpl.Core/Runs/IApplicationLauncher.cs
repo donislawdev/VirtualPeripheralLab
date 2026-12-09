@@ -114,6 +114,14 @@ public sealed record LaunchOutcome
     /// <summary>Whether the program was actually started.</summary>
     public bool Started { get; }
 
+    /// <summary>The process that was started and the two moments around its life, or null when none was.</summary>
+    /// <remarks>
+    /// 🔴 THE ROLE STAYS ONE - ADR-62, decision of step A3. The input-output monitor picks the root of
+    /// the application's tree after the fact, from this process id and the two instants, so the
+    /// launcher never had to be split into "start" and "wait" for it.
+    /// </remarks>
+    public LaunchedProcess? Process { get; init; }
+
     /// <summary>
     /// The code the application ended with, or null when it never started.
     /// </summary>
@@ -184,3 +192,15 @@ public sealed record LaunchOutcome
     public static LaunchOutcome CouldNotStart(string messageKey, string detail = "") =>
         new(started: false, applicationExitCode: null, messageKey, detail, ExitCode.Data);
 }
+
+/// <summary>The application's own process and the two moments around its life.</summary>
+/// <remarks>
+/// ⚠️ THE START IS READ BEFORE THE PROCESS IS ASKED FOR, NOT WHEN IT BEGAN. The system starts it
+/// somewhere inside the call, so the process's own start lies between StartRequestedAt and EndedAt,
+/// which is the window the monitor chooses the root of the tree by. The end is read once the wait
+/// returns, after the application's last output has been relayed.
+/// </remarks>
+/// <param name="ProcessId">The id the system gave the started process.</param>
+/// <param name="StartRequestedAt">The instant just before the process was asked for.</param>
+/// <param name="EndedAt">The instant the wait for it returned.</param>
+public sealed record LaunchedProcess(int ProcessId, RunInstant StartRequestedAt, RunInstant EndedAt);

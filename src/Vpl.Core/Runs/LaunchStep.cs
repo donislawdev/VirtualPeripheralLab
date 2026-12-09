@@ -20,6 +20,9 @@ namespace Vpl.Core.Runs;
 public readonly record struct LaunchStep(
     bool Requested, bool Performed, int? ApplicationExitCode, ExitCode? Stop, bool EndedByInterruption = false)
 {
+    /// <summary>The started process and the moments around it, or null when nothing was started.</summary>
+    public LaunchedProcess? Process { get; init; }
+
     /// <summary>Nobody named a profile, so nothing about launching arises.</summary>
     public static LaunchStep NotRequested => new(false, false, null, null);
 

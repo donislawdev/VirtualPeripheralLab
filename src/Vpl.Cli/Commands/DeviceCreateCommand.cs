@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Vpl.Adapters.Observation;
 using Vpl.Adapters.Storage.Reports;
 using Vpl.Application.Devices;
 using Vpl.Cli.Terminal;
@@ -26,7 +27,7 @@ internal static class DeviceCreateCommand
             return (int)read.ExitCode;
         }
 
-        var proof = new DeviceProofRun(narrator, Program.Interruption, DeviceExecutors.Create);
+        var proof = new DeviceProofRun(narrator, Program.Interruption, DeviceExecutors.Create, new MachineRunLock());
 
         return (int)proof.Execute(
             read.Properties,

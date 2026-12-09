@@ -38,16 +38,20 @@ public sealed class DeviceProofRun
     private readonly RunInterruption interruption;
     private readonly Func<ExecutorHandle> executors;
     private readonly FaultProofInstruments instruments;
+    private readonly IRunLock runLock;
 
-    public DeviceProofRun(INarrator narrator, RunInterruption interruption, Func<ExecutorHandle> executors)
+    public DeviceProofRun(
+        INarrator narrator, RunInterruption interruption, Func<ExecutorHandle> executors, IRunLock runLock)
     {
         ArgumentNullException.ThrowIfNull(narrator);
         ArgumentNullException.ThrowIfNull(interruption);
         ArgumentNullException.ThrowIfNull(executors);
+        ArgumentNullException.ThrowIfNull(runLock);
 
         this.narrator = narrator;
         this.interruption = interruption;
         this.executors = executors;
+        this.runLock = runLock;
         this.instruments = new FaultProofInstruments(narrator);
     }
 
@@ -83,6 +87,18 @@ public sealed class DeviceProofRun
         {
             return interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted);
         }
+
+        // 🔴 THE RUN LOCK, BEFORE ANYTHING IS BUILT - ADR-67 point 4, the same as a scenario run.
+        // Declared before the executor's lifetime, so it is let go of last - after the release.
+        RunLockTaking taking = runLock.TryTake();
+
+        if (taking.Hold is not { } lockHeld)
+        {
+            RunLockRefusal.Say(narrator, taking);
+            return ExitCodePrecedence.WithInterruption(ExitCode.Runtime, interruption.ExitCode);
+        }
+
+        using IDisposable runLockHeld = lockHeld;
 
         var runId = new RunId(Guid.NewGuid());
         ExecutorHandle handle = executors();

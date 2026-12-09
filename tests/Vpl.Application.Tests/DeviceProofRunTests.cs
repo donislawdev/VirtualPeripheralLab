@@ -39,11 +39,11 @@ public sealed class DeviceProofRunTests : IDisposable
         LastResort.Forget();
     }
 
-    private ExitCode Prove(DocumentNode scenario)
+    private ExitCode Prove(DocumentNode scenario, IRunLock? runLock = null)
     {
         DeviceProperties device = DeviceSection.Read(scenario).Properties!;
 
-        return new DeviceProofRun(narrator, interruption, executor.Factory()).Execute(
+        return new DeviceProofRun(narrator, interruption, executor.Factory(), runLock ?? new ScriptedRunLock(log)).Execute(
             device,
             scenario,
             Scenarios.Meta,
@@ -166,7 +166,7 @@ public sealed class DeviceProofRunTests : IDisposable
         DocumentNode scenario = Scenarios.WriteErrorAtStart(Scenarios.DeviceWithoutSize());
         DeviceProperties device = DeviceSection.Read(scenario).Properties!;
 
-        ExitCode code = new DeviceProofRun(narrator, interruption, executor.Factory())
+        ExitCode code = new DeviceProofRun(narrator, interruption, executor.Factory(), new ScriptedRunLock(log))
             .Execute(device, scenario, Scenarios.Meta, _ => log.Add("report"));
 
         Assert.Equal(ExitCode.Data, code);
@@ -184,5 +184,32 @@ public sealed class DeviceProofRunTests : IDisposable
 
         Assert.True(executor.WasReleased, "An exception left the device attached.");
         Assert.True(executor.WasDisposed);
+        log.RequireInOrder("runLock:take", "executor:release", "runLock:letGo");
+    }
+
+    /// <summary>
+    /// The create command takes the same lock as a scenario run - ADR-67 point 4 - and while another
+    /// run holds it, builds nothing and prints no report.
+    /// </summary>
+    [Fact]
+    public void AnotherRunHoldingTheLockCreatesNothingAndEndsWithCodeOne()
+    {
+        ExitCode code = Prove(
+            Scenarios.WriteErrorAtStart(), new ScriptedRunLock(log, RunLockAnswer.HeldByAnotherRun));
+
+        Assert.Equal(ExitCode.Runtime, code);
+        Assert.True(narrator.Said(ApplicationMessageKeys.RunLockHeldByAnotherRun));
+        Assert.False(log.Saw("factory:executor"), "A refused run asked for an executor.");
+        Assert.False(log.Saw("report"), "A refused run printed a report.");
+    }
+
+    /// <summary>The lock is taken before the executor exists and let go of after it is gone.</summary>
+    [Fact]
+    public void TheLockIsTakenBeforeAnythingIsBuiltAndLetGoAfterTheRelease()
+    {
+        _ = Prove(Scenarios.WriteErrorAtStart());
+
+        log.RequireInOrder(
+            "runLock:take", "factory:executor", "executor:create", "executor:release", "executor:dispose", "runLock:letGo");
     }
 }

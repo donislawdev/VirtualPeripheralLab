@@ -47,7 +47,7 @@ internal sealed class ApplicationStart(INarrator narrator, IApplicationLauncher 
             return LaunchStep.Interrupted(
                 outcome.Started,
                 outcome.ApplicationExitCode,
-                interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted));
+                interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted)) with { Process = outcome.Process };
         }
 
         if (!outcome.Started || outcome.ApplicationExitCode is not { } applicationCode)
@@ -67,7 +67,7 @@ internal sealed class ApplicationStart(INarrator narrator, IApplicationLauncher 
 
         narrator.Say(NarratorLine.Of(ApplicationMessageKeys.LaunchApplicationEnded, applicationCode));
         OutputNotRelayed(outcome);
-        return LaunchStep.Ran(applicationCode);
+        return LaunchStep.Ran(applicationCode) with { Process = outcome.Process };
     }
 
     /// <summary>Says that some of the application's output never reached the person.</summary>

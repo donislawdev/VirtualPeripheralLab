@@ -66,6 +66,13 @@ public static class RunReportWriter
         output.WriteLine($"  \"deviceHeld\": {Lower(hold.Created)},");
         output.WriteLine($"  \"deviceId\": {Quoted(hold.Created ? hold.DeviceId : null)},");
 
+        // 🔴 WHERE EVERY ...AtSeconds FIELD COUNTS FROM - ADR-67 point 3. The moment this run began
+        // creating its device, in UTC and only for a person to read: the seconds themselves come from
+        // the performance counter, which no time zone or clock adjustment moves. Null when no device
+        // was held, and then every field counted from it is null too.
+        RunClockAnchor? clock = report.Clock;
+        output.WriteLine($"  \"runStartedAtUtc\": {Quoted(clock?.StartedAtUtcText)},");
+
         // Read from the partition rather than from the scenario. A scenario asking for
         // "auto" has no letter to repeat, and one naming a letter can have been refused.
         output.WriteLine($"  \"driveLetter\": {Quoted(hold.DriveLetter?.ToString())},");
@@ -130,7 +137,7 @@ public static class RunReportWriter
         // carries the cost of a system call made off the serving path.
         output.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(hold.FiredAtBytes)},");
 
-        WriteFaultSteps(output, report.Steps);
+        WriteFaultSteps(output, report.Steps, clock);
 
         // 🔴 THE ONE INPUT A RUN CANNOT BE REPEATED WITHOUT - ADR-52. The format makes a
         // seed mandatory even in a scenario with nothing random in it, and a report that
@@ -158,11 +165,16 @@ public static class RunReportWriter
         // device it wrote to all run, and the repairs point in opposite directions.
         output.WriteLine($"  \"deviceServedOperations\": {hold.ServedOperations},");
 
-        WriteApplicationPeriod(output, hold.ApplicationPeriod);
+        WriteApplicationPeriod(output, hold.ApplicationPeriod, clock, launch.Process);
+
+        // The evidence closes just after the application and the device is released after that, so
+        // the pair says how long the system had the device to itself before it went (ADR-67).
+        output.WriteLine($"  \"evidenceClosedAtSeconds\": {Seconds(clock, hold.EvidenceClosedAt)},");
 
         // Taken from the outcome, never written as a constant. On the create path this
         // line once said true unconditionally while the device was still attached.
         output.WriteLine($"  \"released\": {Lower(hold.Released)},");
+        output.WriteLine($"  \"releasedAtSeconds\": {Seconds(clock, hold.ReleasedAt)},");
 
         output.WriteLine($"  \"anythingUnexamined\": {Lower(outcome.AnythingUnexamined)},");
 
@@ -215,7 +227,8 @@ public static class RunReportWriter
     /// The counters are the step's OWN, over its period. The device wide counters above stay
     /// the whole run's, so the two can be read side by side without one redefining the other.
     /// </remarks>
-    private static void WriteFaultSteps(TextWriter output, IReadOnlyList<FaultStepEvidence> steps)
+    private static void WriteFaultSteps(
+        TextWriter output, IReadOnlyList<FaultStepEvidence> steps, RunClockAnchor? clock)
     {
         output.WriteLine("  \"faultSteps\": [");
 
@@ -230,6 +243,9 @@ public static class RunReportWriter
             output.WriteLine($"      \"fault\": {Quoted(step.FaultName)},");
             output.WriteLine($"      \"thresholdBytes\": {Number(step.ThresholdBytes)},");
             output.WriteLine($"      \"firedAtBytes\": {Number(step.FiredAtBytes)},");
+
+            // When the switch happened, so a file the monitor saw can be placed before or after it.
+            output.WriteLine($"      \"firedAtSeconds\": {Seconds(clock, step.FiredAt)},");
             output.WriteLine($"      \"tookEffect\": {Lower(step.TookEffect)},");
             output.WriteLine($"      \"reason\": {Quoted(FindingName(step.Finding))},");
             output.WriteLine($"      \"servedOperations\": {counters.ServedOperations},");
@@ -257,7 +273,8 @@ public static class RunReportWriter
     /// in the report. ⚠️ The device's counters, not the application's: Windows uses the device too.
     /// Null rather than zeroes when nothing was started, because zeroes would say it ran.
     /// </remarks>
-    private static void WriteApplicationPeriod(TextWriter output, ApplicationPeriod? period)
+    private static void WriteApplicationPeriod(
+        TextWriter output, ApplicationPeriod? period, RunClockAnchor? clock, LaunchedProcess? process)
     {
         if (period is not { } measured)
         {
@@ -266,6 +283,11 @@ public static class RunReportWriter
         }
 
         output.WriteLine("  \"applicationPeriod\": {");
+
+        // When the tool started the application and when it saw it end (ADR-67 point 3). The counters
+        // below run on to evidenceClosedAtSeconds, because the period closes with the evidence.
+        output.WriteLine($"    \"applicationStartedAtSeconds\": {Seconds(clock, process?.StartRequestedAt)},");
+        output.WriteLine($"    \"applicationEndedAtSeconds\": {Seconds(clock, process?.EndedAt)},");
         output.WriteLine($"    \"deviceServedOperations\": {measured.Counters.ServedOperations},");
         output.WriteLine($"    \"faultRefusedOperations\": {measured.Counters.RefusedOperations},");
         output.WriteLine($"    \"deviceBytesWritten\": {measured.MediumBytesWritten}");

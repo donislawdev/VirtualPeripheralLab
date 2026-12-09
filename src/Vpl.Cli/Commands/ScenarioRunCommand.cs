@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using Vpl.Adapters.Launch;
+using Vpl.Adapters.Observation;
 using Vpl.Adapters.Storage;
 using Vpl.Adapters.Storage.Reports;
 using Vpl.Application.Runs;
@@ -102,7 +103,9 @@ internal static class ScenarioRunCommand
             Program.Interruption,
             DeviceExecutors.Create,
             new ProcessLauncher(Console.Error),
-            new ConsoleConsentPrompt());
+            new ConsoleConsentPrompt(),
+            new PerformanceCounterClock(),
+            new MachineRunLock());
 
         RunResult result = run.Execute(document, scenario.Meta, launch);
 

@@ -29,6 +29,7 @@ public sealed class ScenarioRunTests : IDisposable
     private readonly RecordingNarrator narrator;
     private readonly FakeExecutor executor;
     private readonly RunInterruption interruption = new();
+    private readonly SteppingClock clock = new();
 
     public ScenarioRunTests()
     {
@@ -43,13 +44,18 @@ public sealed class ScenarioRunTests : IDisposable
     }
 
     private ScenarioRun Run(
-        ScriptedLauncher? launcher = null, bool somebodyIsThere = false, bool answersYes = false) =>
+        ScriptedLauncher? launcher = null,
+        bool somebodyIsThere = false,
+        bool answersYes = false,
+        IRunLock? runLock = null) =>
         new(
             narrator,
             interruption,
             executor.Factory(),
             launcher ?? ScriptedLauncher.EndingWith(log, 0),
-            new ScriptedConsentPrompt(log, somebodyIsThere, answersYes));
+            new ScriptedConsentPrompt(log, somebodyIsThere, answersYes),
+            clock,
+            runLock ?? new ScriptedRunLock(log));
 
     private RequestedLaunch Launch(bool consentGivenInAdvance = true, ScenarioLoadResult? profile = null) =>
         new(new FixedProfileSource(log, profile ?? FixedProfileSource.Valid()), consentGivenInAdvance);
@@ -634,5 +640,119 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.Equal(ExitCode.Io, result.Code);
         log.RequireInOrder("say:error.device.neverAppeared", "said:iscsicli: target not found", "executor:dispose");
         Assert.False(executor.WasReleased, "Nothing was created, and something was released.");
+
+        // The lock goes once nothing is held, after the executor that failed is gone.
+        log.RequireInOrder("runLock:take", "executor:dispose", "runLock:letGo");
+        Assert.Null(result.Report!.Clock);
+    }
+
+    /// <summary>
+    /// Another run holding a device on this machine refuses this one before anything is built -
+    /// ADR-67 point 4. Code 1, the code a port in use has always ended with.
+    /// </summary>
+    [Fact]
+    public void AnotherRunHoldingTheLockCreatesNothingAndEndsWithCodeOne()
+    {
+        RunResult result = Run(runLock: new ScriptedRunLock(log, RunLockAnswer.HeldByAnotherRun))
+            .Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Runtime, result.Code);
+        Assert.True(narrator.Said(ApplicationMessageKeys.RunLockHeldByAnotherRun));
+        Assert.False(log.Saw("factory:executor"), "A refused run asked for an executor.");
+        Assert.False(log.Saw("app:start"), "A refused run started the application.");
+        Assert.False(log.Saw("runLock:letGo"), "A lock that was never held was let go of.");
+
+        RunReport report = result.Report!;
+        Assert.False(report.Hold.Created);
+        Assert.Null(report.Clock);
+        Assert.Equal(0, clock.Starts);
+    }
+
+    /// <summary>The lock could not be asked for: our sentence, then the system's words after it.</summary>
+    [Fact]
+    public void ALockThatCouldNotBeAskedForSaysTheSystemsWordsAndCreatesNothing()
+    {
+        RunResult result = Run(runLock: new ScriptedRunLock(log, RunLockAnswer.CouldNotAsk, "Access is denied."))
+            .Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ExitCode.Runtime, result.Code);
+        log.RequireInOrder("say:" + ApplicationMessageKeys.RunLockUnavailable, "said:Access is denied.");
+        Assert.False(narrator.Said(ApplicationMessageKeys.RunLockHeldByAnotherRun));
+        Assert.False(log.Saw("factory:executor"), "A refused run asked for an executor.");
+    }
+
+    /// <summary>
+    /// Without administrator rights there is nothing for the lock to guard: the run goes on and the
+    /// executor's own first sentence says what is missing.
+    /// </summary>
+    [Fact]
+    public void ALockThatIsNotNeededLetsTheRunGoOn()
+    {
+        RunResult result = Run(runLock: new ScriptedRunLock(log, RunLockAnswer.NotNeeded))
+            .Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.True(log.Saw("factory:executor"));
+        Assert.False(narrator.Said(ApplicationMessageKeys.RunLockHeldByAnotherRun));
+        Assert.False(narrator.Said(ApplicationMessageKeys.RunLockUnavailable));
+        Assert.True(result.Report!.Hold.Created);
+    }
+
+    /// <summary>
+    /// The lock is taken before anything is built and let go of after the device and the executor
+    /// are gone, so no second run can start while this one still holds anything.
+    /// </summary>
+    [Fact]
+    public void TheLockIsTakenBeforeAnythingIsBuiltAndLetGoAfterTheRelease()
+    {
+        _ = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        log.RequireInOrder(
+            "runLock:take",
+            "factory:executor",
+            "executor:create",
+            "app:start",
+            "executor:release",
+            "executor:dispose",
+            "runLock:letGo");
+    }
+
+    /// <summary>An exception while the device is held still lets the lock go, after the release.</summary>
+    [Fact]
+    public void AnExceptionWhileTheDeviceIsHeldLetsTheLockGoAfterTheRelease()
+    {
+        var launcher = new ScriptedLauncher(log, _ => throw new InvalidOperationException("planted"));
+
+        _ = Assert.Throws<InvalidOperationException>(
+            () => Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch()));
+
+        log.RequireInOrder("runLock:take", "executor:release", "runLock:letGo");
+    }
+
+    /// <summary>
+    /// Every moment of the run counts from one start, on one clock - ADR-67 point 3: the switch, the
+    /// application, the close of the evidence and the release.
+    /// </summary>
+    [Fact]
+    public void TheRunsMomentsCountFromItsOwnStartOnOneClock()
+    {
+        executor.FiredAt = new RunInstant(5500);
+        var launched = new LaunchedProcess(4242, new RunInstant(5200), new RunInstant(5900));
+        var launcher = new ScriptedLauncher(log, _ => LaunchOutcome.Ran(0) with { Process = launched });
+
+        RunResult result = Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        RunReport report = result.Report!;
+        RunClockAnchor anchor = Assert.IsType<RunClockAnchor>(report.Clock);
+        Assert.Equal(1, clock.Starts);
+        Assert.Equal(SteppingClock.StartedAtUtc, anchor.StartedAtUtc);
+
+        // The stepping clock answers one second later each time it is read, and the run reads it
+        // twice after the start: at the close of the evidence and after the release.
+        Assert.Equal(1.0, anchor.SecondsTo(report.Hold.EvidenceClosedAt!.Value));
+        Assert.Equal(2.0, anchor.SecondsTo(report.Hold.ReleasedAt!.Value));
+
+        // The executor's and the launcher's instants travel untouched into the report.
+        Assert.Equal(new RunInstant(5500), Assert.Single(report.Steps).FiredAt);
+        Assert.Equal(launched, report.Launch.Process);
     }
 }

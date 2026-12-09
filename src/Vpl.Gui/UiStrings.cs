@@ -415,6 +415,12 @@ public static class UiStrings
             "The iSCSI initiator service could not be started, so nothing could be attached.",
         [AdapterMessageKeys.PortUnavailable] =
             "Port 3260 on 127.0.0.1 is already in use. An interrupted run may still hold it.",
+        [ApplicationMessageKeys.RunLockHeldByAnotherRun] =
+            "Another run of this tool is holding a device on this machine, so nothing was created. "
+            + "Wait until it has finished and released its device, then try again.",
+        [ApplicationMessageKeys.RunLockUnavailable] =
+            "The tool could not check whether another run is holding a device on this machine, "
+            + "so nothing was created. What the system said is below.",
         [AdapterMessageKeys.DeviceNeverAppeared] =
             "No disk carrying this run's serial number appeared, so the device cannot be "
             + "identified and nothing was written to it.",
@@ -1172,6 +1178,12 @@ public static class UiStrings
             "Nie dało się uruchomić usługi inicjatora iSCSI, więc nic nie zostało podpięte.",
         [AdapterMessageKeys.PortUnavailable] =
             "Port 3260 na 127.0.0.1 jest już zajęty. Może go nadal trzymać przerwany przebieg.",
+        [ApplicationMessageKeys.RunLockHeldByAnotherRun] =
+            "Inny przebieg tego narzędzia trzyma urządzenie na tej maszynie, więc nic nie zostało "
+            + "utworzone. Poczekaj, aż się skończy i zwolni swoje urządzenie, i spróbuj ponownie.",
+        [ApplicationMessageKeys.RunLockUnavailable] =
+            "Narzędzie nie mogło sprawdzić, czy inny przebieg trzyma urządzenie na tej maszynie, "
+            + "więc nic nie zostało utworzone. Poniżej to, co odpowiedział system.",
         [AdapterMessageKeys.DeviceNeverAppeared] =
             "Nie pojawił się żaden dysk z numerem seryjnym tego przebiegu, więc urządzenia "
             + "nie da się rozpoznać i nic nie zostało na nim zapisane.",

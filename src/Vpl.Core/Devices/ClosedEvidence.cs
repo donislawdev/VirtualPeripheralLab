@@ -1,3 +1,5 @@
+using Vpl.Core.Runs;
+
 namespace Vpl.Core.Devices;
 
 /// <summary>
@@ -38,6 +40,15 @@ public sealed record ClosedEvidence(
     string? DeferredArmingProblem,
     long? FaultFreeBytes = null)
 {
+    /// <summary>The run instant of each scheduled switch, or null where it did not happen - one per schedule entry.</summary>
+    /// <remarks>
+    /// Beside FiredAtBytes and taken in the same moment of the same switch: the byte count is the
+    /// position that makes a run repeatable (D24), this is when it happened on the run's one clock
+    /// (ADR-62). Empty from an executor that records no instants, which every reader treats as
+    /// "not known" rather than as "never switched".
+    /// </remarks>
+    public IReadOnlyList<RunInstant?> FiredAt { get; init; } = [];
+
     /// <summary>The evidence of an executor that holds no device.</summary>
     public static ClosedEvidence Nothing { get; } = new(default, 0, [], [], false, null);
 }

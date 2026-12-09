@@ -2,6 +2,9 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using Vpl.Adapters.Iscsi;
+using Vpl.Adapters.Observation;
+using Vpl.Application.Narration;
+using Vpl.Core;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 
@@ -66,6 +69,10 @@ public partial class CreateDeviceWindow : Window
     /// pressed anything would start doing work at the moment somebody merely looked.
     /// </remarks>
     private IscsiDeviceExecutor? _executor;
+
+    /// <summary>The lock one run on this machine holds while it has a device - ADR-67 point 4.</summary>
+    /// <remarks>Built with the window and asked nothing until a device is to be created.</remarks>
+    private readonly IRunLock _runLock = new MachineRunLock();
 
     /// <summary>What this window holds and what follows from it. The one source of truth.</summary>
     private readonly DeviceCustody _custody;
@@ -263,29 +270,74 @@ public partial class CreateDeviceWindow : Window
         _executor ??= DeviceExecutors.NewExecutor();
         IscsiDeviceExecutor executor = _executor;
         DeviceCustody custody = _custody;
+        IRunLock runLock = _runLock;
+
+        // Set by the worker when the run lock refused, read once the creation has answered.
+        RunLockTaking? lockRefused = null;
 
         try
         {
             CreateOutcome created = await Task.Run(() =>
             {
+                // 🔴 THE RUN LOCK, BEFORE ANYTHING IS BUILT - ADR-67 point 4. Another run on this
+                // machine holding a device is a refusal with a sentence, not a collision on the
+                // port halfway through creation.
+                RunLockTaking taking = runLock.TryTake();
+
+                if (taking.Hold is not { } lockHeld)
+                {
+                    lockRefused = taking;
+                    return CreateOutcome.Failed(
+                        taking.Answer == RunLockAnswer.CouldNotAsk
+                            ? ApplicationMessageKeys.RunLockUnavailable
+                            : ApplicationMessageKeys.RunLockHeldByAnotherRun,
+                        ExitCode.Runtime);
+                }
+
                 // 🔴 INSIDE A CREATION THE LAST RESORT WAITS FOR - OBS-108. A process ending
                 // while this runs (logging off, the application shutting down) waits for the
                 // executor to answer and then releases what it made. Nothing follows the
                 // creation on this thread, so there is nothing to stop.
                 using IDisposable underWay = LastResort.CreationUnderWay();
+                bool held = false;
 
-                CreateOutcome outcome = executor.Create(device);
-
-                // 🔴 HELD ON THIS THREAD, THE MOMENT THE EXECUTOR ANSWERS. Waiting for the
-                // continuation on the interface thread left a gap with a device attached
-                // and no last resort registered - DeviceCustody says why that matters.
-                if (outcome.Succeeded)
+                try
                 {
-                    DeviceId made = outcome.Device;
-                    custody.Hold(() => executor.Release(made));
-                }
+                    CreateOutcome outcome = executor.Create(device);
 
-                return outcome;
+                    // 🔴 HELD ON THIS THREAD, THE MOMENT THE EXECUTOR ANSWERS. Waiting for the
+                    // continuation on the interface thread left a gap with a device attached
+                    // and no last resort registered - DeviceCustody says why that matters.
+                    // The lock goes with the device: whichever way the release comes, it lets go
+                    // of the lock once the release has answered.
+                    if (outcome.Succeeded)
+                    {
+                        DeviceId made = outcome.Device;
+                        custody.Hold(() =>
+                        {
+                            try
+                            {
+                                return executor.Release(made);
+                            }
+                            finally
+                            {
+                                lockHeld.Dispose();
+                            }
+                        });
+                        held = true;
+                    }
+
+                    return outcome;
+                }
+                finally
+                {
+                    // Nothing held, nothing for the lock to guard any more - a failed creation
+                    // and one that threw both let it go here.
+                    if (!held)
+                    {
+                        lockHeld.Dispose();
+                    }
+                }
             });
 
             if (!created.Succeeded)
@@ -293,7 +345,7 @@ public partial class CreateDeviceWindow : Window
                 _custody.CreationEnded();
             }
 
-            ShowCreation(created, device, executor);
+            ShowCreation(created, device, executor, lockRefused);
         }
         catch (Exception failure)
         {
@@ -310,7 +362,13 @@ public partial class CreateDeviceWindow : Window
         }
     }
 
-    private void ShowCreation(CreateOutcome created, DeviceProperties device, IscsiDeviceExecutor executor)
+    /// <param name="lockRefused">
+    /// The run lock's answer when it refused, or null when the executor was asked. A refusal never
+    /// reached the executor, so whatever the executor caught belongs to an earlier attempt and is
+    /// not shown.
+    /// </param>
+    private void ShowCreation(
+        CreateOutcome created, DeviceProperties device, IscsiDeviceExecutor executor, RunLockTaking? lockRefused)
     {
         // Everything the executor could not tidy up, said out loud. These arrive whether
         // the attempt succeeded or not, so they are shown before the verdict rather than
@@ -338,11 +396,19 @@ public partial class CreateDeviceWindow : Window
                 lines.Add(Text(key));
             }
 
-            // What the executor caught and took down after - its own sentence is above,
-            // and only the exception knows which call threw. Type and message, as for a
-            // release that threw: a stack trace on a screen helps nobody who reads it.
-            if (executor.CreationFailure is { } caught)
+            if (lockRefused is { } refusal)
             {
+                // The system's own words, when it refused the question itself.
+                if (refusal.Detail.Length > 0)
+                {
+                    lines.Add(refusal.Detail);
+                }
+            }
+            else if (executor.CreationFailure is { } caught)
+            {
+                // What the executor caught and took down after - its own sentence is above,
+                // and only the exception knows which call threw. Type and message, as for a
+                // release that threw: a stack trace on a screen helps nobody who reads it.
                 lines.Add($"{caught.GetType().FullName}: {caught.Message}");
             }
         }
