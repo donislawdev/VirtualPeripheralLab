@@ -1,0 +1,16 @@
+# Problems belong here, on the issue tracker, where the next person hitting the
+# same thing can find the answer. The only other channel is for vulnerabilities,
+# which must not be public until there is a fix.
+#
+# Blank issues are off because every template below asks for the few things that
+# make a report answerable - the version, the surface, the scenario, the exit code
+# and what the tool already printed. A question that fits none of them still has a
+# home: "Question or problem".
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/donislawdev/VirtualPeripheralLab/security/advisories/new
+    about: Please report security issues privately, never as a public issue. SECURITY.md says what is in scope.
+  - name: Read the README first
+    url: https://github.com/donislawdev/VirtualPeripheralLab#readme
+    about: What the tool does today, what it does not do yet, the exit codes and the scenario format are all there.

@@ -1,0 +1,49 @@
+name: Feature request
+description: Suggest an improvement, a new fault or a new capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: >-
+        The failure your application meets in the field, or the test that is awkward
+        today. A real storage problem you have seen is the best start - which device, what
+        happened, what your application did.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed solution
+      description: What you would like the tool to do.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today instead
+      description: >-
+        A real pendrive you pull out by hand, a full disk you prepared, a mock in your
+        tests - and what it costs you.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      description: >-
+        Three things this project has decided and will not revisit without a new
+        argument. Saying so here saves you writing a proposal that was never going to be
+        accepted.
+      options:
+        - label: This is about storage devices - USB sticks, memory cards and disks. Keyboards, mice and serial ports are later, and protocol-level USB faults such as broken descriptors need a kernel driver or real hardware, which this tool does not use.
+          required: true
+        - label: This does not need a scenario to start a program. A scenario is data that people share. The program under test is named only in a launch profile on your own machine.
+          required: true
+        - label: This does not need the tool to reach the network. No telemetry, no update check and no client of any service.
+          required: true
+  - type: checkboxes
+    id: surfaces
+    attributes:
+      label: Both surfaces
+      options:
+        - label: I understand that a capability lives in the engine and appears in both the window and the command line, rather than in one of them.

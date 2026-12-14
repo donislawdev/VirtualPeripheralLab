@@ -14,8 +14,9 @@
 *.bat text eol=crlf
 *.sh  text eol=lf
 
-# Verbatim license text - never normalize, byte comparisons must match.
+# Verbatim license texts - never normalize, byte comparisons must match.
 LICENSE -text
+LICENSE-LGPL-3.0 -text
 
 # Binaries and device images - never diff, never normalize.
 *.vhd  binary

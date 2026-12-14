@@ -1,0 +1,46 @@
+name: Question or problem
+description: Ask about using the tool, or report something that does not fit the other templates
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Questions belong here rather than in private mail, because the next person to hit
+        the same thing can find the answer.
+
+        If it turns out to be a defect we will relabel it - you do not have to decide that
+        first. The same goes the other way: "my run ended with exit code 11, is that
+        expected?" is a fair question, and in this version the answer is often yes, with
+        the reason printed in the report.
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+      description: The application you are testing, the failure you want to reproduce, and what you have tried so far.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: >-
+        If the tool is already on the machine, `(Get-Item .\vpl.exe).VersionInfo.ProductVersion`
+        in PowerShell prints it.
+      placeholder: "0.3.0+3f0b7d73afb39804463eb5adfb0df081c41d95a3"
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Which surface, if it matters
+      options:
+        - "Window (vpl-gui.exe)"
+        - "Command line (vpl.exe)"
+        - "Both"
+        - "Not relevant"
+  - type: textarea
+    id: extra
+    attributes:
+      label: The scenario, the command or the output, if there is one
+      description: >-
+        Paste it rather than describing it. Anything you paste is public, and the output
+        can name programs, folders and drive letters, so check it before it goes in.
+      render: shell

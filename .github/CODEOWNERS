@@ -1,0 +1,22 @@
+# Who owns this repository, and who GitHub asks to review a change to it.
+#
+# One owner, one line. Finer-grained rules would be fiction here: every path
+# below has the same owner, and a list that pretends otherwise ages into a claim
+# nobody checks.
+#
+# What this file does: a pull request opened by anyone else automatically
+# requests a review from the owner, so an outside contribution - a scenario for
+# the library, evidence from a machine that is not ours - does not sit unnoticed
+# because nobody was asked.
+#
+# What it does not do: GitHub never requests a review from the person who opened
+# the pull request, and nobody can approve their own. A rule that demands a
+# code-owner approval would, on a change written by the owner, demand one from
+# somebody who does not exist and block every merge. So any ruleset on the default
+# branch has to leave `require_code_owner_review` off for as long as this file
+# names one person.
+#
+# Syntax note: gitignore-style patterns, with three exceptions - a pattern may not
+# start with `#`, `!` does not negate, and `[ ]` character ranges do not work.
+
+*       @donislawdev

@@ -1,0 +1,106 @@
+name: Bug report
+description: Something in Virtual Peripheral Lab does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. The scenario, the exit code and what the
+        tool printed are the three most useful things you can give us.
+
+        **Some answers are not bugs.** Exit code 11 means a rule could not judge the run and
+        says why - in this version every rule that needs a measured threshold or a view of the
+        application's windows ends there. Exit code 12 means no fault reached the device, for
+        example because the application wrote less than the scenario's threshold. The report
+        names the reason in both cases. Report them if you believe the reason itself is wrong.
+  - type: textarea
+    id: version
+    attributes:
+      label: Version
+      description: >-
+        Run this in PowerShell next to the program you used:
+        `(Get-Item .\vpl.exe).VersionInfo.ProductVersion` - or `.\vpl-gui.exe` for the window.
+      placeholder: "0.3.0+3f0b7d73afb39804463eb5adfb0df081c41d95a3"
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: How were you running it?
+      description: >-
+        The window and the command line are two clients of one engine, so a bug in one is
+        often a bug in both. Which one you saw it in narrows it down.
+      options:
+        - "Window (vpl-gui.exe)"
+        - "Command line (vpl.exe)"
+        - "Both"
+    validations:
+      required: true
+  - type: dropdown
+    id: elevated
+    attributes:
+      label: Was it running as administrator?
+      description: >-
+        Creating a device needs administrator rights, and so does watching what the
+        application did on it. Without them the tool says so and creates nothing.
+      options:
+        - "Yes, as administrator"
+        - "No"
+        - "Not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: The scenario
+      description: >-
+        Paste the scenario file, or name it if it is one from the `scenarios` folder. A
+        scenario holds no paths and no program, so it is usually safe to share as it is.
+      render: yaml
+  - type: textarea
+    id: command
+    attributes:
+      label: The command, or the steps
+      description: >-
+        The `vpl` command line you ran, or what you clicked in the window. If a launch
+        profile was involved, say what kind of program it started rather than pasting
+        the profile - it names paths on your machine.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: exit
+    attributes:
+      label: Exit code
+      description: >-
+        `$LASTEXITCODE` in PowerShell, or `echo %ERRORLEVEL%` in cmd, right after the
+        command. The window shows it on the result card. The codes are part of this tool's
+        contract, so a wrong one is a bug on its own even when the output looked right.
+      placeholder: "11"
+  - type: textarea
+    id: output
+    attributes:
+      label: What the tool printed, and the report
+      description: >-
+        The text the tool printed and the JSON report are the most useful. Before pasting:
+        they can name the program the run started, its arguments, folders and drive letters,
+        and this issue is public. Read them first and remove anything you would rather not
+        publish.
+      render: shell
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: >-
+        Output of `winver`, and whether the machine encrypts drives by itself (device
+        encryption or BitLocker). An encrypting Windows writes to a new fixed disk on its
+        own, and that changes what a run counts.
+      placeholder: "Windows 11 Pro 24H2, device encryption on"
