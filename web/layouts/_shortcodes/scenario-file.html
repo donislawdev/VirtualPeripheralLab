@@ -1,0 +1,6 @@
+{{- /* A scenario of the library as its file is today. Takes: the file name. */ -}}
+{{- $file := resources.Get (printf "scenarios/%s" (.Get 0)) }}
+{{- if not $file }}
+  {{- errorf "%s shows scenarios/%s, which is not in the library" .Page.File.Path (.Get 0) }}
+{{- end }}
+{{ transform.Highlight $file.Content "yaml" }}

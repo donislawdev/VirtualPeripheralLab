@@ -1,0 +1,23 @@
+{{- /*
+  The scenarios of the library whose timeline uses a fault, read from their
+  files, so the list grows with the library. A fault no scenario of the
+  library uses yet says so. Takes: the fault's name.
+*/ -}}
+{{- $fault := .Get 0 }}
+{{- $found := slice }}
+{{- range (partial "find-page.html" "/scenarios").RegularPages.ByLinkTitle }}
+  {{- $page := . }}
+  {{- $scenario := resources.Get (printf "scenarios/%s" .Params.scenarioFile) | transform.Unmarshal }}
+  {{- $uses := false }}
+  {{- range $scenario.timeline }}{{ if eq .apply $fault }}{{ $uses = true }}{{ end }}{{ end }}
+  {{- if $uses }}{{ $found = $found | append $page }}{{ end }}
+{{- end }}
+{{- with $found }}
+<ul>
+  {{- range . }}
+  <li><a href="{{ .RelPermalink }}"><code>{{ .LinkTitle }}</code></a> - {{ .Description }}</li>
+  {{- end }}
+</ul>
+{{- else }}
+<p>{{ T "fault_no_scenario" (dict "Fault" $fault) }}</p>
+{{- end }}

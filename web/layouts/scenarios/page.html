@@ -1,0 +1,57 @@
+{{- /*
+  The page of one scenario of the library, drawn from its file: what it
+  reproduces in its own words, the device, every step of its timeline, the
+  file as it is and the commands that run it. Nothing here is typed out a
+  second time, so the page says what the file says on the day it is built.
+*/ -}}
+{{ define "main" }}
+{{- $resource := resources.Get (printf "scenarios/%s" .Params.scenarioFile) }}
+{{- $s := $resource | transform.Unmarshal }}
+{{- $device := $s.device }}
+{{- $headings := slice
+  (dict "id" "what-happens" "title" (T "scenario_what_happens"))
+  (dict "id" "the-file" "title" (T "scenario_the_file"))
+  (dict "id" "run-it" "title" (T "scenario_run_it"))
+}}
+<div class="container docs">
+  {{ partial "sidebar.html" . }}
+  <article class="prose">
+    {{ partial "breadcrumbs.html" . }}
+    <h1>{{ .Title }}</h1>
+    <p class="lead">{{ partial "words.html" (trim $s.meta.description " \n") }}</p>
+
+    <h2 id="what-happens">{{ T "scenario_what_happens" }}</h2>
+    {{- $kind := cond $device.removable (T "scenario_device_removable") (T "scenario_device_fixed") }}
+    {{- $size := lang.FormatNumber 0 (div $device.sizeBytes 1048576) }}
+    {{- $fs := or $device.fileSystem "RAW" }}
+    <p>{{ T "scenario_device" (dict "Kind" $kind "Size" $size "FileSystem" $fs) }}</p>
+    {{- with $s.timeline }}
+    <ol>
+      {{- range . }}
+      {{- $fault := partial "find-page.html" (printf "/faults/%s" .apply) }}
+      {{- $when := T "scenario_step_start" }}
+      {{- with .on.bytesWritten }}{{ $when = T "scenario_step_after" (dict "Bytes" (lang.FormatNumber 0 .)) }}{{ end }}
+      {{- $settings := slice }}
+      {{- range $key, $value := .with }}{{ $settings = $settings | append (printf "%s: %v" $key $value) }}{{ end }}
+      {{- with .modifiers.frequency.oneIn }}{{ $settings = $settings | append (printf "frequency: { oneIn: %v }" .) }}{{ end }}
+      <li>{{ $when }} <a href="{{ $fault.RelPermalink }}"><code>{{ .apply }}</code></a>{{ with $settings }} <code>{{ delimit . ", " }}</code>{{ end }} - {{ $fault.Params.effect }}</li>
+      {{- end }}
+    </ol>
+    {{- else }}
+    <p>{{ T "scenario_no_fault" }}</p>
+    {{- end }}
+
+    <h2 id="the-file">{{ T "scenario_the_file" }}</h2>
+    <p>{{ .RenderString (T "scenario_the_file_text" (dict "File" (printf "scenarios/%s" .Params.scenarioFile))) }}</p>
+    {{ transform.Highlight $resource.Content "yaml" }}
+
+    <h2 id="run-it">{{ T "scenario_run_it" }}</h2>
+    <p>{{ .RenderString (T "scenario_run_it_text") }}</p>
+    <pre><code>vpl device preview scenarios/{{ .Params.scenarioFile }}
+vpl run scenarios/{{ .Params.scenarioFile }} --launch-profile my-app.yaml</code></pre>
+    <p>{{ .RenderString (T "scenario_more") }}</p>
+    {{ partial "pager.html" . }}
+  </article>
+  {{ partial "toc.html" (dict "page" . "extra" $headings) }}
+</div>
+{{ end }}

@@ -1,0 +1,28 @@
+{{- /*
+  The real run the README quotes under "Two minutes with it": the block as it
+  is printed, and the numbers the home page puts beside it. The social preview
+  and its test read the same block, so the picture, the README and the site
+  show one run. A line that no longer reads as expected stops the build rather
+  than showing a number from somewhere else.
+*/ -}}
+{{- $section := partialCached "readme-section.html" "## Two minutes with it" "## Two minutes with it" }}
+{{- $block := index (findRESubmatch "(?s)The run then reads like this[^`]*```\n(.*?)\n```" $section 1) 0 }}
+{{- if not $block }}
+  {{- errorf "the README's Two minutes with it no longer quotes a run after 'The run then reads like this'" }}
+{{- end }}
+{{- $text := index $block 1 }}
+{{- $numbers := dict }}
+{{- range $name, $pattern := dict
+  "delayed" `step 1 \('latency'\): took effect - delayed operations: (\d+)\.`
+  "refused" `step 2 \('write-error'\): took effect - refused operations: (\d+),`
+  "appBytes" `own processes did on this device: bytes written (\d+) \(files: 1\)`
+  "appFailed" `bytes read \d+, failed operations (\d+)\.`
+  "exitCode" `The application ended with code (\d+)\.`
+}}
+  {{- $match := index (findRESubmatch $pattern $text 1) 0 }}
+  {{- if not $match }}
+    {{- errorf "the run the README quotes has no line matching %s" $pattern }}
+  {{- end }}
+  {{- $numbers = merge $numbers (dict $name (int (index $match 1))) }}
+{{- end }}
+{{- return dict "text" $text "numbers" $numbers }}

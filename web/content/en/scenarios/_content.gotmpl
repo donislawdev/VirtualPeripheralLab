@@ -1,0 +1,36 @@
+{{- /*
+  A page for every scenario of the library, made from the file itself, so a
+  file added to scenarios/ is a page in every language with nothing else to
+  write but its title and description in each language's file under
+  scenario_<name>_title and scenario_<name>_description. The page is drawn by
+  layouts/scenarios/page.html.
+
+  It runs once for every language, so the pages of every language come from
+  this one file.
+*/ -}}
+{{- .EnableAllLanguages }}
+{{- range resources.Match "scenarios/*.yaml" }}
+  {{- $file := path.Base .Name }}
+  {{- $scenario := . | transform.Unmarshal }}
+  {{- $name := $scenario.meta.name }}
+  {{- if ne (printf "%s.yaml" $name) $file }}
+    {{- errorf "scenarios/%s is named %q inside, and a page takes its address from the name, so the two have to agree" $file $name }}
+  {{- end }}
+  {{- $title := T (printf "scenario_%s_title" $name) }}
+  {{- $description := T (printf "scenario_%s_description" $name) }}
+  {{- if not (and $title $description) }}
+    {{- errorf "scenarios/%s has no scenario_%s_title or scenario_%s_description in i18n/%s.toml, which its page needs" $file $name $name site.Language.Lang }}
+  {{- end }}
+  {{- $.AddPage (dict
+    "kind" "page"
+    "path" $name
+    "title" $name
+    "description" $description
+    "sitemap" (dict "priority" -1 "changeFreq" "")
+    "params" (dict
+      "codeTitle" true
+      "seoTitle" $title
+      "scenarioFile" $file
+    )
+  ) }}
+{{- end }}

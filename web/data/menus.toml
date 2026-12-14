@@ -1,0 +1,89 @@
+# The website's menus, by the path of the page each entry opens.
+#
+# A path is the same in every language. The page found under it is the one in
+# the language being built, and the words are that language's file. A path
+# with no page in a language stops the build, so a menu cannot lead to a page
+# that is not there.
+#
+# A group names its pages in one of three ways:
+#   pages   - the paths, in this order,
+#   faults  - /faults and then a page for every fault the program knows, from
+#             data/facts/vpl.json, so a fault the core gains stops the build
+#             until it has a page in every language,
+#   section - that section's page and then every page under it, by title, so a
+#             scenario added to scenarios/ appears by itself.
+
+[[main]]
+key = "nav_docs"
+page = "/docs"
+
+[[main]]
+key = "nav_faults"
+page = "/faults"
+
+[[main]]
+key = "nav_scenarios"
+page = "/scenarios"
+
+[[main]]
+key = "nav_download"
+page = "/download"
+
+# The documentation's own menu, in reading order. The pager at the foot of a
+# page follows it too.
+[[sidebar]]
+key = "side_start"
+pages = ["/docs", "/docs/getting-started", "/download", "/docs/the-window"]
+
+[[sidebar]]
+key = "side_use"
+pages = ["/docs/scenario-format", "/docs/launch-profile", "/docs/reports", "/docs/ci"]
+
+[[sidebar]]
+key = "side_faults"
+faults = true
+
+[[sidebar]]
+key = "side_scenarios"
+section = "/scenarios"
+
+[[sidebar]]
+key = "side_reference"
+pages = ["/docs/cli", "/docs/exit-codes", "/docs/honest-limits", "/docs/safety", "/faq"]
+
+[[footer]]
+key = "footer_product"
+pages = ["/download", "/docs/getting-started", "/docs/the-window", "/docs/cli", "/faq"]
+
+[[footer]]
+key = "footer_faults"
+faults = true
+
+[[footer]]
+key = "footer_scenarios"
+section = "/scenarios"
+
+# Links out of the site, to the repository.
+[[project]]
+key = "link_github"
+url = "https://github.com/donislawdev/VirtualPeripheralLab"
+
+[[project]]
+key = "link_releases"
+url = "https://github.com/donislawdev/VirtualPeripheralLab/releases"
+
+[[project]]
+key = "link_changelog"
+url = "https://github.com/donislawdev/VirtualPeripheralLab/blob/main/CHANGELOG.md"
+
+[[project]]
+key = "link_issues"
+url = "https://github.com/donislawdev/VirtualPeripheralLab/issues"
+
+[[project]]
+key = "link_security"
+url = "https://github.com/donislawdev/VirtualPeripheralLab/blob/main/SECURITY.md"
+
+[[project]]
+key = "link_support"
+url = "https://donislawdev.com/support/"

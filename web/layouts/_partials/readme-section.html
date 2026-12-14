@@ -1,0 +1,42 @@
+{{- /*
+  One section of the repository's README, from its heading to the next heading
+  of the same level or above, or to a rule. The site shows what the README
+  says about a release, a download check and a real run rather than writing it
+  again, and a heading the README no longer has stops the build. Takes: the
+  heading as the README writes it, such as "### Check what you downloaded".
+
+  Read line by line, because a line inside a code block that starts with # is
+  a comment of the code, not a heading: the launch profile in the README
+  begins with one.
+*/ -}}
+{{- $heading := . }}
+{{- $level := index (findRESubmatch "^(#+) " $heading 1) 0 }}
+{{- if not $level }}
+  {{- errorf "readme-section was given %q, which is not a heading" $heading }}
+{{- end }}
+{{- $end := printf "^#{1,%d} " (len (index $level 1)) }}
+{{- $readme := replace (resources.Get "readme.md").Content "\r\n" "\n" }}
+{{- $inside := false }}
+{{- $found := false }}
+{{- $done := false }}
+{{- $inCode := false }}
+{{- $lines := slice }}
+{{- range split $readme "\n" }}
+  {{- if not $done }}
+    {{- if $inside }}
+      {{- if and (not $inCode) (or (findRE $end . 1) (eq . "---")) }}
+        {{- $done = true }}
+      {{- else }}
+        {{- $lines = $lines | append . }}
+      {{- end }}
+    {{- else if eq . $heading }}
+      {{- $inside = true }}
+      {{- $found = true }}
+    {{- end }}
+    {{- if hasPrefix . "```" }}{{ $inCode = not $inCode }}{{ end }}
+  {{- end }}
+{{- end }}
+{{- if not $found }}
+  {{- errorf "the README has no section %q" $heading }}
+{{- end }}
+{{- return delimit $lines "\n" }}

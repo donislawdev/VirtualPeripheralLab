@@ -1,0 +1,149 @@
+{{- /*
+  The home page. Its words are the front matter of content/<language>/_index.md.
+  The run, its numbers and the command lines are the README's, the faults and
+  exit codes are the program's facts, and the scenarios are the files of the
+  library, so nothing on this page is a second copy of something the project
+  already says.
+*/ -}}
+{{ define "main" }}
+{{- $p := .Params }}
+{{- $run := partialCached "readme-run.html" . "readme" }}
+{{- $n := $run.numbers }}
+<div class="container">
+  <section class="hero">
+    <div class="hero-text">
+      <span class="pill">{{ $p.hero.eyebrow }}</span>
+      <h1>{{ $p.hero.title }} <span class="turn">{{ $p.hero.turn }}</span></h1>
+      <p class="lead">{{ $.RenderString $p.hero.lead }}</p>
+      <div class="actions">
+        <a class="button primary" href="{{ (partial "find-page.html" "/download").RelPermalink }}">{{ T "get_it" }}</a>
+        <a class="button" href="{{ (partial "find-page.html" "/docs/getting-started").RelPermalink }}">{{ T "read_the_docs" }}</a>
+      </div>
+      <ul class="facts">
+        {{- range $p.hero.facts }}
+        <li>{{ . }}</li>
+        {{- end }}
+      </ul>
+    </div>
+    <div class="panel symptoms">
+      <div class="symptoms-head">{{ T "home_panel_device" }}</div>
+      <a class="symptoms-row" href="{{ (partial "find-page.html" "/faults/latency").RelPermalink }}"><code>latency</code><span class="from">{{ T "home_panel_delayed" (dict "Count" (lang.FormatNumber 0 $n.delayed)) }}</span></a>
+      <a class="symptoms-row" href="{{ (partial "find-page.html" "/faults/write-error").RelPermalink }}"><code>write-error</code><span class="from">{{ T "home_panel_refused" (dict "Count" (lang.FormatNumber 0 $n.refused)) }}</span></a>
+      <a class="symptoms-row" href="{{ (partial "find-page.html" "/faults/write-protect").RelPermalink }}"><code>write-protect</code><span class="from">{{ T "home_panel_read_only" }}</span></a>
+      <div class="symptoms-head">{{ T "home_panel_app" }}</div>
+      <div class="symptoms-row figure"><code>{{ lang.FormatNumber 1 (div (float $n.appBytes) 1000000) }} MB</code><span class="from">{{ T "home_panel_written" }}</span></div>
+      <div class="symptoms-row figure fail"><code>{{ lang.FormatNumber 0 $n.appFailed }}</code><span class="from">{{ T "home_panel_failed" }}</span></div>
+      <div class="symptoms-row figure warn"><code>{{ $n.exitCode }}</code><span class="from">{{ T "home_panel_exit" }}</span></div>
+      <div class="symptoms-foot"><code><span class="prompt">&gt; </span>vpl run dying-pendrive.yaml --launch-profile my-app.yaml</code><span>{{ T "home_panel_foot" }}</span></div>
+    </div>
+  </section>
+</div>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <span class="eyebrow">{{ $p.run.eyebrow }}</span>
+      <h2>{{ $p.run.title }}</h2>
+      <p>{{ $.RenderString $p.run.text }}</p>
+      {{- with $p.run.link }}
+      <p><a href="{{ (partial "find-page.html" .page).RelPermalink }}">{{ .text }}</a></p>
+      {{- end }}
+    </div>
+    <div class="panel terminal">
+      <div class="terminal-bar">{{ $p.run.caption }}</div>
+      <pre><span class="prompt">&gt; </span>vpl run scenarios/dying-pendrive.yaml --launch-profile my-app.yaml
+{{ $run.text }}</pre>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <span class="eyebrow">{{ $p.steps.eyebrow }}</span>
+      <h2>{{ $p.steps.title }}</h2>
+    </div>
+    <ol class="steps">
+      {{- range $p.steps.items }}
+      <li><h3>{{ .title }}</h3><p>{{ $.RenderString .text }}</p></li>
+      {{- end }}
+    </ol>
+  </div>
+</section>
+
+{{- /* A card for every fault the program knows, and one for every scenario in the library. */ -}}
+{{- $faults := slice }}
+{{- range hugo.Data.facts.vpl.faults }}{{ $faults = $faults | append (partial "find-page.html" (printf "/faults/%s" .)) }}{{ end }}
+{{- $scenarios := (partial "find-page.html" "/scenarios").RegularPages.ByLinkTitle }}
+{{- range slice (dict "words" $p.faults "pages" $faults "more" "/faults") (dict "words" $p.scenarios "pages" $scenarios "more" "/scenarios") }}
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <span class="eyebrow">{{ .words.eyebrow }}</span>
+      <h2>{{ .words.title }}</h2>
+      <p>{{ $.RenderString .words.text }}</p>
+    </div>
+    <div class="grid three">
+      {{- range .pages }}
+      <a class="card link-card" href="{{ .RelPermalink }}">
+        <h3>{{ partial "link-title.html" . }}</h3>
+        <p>{{ .Description }}</p>
+      </a>
+      {{- end }}
+    </div>
+    <p class="section-more"><a href="{{ (partial "find-page.html" .more).RelPermalink }}">{{ .words.more }}</a></p>
+  </div>
+</section>
+{{- end }}
+
+<section class="section">
+  <div class="container split">
+    <div class="section-head flush">
+      <span class="eyebrow">{{ $p.pipeline.eyebrow }}</span>
+      <h2>{{ $p.pipeline.title }}</h2>
+      <p>{{ $.RenderString $p.pipeline.text }}</p>
+      {{- with $p.pipeline.link }}
+      <p><a href="{{ (partial "find-page.html" .page).RelPermalink }}">{{ .text }}</a></p>
+      {{- end }}
+    </div>
+    {{- /* The command is the README's own, and the codes are what --help prints. */ -}}
+    {{- $ci := index (findRESubmatch "(?s)```\n(vpl run [^\n]*)\n```" (partialCached "readme-section.html" "## In CI" "## In CI") 1) 0 }}
+    {{- if not $ci }}{{ errorf "the README's In CI section no longer has its vpl run command" }}{{ end }}
+    <div class="panel terminal">
+      <div class="terminal-bar">{{ $p.pipeline.caption }}</div>
+      <pre><span class="prompt">&gt; </span>{{ index $ci 1 }}
+{{ range hugo.Data.facts.vpl.exitCodes }}{{ if in (slice 0 10 11 12 20 21) (int .code) }}{{ printf "%3d" (int .code) }}  {{ .name }}
+{{ end }}{{ end }}</pre>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="container">
+    <div class="section-head">
+      <span class="eyebrow">{{ $p.promises.eyebrow }}</span>
+      <h2>{{ $p.promises.title }}</h2>
+      <p>{{ $p.promises.text }}</p>
+    </div>
+    <div class="grid three">
+      {{- range $p.promises.items }}
+      <div class="promise"><h3>{{ .title }}</h3><p>{{ $.RenderString .text }}</p></div>
+      {{- end }}
+    </div>
+    {{- with $p.promises.link }}
+    <p class="section-more"><a href="{{ (partial "find-page.html" .page).RelPermalink }}">{{ .text }}</a></p>
+    {{- end }}
+  </div>
+</section>
+
+<section class="section">
+  <div class="container cta">
+    <h2>{{ $p.cta.title }}</h2>
+    <p>{{ $p.cta.text }}</p>
+    <div class="actions">
+      <a class="button primary" href="{{ (partial "find-page.html" "/download").RelPermalink }}">{{ T "get_it" }}</a>
+      <a class="button" href="{{ site.Params.repository }}">{{ T "link_github" }}</a>
+    </div>
+  </div>
+</section>
+{{ end }}

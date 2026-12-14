@@ -1,0 +1,260 @@
+# The words of the website's own interface, in English.
+#
+# Every other language has a file with the same keys, and more: a sentence the
+# site takes from the program or the repository - what --help prints, a
+# scenario's description, a row of the README - is shown in English as it is,
+# and translated in the other languages' files under a key made from the
+# English sentence (layouts/_partials/words.html). A key a template asks for
+# and a language does not have stops the build (--printI18nWarnings with
+# --panicOnWarning), so no page goes out with a hole where a word should be.
+
+# ---- the frame of every page ------------------------------------------------
+
+[skip_to_content]
+other = "Skip to content"
+
+[nav_label]
+other = "Main"
+
+[nav_docs]
+other = "Documentation"
+
+[nav_faults]
+other = "Faults"
+
+[nav_scenarios]
+other = "Scenarios"
+
+[nav_download]
+other = "Download"
+
+[link_github]
+other = "GitHub"
+
+[menu]
+other = "Menu"
+
+[language]
+other = "Language"
+
+[home]
+other = "Home"
+
+[pager_label]
+other = "Previous and next page"
+
+[previous]
+other = "Previous"
+
+[next]
+other = "Next"
+
+[on_this_page]
+other = "On this page"
+
+[messages_label]
+other = "What Windows says"
+
+[footer_note]
+other = "A virtual USB stick or disk that fails on cue, so you see what your Windows app does before your users do. Free and open source under GPL-3.0. This site sets no cookies and loads nothing from anywhere else."
+
+[footer_product]
+other = "Product"
+
+[footer_faults]
+other = "Faults"
+
+[footer_scenarios]
+other = "Scenarios"
+
+[footer_project]
+other = "Project"
+
+[link_releases]
+other = "Releases"
+
+[link_changelog]
+other = "Changelog"
+
+[link_issues]
+other = "Report a problem"
+
+[link_security]
+other = "Security"
+
+[link_support]
+other = "Support the project"
+
+[picture_alt]
+other = "Virtual Peripheral Lab - your app saves fine, until the drive dies: a real run of the dying-pendrive scenario, where the device delayed and refused writes and turned read only, and the app wrote {{ .Written }} MB, failed {{ .Failed }} operations and ended with code {{ .Exit }}"
+
+[not_found_title]
+other = "There is no page here"
+
+[not_found_text]
+other = "The address may be mistyped, or the page has moved. Start from the home page in your language."
+
+# ---- the documentation's menu -----------------------------------------------
+
+[side_start]
+other = "Start"
+
+[side_use]
+other = "Use it"
+
+[side_faults]
+other = "Faults"
+
+[side_scenarios]
+other = "Scenario library"
+
+[side_reference]
+other = "Reference"
+
+# ---- the home page ------------------------------------------------------------
+
+[get_it]
+other = "Download"
+
+[read_the_docs]
+other = "Getting started"
+
+[home_panel_device]
+other = "What the device did"
+
+[home_panel_delayed]
+other = "{{ .Count }} operations delayed"
+
+[home_panel_refused]
+other = "{{ .Count }} writes refused"
+
+[home_panel_read_only]
+other = "the medium held read only"
+
+[home_panel_app]
+other = "What your app went through"
+
+[home_panel_written]
+other = "written to its file"
+
+[home_panel_failed]
+other = "operations failed"
+
+[home_panel_exit]
+other = "its exit code"
+
+[home_panel_foot]
+other = "a real run on a test machine"
+
+# ---- a scenario's page -------------------------------------------------------
+
+[scenario_what_happens]
+other = "What happens"
+
+[scenario_device_removable]
+other = "USB stick"
+
+[scenario_device_fixed]
+other = "fixed disk"
+
+[scenario_device]
+other = "The device is a {{ .Size }} MB {{ .Kind }} with {{ .FileSystem }} on it."
+
+[scenario_step_start]
+other = "From the start:"
+
+[scenario_step_after]
+other = "After {{ .Bytes }} bytes written:"
+
+[scenario_no_fault]
+other = "Nothing goes wrong. The device stays healthy for as long as your application runs, which makes it the baseline to compare a failing run against."
+
+[scenario_the_file]
+other = "The file"
+
+[scenario_the_file_text]
+other = "`{{ .File }}` in the repository, and in the archive of every release. Copy it and change the numbers to make a scenario of your own."
+
+[scenario_run_it]
+other = "Run it"
+
+[scenario_run_it_text]
+other = "The first command shows the device and creates nothing. The second creates it, starts your program on it and reports what happened. Run it in a terminal started as administrator."
+
+[scenario_more]
+other = "Every field is under [the scenario format](/docs/scenario-format/), and the file that names your program under [the launch profile](/docs/launch-profile/)."
+
+# ---- the scenarios of the library ---------------------------------------------
+#
+# A scenario file in scenarios/ is a page only once it has both keys here and
+# in every other language's file. The description is what a search result
+# shows under the title, so it says what the page is for, in 70 to 160
+# characters.
+
+[scenario_dying-pendrive_title]
+other = "Simulate a dying USB drive that slows, fails and locks"
+
+[scenario_dying-pendrive_description]
+other = "A pendrive that wears out while your app writes: slow after 1 MB, failing one write in five after 4 MB, read only after 8 MB. Run it against your program."
+
+[scenario_locked-memory-card_title]
+other = "Simulate a write-protected memory card"
+
+[scenario_locked-memory-card_description]
+other = "A memory card with its lock switch on: every write fails with The media is write protected, error 19. See what your app tells the user."
+
+[scenario_no-space-after-1mb_title]
+other = "Simulate a USB drive that runs out of space mid-write"
+
+[scenario_no-space-after-1mb_description]
+other = "A pendrive that fills up after the first megabyte, so your app meets error 112, There is not enough space on the disk, in the middle of saving."
+
+[scenario_plain-disk_title]
+other = "A healthy virtual disk for a baseline test run"
+
+[scenario_plain-disk_description]
+other = "A fixed virtual disk with nothing wrong with it, for as long as your app runs. The run to compare a failing one against, and a start for your own."
+
+[scenario_plain-pendrive_title]
+other = "A healthy virtual USB stick for a baseline test run"
+
+[scenario_plain-pendrive_description]
+other = "A virtual pendrive with nothing wrong with it, for as long as your app runs. The run to compare a failing one against, and a start for your own."
+
+[scenario_pulled-out-too-early_title]
+other = "Test what your app loses when writes are not flushed"
+
+[scenario_pulled-out-too-early_description]
+other = "A pendrive that accepts every write into a cache and loses what your app did not flush when it goes away. Find the save that only looked saved."
+
+[scenario_slow-pendrive_title]
+other = "Simulate a slow USB drive"
+
+[scenario_slow-pendrive_description]
+other = "A pendrive that answers every operation a quarter of a second late, so saving a small file takes seconds. Watch your progress bar and Cancel button."
+
+[scenario_write-error-after-1mb_title]
+other = "Simulate a USB drive that fails every write after 1 MB"
+
+[scenario_write-error-after-1mb_description]
+other = "A pendrive that takes the first megabyte and then refuses every write with error 1117, an I/O device error. See how your app handles being cut off."
+
+# ---- tables and lists the pages draw -----------------------------------------
+
+[table_code]
+other = "Code"
+
+[table_name]
+other = "Name"
+
+[table_meaning]
+other = "Meaning"
+
+[table_file]
+other = "File"
+
+[table_what]
+other = "What it is"
+
+[fault_no_scenario]
+other = "No scenario of the library uses {{ .Fault }} yet. The step under In a scenario, above, is all it takes to write one."

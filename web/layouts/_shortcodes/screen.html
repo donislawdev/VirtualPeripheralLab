@@ -1,0 +1,14 @@
+{{- /*
+  A screenshot of the window, one of the pictures the README shows, with its
+  width and height read from the picture so the page does not jump while it
+  loads. Takes: name (the file in .github/readme), alt (what the picture
+  shows, for a reader who cannot see it).
+*/ -}}
+{{- $picture := resources.Get (printf "screens/%s" (.Get "name")) }}
+{{- if not $picture }}
+  {{- errorf "%s shows %s, which is not in .github/readme" .Page.File.Path (.Get "name") }}
+{{- end }}
+{{- if not (.Get "alt") }}
+  {{- errorf "%s shows %s with no alt text" .Page.File.Path (.Get "name") }}
+{{- end }}
+<p><img src="{{ $picture.RelPermalink }}" alt="{{ .Get "alt" }}" width="{{ $picture.Width }}" height="{{ $picture.Height }}" loading="lazy"></p>

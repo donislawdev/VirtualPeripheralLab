@@ -1,0 +1,25 @@
+{{- /*
+  The pages of one group of data/menus.toml, in the language being built, in
+  the group's order. data/menus.toml says the three ways a group names them.
+  Takes: the group.
+*/ -}}
+{{- $pages := slice }}
+{{- with .pages }}
+  {{- range . }}
+    {{- $pages = $pages | append (partial "find-page.html" .) }}
+  {{- end }}
+{{- end }}
+{{- if .faults }}
+  {{- $pages = $pages | append (partial "find-page.html" "/faults") }}
+  {{- range hugo.Data.facts.vpl.faults }}
+    {{- $pages = $pages | append (partial "find-page.html" (printf "/faults/%s" .)) }}
+  {{- end }}
+{{- end }}
+{{- with .section }}
+  {{- $section := partial "find-page.html" . }}
+  {{- $pages = $pages | append $section }}
+  {{- range $section.RegularPages.ByLinkTitle }}
+    {{- $pages = $pages | append . }}
+  {{- end }}
+{{- end }}
+{{- return $pages }}

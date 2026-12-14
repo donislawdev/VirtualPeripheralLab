@@ -1,0 +1,19 @@
+{{- /*
+  The files of a release, from the table the README has under Download and
+  run, so the site names the files the README names. A table with no rows
+  stops the build.
+*/ -}}
+{{- $rows := findRESubmatch "(?m)^\\| `([^`]+)` \\| (.+?) \\|$" (partialCached "readme-section.html" "## Download and run" "## Download and run") }}
+{{- if not $rows }}
+  {{- errorf "the README's Download and run section has no table of files" }}
+{{- end }}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>{{ T "table_file" }}</th><th>{{ T "table_what" }}</th></tr></thead>
+  <tbody>
+    {{- range $rows }}
+    <tr><td><code>{{ index . 1 }}</code></td><td>{{ $.Page.RenderString (partial "words.html" (index . 2)) }}</td></tr>
+    {{- end }}
+  </tbody>
+</table>
+</div>

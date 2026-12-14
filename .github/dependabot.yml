@@ -1,0 +1,75 @@
+version: 2
+
+# Keeps every dependency current without anybody polling release pages: the C# packages, the
+# .NET SDK, the actions CI runs and the Hugo image that builds the website.
+#
+# Every action in .github/workflows is pinned by the full commit of a release, with the version
+# in a comment, and the Hugo image in ci/hugo/Dockerfile by tag and digest. A pin holds still on
+# its own, so something has to propose the next one. Dependabot proposes the new commit or digest
+# together with its version, and nothing here is merged on a green tick alone: a new package also
+# needs its licence read against GPL-3.0 and the list of third-party notices kept in step.
+#
+# cooldown holds a newly published version back for a week before it is proposed. It closes the
+# window a poisoned release uses, pulled in within hours of publication, and it costs a week of
+# latency on updates nobody is waiting for. Security updates are a separate mechanism.
+
+updates:
+  # Every package version is written once, in Directory.Packages.props at the root, so one
+  # directory covers every project. Minor and patch versions come together in one pull request,
+  # a new major version on its own, because that is the one that can change behaviour.
+  - package-ecosystem: nuget
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "deps"
+    groups:
+      nuget-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  # The SDK global.json names. A newer one is proposed as a change to that file, so CI builds with
+  # it before anybody on a machine does.
+  - package-ecosystem: dotnet-sdk
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  # The website build refuses on any warning, deprecations included, so a Hugo release that
+  # changes what the site relies on goes red here rather than in front of a reader.
+  - package-ecosystem: docker
+    directory: "/ci/hugo"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: "ci"

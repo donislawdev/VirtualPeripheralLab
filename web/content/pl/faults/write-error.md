@@ -1,0 +1,56 @@
+---
+title: write-error
+codeTitle: true
+seoTitle: "Błąd urządzenia We/Wy: symulacja nieudanego zapisu (1117)"
+description: "Wirtualny pendrive odrzuca zapisy, a Ty widzisz, co aplikacja zrobi z błędem urządzenia We/Wy 1117 - każdy zapis albo jeden na N, od startu albo po progu."
+lead: "Urządzenie odrzuca zapisy: każdy albo jeden na N. To pendrive na wykończeniu, który część tego, co dostaje, jeszcze przyjmuje."
+effect: "zapisy są odrzucane"
+translatedFrom: "44746431a52b"
+messages:
+  - from: "ERROR_IO_DEVICE · 1117 · 0x8007045D"
+    text: "Nie można wykonać żądania z powodu błędu urządzenia We/Wy."
+---
+
+## Co widzi Twoja aplikacja
+
+Zapis odrzucony przez urządzenie dociera do Twojej aplikacji jako `ERROR_IO_DEVICE` 1117. Windows składa ten kod z awarii urządzenia po drodze w górę, więc cokolwiek powie urządzenie, aplikacja dostaje właśnie ten.
+
+W .NET przychodzi jako `IOException`, którego `HResult` to `0x8007045D`, a komunikat to ten, który podaje Windows, ze ścieżką. Na angielskim Windows brzmi on „The request could not be performed because of an I/O device error.”
+
+## W scenariuszu
+
+```yaml
+timeline:
+  - on: { bytesWritten: 4000000 }
+    apply: write-error
+    modifiers:
+      frequency: { oneIn: 5 }
+```
+
+- **`frequency: { oneIn: N }`** - odrzuca jeden zapis na N. Bez tego odrzucany jest każdy zapis.
+
+Próg taki jak `bytesWritten` liczy bajty przyjęte przez nośnik, a nie bajty zapisane przez Twoją aplikację. System plików zapisuje więcej, niż prosi aplikacja - własne wpisy dla każdego pliku - więc przełączenie następuje trochę wcześniej, niż wynika z liczenia aplikacji, a raport mówi, przy ilu bajtach naprawdę się stało.
+
+## Odrzucony zapis może nigdy nie dotrzeć do aplikacji
+
+Windows ponawia odrzucony zapis, a przy `frequency: { oneIn: 5 }` ponowienie prawie zawsze trafia na zapis, który urządzenie przyjmie. Zmierzone na maszynie testowej: 68 odrzuconych zapisów, a aplikacja nie zobaczyła żadnego błędu. Jeden na dwa przepuścił 3 błędy, każdy zapis 51.
+
+Dlatego raport liczy osobno to, co odrzuciło urządzenie, i to, na czym nie powiodło się własnym procesom Twojej aplikacji. Przebieg, w którym te liczby się różnią, zadał Twojej aplikacji mniejsze pytanie, niż sugeruje scenariusz. Żeby mieć pewność, że błąd do niej dotrze, odrzucaj każdy zapis.
+
+## Co sprawdzić w aplikacji
+
+- Czy zgłasza, że zapis się nie udał, zamiast mówić, że gotowe?
+- Czy nieudany zapis zostawia nienaruszoną poprzednią wersję pliku?
+- Czy ponawia kilka razy i przestaje, czy kręci się na tym samym zapisie bez końca?
+- Czy praca użytkownika przetrwa - dalej otwarta albo zapisana gdzie indziej?
+
+```csharp
+catch (IOException e) when ((e.HResult & 0xFFFF) == 1117) // ERROR_IO_DEVICE
+{
+    // The device failed: keep the work and say the save did not happen.
+}
+```
+
+## Scenariusze, które jej używają
+
+{{< scenarios-using "write-error" >}}

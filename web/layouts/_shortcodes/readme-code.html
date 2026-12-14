@@ -1,0 +1,15 @@
+{{- /*
+  One code block of a section of the README, word for word, so the site shows
+  the command the README shows and the two cannot drift. A section with fewer
+  blocks stops the build. Takes: the heading as the README writes it, and the
+  block's number in that section, from 1.
+*/ -}}
+{{- $section := partialCached "readme-section.html" (.Get 0) (.Get 0) }}
+{{- $blocks := findRESubmatch "(?s)```([a-z]*)\n(.*?)\n```" $section }}
+{{- $at := int (.Get 1) }}
+{{- if lt (len $blocks) $at }}
+  {{- errorf "%s: the README's section %q has %d code blocks, and the page shows block %d" .Page.File.Path (.Get 0) (len $blocks) $at }}
+{{- end }}
+{{- $block := index $blocks (sub $at 1) }}
+{{- $language := or (index $block 1) "text" }}
+{{ transform.Highlight (index $block 2) $language }}

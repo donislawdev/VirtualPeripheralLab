@@ -1,0 +1,89 @@
+# Builds the solution and runs the tests on every push to main and every pull request.
+#
+# WHAT IT RUNS: the whole test suite, the same one a developer runs with `dotnet test`. None of
+# it creates a device. The product refuses every command that would create one unless a launch
+# profile or an explicit `device create` asks for it, and no test asks, so a runner gets no disk
+# attached and no iSCSI target started.
+#
+# WHAT IT CANNOT RUN, said here rather than discovered:
+#
+#   A run with a real device. Creating one attaches a disk to Windows for the length of the run,
+#   so those runs happen on a dedicated test machine, never on a shared runner.
+#
+#   The one test that compares the verdict rules with the catalogue document. That document is
+#   kept outside the repository, so a checkout does not have it, and the test reports itself as
+#   skipped here with that reason. Anywhere the document is missing outside CI it fails.
+#
+# website.yml waits for this workflow on main, because the facts the website shows are written
+# by a test in this suite (tests/Vpl.Cli.Tests/SiteFactsTests.cs) and checked against the program
+# here. A red run here keeps the website where it is.
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run per branch, and a newer push cancels an older run of a pull request. Never on main:
+# the run on main is the one the website and a release read their answer from.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: build and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # English output whatever the runner's culture, so a log reads the same on every machine.
+      DOTNET_CLI_UI_LANGUAGE: en
+
+    steps:
+      # Nothing here pushes, so no token is left in .git/config for later steps to inherit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The SDK global.json names, so the runner builds with the same band as a developer.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Restore is also the package audit: Directory.Build.props turns every warning into an
+      # error, a vulnerable package included.
+      - name: restore
+        run: dotnet restore Vpl.slnx
+
+      - name: build
+        run: dotnet build Vpl.slnx -c Release --no-restore
+
+      # One command for every test project. It ends with a non-zero code when any project fails
+      # and when a project runs no tests at all, so a suite that stopped running cannot pass.
+      - name: test
+        run: dotnet test --solution Vpl.slnx -c Release --no-build
+
+      # Publishing is its own way to break, and the release archives are made of exactly these
+      # two programs. A publish that stops working is cheapest to find here.
+      - name: both programs still publish as single files
+        run: |
+          dotnet publish src/Vpl.Cli/Vpl.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish src/Vpl.Gui/Vpl.Gui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/gui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # A file that exists is not a file that runs. The command line program is asked for its
+      # help, which proves the bundle unpacks and the runtime starts. The window is not run: it
+      # would open on a desktop nobody is looking at and never come back.
+      - name: the command line program starts
+        run: |
+          ./publish/cli/vpl.exe --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "vpl.exe --help ended with $LASTEXITCODE" }

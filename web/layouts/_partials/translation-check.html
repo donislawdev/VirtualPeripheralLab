@@ -1,0 +1,40 @@
+{{- /*
+  Every page is in every language, and every translation is of the English
+  page as it is today. Nothing is shown: a page that fails either stops the
+  build.
+
+  An English page written by hand must have a page with the same file name in
+  every other language, because an English page served under another
+  language's address is a duplicate to a search engine and a dead end to a
+  reader.
+
+  A translated page carries translatedFrom: the first twelve characters of
+  the SHA-256 of the English file it was translated from, line endings
+  counted as LF. When the English file changes, the two no longer match and
+  the build stops with the new value, which goes into the translation once it
+  says what the English now says. Pages Hugo makes from the scenario files
+  carry the file that makes them, _content.gotmpl, rather than one of their
+  own, so they are left out here and held by words.html instead.
+*/ -}}
+{{- with .File }}{{ if ne .Ext "gotmpl" }}
+  {{- if eq $.Language.Lang "en" }}
+    {{- range hugo.Sites }}
+      {{- $lang := .Language.Lang }}
+      {{- if ne $lang "en" }}
+        {{- if not (where $.Translations "Language.Lang" $lang) }}
+          {{- errorf "content/en/%s has no translation in content/%s" $.File.Path $lang }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- else }}
+    {{- $english := index (where $.Translations "Language.Lang" "en") 0 }}
+    {{- if not $english }}
+      {{- errorf "content/%s/%s has no English page with the same file name" $.Language.Lang $.File.Path }}
+    {{- end }}
+    {{- $source := os.ReadFile (path.Join "content/en" (replace $english.File.Path "\\" "/")) }}
+    {{- $stamp := substr (sha256 (replace $source "\r\n" "\n")) 0 12 }}
+    {{- if ne $.Params.translatedFrom $stamp }}
+      {{- errorf "content/%s/%s was translated from another version of content/en/%s. Bring it up to date, then set translatedFrom: %s" $.Language.Lang $.File.Path $english.File.Path $stamp }}
+    {{- end }}
+  {{- end }}
+{{- end }}{{ end }}

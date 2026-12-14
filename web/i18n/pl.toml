@@ -1,0 +1,361 @@
+# The words of the website's own interface, in Polish.
+#
+# The same keys as en.toml, which says how the two files work together. The
+# words_ keys at the end translate sentences the site takes from the program or
+# the repository: each key is made from the English sentence it translates,
+# which stands in the comment above it, so when the English changes the build
+# stops and names the new key (layouts/_partials/words.html).
+#
+# The names of faults, scenario fields and exit codes stay English in Polish
+# too, because they travel inside scenario files and pipelines. The labels of
+# the window are the ones the Polish window shows.
+
+# ---- the frame of every page ------------------------------------------------
+
+[skip_to_content]
+other = "Przejdź do treści"
+
+[nav_label]
+other = "Główne"
+
+[nav_docs]
+other = "Dokumentacja"
+
+[nav_faults]
+other = "Awarie"
+
+[nav_scenarios]
+other = "Scenariusze"
+
+[nav_download]
+other = "Pobierz"
+
+[link_github]
+other = "GitHub"
+
+[menu]
+other = "Menu"
+
+[language]
+other = "Język"
+
+[home]
+other = "Strona główna"
+
+[pager_label]
+other = "Poprzednia i następna strona"
+
+[previous]
+other = "Poprzednia"
+
+[next]
+other = "Następna"
+
+[on_this_page]
+other = "Na tej stronie"
+
+[messages_label]
+other = "Co mówi Windows"
+
+[footer_note]
+other = "Wirtualny pendrive albo dysk, który psuje się na zawołanie, żeby zobaczyć, co zrobi Twoja aplikacja dla Windows, zanim zobaczą to użytkownicy. Darmowy i otwarty, na licencji GPL-3.0. Ta strona nie zapisuje ciasteczek i niczego nie pobiera z innych serwerów."
+
+[footer_product]
+other = "Produkt"
+
+[footer_faults]
+other = "Awarie"
+
+[footer_scenarios]
+other = "Scenariusze"
+
+[footer_project]
+other = "Projekt"
+
+[link_releases]
+other = "Wydania"
+
+[link_changelog]
+other = "Lista zmian"
+
+[link_issues]
+other = "Zgłoś problem"
+
+[link_security]
+other = "Bezpieczeństwo"
+
+[link_support]
+other = "Wesprzyj projekt"
+
+[picture_alt]
+other = "Virtual Peripheral Lab - Twoja aplikacja zapisuje bez problemu, dopóki nośnik nie padnie: prawdziwy przebieg scenariusza dying-pendrive, w którym urządzenie opóźniało i odrzucało zapisy, a potem przeszło w tryb tylko do odczytu, a aplikacja zapisała {{ .Written }} MB, {{ .Failed }} operacji jej się nie udało i zakończyła się kodem {{ .Exit }}"
+
+[not_found_title]
+other = "Tu nie ma żadnej strony"
+
+[not_found_text]
+other = "Adres może mieć literówkę albo strona się przeniosła. Zacznij od strony głównej w swoim języku."
+
+# ---- the documentation's menu -----------------------------------------------
+
+[side_start]
+other = "Start"
+
+[side_use]
+other = "Używanie"
+
+[side_faults]
+other = "Awarie"
+
+[side_scenarios]
+other = "Biblioteka scenariuszy"
+
+[side_reference]
+other = "Informacje"
+
+# ---- the home page ------------------------------------------------------------
+
+[get_it]
+other = "Pobierz"
+
+[read_the_docs]
+other = "Pierwsze kroki"
+
+[home_panel_device]
+other = "Co zrobiło urządzenie"
+
+[home_panel_delayed]
+other = "opóźnione operacje: {{ .Count }}"
+
+[home_panel_refused]
+other = "odrzucone zapisy: {{ .Count }}"
+
+[home_panel_read_only]
+other = "nośnik tylko do odczytu"
+
+[home_panel_app]
+other = "Co przeszła Twoja aplikacja"
+
+[home_panel_written]
+other = "zapisane do jej pliku"
+
+[home_panel_failed]
+other = "nieudane operacje"
+
+[home_panel_exit]
+other = "jej kod wyjścia"
+
+[home_panel_foot]
+other = "prawdziwy przebieg na maszynie testowej"
+
+# ---- a scenario's page -------------------------------------------------------
+
+[scenario_what_happens]
+other = "Co się dzieje"
+
+[scenario_device_removable]
+other = "pendrive"
+
+[scenario_device_fixed]
+other = "dysk stały"
+
+[scenario_device]
+other = "Urządzenie to {{ .Kind }} o pojemności {{ .Size }} MB z systemem plików {{ .FileSystem }}."
+
+[scenario_step_start]
+other = "Od początku:"
+
+[scenario_step_after]
+other = "Po zapisaniu {{ .Bytes }} bajtów:"
+
+[scenario_no_fault]
+other = "Nic się nie psuje. Urządzenie jest zdrowe przez cały czas pracy aplikacji, więc to punkt odniesienia, z którym porównasz przebieg z awarią."
+
+[scenario_the_file]
+other = "Plik"
+
+[scenario_the_file_text]
+other = "`{{ .File }}` w repozytorium i w archiwum każdego wydania. Skopiuj go i zmień liczby, a będziesz mieć własny scenariusz."
+
+[scenario_run_it]
+other = "Uruchomienie"
+
+[scenario_run_it_text]
+other = "Pierwsze polecenie pokazuje urządzenie i niczego nie tworzy. Drugie je tworzy, uruchamia na nim Twój program i mówi, co się stało. Uruchom je w terminalu otwartym jako administrator."
+
+[scenario_more]
+other = "Każde pole opisuje [format scenariusza](/docs/scenario-format/), a plik, który wskazuje Twój program, [profil uruchomienia](/docs/launch-profile/)."
+
+# ---- the scenarios of the library ---------------------------------------------
+
+[scenario_dying-pendrive_title]
+other = "Symulacja umierającego pendrive'a, który zwalnia i pada"
+
+[scenario_dying-pendrive_description]
+other = "Pendrive, który zużywa się w trakcie zapisu: zwalnia po 1 MB, po 4 MB odrzuca co piąty zapis, po 8 MB przechodzi w tryb tylko do odczytu. Sprawdź swój program."
+
+[scenario_locked-memory-card_title]
+other = "Symulacja karty pamięci zabezpieczonej przed zapisem"
+
+[scenario_locked-memory-card_description]
+other = "Karta pamięci z przesuniętą blokadą: każdy zapis kończy się błędem 19, Nośnik jest zabezpieczony przed zapisem. Zobacz, co aplikacja powie użytkownikowi."
+
+[scenario_no-space-after-1mb_title]
+other = "Symulacja pendrive'a, któremu kończy się miejsce"
+
+[scenario_no-space-after-1mb_description]
+other = "Pendrive, który zapełnia się po pierwszym megabajcie, więc aplikacja trafia na błąd 112, Za mało miejsca na dysku, w połowie zapisywania."
+
+[scenario_plain-disk_title]
+other = "Zdrowy dysk wirtualny jako punkt odniesienia testu"
+
+[scenario_plain-disk_description]
+other = "Wirtualny dysk stały bez żadnej awarii, przez cały czas pracy aplikacji. Przebieg, z którym porównasz ten z awarią, i początek Twoich scenariuszy."
+
+[scenario_plain-pendrive_title]
+other = "Zdrowy wirtualny pendrive jako punkt odniesienia testu"
+
+[scenario_plain-pendrive_description]
+other = "Wirtualny pendrive bez żadnej awarii, przez cały czas pracy aplikacji. Przebieg, z którym porównasz ten z awarią, i początek Twoich scenariuszy."
+
+[scenario_pulled-out-too-early_title]
+other = "Co traci aplikacja, gdy zapisy nie zostały zrzucone"
+
+[scenario_pulled-out-too-early_description]
+other = "Pendrive, który przyjmuje każdy zapis do pamięci podręcznej i traci to, czego aplikacja nie zrzuciła. Znajdź zapis, który tylko wyglądał na zapisany."
+
+[scenario_slow-pendrive_title]
+other = "Symulacja wolnego pendrive'a"
+
+[scenario_slow-pendrive_description]
+other = "Pendrive, który odpowiada na każdą operację o ćwierć sekundy za późno, więc zapis małego pliku trwa sekundy. Patrz na pasek postępu i przycisk Anuluj."
+
+[scenario_write-error-after-1mb_title]
+other = "Symulacja pendrive'a, który po 1 MB odrzuca każdy zapis"
+
+[scenario_write-error-after-1mb_description]
+other = "Pendrive, który przyjmuje pierwszy megabajt, a potem odrzuca każdy zapis błędem 1117, błędem urządzenia We/Wy. Zobacz, jak aplikacja znosi odcięcie."
+
+# ---- tables and lists the pages draw -----------------------------------------
+
+[table_code]
+other = "Kod"
+
+[table_name]
+other = "Nazwa"
+
+[table_meaning]
+other = "Znaczenie"
+
+[table_file]
+other = "Plik"
+
+[table_what]
+other = "Co to jest"
+
+[fault_no_scenario]
+other = "Żaden scenariusz z biblioteki nie używa jeszcze {{ .Fault }}. Krok z części W scenariuszu, wyżej, to wszystko, czego potrzeba, żeby go napisać."
+
+# ---- sentences from the program and the repository ---------------------------
+# Each key is words_ and the first twelve characters of the SHA-256 of the
+# English sentence above it.
+
+# --help, exit code 0: The run succeeded and no assertion failed. Warnings also end here.
+[words_7746fedc1539]
+other = "Przebieg się powiódł i żadna asercja nie padła. Ostrzeżenia też kończą się tutaj."
+
+# --help, exit code 1: A tool failure that cannot be attributed anywhere else.
+[words_f9f350947e84]
+other = "Awaria samego narzędzia, której nie da się przypisać nigdzie indziej."
+
+# --help, exit code 2: Bad invocation syntax or an unknown flag.
+[words_5743c4cda5d6]
+other = "Zła składnia wywołania albo nieznana flaga."
+
+# --help, exit code 3: The scenario is malformed: bad syntax, unknown fault or rule name.
+[words_1a0dc220fe9e]
+other = "Scenariusz jest wadliwy: zła składnia, nieznana nazwa awarii albo reguły."
+
+# --help, exit code 4: The scenario is well formed but cannot be carried out.
+[words_177d73c88a44]
+other = "Scenariusz jest poprawny, ale nie da się go wykonać."
+
+# --help, exit code 5: Writing a report failed, or the tool lacks access to its own files.
+[words_a11cd168b835]
+other = "Zapis raportu się nie udał albo narzędzie nie ma dostępu do własnych plików."
+
+# --help, exit code 6: The file comes from a newer schema version than this binary understands.
+[words_59570d5227cd]
+other = "Plik pochodzi z nowszej wersji schematu, niż rozumie ten program."
+
+# --help, exit code 10: A rule raised to an assertion was broken. This is the domain code.
+[words_1b44bac93c1f]
+other = "Złamano regułę podniesioną do asercji. To kod, który mówi o samej testowanej aplikacji."
+
+# --help, exit code 11: Nothing could be judged: missing rights, or an observation surface out of reach.
+[words_8b453d984dfe]
+other = "Niczego nie dało się ocenić: brak uprawnień albo miejsce obserwacji poza zasięgiem."
+
+# --help, exit code 12: The fault could not be injected, so the run proved nothing.
+[words_b288fb795f80]
+other = "Awarii nie dało się wstrzyknąć, więc przebieg niczego nie dowiódł."
+
+# --help, exit code 20: The chosen target is not a virtual device created by this tool.
+[words_da3415976414]
+other = "Wybrany cel nie jest urządzeniem wirtualnym utworzonym przez to narzędzie."
+
+# --help, exit code 21: Something would start a program, the session is non-interactive and no consent was given. A launch profile and a repro file both reach this.
+[words_6de6afc31877]
+other = "Coś uruchomiłoby program, sesja jest nieinteraktywna i nie dano zgody. Dotyczy to zarówno profilu uruchomienia, jak i pliku reprodukcji."
+
+# --help, exit code 22: The input was refused before being read: over an explicit limit, or using a construct a scenario may not contain.
+[words_e455a3a2f7dd]
+other = "Wejście odrzucono przed odczytem: przekracza jawny limit albo używa konstrukcji, której scenariusz nie może zawierać."
+
+# --help, exit code 130: Interrupted by the user.
+[words_6a6a274bf5dd]
+other = "Przerwane przez użytkownika."
+
+# --help, exit code 143: Terminated by the operating system.
+[words_dc5d3203295d]
+other = "Zakończone przez system operacyjny."
+
+# README, Download and run: The window and the command line, `vpl-gui.exe` and `vpl.exe` - no .NET to install
+[words_ee30db2bf942]
+other = "Okno i wiersz poleceń, `vpl-gui.exe` i `vpl.exe` - bez instalowania .NET"
+
+# README, Download and run: The command line alone, for a CI agent
+[words_ef6e2b078183]
+other = "Sam wiersz poleceń, dla agenta CI"
+
+# scenarios/dying-pendrive.yaml, description
+[words_e8eca95c8106]
+other = "Pendrive, który zużywa się, gdy aplikacja na nim zapisuje. Po pierwszym megabajcie zwalnia, po czterech odrzuca co piąty zapis, a po ośmiu przechodzi w tryb tylko do odczytu."
+
+# scenarios/locked-memory-card.yaml, description
+[words_49414e8cb7f9]
+other = "Karta pamięci z przesuniętą blokadą, więc każdy zapis aplikacji jest odrzucany jako zabezpieczony przed zapisem."
+
+# scenarios/no-space-after-1mb.yaml, description
+[words_dd93be13c3ab]
+other = "Pendrive, który zapełnia się po pierwszym megabajcie, więc aplikacji kończy się miejsce w połowie pracy."
+
+# scenarios/plain-disk.yaml, description
+[words_9ad1b5c05792]
+other = "Zdrowy dysk stały bez żadnej awarii, przez cały czas pracy aplikacji."
+
+# scenarios/plain-pendrive.yaml, description
+[words_a5b7bdbb7801]
+other = "Zdrowy pendrive bez żadnej awarii, przez cały czas pracy aplikacji."
+
+# scenarios/pulled-out-too-early.yaml, description
+[words_6e782b182fc8]
+other = "Pendrive, który potwierdza każdy zapis, ale trzyma go w pamięci podręcznej, więc to, czego aplikacja nie zrzuciła, przepada, gdy pendrive znika na końcu przebiegu."
+
+# scenarios/slow-pendrive.yaml, description
+[words_206057ed146c]
+other = "Pendrive, który odpowiada na każdą operację ćwierć sekundy za późno, więc zapis nawet małego pliku trwa sekundy."
+
+# scenarios/write-error-after-1mb.yaml, description
+[words_261d4200ff42]
+other = "Pendrive, który przyjmuje pierwszy megabajt, a potem odrzuca każdy zapis, więc aplikacja zostaje odcięta w połowie pracy."

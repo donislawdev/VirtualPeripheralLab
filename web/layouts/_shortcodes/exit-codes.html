@@ -1,0 +1,15 @@
+{{- /*
+  Every exit code the program can end with, its name and its meaning, from
+  what --help prints. The meanings are the program's words in English and
+  their translations in any other language.
+*/ -}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th>{{ T "table_code" }}</th><th>{{ T "table_name" }}</th><th>{{ T "table_meaning" }}</th></tr></thead>
+  <tbody>
+    {{- range hugo.Data.facts.vpl.exitCodes }}
+    <tr><td><code>{{ int .code }}</code></td><td><code>{{ .name }}</code></td><td>{{ partial "words.html" .meaning }}</td></tr>
+    {{- end }}
+  </tbody>
+</table>
+</div>

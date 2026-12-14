@@ -1,0 +1,27 @@
+{{- $icon := resources.Get "icon.svg" }}
+<footer class="site-footer">
+  <div class="container">
+    <div>
+      <a class="brand" href="{{ site.Home.RelPermalink }}"><img src="{{ $icon.RelPermalink }}" alt="" width="28" height="28">{{ site.Title }}</a>
+      <p class="footer-note">{{ T "footer_note" }}</p>
+    </div>
+    {{- range hugo.Data.menus.footer }}
+    <div>
+      <h2>{{ T .key }}</h2>
+      <ul>
+        {{- range partial "menu-pages.html" . }}
+        <li><a href="{{ .RelPermalink }}">{{ partial "link-title.html" . }}</a></li>
+        {{- end }}
+      </ul>
+    </div>
+    {{- end }}
+    <div>
+      <h2>{{ T "footer_project" }}</h2>
+      <ul>
+        {{- range hugo.Data.menus.project }}
+        <li><a href="{{ .url }}">{{ T .key }}</a></li>
+        {{- end }}
+      </ul>
+    </div>
+  </div>
+</footer>

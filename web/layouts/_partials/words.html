@@ -1,0 +1,23 @@
+{{- /*
+  A sentence the site takes from the program or the repository, in the
+  language being built. In English it is the sentence itself: what --help
+  prints, a scenario's own description, a row of the README. In any other
+  language it is the translation in that language's file, under a key made
+  from the English sentence: words_ and the first twelve characters of its
+  SHA-256.
+
+  So a translation belongs to one wording of the English. When the program or
+  the README says something new, the key changes, the old translation no
+  longer answers and the build stops, naming the key to add and the sentence
+  it translates. A translation cannot quietly go on saying what the English
+  said last month. Takes: the English sentence.
+*/ -}}
+{{- $words := . }}
+{{- if ne site.Language.Lang "en" }}
+  {{- $key := printf "words_%s" (substr (sha256 .) 0 12) }}
+  {{- $words = T $key }}
+  {{- if not $words }}
+    {{- errorf "i18n/%s.toml has no %s, which translates: %s" site.Language.Lang $key . }}
+  {{- end }}
+{{- end }}
+{{- return $words }}
