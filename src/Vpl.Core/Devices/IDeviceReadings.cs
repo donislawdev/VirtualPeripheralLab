@@ -27,6 +27,14 @@ public interface IDeviceReadings
     /// <summary>The folder the partition is mounted in, read from the partition, or null - ADR-64.</summary>
     string? MountPath { get; }
 
+    /// <summary>The kernel's name of the volume (\Device\HarddiskVolumeN), or null when the device has none.</summary>
+    /// <remarks>
+    /// What the input-output monitor recognises our files by (ADR-62). The kernel names a file by
+    /// its volume, so one opened through the letter and one opened through the folder carry the
+    /// same name - measured by sonda a4b2 on 2026-12-09.
+    /// </remarks>
+    string? VolumeDeviceName { get; }
+
     /// <summary>The highest sector a write landed in, or -1 when none did.</summary>
     long HighestSectorWritten { get; }
 

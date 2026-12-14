@@ -1,6 +1,7 @@
 using System.Windows;
 using Vpl.Adapters.Iscsi;
 using Vpl.Core.Devices;
+using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 
@@ -151,6 +152,14 @@ public partial class GalleryWindow : Window
         ];
         var samplePeriod = new ApplicationPeriod(new FaultCounters(1146, 12, 0, 40, 0, 0, 0, 61, 12), 4894208);
 
+        // The longest value of the monitor's row: numbers and a monitor that did not see everything.
+        var sampleMonitor = new MonitorEvidence(
+            MonitorCoverage.Incomplete, [MonitorCoverageReason.EventsLost], 14, 0, null, null, [], [], 0,
+            new OutsideDeviceActivity(0, 0, 0))
+        {
+            OnDevice = new ApplicationOnDevice(4718592, 1048576, 23, 12, 31),
+        };
+
         ResultSample.Show(new RunResultModel(
             RunScreenModel.ToneOf(Vpl.Core.ExitCode.AssertionFailed),
             Text(UiStrings.RunAssertionFailedHeadline),
@@ -161,6 +170,9 @@ public partial class GalleryWindow : Window
                 new RunFactRow(Text(UiStrings.FactFaultEffects), RunScreenModel.FaultEffectsFact(sampleSteps, sampleHold, culture)!),
                 new RunFactRow(Text(UiStrings.FactApplication), UiStrings.Render(UiStrings.FactApplicationExited, culture, 0)),
                 new RunFactRow(Text(UiStrings.FactApplicationPeriod), RunScreenModel.ApplicationPeriodFact(samplePeriod, culture)!),
+                new RunFactRow(
+                    Text(UiStrings.FactApplicationFiles),
+                    RunScreenModel.ApplicationFilesFact(sampleMonitor, LaunchStep.Ran(0), culture)!),
                 new RunFactRow(Text(UiStrings.FactDevice), UiStrings.Render(UiStrings.FactDeviceValue, culture, "VPL7C1E0A9B33D2", "E")),
             ],
             [

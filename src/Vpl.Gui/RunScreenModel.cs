@@ -3,6 +3,7 @@ using Vpl.Adapters.Storage;
 using Vpl.Application.Runs;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
@@ -260,6 +261,11 @@ public static class RunScreenModel
                 facts.Add(new RunFactRow(Text(UiStrings.FactApplicationPeriod), period));
             }
 
+            if (ApplicationFilesFact(report.Hold.Monitor, report.Launch, culture) is { } files)
+            {
+                facts.Add(new RunFactRow(Text(UiStrings.FactApplicationFiles), files));
+            }
+
             facts.Add(new RunFactRow(Text(UiStrings.FactDevice), DeviceFact(report.Hold, culture)));
 
             // ADR-64: shown only when the device was mounted in a folder, read back from the partition.
@@ -398,6 +404,50 @@ public static class RunScreenModel
                 measured.Counters.ServedOperations.ToString(CultureInfo.InvariantCulture),
                 measured.Counters.RefusedOperations.ToString(CultureInfo.InvariantCulture),
                 measured.MediumBytesWritten.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// What the application's own processes did on the device, or null when no monitor ran or no
+    /// application started - ADR-62.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE ROW BESIDE THE DEVICE'S PERIOD, AND THE ONE THAT LEAVES WINDOWS OUT (OBS-117). A monitor
+    /// that saw less says so in the same value, with the reasons as the report spells them, so the
+    /// numbers are never read as the whole of it. One that cannot say anything about the application
+    /// says "unknown" rather than zeroes. Digits are invariant (D24). Public for the reason
+    /// FaultEffectsFact is.
+    /// </remarks>
+    public static string? ApplicationFilesFact(MonitorEvidence? monitor, LaunchStep launch, string culture)
+    {
+        ArgumentNullException.ThrowIfNull(culture);
+
+        if (monitor is null || !launch.Performed)
+        {
+            return null;
+        }
+
+        string reasons = string.Join(", ", monitor.CoverageReasons.Select(MonitorWords.Of));
+
+        if (monitor.Coverage == MonitorCoverage.NotStarted
+            || monitor.CoverageReasons.Contains(MonitorCoverageReason.RootNotSeen))
+        {
+            return UiStrings.Render(UiStrings.FactApplicationFilesUnknown, culture, reasons);
+        }
+
+        ApplicationOnDevice onDevice = monitor.OnDevice;
+        string seen = onDevice.DeviceLeftAlone
+            ? UiStrings.Render(UiStrings.FactApplicationFilesNothing, culture)
+            : UiStrings.Render(
+                UiStrings.FactApplicationFilesValue,
+                culture,
+                onDevice.BytesWritten.ToString(CultureInfo.InvariantCulture),
+                onDevice.FilesWritten.ToString(CultureInfo.InvariantCulture),
+                onDevice.BytesRead.ToString(CultureInfo.InvariantCulture),
+                onDevice.FailedOperations.ToString(CultureInfo.InvariantCulture));
+
+        return monitor.Coverage == MonitorCoverage.Complete
+            ? seen
+            : UiStrings.Render(UiStrings.FactApplicationFilesIncomplete, culture, seen, reasons);
     }
 
     /// <summary>What became of the device, in one value.</summary>

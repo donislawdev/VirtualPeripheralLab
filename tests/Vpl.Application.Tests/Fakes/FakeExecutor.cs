@@ -188,6 +188,8 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     /// <summary>The folder asked for, echoed as though the mount had worked - the real executor reads it back.</summary>
     public string? MountPath => CreatedWith?.MountPath;
 
+    public string? VolumeDeviceName { get; set; } = @"\Device\HarddiskVolume9";
+
     public long HighestSectorWritten => 41;
 
     public string? CreatedFileSystem => null;

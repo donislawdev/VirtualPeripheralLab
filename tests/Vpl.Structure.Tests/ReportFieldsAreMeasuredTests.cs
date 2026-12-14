@@ -86,6 +86,9 @@ public sealed class ReportFieldsAreMeasuredTests
         "WriteVerdicts",
         "WriteFaultSteps",
         "WriteApplicationPeriod",
+        "WriteMonitor",
+        "WriteMonitorProcesses",
+        "WriteMonitorFiles",
     ];
 
     /// <summary>
@@ -109,8 +112,14 @@ public sealed class ReportFieldsAreMeasuredTests
     /// none did - which of the two is the run's own answer, taken by a branch on the period, not a
     /// value typed into the line. The three numbers inside are judged below under
     /// WriteApplicationPeriod like any other field.
+    ///
+    /// "monitor" (ADR-67) is "applicationPeriod" again: an object when the run started the monitor,
+    /// null when it did not, decided by a branch on the evidence. "processes", "files" and
+    /// "outsideDevice" open what sits inside it, and every field in them is judged below under
+    /// WriteMonitorProcesses, WriteMonitorFiles and WriteMonitor.
     /// </remarks>
-    private static readonly string[] KeysThatOpenAContainer = ["verdicts", "faultSteps", "applicationPeriod"];
+    private static readonly string[] KeysThatOpenAContainer =
+        ["verdicts", "faultSteps", "applicationPeriod", "monitor", "processes", "files", "outsideDevice"];
 
     /// <summary>
     /// Fields this scan must find, each pinned to the report it belongs to.
@@ -182,6 +191,13 @@ public sealed class ReportFieldsAreMeasuredTests
         // saving somewhere else - the finding the run says in a sentence.
         ("WriteApplicationPeriod", "deviceServedOperations"),
         ("WriteApplicationPeriod", "deviceBytesWritten"),
+        // 🔴 THE MONITOR (ADR-67). The coverage is what keeps an empty list from reading as "the
+        // application wrote nothing", the path is what acceptance criterion 5 stands on, and the
+        // bytes after the end are what M2c measured the system writing once the application left.
+        ("WriteMonitor", "coverage"),
+        ("WriteMonitorProcesses", "image"),
+        ("WriteMonitorFiles", "path"),
+        ("WriteMonitorFiles", "bytesWrittenAfterApplicationEnded"),
     ];
 
     /// <summary>A report key as it appears in the source of an interpolated string.</summary>

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Vpl.Application.Runs;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Verdicts;
 using Vpl.Gui;
@@ -295,6 +296,71 @@ public sealed class RunScreenModelTests
         Assert.Equal(
             En(UiStrings.FactApplicationPeriodValue, "0", "5", "0"),
             RunScreenModel.ApplicationPeriodFact(new ApplicationPeriod(Counters(refused: 5), 0), "en"));
+    }
+
+    private static MonitorEvidence Watched(
+        MonitorCoverage coverage, ApplicationOnDevice onDevice, params MonitorCoverageReason[] reasons) =>
+        new(coverage, reasons, 0, 0, null, null, [], [], 0, new OutsideDeviceActivity(0, 0, 0)) { OnDevice = onDevice };
+
+    /// <summary>
+    /// 🔴 ADR-62: the row about the application's own files has four answers, and none of them is a
+    /// zero standing in for another - numbers, nothing, the least that happened, and unknown.
+    /// </summary>
+    [Fact]
+    public void TheApplicationsFilesRowNeverSaysZeroesForSomethingItDidNotSee()
+    {
+        var wrote = new ApplicationOnDevice(4096, 512, 2, 1, 2);
+
+        Assert.Null(RunScreenModel.ApplicationFilesFact(null, LaunchStep.Ran(0), "en"));
+        Assert.Null(RunScreenModel.ApplicationFilesFact(Watched(MonitorCoverage.Complete, wrote), LaunchStep.NotRequested, "en"));
+
+        Assert.Equal(
+            En(UiStrings.FactApplicationFilesValue, "4096", "2", "512", "1"),
+            RunScreenModel.ApplicationFilesFact(Watched(MonitorCoverage.Complete, wrote), LaunchStep.Ran(0), "en"));
+        Assert.Equal(
+            En(UiStrings.FactApplicationFilesNothing),
+            RunScreenModel.ApplicationFilesFact(Watched(MonitorCoverage.Complete, ApplicationOnDevice.Nothing), LaunchStep.Ran(0), "en"));
+        Assert.Equal(
+            En(UiStrings.FactApplicationFilesIncomplete, En(UiStrings.FactApplicationFilesValue, "4096", "2", "512", "1"), "eventsLost"),
+            RunScreenModel.ApplicationFilesFact(
+                Watched(MonitorCoverage.Incomplete, wrote, MonitorCoverageReason.EventsLost), LaunchStep.Ran(0), "en"));
+
+        // A file opened and nothing counted is numbers, never "nothing" - a file mapped into memory.
+        Assert.Equal(
+            En(UiStrings.FactApplicationFilesValue, "0", "0", "0", "0"),
+            RunScreenModel.ApplicationFilesFact(
+                Watched(MonitorCoverage.Complete, new ApplicationOnDevice(0, 0, 0, 0, 1)), LaunchStep.Ran(0), "en"));
+
+        // Zeroes from a monitor that never saw the application are not "nothing".
+        Assert.Equal(
+            En(UiStrings.FactApplicationFilesUnknown, "rootNotSeen"),
+            RunScreenModel.ApplicationFilesFact(
+                Watched(MonitorCoverage.Incomplete, ApplicationOnDevice.Nothing, MonitorCoverageReason.RootNotSeen),
+                LaunchStep.Ran(0),
+                "en"));
+        Assert.Equal(
+            En(UiStrings.FactApplicationFilesUnknown, "accessDenied"),
+            RunScreenModel.ApplicationFilesFact(
+                Watched(MonitorCoverage.NotStarted, ApplicationOnDevice.Nothing, MonitorCoverageReason.AccessDenied),
+                LaunchStep.Ran(0),
+                "en"));
+    }
+
+    /// <summary>The monitor's row reads in Polish without a placeholder left in it.</summary>
+    [Fact]
+    public void TheApplicationsFilesRowIsAWholeSentenceInPolish()
+    {
+        string files = RunScreenModel.ApplicationFilesFact(
+            Watched(MonitorCoverage.Incomplete, new ApplicationOnDevice(4096, 512, 2, 1, 2), MonitorCoverageReason.EventsLost),
+            LaunchStep.Ran(0),
+            "pl")!;
+
+        Assert.DoesNotContain("{", files, StringComparison.Ordinal);
+        Assert.Contains("4096", files, StringComparison.Ordinal);
+        Assert.Contains("eventsLost", files, StringComparison.Ordinal);
+        Assert.NotEqual(
+            En(UiStrings.FactApplicationFilesIncomplete, En(UiStrings.FactApplicationFilesValue, "4096", "2", "512", "1"), "eventsLost"),
+            files);
     }
 
     /// <summary>

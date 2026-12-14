@@ -765,6 +765,13 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     public char? AssignedDriveLetter =>
         _driveNumber >= 0 ? WindowsStorage.ReadDriveLetter(_driveNumber, Serial) : null;
 
+    /// <inheritdoc/>
+    /// <remarks>Found the way every other reading of the volume is, by disk number and this run's serial (W16).</remarks>
+    public string? VolumeDeviceName =>
+        _driveNumber >= 0 && WindowsStorage.FindVolumePath(_driveNumber, Serial) is { } volume
+            ? WindowsStorage.DeviceNameOf(volume)
+            : null;
+
     /// <summary>What the system reports about this device's layout, read rather than assumed.</summary>
     /// <remarks>
     /// 🔴 THE THIRD FACT READ BACK INSTEAD OF ECHOED, and the last of the three to arrive.

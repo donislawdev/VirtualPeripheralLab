@@ -195,6 +195,13 @@ public static class UiStrings
     public const string FactApplicationPeriodNothing = "gui.run.fact.applicationPeriodNothing";
     public const string FactApplicationPeriodValue = "gui.run.fact.applicationPeriodValue";
 
+    // What the application's own processes did on the device, as the input-output monitor saw it - ADR-62.
+    public const string FactApplicationFiles = "gui.run.fact.applicationFiles";
+    public const string FactApplicationFilesValue = "gui.run.fact.applicationFilesValue";
+    public const string FactApplicationFilesNothing = "gui.run.fact.applicationFilesNothing";
+    public const string FactApplicationFilesIncomplete = "gui.run.fact.applicationFilesIncomplete";
+    public const string FactApplicationFilesUnknown = "gui.run.fact.applicationFilesUnknown";
+
     /// <summary>The headline of a finished run and the sentence under it, one pair per way it can end.</summary>
     /// <remarks>
     /// Which pair a run gets is RunScreenModel.HeadlineKeysOf. Each headline says first
@@ -602,6 +609,15 @@ public static class UiStrings
         [FactApplicationPeriodValue] =
             "operations served: {0}, refused: {1}, bytes accepted: {2} - Windows uses the device too, "
             + "so some of them may not be the application's",
+        [FactApplicationFiles] = "The application's own files",
+        [FactApplicationFilesValue] =
+            "bytes written: {0} (files: {1}), bytes read: {2}, failed operations: {3} - the application's "
+            + "own processes only, without Windows",
+        [FactApplicationFilesNothing] =
+            "the application's own processes did not read or write anything on this device",
+        [FactApplicationFilesIncomplete] = "{0} - at least this much, the monitor did not see everything ({1})",
+        [FactApplicationFilesUnknown] =
+            "unknown - the monitor did not see enough to say ({0}), the log says why",
 
         [RunReadOnlyHeadline] = "Read only - no application was run",
         [RunReadOnlyExplanation] =
@@ -879,6 +895,21 @@ public static class UiStrings
         [ApplicationMessageKeys.DeviceReleasedAfterApplication] =
             "The virtual device was released after the application ended.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] = "The device was released before the run ended.",
+        [ApplicationMessageKeys.MonitorApplicationOnDevice] =
+            "What the application's own processes did on this device: bytes written {0} (files: {1}), "
+            + "bytes read {2}, failed operations {3}. Unlike the device's numbers, these leave out "
+            + "Windows and every other program.",
+        [ApplicationMessageKeys.MonitorApplicationNothingOnDevice] =
+            "The application's own processes did not read or write a single byte on this device, so "
+            + "everything the device served came from Windows or other programs. If the application was "
+            + "meant to save files here, check which drive or folder it was pointed at.",
+        [ApplicationMessageKeys.MonitorIncomplete] =
+            "The monitor that follows the application's own files did not see everything ({0}), so the "
+            + "numbers about those files may fall short of what really happened.",
+        [ApplicationMessageKeys.MonitorNotStarted] =
+            "The monitor that follows the application's own files did not start ({0}), so this run "
+            + "cannot say which files on the device the application read or wrote. The device's own "
+            + "numbers are unaffected.",
 
         [RunMessageKeys.OutputNotRelayed] =
             "Some of the application's output could not be passed on, because writing it failed: {0}",
@@ -1360,6 +1391,15 @@ public static class UiStrings
         [FactApplicationPeriodValue] =
             "obsłużone operacje: {0}, odmowy: {1}, przyjęte bajty: {2} - Windows też korzysta "
             + "z urządzenia, więc nie wszystkie muszą pochodzić od aplikacji",
+        [FactApplicationFiles] = "Pliki samej aplikacji",
+        [FactApplicationFilesValue] =
+            "zapisane bajty: {0} (pliki: {1}), odczytane bajty: {2}, nieudane operacje: {3} - tylko "
+            + "procesy samej aplikacji, bez Windows",
+        [FactApplicationFilesNothing] =
+            "procesy samej aplikacji niczego na tym urządzeniu nie odczytały ani nie zapisały",
+        [FactApplicationFilesIncomplete] = "{0} - co najmniej tyle, monitor nie widział wszystkiego ({1})",
+        [FactApplicationFilesUnknown] =
+            "nie wiadomo - monitor nie widział dość, żeby to powiedzieć ({0}), powód jest w dzienniku",
 
         [RunReadOnlyHeadline] = "Tylko odczyt - żadna aplikacja nie została uruchomiona",
         [RunReadOnlyExplanation] =
@@ -1635,6 +1675,21 @@ public static class UiStrings
             "Urządzenie wirtualne zostało zwolnione po zakończeniu aplikacji.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] =
             "Urządzenie zostało zwolnione, zanim przebieg się zakończył.",
+        [ApplicationMessageKeys.MonitorApplicationOnDevice] =
+            "Co procesy samej aplikacji zrobiły na tym urządzeniu: zapisane bajty {0} (pliki: {1}), "
+            + "odczytane bajty {2}, nieudane operacje {3}. W odróżnieniu od liczb urządzenia te nie "
+            + "obejmują Windows ani innych programów.",
+        [ApplicationMessageKeys.MonitorApplicationNothingOnDevice] =
+            "Procesy samej aplikacji nie odczytały ani nie zapisały na tym urządzeniu ani jednego bajtu, "
+            + "więc wszystko, co urządzenie obsłużyło, pochodziło od Windows albo innych programów. Jeśli "
+            + "aplikacja miała zapisywać tu pliki, sprawdź, na który dysk albo folder była skierowana.",
+        [ApplicationMessageKeys.MonitorIncomplete] =
+            "Monitor, który śledzi pliki samej aplikacji, nie widział wszystkiego ({0}), więc liczby o "
+            + "tych plikach mogą być niższe niż w rzeczywistości.",
+        [ApplicationMessageKeys.MonitorNotStarted] =
+            "Monitor, który śledzi pliki samej aplikacji, nie wystartował ({0}), więc ten przebieg nie "
+            + "powie, które pliki na urządzeniu aplikacja odczytała albo zapisała. Liczby samego "
+            + "urządzenia są nienaruszone.",
 
         [RunMessageKeys.OutputNotRelayed] =
             "Części wyjścia aplikacji nie dało się przekazać, bo zapis się nie powiódł: {0}",

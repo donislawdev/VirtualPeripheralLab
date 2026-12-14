@@ -1,6 +1,7 @@
 using System.Globalization;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
@@ -176,6 +177,8 @@ public static class RunReportWriter
         output.WriteLine($"  \"released\": {Lower(hold.Released)},");
         output.WriteLine($"  \"releasedAtSeconds\": {Seconds(clock, hold.ReleasedAt)},");
 
+        WriteMonitor(output, hold.Monitor, clock);
+
         output.WriteLine($"  \"anythingUnexamined\": {Lower(outcome.AnythingUnexamined)},");
 
         WriteVerdicts(output, report.Verdicts);
@@ -292,6 +295,109 @@ public static class RunReportWriter
         output.WriteLine($"    \"faultRefusedOperations\": {measured.Counters.RefusedOperations},");
         output.WriteLine($"    \"deviceBytesWritten\": {measured.MediumBytesWritten}");
         output.WriteLine("  },");
+    }
+
+    /// <summary>What the input-output monitor saw, or null when the run never started it - ADR-62, ADR-67.</summary>
+    /// <remarks>
+    /// 🔴 THE COVERAGE STANDS BESIDE WHAT IT COVERS. An empty list of files from a monitor that did
+    /// not start would otherwise read as "the application wrote nothing", so the coverage and its
+    /// reasons come first and a reader filtering on them needs no prose.
+    ///
+    /// Keys and their order are the owner's decision of 2026-12-09 (ADR-67). Words come from
+    /// MonitorWords, the one spelling the sentence beside the report uses too.
+    /// </remarks>
+    private static void WriteMonitor(TextWriter output, MonitorEvidence? monitor, RunClockAnchor? clock)
+    {
+        if (monitor is null)
+        {
+            output.WriteLine("  \"monitor\": null,");
+            return;
+        }
+
+        string reasons = string.Join(", ", monitor.CoverageReasons.Select(reason => Quoted(MonitorWords.Of(reason))));
+        OutsideDeviceActivity outside = monitor.OutsideDevice;
+
+        output.WriteLine("  \"monitor\": {");
+        output.WriteLine($"    \"coverage\": {Quoted(MonitorWords.Of(monitor.Coverage))},");
+        output.WriteLine($"    \"coverageReasons\": [{reasons}],");
+        output.WriteLine($"    \"eventsLost\": {monitor.EventsLost},");
+        output.WriteLine($"    \"buffersLost\": {monitor.BuffersLost},");
+        output.WriteLine($"    \"startedAtSeconds\": {Seconds(clock, monitor.StartedAt)},");
+        output.WriteLine($"    \"stoppedAtSeconds\": {Seconds(clock, monitor.StoppedAt)},");
+        WriteMonitorProcesses(output, monitor.Processes, clock);
+        WriteMonitorFiles(output, monitor.Files);
+        output.WriteLine($"    \"filesOmitted\": {monitor.FilesOmitted},");
+        output.WriteLine("    \"outsideDevice\": {");
+        output.WriteLine($"      \"filesOpened\": {outside.FilesOpened},");
+        output.WriteLine($"      \"bytesWritten\": {outside.BytesWritten},");
+        output.WriteLine($"      \"bytesRead\": {outside.BytesRead}");
+        output.WriteLine("    }");
+        output.WriteLine("  },");
+    }
+
+    /// <summary>The application's tree as the monitor saw it, its first process first.</summary>
+    /// <remarks>
+    /// The program's file name alone, never its folder: a path off our device carries the name of
+    /// the user's account (docs/model-zagrozen.md 8.4, ADR-67 point 1).
+    /// </remarks>
+    private static void WriteMonitorProcesses(
+        TextWriter output, IReadOnlyList<MonitoredProcess> processes, RunClockAnchor? clock)
+    {
+        output.WriteLine("    \"processes\": [");
+
+        for (int index = 0; index < processes.Count; index++)
+        {
+            MonitoredProcess process = processes[index];
+            string comma = index == processes.Count - 1 ? string.Empty : ",";
+
+            output.WriteLine("      {");
+            output.WriteLine($"        \"processId\": {process.ProcessId},");
+            output.WriteLine($"        \"parentProcessId\": {process.ParentProcessId},");
+            output.WriteLine($"        \"image\": {Quoted(process.Image)},");
+            output.WriteLine($"        \"root\": {Lower(process.Root)},");
+            output.WriteLine($"        \"startedAtSeconds\": {Seconds(clock, process.StartedAt)},");
+            output.WriteLine($"        \"endedAtSeconds\": {Seconds(clock, process.EndedAt)},");
+            output.WriteLine($"        \"exitCode\": {Number(process.ExitCode)},");
+            output.WriteLine($"        \"aliveAtEvidenceClose\": {Lower(process.AliveAtEvidenceClose)},");
+            output.WriteLine($"        \"aliveAtRelease\": {Lower(process.AliveAtRelease)}");
+            output.WriteLine($"      }}{comma}");
+        }
+
+        output.WriteLine("    ],");
+    }
+
+    /// <summary>The files on our device, in the order the evidence holds them.</summary>
+    /// <remarks>
+    /// The status in the form Windows prints it, 0x and eight hexadecimal digits, so it can be
+    /// looked up as it stands. A number would be read as a count by somebody who was not told.
+    /// </remarks>
+    private static void WriteMonitorFiles(TextWriter output, IReadOnlyList<MonitoredFile> files)
+    {
+        output.WriteLine("    \"files\": [");
+
+        for (int index = 0; index < files.Count; index++)
+        {
+            MonitoredFile file = files[index];
+            string comma = index == files.Count - 1 ? string.Empty : ",";
+            string? status = file.FirstFailureStatus is { } failure
+                ? "0x" + failure.ToString("X8", CultureInfo.InvariantCulture)
+                : null;
+
+            output.WriteLine("      {");
+            output.WriteLine($"        \"path\": {Quoted(file.Path)},");
+            output.WriteLine($"        \"bytesWrittenByApplication\": {file.BytesWrittenByApplication},");
+            output.WriteLine($"        \"bytesReadByApplication\": {file.BytesReadByApplication},");
+            output.WriteLine($"        \"failedOperationsOfApplication\": {file.FailedOperationsOfApplication},");
+            output.WriteLine($"        \"firstFailureStatus\": {Quoted(status)},");
+            output.WriteLine($"        \"flushesByApplication\": {file.FlushesByApplication},");
+            output.WriteLine($"        \"bytesWrittenByOthers\": {file.BytesWrittenByOthers},");
+            output.WriteLine(
+                $"        \"bytesWrittenAfterApplicationEnded\": {Number(file.BytesWrittenAfterApplicationEnded)},");
+            output.WriteLine($"        \"deleted\": {Lower(file.Deleted)}");
+            output.WriteLine($"      }}{comma}");
+        }
+
+        output.WriteLine("    ],");
     }
 
     /// <summary>A step's finding as the report spells it, never as the enum happens to.</summary>

@@ -11,8 +11,24 @@
        without one. A dependency here would also be a dependency of the one component
        that reads file names from the whole machine. -->
 
+  <PropertyGroup>
+    <!-- THE TRACE SESSION HANDS EVERY EVENT OVER AS A POINTER, ON ITS OWN THREAD. The callback
+         copies each record out with a block copy and the session's structures are checked byte
+         for byte against the Windows headers at every start (sonda A2), which needs pointers.
+         Only EtwNative and the session use them - decoding and joining work on copied bytes and
+         are tested without a system. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The decoder and the join are internal: they are how the adapter reads the kernel, not
+         something any other layer may call. Their tests are the only outside reader, and the
+         public surface of this assembly is unchanged. -->
+    <InternalsVisibleTo Include="Vpl.Adapters.Observation.Tests" />
   </ItemGroup>
 
 </Project>

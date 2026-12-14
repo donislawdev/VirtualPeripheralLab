@@ -105,7 +105,8 @@ internal static class ScenarioRunCommand
             new ProcessLauncher(Console.Error),
             new ConsoleConsentPrompt(),
             new PerformanceCounterClock(),
-            new MachineRunLock());
+            new MachineRunLock(),
+            new EtwIoMonitor());
 
         RunResult result = run.Execute(document, scenario.Meta, launch);
 

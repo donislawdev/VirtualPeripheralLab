@@ -4,6 +4,7 @@ using Vpl.Application.Devices;
 using Vpl.Application.Narration;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
@@ -34,6 +35,7 @@ public sealed class ScenarioRun
     private readonly ApplicationStart applicationStart;
     private readonly IRunClock clock;
     private readonly IRunLock runLock;
+    private readonly IIoMonitor monitor;
 
     public ScenarioRun(
         INarrator narrator,
@@ -42,7 +44,8 @@ public sealed class ScenarioRun
         IApplicationLauncher launcher,
         IConsentPrompt consent,
         IRunClock clock,
-        IRunLock runLock)
+        IRunLock runLock,
+        IIoMonitor monitor)
     {
         ArgumentNullException.ThrowIfNull(narrator);
         ArgumentNullException.ThrowIfNull(interruption);
@@ -51,12 +54,14 @@ public sealed class ScenarioRun
         ArgumentNullException.ThrowIfNull(consent);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(runLock);
+        ArgumentNullException.ThrowIfNull(monitor);
 
         this.narrator = narrator;
         this.interruption = interruption;
         this.executors = executors;
         this.clock = clock;
         this.runLock = runLock;
+        this.monitor = monitor;
         this.preparation = new LaunchPreparation(narrator, consent);
         this.applicationStart = new ApplicationStart(narrator, launcher, interruption);
     }
@@ -498,6 +503,11 @@ public sealed class ScenarioRun
         ExecutorHandle handle = executors();
         using IDisposable lifetime = handle.Lifetime;
 
+        // Declared before the device exists, so the last resort registered with the release can close
+        // it too, and disposed before the executor's lifetime and the run lock: the lock covers the
+        // monitor's session as well as the device (ADR-67 point 4).
+        using var monitoring = new RunMonitoring(monitor);
+
         // 🔴 THE RELEASE IS REGISTERED INSIDE THE CREATION, the moment the executor answers -
         // OBS-108. A process ending while the device is being created waits for this scope,
         // takes the release registered in it and asks the run to go no further than that, so
@@ -526,7 +536,15 @@ public sealed class ScenarioRun
                 GuardedDeviceExecutor holding = guarded;
                 release = new SingleRelease(() => holding.Release(created.Device));
                 SingleRelease single = release;
-                LastResort.Register(() => DeviceRelease.SentencesAbout(single, narrator));
+
+                // The device goes first: it is the one thing a person cannot put right by hand. The
+                // monitor's session after it, which does nothing while the monitor has not started.
+                LastResort.Register(() =>
+                {
+                    IReadOnlyList<string> said = DeviceRelease.SentencesAbout(single, narrator);
+                    monitoring.Dispose();
+                    return said;
+                });
             }
         }
 
@@ -551,7 +569,7 @@ public sealed class ScenarioRun
         try
         {
             (DeviceHold held, LaunchStep launched) = UseTheDevice(
-                profile, device, timeline, schedule, handle.Readings, created, guarded, release);
+                profile, device, timeline, schedule, handle.Readings, created, guarded, release, monitoring);
             return (held, launched, runClock);
         }
         finally
@@ -605,7 +623,8 @@ public sealed class ScenarioRun
         IDeviceReadings readings,
         CreateOutcome created,
         GuardedDeviceExecutor guarded,
-        SingleRelease release)
+        SingleRelease release,
+        RunMonitoring monitoring)
     {
         LaunchStep launch;
 
@@ -624,6 +643,15 @@ public sealed class ScenarioRun
         else
         {
             WriteOutcome cleared = LayoutClearing.ClearLayout(guarded, created.Device, device);
+
+            // 🔴 THE MONITOR STARTS ONCE THE VOLUME EXISTS AND BEFORE ANY FAULT IS ARMED - architecture
+            // 5e. It recognises our files by the volume's kernel name, which the layout creates, and an
+            // operation the application makes after the first switch must not be missed. The start
+            // waits for the session's first delivery, about a second (sonda a4b2, 2026-12-09).
+            if (cleared.Succeeded)
+            {
+                monitoring.Start(new IoMonitorTarget(readings.VolumeDeviceName, Environment.ProcessId));
+            }
 
             // 🔴 A SCHEDULE THAT WOULD NOT ARM STOPS THE RUN BEFORE THE APPLICATION - B04. Until
             // W15 the refusal was printed and the application started anyway, to be watched
@@ -733,6 +761,12 @@ public sealed class ScenarioRun
         ReleaseOutcome released = release.Release();
         RunInstant releasedAt = clock.Now();
 
+        // 🔴 THE MONITOR LISTENS UNTIL THE DEVICE IS GONE - ADR-62. The system writes an application's
+        // cached data seconds after the application ended (M2c), and only the release says nothing
+        // more can reach the device. The stop waits for the session's last delivery, about a second
+        // and a half (sonda a4b2).
+        MonitorEvidence? watched = monitoring.Stop(new MonitorConclusion(launch.Process, evidenceClosedAt, releasedAt));
+
         foreach (string residue in released.ResidueMessageKeys)
         {
             narrator.Say(NarratorLine.Of(residue));
@@ -824,6 +858,7 @@ public sealed class ScenarioRun
             ApplicationPeriod = period,
             EvidenceClosedAt = evidenceClosedAt,
             ReleasedAt = releasedAt,
+            Monitor = watched,
         };
 
         // 🔴 THE VOLUME WAS FULLER THAN THE SCENARIO ASKED, SAID RATHER THAN LEFT IN A NUMBER -
@@ -853,13 +888,79 @@ public sealed class ScenarioRun
             // Until 2026-10-15 this line threw both away, so a report said "not launched"
             // about a program that had done its whole job (OBS-74).
             WhatTheDeviceDidWhileTheApplicationRan(period);
+            WhatTheMonitorSaw(watched, launch, period);
             return (hold, launch with { Stop = released.ExitCode });
         }
 
         narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceReleasedAfterApplication));
         WhatTheDeviceDidWhileTheApplicationRan(period);
+        WhatTheMonitorSaw(watched, launch, period);
 
         return (hold, launch);
+    }
+
+    /// <summary>Says what the application's own processes did on the device, or why the monitor cannot say - ADR-62.</summary>
+    /// <remarks>
+    /// 🔴 THE ANSWER THE DEVICE'S COUNTERS COULD NOT GIVE (OBS-117). Those count every program, Windows
+    /// included, and these count the application's tree alone. So "the application's processes did
+    /// nothing here" is said even while the device was busy, and is not repeated when the device itself
+    /// saw nothing, which the sentence before already said.
+    ///
+    /// A monitor that saw less than everything says so first, with the reasons as the report spells
+    /// them and the system's own words, and the numbers after it are then the least that happened.
+    /// Nothing is said about an application the monitor never saw start: nothing is its.
+    /// </remarks>
+    private void WhatTheMonitorSaw(MonitorEvidence? watched, LaunchStep launch, ApplicationPeriod? period)
+    {
+        if (watched is null)
+        {
+            return;
+        }
+
+        string reasons = string.Join(", ", watched.CoverageReasons.Select(MonitorWords.Of));
+
+        if (watched.Coverage != MonitorCoverage.Complete)
+        {
+            narrator.Say(NarratorLine.Of(
+                watched.Coverage == MonitorCoverage.NotStarted
+                    ? ApplicationMessageKeys.MonitorNotStarted
+                    : ApplicationMessageKeys.MonitorIncomplete,
+                reasons));
+
+            if (watched.Problem.Length > 0)
+            {
+                narrator.Say(NarratorLine.Verbatim(watched.Problem));
+            }
+
+            if (watched.Coverage == MonitorCoverage.NotStarted)
+            {
+                return;
+            }
+        }
+
+        if (!launch.Performed || watched.CoverageReasons.Contains(MonitorCoverageReason.RootNotSeen))
+        {
+            return;
+        }
+
+        ApplicationOnDevice onDevice = watched.OnDevice;
+
+        if (onDevice.DeviceLeftAlone)
+        {
+            if (period is not { DeviceUntouched: true })
+            {
+                narrator.Say(NarratorLine.Of(ApplicationMessageKeys.MonitorApplicationNothingOnDevice));
+            }
+
+            return;
+        }
+
+        narrator.Say(NarratorLine.Of(
+            ApplicationMessageKeys.MonitorApplicationOnDevice,
+            onDevice.BytesWritten.ToString(CultureInfo.InvariantCulture),
+            onDevice.FilesWritten.ToString(CultureInfo.InvariantCulture),
+            onDevice.BytesRead.ToString(CultureInfo.InvariantCulture),
+            onDevice.FailedOperations.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>Says what the device did while the application ran, or that nothing reached it - ADR-66.</summary>

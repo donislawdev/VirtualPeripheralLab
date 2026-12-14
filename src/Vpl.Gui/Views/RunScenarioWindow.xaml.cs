@@ -232,7 +232,8 @@ public partial class RunScenarioWindow : Window
             new ProcessLauncher(active.Output),
             new WindowConsentPrompt(this, _culture, active.Interruption.StopRequested),
             new PerformanceCounterClock(),
-            new MachineRunLock());
+            new MachineRunLock(),
+            new EtwIoMonitor());
         DocumentNode document = scenario.Document!;
         ScenarioMeta? meta = scenario.Meta;
 

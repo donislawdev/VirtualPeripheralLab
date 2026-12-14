@@ -513,6 +513,32 @@ internal static class WindowsStorage
         return null;
     }
 
+    /// <summary>The kernel's name of a volume, from the path FindVolumePath gives, or null when the system does not say.</summary>
+    /// <remarks>
+    /// QueryDosDevice takes the volume's guid name without the \\?\ prefix and the trailing
+    /// separator, and answers with the device the kernel names its files by.
+    /// </remarks>
+    public static string? DeviceNameOf(string volumePath)
+    {
+        ArgumentNullException.ThrowIfNull(volumePath);
+
+        const string Prefix = @"\\?\";
+        string name = volumePath.StartsWith(Prefix, StringComparison.Ordinal) ? volumePath[Prefix.Length..] : volumePath;
+        name = name.TrimEnd('\\');
+
+        var target = new char[VolumeNameCapacity];
+        uint written = QueryDosDeviceW(name, target, (uint)target.Length);
+
+        if (written == 0)
+        {
+            return null;
+        }
+
+        // A list of strings, each ended by a zero. The first is the device.
+        int end = Array.IndexOf(target, '\0');
+        return end > 0 ? new string(target, 0, end) : null;
+    }
+
     /// <summary>The error that means an enumeration finished normally.</summary>
     private const int ErrorNoMoreFiles = 18;
 
@@ -595,6 +621,9 @@ internal static class WindowsStorage
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool FindVolumeClose(IntPtr search);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+    private static extern uint QueryDosDeviceW(string deviceName, [Out] char[] targetPath, uint max);
 
     /// <summary>
     /// Creates a file system on a volume, and says whether it actually happened.

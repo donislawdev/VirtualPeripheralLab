@@ -158,6 +158,23 @@ public static class ApplicationMessageKeys
     /// </remarks>
     public const string DeviceUsedWhileApplicationRan = "device.usedWhileApplicationRan";
 
+    /// <summary>What the application's own processes did on the device, as the input-output monitor saw it - ADR-62.</summary>
+    /// <remarks>Arguments: bytes written, files written to, bytes read, operations that failed.</remarks>
+    public const string MonitorApplicationOnDevice = "monitor.applicationOnDevice";
+
+    /// <summary>The application's processes did not write, read or fail a single operation on the device - ADR-62.</summary>
+    /// <remarks>
+    /// 🔴 THE FINDING OBS-117 COULD NOT MAKE. The device was busy with Windows, so its counters could
+    /// not say the application stayed away, and the monitor can.
+    /// </remarks>
+    public const string MonitorApplicationNothingOnDevice = "monitor.applicationNothingOnDevice";
+
+    /// <summary>The monitor saw less than everything. Argument: the reasons as the report spells them.</summary>
+    public const string MonitorIncomplete = "monitor.incomplete";
+
+    /// <summary>The monitor did not start. Argument: the reasons as the report spells them.</summary>
+    public const string MonitorNotStarted = "monitor.notStarted";
+
     /// <summary>A release made on the way out of a failure, rather than at the end of a run.</summary>
     public const string DeviceReleasedAfterFailure = "device.releasedAfterFailure";
 

@@ -3,6 +3,7 @@ using Vpl.Application.Runs;
 using Vpl.Application.Tests.Fakes;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Xunit;
@@ -47,7 +48,8 @@ public sealed class ScenarioRunTests : IDisposable
         ScriptedLauncher? launcher = null,
         bool somebodyIsThere = false,
         bool answersYes = false,
-        IRunLock? runLock = null) =>
+        IRunLock? runLock = null,
+        ScriptedMonitor? monitor = null) =>
         new(
             narrator,
             interruption,
@@ -55,7 +57,8 @@ public sealed class ScenarioRunTests : IDisposable
             launcher ?? ScriptedLauncher.EndingWith(log, 0),
             new ScriptedConsentPrompt(log, somebodyIsThere, answersYes),
             clock,
-            runLock ?? new ScriptedRunLock(log));
+            runLock ?? new ScriptedRunLock(log),
+            monitor ?? new ScriptedMonitor(log));
 
     private RequestedLaunch Launch(bool consentGivenInAdvance = true, ScenarioLoadResult? profile = null) =>
         new(new FixedProfileSource(log, profile ?? FixedProfileSource.Valid()), consentGivenInAdvance);
@@ -406,6 +409,164 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.Equal(served, period.Counters.ServedOperations);
         Assert.Equal(refused, period.Counters.RefusedOperations);
         Assert.Equal(bytes, period.MediumBytesWritten);
+    }
+
+    /// <summary>
+    /// 🔴 Architecture 5e: the monitor starts once the layout made the volume and before any fault is
+    /// armed, and listens until the device is gone. Its evidence is the hold's, and the instants it
+    /// was told are the report's own.
+    /// </summary>
+    [Fact]
+    public void TheMonitorWatchesFromTheLayoutToTheReleaseAndItsEvidenceGoesIntoTheReport()
+    {
+        MonitorEvidence seen = ScriptedMonitor.Complete();
+        var monitor = new ScriptedMonitor(log, seen);
+
+        RunResult result = Run(monitor: monitor).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        log.RequireInOrder(
+            "executor:write", "monitor:start", "executor:arm", "app:start", "app:end",
+            "executor:close", "executor:release", "monitor:stop", "monitor:dispose");
+
+        DeviceHold hold = result.Report!.Hold;
+        Assert.Same(seen, hold.Monitor);
+        Assert.Equal(new IoMonitorTarget(executor.VolumeDeviceName, Environment.ProcessId), monitor.Target);
+        Assert.Equal(
+            new MonitorConclusion(result.Report.Launch.Process, hold.EvidenceClosedAt!.Value, hold.ReleasedAt!.Value),
+            monitor.Conclusion);
+
+        NarratorLine said = narrator.The(ApplicationMessageKeys.MonitorApplicationOnDevice);
+        Assert.Equal(["4096", "1", "512", "0"], said.Arguments.Select(argument => argument?.ToString()));
+        log.RequireInOrder(
+            "say:" + ApplicationMessageKeys.DeviceReleasedAfterApplication,
+            "say:" + ApplicationMessageKeys.MonitorApplicationOnDevice);
+    }
+
+    /// <summary>A monitor that saw less says so with its reasons and the system's words, before its numbers.</summary>
+    [Fact]
+    public void AMonitorThatSawLessSaysWhyBeforeItsNumbers()
+    {
+        var monitor = new ScriptedMonitor(log, ScriptedMonitor.Short(
+            MonitorCoverage.Incomplete, "Events not read: Kernel-File 16 version 2.",
+            MonitorCoverageReason.EventsLost, MonitorCoverageReason.UnknownEventLayout) with
+        {
+            OnDevice = new ApplicationOnDevice(10, 0, 1, 0, 1),
+        });
+
+        Run(monitor: monitor).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal("eventsLost, unknownEventLayout", narrator.The(ApplicationMessageKeys.MonitorIncomplete).Arguments[0]);
+        log.RequireInOrder(
+            "say:" + ApplicationMessageKeys.MonitorIncomplete,
+            "said:Events not read: Kernel-File 16 version 2.",
+            "say:" + ApplicationMessageKeys.MonitorApplicationOnDevice);
+    }
+
+    /// <summary>
+    /// 🔴 A monitor that did not start never stops the run, and nothing is said about the application's
+    /// files, because nothing was seen of them.
+    /// </summary>
+    [Fact]
+    public void AMonitorThatDidNotStartLeavesTheRunAsItWasAndSaysSo()
+    {
+        RunResult watched = Run(monitor: new ScriptedMonitor(log, ScriptedMonitor.Short(
+            MonitorCoverage.NotStarted, "Access is denied.", MonitorCoverageReason.AccessDenied)))
+            .Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal("accessDenied", narrator.The(ApplicationMessageKeys.MonitorNotStarted).Arguments[0]);
+        Assert.True(log.Saw("said:Access is denied."));
+        Assert.False(narrator.Said(ApplicationMessageKeys.MonitorApplicationOnDevice));
+        Assert.False(narrator.Said(ApplicationMessageKeys.MonitorApplicationNothingOnDevice));
+        Assert.True(watched.Report!.Launch.Performed);
+        Assert.True(watched.Report.Hold.Released);
+    }
+
+    /// <summary>
+    /// 🔴 OBS-117: "the application's processes did nothing here" is said while Windows kept the device
+    /// busy, and not when the device itself saw nothing, which the sentence before already said.
+    /// </summary>
+    [Theory]
+    [InlineData(7L, true)]
+    [InlineData(0L, false)]
+    public void TheApplicationLeavingTheDeviceAloneIsSaidOnlyWhenTheDeviceWasBusy(long servedMeanwhile, bool said)
+    {
+        executor.CountersNow = Counters(served: 313);
+        executor.CountersAtClose = Counters(served: 313 + servedMeanwhile);
+        var monitor = new ScriptedMonitor(log, ScriptedMonitor.Complete(ApplicationOnDevice.Nothing));
+
+        Run(monitor: monitor).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(said, narrator.Said(ApplicationMessageKeys.MonitorApplicationNothingOnDevice));
+        Assert.False(narrator.Said(ApplicationMessageKeys.MonitorApplicationOnDevice));
+    }
+
+    /// <summary>🔴 On an exception the device goes first and the monitor's session after it, and no evidence is asked for.</summary>
+    [Fact]
+    public void AnExceptionWhileTheDeviceIsHeldClosesTheMonitorAfterTheRelease()
+    {
+        var launcher = new ScriptedLauncher(log, _ => throw new InvalidOperationException("planted"));
+
+        _ = Assert.Throws<InvalidOperationException>(() =>
+            Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch()));
+
+        log.RequireInOrder("monitor:start", "executor:release", "monitor:dispose");
+        Assert.False(log.Saw("monitor:stop"));
+    }
+
+    /// <summary>The last resort, once the monitor runs, releases the device first and then closes the session.</summary>
+    [Fact]
+    public void TheLastResortClosesTheMonitorAfterReleasingTheDevice()
+    {
+        var launcher = new ScriptedLauncher(log, token =>
+        {
+            _ = LastResort.Release();
+            return LaunchOutcome.Ran(0);
+        });
+
+        Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        // Closed again by the scope at the end, which the session ignores.
+        int closedFirst = log.IndexOf("monitor:dispose");
+        log.RequireInOrder("monitor:start", "app:start", "executor:release", "app:end");
+        Assert.InRange(closedFirst, log.IndexOf("executor:release") + 1, log.IndexOf("app:end") - 1);
+        Assert.Equal(1, log.CountOf("executor:release"));
+    }
+
+    /// <summary>
+    /// 🔴 A last resort that ran before the monitor started leaves it unstarted: a kernel session opened
+    /// after the process was told to end would be left for the next run to find.
+    /// </summary>
+    [Fact]
+    public void AMonitorClosedByTheLastResortBeforeItStartedNeverStarts()
+    {
+        bool fired = false;
+        executor.WriteWith = offset =>
+        {
+            if (!fired)
+            {
+                fired = true;
+                _ = LastResort.Release();
+            }
+
+            return WriteOutcome.Success();
+        };
+
+        RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.True(fired);
+        Assert.False(log.Saw("monitor:start"));
+        Assert.Null(result.Report!.Hold.Monitor);
+        Assert.Equal(1, log.CountOf("executor:release"));
+    }
+
+    /// <summary>No monitor without a device, and none for a device the run stopped with before its layout was in place.</summary>
+    [Fact]
+    public void NoMonitorRunsWithoutADevice()
+    {
+        RunResult reading = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, launch: null);
+
+        Assert.False(log.Saw("monitor:start"));
+        Assert.Null(reading.Report!.Hold.Monitor);
     }
 
     /// <summary>An application that never started has no period, and nothing is said about one.</summary>
