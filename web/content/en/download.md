@@ -35,7 +35,7 @@ Each line matches a whole entry - the digest and the file name written against i
 
 ## Build it from source
 
-With the .NET 10 SDK, version 10.0.403 or a later release in the 10.0.400 band, on Windows:
+With the .NET 10 SDK, version 10.0.405 or a later release in the 10.0.400 band, on Windows:
 
 {{< readme-code "## Building from source" 1 >}}
 

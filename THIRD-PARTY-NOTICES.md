@@ -10,7 +10,7 @@ Every licence below was read from the package on disk - its metadata, and its li
 where it carries one - not from a label on a package listing. Where a claim is about what is or
 is not inside a compiled assembly, it was checked in the assembly rather than assumed.
 
-Last checked against the versions named here on 2026-12-14.
+Last checked against the versions named here on 2026-12-15.
 
 ---
 
@@ -47,7 +47,7 @@ this repository and it builds against the two packages above by name and version
 both libraries is at the addresses above. **That reading is not legal advice and nobody with a
 licence to give it has been asked.**
 
-### YamlDotNet 18.1.0
+### YamlDotNet 18.1.1
 
 `YamlDotNet.dll` - <https://github.com/aaubry/YamlDotNet>
 
@@ -78,7 +78,7 @@ own, so the text below is the MIT licence with the copyright the package declare
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
-### System.Management 10.0.14 and System.CodeDom 10.0.14
+### System.Management 10.0.16 and System.CodeDom 10.0.16
 
 `System.Management.dll`, `System.CodeDom.dll` - <https://github.com/dotnet/runtime>
 
@@ -158,9 +158,9 @@ list should be able to tell at a glance which side of the line each one falls on
 
 | Package | Licence | What it does |
 |---|---|---|
-| xunit.v3 4.0.2 | Apache-2.0 | Test framework |
-| Microsoft.Testing.Platform 2.5.2, Microsoft.Testing.Platform.MSBuild 2.5.2, Microsoft.Testing.Extensions.Telemetry 2.5.2, Microsoft.Testing.Extensions.TrxReport.Abstractions 2.5.2 | MIT | The test host that xunit.v3 runs on |
-| Microsoft.Bcl.AsyncInterfaces 10.0.14 | MIT | Arrives through xunit.v3 |
+| xunit.v3 4.0.4 | Apache-2.0 | Test framework |
+| Microsoft.Testing.Platform 2.5.3, Microsoft.Testing.Platform.MSBuild 2.5.3, Microsoft.Testing.Extensions.Telemetry 2.5.3, Microsoft.Testing.Extensions.TrxReport.Abstractions 2.5.3 | MIT | The test host that xunit.v3 runs on |
+| Microsoft.Bcl.AsyncInterfaces 10.0.16 | MIT | Arrives through xunit.v3 |
 
 ---
 

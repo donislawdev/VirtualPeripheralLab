@@ -12,6 +12,12 @@ version: 2
 # cooldown holds a newly published version back for a week before it is proposed. It closes the
 # window a poisoned release uses, pulled in within hours of publication, and it costs a week of
 # latency on updates nobody is waiting for. Security updates are a separate mechanism.
+#
+# THE PROJECT STAYS ON THE NEWEST LONG-TERM SUPPORT .NET. Even major versions are long-term
+# support (10, 12, 14), odd ones are standard-term (11, 13) and are never proposed: not the SDK,
+# and not the packages Microsoft services together with .NET, which take its major version. The
+# next long-term release is proposed like any other update. The odd majors are listed up to 19,
+# released around 2034 - extend the lists before then.
 
 updates:
   # Every package version is written once, in Directory.Packages.props at the root, so one
@@ -32,6 +38,13 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      - dependency-name: "System.*"
+        versions: ["11.*", "13.*", "15.*", "17.*", "19.*"]
+      - dependency-name: "Microsoft.Bcl.*"
+        versions: ["11.*", "13.*", "15.*", "17.*", "19.*"]
+      - dependency-name: "Microsoft.Extensions.*"
+        versions: ["11.*", "13.*", "15.*", "17.*", "19.*"]
 
   # The SDK global.json names. A newer one is proposed as a change to that file, so CI builds with
   # it before anybody on a machine does.
@@ -45,6 +58,16 @@ updates:
     open-pull-requests-limit: 1
     commit-message:
       prefix: "deps"
+    # Ranges in this ecosystem are written the way Dependabot's dotnet-sdk requirement parses
+    # them: comparisons joined by a comma.
+    ignore:
+      - dependency-name: "*"
+        versions:
+          - ">= 11.0.0, < 12.0.0"
+          - ">= 13.0.0, < 14.0.0"
+          - ">= 15.0.0, < 16.0.0"
+          - ">= 17.0.0, < 18.0.0"
+          - ">= 19.0.0, < 20.0.0"
 
   - package-ecosystem: github-actions
     directory: "/"

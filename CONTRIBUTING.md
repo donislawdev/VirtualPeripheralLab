@@ -101,7 +101,7 @@ These are the promises, and a change that breaks one is refused whatever else it
 
 ## Building and checking
 
-You need Windows and the .NET 10 SDK, version 10.0.403 or a later release in the 10.0.400 band.
+You need Windows and the .NET 10 SDK, version 10.0.405 or a later release in the 10.0.400 band.
 `global.json` keeps the build there: the newest such SDK on the machine is used, and another band
 or a preview is not.
 

@@ -5,7 +5,7 @@ slug: pobierz
 seoTitle: Pobierz Virtual Peripheral Lab dla Windows 11
 description: "Pobierz Virtual Peripheral Lab dla Windows 11: okno i wiersz poleceń w jednym archiwum albo sam wiersz poleceń dla agenta CI. Niczego nie trzeba instalować."
 lead: "Pobierz archiwum ze [strony wydań](https://github.com/donislawdev/VirtualPeripheralLab/releases/latest), rozpakuj je i uruchom. Niczego nie trzeba instalować, a oba programy mają w sobie własne środowisko .NET."
-translatedFrom: "0dd140fd5c18"
+translatedFrom: "c976b09207d2"
 ---
 
 ## Pliki
@@ -37,7 +37,7 @@ Każdy wiersz dopasowuje cały wpis - skrót i nazwę pliku, przy której stoi -
 
 ## Zbuduj ze źródeł {#zbuduj-ze-zrodel}
 
-Z .NET 10 SDK w wersji 10.0.403 albo nowszej z pasma 10.0.400, na Windows:
+Z .NET 10 SDK w wersji 10.0.405 albo nowszej z pasma 10.0.400, na Windows:
 
 {{< readme-code "## Building from source" 1 >}}
 

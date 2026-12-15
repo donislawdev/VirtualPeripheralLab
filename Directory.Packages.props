@@ -25,14 +25,14 @@
          LGPL-3.0-or-later, the same licence as ISCSI. -->
     <PackageVersion Include="DiskAccessLibrary" Version="1.6.6" />
 
-    <PackageVersion Include="System.Management" Version="10.0.14" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="System.Management" Version="10.0.16" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
   <!-- Tests. -->
   <ItemGroup>
-    <PackageVersion Include="xunit.v3" Version="4.0.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
 
     <!-- Microsoft.Testing.Platform arrives through xunit.v3, which asks for a minimum
          only, so without a pin the test host stays on the oldest release it allows.
@@ -42,10 +42,10 @@
          Microsoft.ApplicationInsights is deliberately NOT pinned. The telemetry
          extension is built against version 2, and version 3 is a rewrite on top of
          OpenTelemetry that would bring an Azure exporter into every test project. -->
-    <PackageVersion Include="Microsoft.Testing.Platform" Version="2.5.2" />
-    <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.2" />
-    <PackageVersion Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.2" />
-    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport.Abstractions" Version="2.5.2" />
+    <PackageVersion Include="Microsoft.Testing.Platform" Version="2.5.3" />
+    <PackageVersion Include="Microsoft.Testing.Platform.MSBuild" Version="2.5.3" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.Telemetry" Version="2.5.3" />
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport.Abstractions" Version="2.5.3" />
 
     <!-- Arrives through xunit.v3.common, which asks for 6.0.0 or later. It is
          serviced with .NET itself, so it moves with System.Management.
@@ -53,7 +53,7 @@
          Microsoft.Win32.Registry and System.Security.AccessControl are not here
          on purpose. xunit.v3 asks for one exact version of each, and both are the
          newest releases those packages have. -->
-    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
   </ItemGroup>
 
 </Project>
