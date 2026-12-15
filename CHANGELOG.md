@@ -16,6 +16,8 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
 The first public release.
 
 ### Added
@@ -39,3 +41,6 @@ The first public release.
 - **The window**, in English and Polish, and the `vpl` command line over the same engine.
 - **An installer and two archives.** Each comes with a bill of materials, a signed attestation of
   it and SHA-256 sums, and both programs and the installer carry an Authenticode signature.
+
+[Unreleased]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/donislawdev/VirtualPeripheralLab/releases/tag/v0.3.0
