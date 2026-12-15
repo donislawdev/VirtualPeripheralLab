@@ -894,6 +894,8 @@ public static class UiStrings
 
         [ApplicationMessageKeys.DeviceReleasedAfterApplication] =
             "The virtual device was released after the application ended.",
+        [ApplicationMessageKeys.DeviceReleasedWithoutApplication] =
+            "The virtual device was released. The application under test never ran on it.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] = "The device was released before the run ended.",
         [ApplicationMessageKeys.MonitorApplicationOnDevice] =
             "What the application's own processes did on this device: bytes written {0} (files: {1}), "
@@ -1673,6 +1675,8 @@ public static class UiStrings
             + "magazynu stronę dalej i można ją tam sprawdzić.",
         [ApplicationMessageKeys.DeviceReleasedAfterApplication] =
             "Urządzenie wirtualne zostało zwolnione po zakończeniu aplikacji.",
+        [ApplicationMessageKeys.DeviceReleasedWithoutApplication] =
+            "Urządzenie wirtualne zostało zwolnione. Testowana aplikacja nie została na nim uruchomiona.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] =
             "Urządzenie zostało zwolnione, zanim przebieg się zakończył.",
         [ApplicationMessageKeys.MonitorApplicationOnDevice] =

@@ -142,6 +142,15 @@ public static class ApplicationMessageKeys
     /// <summary>A scenario run released the device it held for as long as the application ran.</summary>
     public const string DeviceReleasedAfterApplication = "device.releasedAfterApplication";
 
+    /// <summary>A scenario run released its device, and the application under test never ran on it.</summary>
+    /// <remarks>
+    /// 🔴 ITS OWN SENTENCE, NOT DeviceReleasedAfterApplication WITH A DIFFERENT ENDING (OBS-124). A
+    /// run stopped while the device was created, one whose layout or arming failed and one whose
+    /// application could not start all release the device the ordinary way, and that sentence told
+    /// each of them their application had run and ended.
+    /// </remarks>
+    public const string DeviceReleasedWithoutApplication = "device.releasedWithoutApplication";
+
     /// <summary>Nothing reached the device while the application ran, not one read or write - ADR-66.</summary>
     /// <remarks>
     /// 🔴 ITS OWN SENTENCE BECAUSE IT IS ITS OWN FINDING. Without it, an application

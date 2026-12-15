@@ -689,6 +689,66 @@ public sealed class ScenarioRunTests : IDisposable
             "executor:dispose");
     }
 
+    /// <summary>The ways a run reaches the ordinary release, five of them without the application.</summary>
+    public enum WayToTheRelease
+    {
+        StoppedWhileCreating,
+        LayoutFailed,
+        ArmingRefused,
+        CouldNotStart,
+        StoppedJustBeforeTheStart,
+        ApplicationRan,
+    }
+
+    /// <summary>
+    /// 🔴 OBS-124: the release sentence says whether the application under test ran. Until the fix
+    /// every row below said it had run and ended. Each row requires the other sentence to be
+    /// absent, so a choice stuck on either answer fails a row.
+    /// </summary>
+    [Theory]
+    [InlineData(WayToTheRelease.StoppedWhileCreating)]
+    [InlineData(WayToTheRelease.LayoutFailed)]
+    [InlineData(WayToTheRelease.ArmingRefused)]
+    [InlineData(WayToTheRelease.CouldNotStart)]
+    [InlineData(WayToTheRelease.StoppedJustBeforeTheStart)]
+    [InlineData(WayToTheRelease.ApplicationRan)]
+    public void TheReleaseSentenceSaysWhetherTheApplicationRan(WayToTheRelease way)
+    {
+        ScriptedLauncher launcher = ScriptedLauncher.EndingWith(log, 0);
+
+        switch (way)
+        {
+            case WayToTheRelease.StoppedWhileCreating:
+                executor.DuringCreate = () => interruption.Request(InterruptionSource.Person);
+                break;
+            case WayToTheRelease.LayoutFailed:
+                executor.WriteWith = _ => WriteOutcome.Failed(5, "error.device.writeFailed", ExitCode.Io);
+                break;
+            case WayToTheRelease.ArmingRefused:
+                executor.ArmWith = () => InjectOutcome.NotSupported("error.fault.notSupportedHere");
+                break;
+            case WayToTheRelease.CouldNotStart:
+                launcher = new ScriptedLauncher(log, _ => LaunchOutcome.CouldNotStart("error.launch.couldNotStart"));
+                break;
+            case WayToTheRelease.StoppedJustBeforeTheStart:
+                launcher = new ScriptedLauncher(log, _ =>
+                {
+                    interruption.Request(InterruptionSource.Person);
+                    return LaunchOutcome.Interrupted(started: false, applicationExitCode: null);
+                });
+                break;
+        }
+
+        bool ran = way == WayToTheRelease.ApplicationRan;
+
+        RunResult result = Run(launcher).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.True(result.Report!.Hold.Released);
+        Assert.Equal(ran, result.Report.Launch.Performed);
+        Assert.Equal(ran, narrator.Said(ApplicationMessageKeys.DeviceReleasedAfterApplication));
+        Assert.Equal(!ran, narrator.Said(ApplicationMessageKeys.DeviceReleasedWithoutApplication));
+    }
+
     /// <summary>🔴 W11: an exception in the application's time still releases the device and lets the executor go.</summary>
     [Fact]
     public void AnExceptionWhileTheDeviceIsHeldStillReleasesIt()
@@ -733,9 +793,9 @@ public sealed class ScenarioRunTests : IDisposable
     /// and 2026-12-15, and forced here by running the waiting thread at the lowest priority on one
     /// processor. What the person ending the process relies on is the order, so that is what is
     /// asserted: the device was down by the time the last resort returned, and somebody said so -
-    /// the last resort with its own sentence, or the run with the sentence of its ordinary release.
-    /// That sentence says the application ended, although none was started here (OBS-124). The wait
-    /// itself, with nobody racing it, is LastResortTests' job.
+    /// the last resort with its own sentence, or the run with the sentence of its ordinary release -
+    /// the one for a run whose application never ran (OBS-124). The wait itself, with nobody racing
+    /// it, is LastResortTests' job.
     /// </remarks>
     [Fact]
     public void TheLastResortDuringCreationWaitsReleasesOnceAndStartsNothing()
@@ -779,8 +839,11 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.True(
             saidByTheLastResort.Contains(released)
                 || narrator.TriedLines.Any(line => line.AsIs == released)
-                || narrator.Said(ApplicationMessageKeys.DeviceReleasedAfterApplication),
+                || narrator.Said(ApplicationMessageKeys.DeviceReleasedWithoutApplication),
             "The device was released and nobody said so.");
+        Assert.False(
+            narrator.Said(ApplicationMessageKeys.DeviceReleasedAfterApplication),
+            "A run that started nothing said its application had ended (OBS-124).");
     }
 
     /// <summary>ADR-57: a request arriving while the device is created lets creation finish, then arms and starts nothing.</summary>

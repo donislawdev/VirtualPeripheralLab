@@ -869,6 +869,8 @@ internal static class Messages
             + "attached - a scenario run will.",
         [ApplicationMessageKeys.DeviceReleasedAfterApplication] =
             "The virtual device was released after the application ended.",
+        [ApplicationMessageKeys.DeviceReleasedWithoutApplication] =
+            "The virtual device was released. The application under test never ran on it.",
         [ApplicationMessageKeys.DeviceReleasedAfterFailure] =
             "The device was released before the run ended.",
         [ApplicationMessageKeys.MonitorApplicationOnDevice] =

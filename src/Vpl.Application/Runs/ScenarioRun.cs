@@ -892,7 +892,13 @@ public sealed class ScenarioRun
             return (hold, launch with { Stop = released.ExitCode });
         }
 
-        narrator.Say(NarratorLine.Of(ApplicationMessageKeys.DeviceReleasedAfterApplication));
+        // 🔴 WHETHER THE APPLICATION RAN DECIDES THE SENTENCE - OBS-124. Every way here that started
+        // nothing (a stop during creation, a layout or arming that failed, a program that would not
+        // start) releases the device the ordinary way, and "after the application ended" told each
+        // of them a program had run.
+        narrator.Say(NarratorLine.Of(launch.Performed
+            ? ApplicationMessageKeys.DeviceReleasedAfterApplication
+            : ApplicationMessageKeys.DeviceReleasedWithoutApplication));
         WhatTheDeviceDidWhileTheApplicationRan(period);
         WhatTheMonitorSaw(watched, launch, period);
 
