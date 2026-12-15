@@ -1,0 +1,24 @@
+# Rendered by packaging/build-feeds.ps1 - do not edit the generated copy.
+#
+# The package DOWNLOADS the release archive instead of carrying it: the archive
+# is the same file, checksum and all, that the release page publishes, and a
+# package with no binaries inside owes the moderators no VERIFICATION.txt.
+#
+# Windows PowerShell 5.1 is what Chocolatey runs package scripts with, so this
+# file is ASCII and uses no PowerShell 7 syntax.
+$ErrorActionPreference = 'Stop'
+$toolsDir = Split-Path -Parent $MyInvocation.MyCommand.Definition
+
+# Exactly as the archive holds it: one folder with {{CLI_COMMAND}}, its
+# licences, its notices and the scenario library. Chocolatey makes one shim
+# for the one program in it, so {{CLI_COMMAND}} answers by name in a new
+# terminal.
+Install-ChocolateyZipPackage `
+    -PackageName $env:ChocolateyPackageName `
+    -Url64bit '{{CLI_ZIP_URL}}' `
+    -Checksum64 '{{CLI_ZIP_SHA256}}' `
+    -ChecksumType64 'sha256' `
+    -UnzipLocation $toolsDir
+
+Write-Host ''
+Write-Host 'Type {{CLI_COMMAND}} --help to see the commands.'

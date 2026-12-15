@@ -1,0 +1,71 @@
+# Rendered by packaging/build-feeds.ps1 - do not edit the generated copy.
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.{{WINGET_SCHEMA}}.schema.json
+
+PackageIdentifier: {{WINGET_ID}}
+PackageVersion: {{VERSION}}
+ReleaseDate: {{RELEASE_DATE}}
+# Windows 10 1809 and Windows Server 2019, the floor of the owner's other
+# packages. The README measured Windows 11 and asks for reports from older
+# Windows, so this does not turn them away.
+MinimumOSVersion: 10.0.17763.0
+# Two installers, and their ORDER is load-bearing - the shape of the owner's
+# Better Windows Services, measured on both feeds first.
+#
+# Only the Windows installer puts the window in the Start menu. A portable
+# package cannot have a shortcut at all: the manifest schema has no field for
+# one, WinGet's portable installer makes none, and microsoft/winget-cli#2299
+# asking for it has been open since 2022. The installer comes FIRST because
+# that is what decides a fresh install: recent clients prefer it over portable
+# when the user has set no preference (microsoft/winget-cli#6123), and older
+# ones keep the first installer that applies when nothing else tells two apart.
+#
+# The archive comes SECOND, with no scope, for --scope user: a person without
+# administrator rights, for whom the installer is out of reach because it is
+# for the whole machine. The description says that such an install gets no
+# Start menu entry, and that creating a device still needs administrator
+# rights. Keep it once it is published: WinGet upgrades only within the kind
+# that is installed, and portable is compatible with nothing but portable, so a
+# manifest without it would leave every such install where it is for good.
+Installers:
+- Architecture: x64
+  InstallerType: wix
+  Scope: machine
+  # Windows Installer asks for elevation itself.
+  ElevationRequirement: elevatesSelf
+  InstallerUrl: {{MSI_URL}}
+  InstallerSha256: {{MSI_SHA256}}
+  # The ProductCode of THIS release's installer, read out of it - every build
+  # gets a new one. WinGet finds an installed program for a manifest by the
+  # installer's ProductCode and never by AppsAndFeaturesEntries
+  # (SearchSourceUsingManifest in winget-cli, read by the sibling project
+  # 2026-11-03). Without it an upgrade or an uninstall from a manifest found
+  # nothing.
+  ProductCode: '{{MSI_PRODUCT_CODE}}'
+  # How WinGet recognises the installed program from one release to the next,
+  # an install made from the release page by hand included: the UpgradeCode
+  # never changes, while every build gets a new ProductCode.
+  AppsAndFeaturesEntries:
+  - UpgradeCode: '{{MSI_UPGRADE_CODE}}'
+  # The installer puts its folder on the machine PATH, and both programs are in it.
+  Commands:
+  - {{WINDOW_COMMAND}}
+  - {{CLI_COMMAND}}
+- Architecture: x64
+  InstallerType: zip
+  NestedInstallerType: portable
+  NestedInstallerFiles:
+  - RelativeFilePath: {{APP_ZIP_EXE}}
+  # WinGet then makes no link in its own links folder and puts the folder the
+  # window is in on PATH instead (PortableInstaller.cpp in winget-cli, read by
+  # the sibling project 2026-11-02). That folder holds the window, the command
+  # line, the five native libraries of the window, the licences and the
+  # scenario library - the folder of the release archive as it is - so the
+  # window finds its libraries and a person finds the scenarios next to it.
+  ArchiveBinariesDependOnPath: true
+  InstallerUrl: {{APP_ZIP_URL}}
+  InstallerSha256: {{APP_ZIP_SHA256}}
+  Commands:
+  - {{WINDOW_COMMAND}}
+  - {{CLI_COMMAND}}
+ManifestType: installer
+ManifestVersion: {{WINGET_SCHEMA}}
