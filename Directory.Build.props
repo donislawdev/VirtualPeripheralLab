@@ -36,4 +36,14 @@
     <Description>Virtual storage devices with faults you control, and evidence of how an application handled them.</Description>
   </PropertyGroup>
 
+  <!-- Lets the window projects restore on Linux, and only restore. GitHub builds the
+       dependency graph, which security alerts come from, by restoring every project on a
+       Linux runner, and a project targeting Windows refuses that without this (NETSDK1100).
+       Not for building: a window built on Linux comes out without its icon and opens a
+       console beside it, so a build anywhere but Windows still stops with the same error
+       instead of producing that file quietly. On Windows the property changes nothing. -->
+  <PropertyGroup>
+    <EnableWindowsTargeting Condition="'$(MSBuildIsRestoring)' == 'true'">true</EnableWindowsTargeting>
+  </PropertyGroup>
+
 </Project>
