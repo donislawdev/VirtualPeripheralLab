@@ -6,7 +6,11 @@
 
 # --- Internal documentation and project memory ---
 # Working material: competitor assessments, open risks, decisions in progress.
-docs/
+# Anchored with a leading slash on purpose: without it the rule matches a folder of
+# that name at any depth, and on 2026-12-14 it silently left the website's own
+# documentation pages (web/content/*/docs/) out of the repository - the site built
+# locally and failed in CI. The same holds for tools/ below.
+/docs/
 CLAUDE.md
 CHANGELOG-DEV.md
 
@@ -14,7 +18,7 @@ CHANGELOG-DEV.md
 # The owner backs this directory up separately.
 # Future exception: a script invoked by CI must live in ci/ instead,
 # because tools/ does not exist in a fresh clone.
-tools/
+/tools/
 
 # --- Project files must never be excluded ---
 # This looks redundant and is not. A global ignore file outside this repository can
@@ -38,6 +42,7 @@ tools/
 .vs/
 .vscode/
 .idea/
+.hugo_build.lock
 
 # --- Artifacts produced by the product itself ---
 # Virtual Peripheral Lab creates virtual device images. None of them belong in the
