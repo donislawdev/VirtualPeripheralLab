@@ -351,44 +351,23 @@ internal static class WindowsStorage
         new(message, Marshal.GetHRForLastWin32Error());
 
     /// <summary>
-    /// Starts the iSCSI initiator service and WAITS for it to be running.
+    /// Starts the iSCSI initiator service when it is not running, and WAITS for it to run.
     /// </summary>
     /// <remarks>
-    /// 🔴 THE WAIT IS THE POINT AND IT WAS MEASURED THE HARD WAY. Starting a service
-    /// returns as soon as the request is accepted, not when the service is ready. The
-    /// first live run of this adapter started the service, immediately asked the
-    /// initiator to add a portal, and got nothing - the service was still coming up.
-    /// The symptom was maximally misleading: the service ended up RUNNING, so every
-    /// check afterwards looked healthy, and the only trace was zero portals.
+    /// What is decided - ask first, start only when needed, who owns the service
+    /// afterwards - is in <see cref="InitiatorService"/>, where a test reaches it. Only
+    /// the two sc.exe calls are here.
     ///
     /// Polled rather than waited on properly because doing it properly needs a package
     /// this adapter does not otherwise want. The cost of polling is a few hundred
-    /// milliseconds once per run, on a path that already waits for a disk to appear.
+    /// milliseconds once per run, and only on a machine where the service was stopped.
     /// </remarks>
-    public static bool StartInitiatorService(TimeSpan timeout)
-    {
-        Run("sc.exe", "start", "MSiSCSI");
-
-        // 🔴 A MONOTONIC CLOCK, NEVER THE WALL CLOCK. Time of day jumps - a machine
-        // syncing at boot is the ordinary case, and QA machines are rebooted often -
-        // and a jump backwards stretches this wait far past its limit while a jump
-        // forwards ends it early. Neither failure looks like a clock problem: one
-        // reads as a hang, the other as a device that never appeared.
-        Stopwatch elapsed = Stopwatch.StartNew();
-        while (elapsed.Elapsed < timeout)
-        {
-            (int code, string output) = Run("sc.exe", "query", "MSiSCSI");
-
-            if (code == 0 && output.Contains("RUNNING", StringComparison.Ordinal))
-            {
-                return true;
-            }
-
-            Thread.Sleep(250);
-        }
-
-        return false;
-    }
+    internal static InitiatorServiceStart StartInitiatorService(TimeSpan timeout) =>
+        InitiatorService.Start(
+            query: () => Run("sc.exe", "query", "MSiSCSI"),
+            start: () => Run("sc.exe", "start", "MSiSCSI"),
+            timeout,
+            pause: Thread.Sleep);
 
     /// <summary>
     /// The initiator's session id for one target name, or null when there is none.

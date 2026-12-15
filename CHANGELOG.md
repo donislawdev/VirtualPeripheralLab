@@ -18,6 +18,11 @@ the scenario format raises `scenarioSchema`.
 
 ### Fixed
 
+- **A run no longer says it started the iSCSI initiator service when the service was already
+  running.** At the end of a run with a device, the log said the service "was started for this
+  run and is left running" on every machine, including ones where it had been running all along.
+  The sentence now appears only when the run actually started the service.
+
 - **Browse for a scenario opens the scenario library** that comes with the program, so the ready
   scenarios are one click away after installing or unpacking. Until now the installed program
   could open wherever Windows last remembered for it, for example a folder of the unpacked archive.

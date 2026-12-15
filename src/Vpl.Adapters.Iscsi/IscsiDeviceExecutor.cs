@@ -344,14 +344,18 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
                 AdapterMessageKeys.PortUnavailable, ExitCode.Runtime, [.. _leftovers]);
         }
 
-        if (!WindowsStorage.StartInitiatorService(ServiceStartTimeout))
+        InitiatorServiceStart service = WindowsStorage.StartInitiatorService(ServiceStartTimeout);
+        if (service == InitiatorServiceStart.NotRunning)
         {
             _leftovers.AddRange(TearDown());
             return CreateOutcome.Failed(
                 AdapterMessageKeys.InitiatorServiceUnavailable, ExitCode.NotEvaluable, [.. _leftovers]);
         }
 
-        _serviceStarted = true;
+        // 🔴 OWNED ONLY WHEN THIS RUN STARTED IT. The teardown tells the person the
+        // service was started for this run and left running - on a machine where it was
+        // running before, that sentence was false (OBS-125).
+        _serviceStarted = service == InitiatorServiceStart.StartedByThisRun;
 
         // Kept so that a failure can show WHAT WAS TRIED rather than only that it did
         // not work. The first live run reported "no disk appeared" and nothing else,
