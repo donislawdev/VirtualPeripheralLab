@@ -726,13 +726,16 @@ public sealed class ScenarioRunTests : IDisposable
     /// </summary>
     /// <remarks>
     /// 🔴 WHICH THREAD PUTS THE DEVICE DOWN IS A RACE, AND THE TEST DOES NOT BET ON IT. Once creation
-    /// answers, the waiting last resort and the run's own way out both reach for the one release. On
-    /// a busy machine the run can release and withdraw the registration before the waiting thread is
-    /// scheduled again, and the last resort then has nothing left to do - measured on a hosted CI
-    /// runner on 2026-12-14, where the old assertion on the last resort's own sentence failed. What
-    /// the person ending the process relies on is the order, so that is what is asserted: the device
-    /// was down by the time the last resort returned, and somebody said so. The wait itself, with
-    /// nobody racing it, is LastResortTests' job.
+    /// answers, the waiting last resort and the run's own release - the ordinary one, which a run
+    /// stopped during creation goes straight to - both reach for the one release. On a busy machine
+    /// the run releases and withdraws the registration before the waiting thread is scheduled again,
+    /// and the last resort then has nothing left to do: measured on a hosted CI runner on 2026-12-14
+    /// and 2026-12-15, and forced here by running the waiting thread at the lowest priority on one
+    /// processor. What the person ending the process relies on is the order, so that is what is
+    /// asserted: the device was down by the time the last resort returned, and somebody said so -
+    /// the last resort with its own sentence, or the run with the sentence of its ordinary release.
+    /// That sentence says the application ended, although none was started here (OBS-124). The wait
+    /// itself, with nobody racing it, is LastResortTests' job.
     /// </remarks>
     [Fact]
     public void TheLastResortDuringCreationWaitsReleasesOnceAndStartsNothing()
@@ -774,7 +777,9 @@ public sealed class ScenarioRunTests : IDisposable
             downWhenTheLastResortReturned,
             "The last resort returned before the device was released, so a process ending on it would leave the device attached.");
         Assert.True(
-            saidByTheLastResort.Contains(released) || narrator.TriedLines.Any(line => line.AsIs == released),
+            saidByTheLastResort.Contains(released)
+                || narrator.TriedLines.Any(line => line.AsIs == released)
+                || narrator.Said(ApplicationMessageKeys.DeviceReleasedAfterApplication),
             "The device was released and nobody said so.");
     }
 
