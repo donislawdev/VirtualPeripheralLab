@@ -210,13 +210,21 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         }
     }
 
+    /// <summary>Whether this process holds the rights creating a device needs.</summary>
+    /// <remarks>
+    /// The very question creating asks first, public so that a screen can say so before anybody
+    /// presses Run - from the same check that would refuse the creation, never from a second one
+    /// that could disagree with it.
+    /// </remarks>
+    public static bool HasCreationRights() => WindowsStorage.IsAdministrator();
+
     /// <summary>Everything creating does once the executor knows it holds nothing.</summary>
     private CreateOutcome CreateOnAFreshAttempt(DeviceProperties properties)
     {
         // Asked before anything is attempted. Measured: below this bar the system
         // reports that its own iSCSI service DOES NOT EXIST, so a tool that discovered
         // the barrier by failing would repeat a false statement to the user.
-        if (!WindowsStorage.IsAdministrator())
+        if (!HasCreationRights())
         {
             return CreateOutcome.Failed(AdapterMessageKeys.AdministratorRequired, ExitCode.NotEvaluable);
         }

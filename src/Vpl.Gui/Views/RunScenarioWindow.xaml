@@ -80,6 +80,11 @@
             </StackPanel>
         </HeaderedContentControl>
 
+        <!-- RIGHT ABOVE RUN, because it says why Run is not available and is the step that makes it
+             available: with an application named and no administrator rights the run would only
+             be refused (RunScreenModel.OffersElevation). Hidden in every other case. -->
+        <views:ElevationOffer x:Name="Elevation" Visibility="Collapsed" />
+
         <!-- THE ACTIONS. Run is filled with the accent, Stop with the danger red - and the two are
              never pressable at once, so at any moment one filled button says what can be done.
              Stop stays disabled until there is a run to stop, and again while the device is

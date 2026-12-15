@@ -16,6 +16,14 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+### Added
+
+- **Restart as administrator from the window.** When a window started without administrator
+  rights names an application to test, it now says that creating the device needs those rights and
+  offers *Restart as administrator*. Windows asks for permission, and the new window opens with the
+  scenario, the application and the folder you chose. *Run* stays unavailable until then, instead
+  of failing after you press it.
+
 ### Fixed
 
 - **A run no longer says it started the iSCSI initiator service when the service was already

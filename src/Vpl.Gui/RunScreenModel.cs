@@ -1,4 +1,5 @@
 using System.Globalization;
+using Vpl.Adapters.Launch;
 using Vpl.Adapters.Storage;
 using Vpl.Application.Runs;
 using Vpl.Core;
@@ -186,6 +187,61 @@ public static class RunScreenModel
     /// </remarks>
     public static bool OffersStop(bool running, bool withApplication, bool stopRequested, RunPhase phase) =>
         running && withApplication && !stopRequested && phase != RunPhase.ReleasingDevice;
+
+    /// <summary>Whether the screen offers to start the window again as administrator.</summary>
+    /// <remarks>
+    /// Exactly when the run as filled in would be refused for want of rights: with an application
+    /// the run creates a device, and the device executor refuses that without them (the same
+    /// question, IscsiDeviceExecutor.HasCreationRights). Without an application nothing is created and
+    /// nothing is offered. While the offer stands the screen keeps Run disabled, because pressing it
+    /// could only end in that refusal.
+    /// </remarks>
+    public static bool OffersElevation(bool isAdministrator, string? applicationPath) =>
+        !isAdministrator && ApplicationChoice.NamesAnApplication(applicationPath);
+
+    /// <summary>What the offer says once Windows answered, or null when the new window started.</summary>
+    /// <remarks>A declined prompt is the person's answer and reads as one, never as a failure.</remarks>
+    public static string? ElevationAnswerText(ElevatedRestartAnswer answer, string culture)
+    {
+        ArgumentNullException.ThrowIfNull(answer);
+
+        return answer.Outcome switch
+        {
+            ElevatedRestartOutcome.Started => null,
+            ElevatedRestartOutcome.Declined => UiStrings.Render(UiStrings.ElevationDeclined, culture),
+            _ => UiStrings.Render(UiStrings.ElevationNotStarted, culture, answer.SystemWords).TrimEnd(),
+        };
+    }
+
+    /// <summary>
+    /// What a window started with another window's form says about it, or null when the form
+    /// arrived whole or none was carried.
+    /// </summary>
+    public static string? HandoverNotice(bool refused, IReadOnlyList<FormField> leftBehind, string culture)
+    {
+        ArgumentNullException.ThrowIfNull(leftBehind);
+
+        if (refused)
+        {
+            return UiStrings.Render(UiStrings.HandoverRefused, culture);
+        }
+
+        if (leftBehind.Count == 0)
+        {
+            return null;
+        }
+
+        IEnumerable<string> names = leftBehind.Select(field => UiStrings.Render(
+            field switch
+            {
+                FormField.Scenario => UiStrings.ScenarioFileLabel,
+                FormField.Application => UiStrings.ApplicationFileLabel,
+                _ => UiStrings.MountFolderLabel,
+            },
+            culture));
+
+        return UiStrings.Render(UiStrings.HandoverLeftBehind, culture, string.Join(", ", names));
+    }
 
     /// <summary>Reads the scenario a run would use, or says why there is none.</summary>
     /// <remarks>

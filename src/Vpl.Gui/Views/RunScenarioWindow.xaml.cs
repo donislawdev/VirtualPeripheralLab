@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
 using Vpl.Adapters.Observation;
 using Vpl.Adapters.Storage;
@@ -85,6 +86,16 @@ public partial class RunScenarioWindow : Window
     /// <summary>Whether the person asked to close the window, which happens once the run has stopped.</summary>
     private bool _closeWhenStopped;
 
+    /// <summary>Whether this window holds the rights a run with an application needs.</summary>
+    /// <remarks>Read once: a process keeps the rights it was started with until it ends.</remarks>
+    private readonly bool _hasCreationRights = IscsiDeviceExecutor.HasCreationRights();
+
+    /// <summary>
+    /// What the line under the buttons says about a form carried from another window, until the
+    /// first run - or null when there is nothing to say.
+    /// </summary>
+    private string? _handoverNotice;
+
     /// <summary>Dark chrome - see GalleryWindow for why it is asked for here.</summary>
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -92,7 +103,13 @@ public partial class RunScenarioWindow : Window
         TitleBar.Darken(this);
     }
 
-    public RunScenarioWindow(string scenarioPath)
+    /// <param name="scenarioPath">The scenario the window opens with, or empty.</param>
+    /// <param name="carried">
+    /// The form of the window this one replaced when it started again as administrator, or null.
+    /// It fills the fields and nothing more - inviolable rule 2, FormHandover.
+    /// </param>
+    /// <param name="handoverRefused">Whether a form was carried but could not be read.</param>
+    public RunScenarioWindow(string scenarioPath, FormHandover? carried = null, bool handoverRefused = false)
     {
         InitializeComponent();
 
@@ -115,6 +132,16 @@ public partial class RunScenarioWindow : Window
 
         ApplicationOutput.LineCeiling = ApplicationOutputLines;
         Result.SaveRequested += OnSaveReport;
+        Elevation.RestartRequested += OnRestartAsAdministrator;
+
+        if (carried is not null)
+        {
+            scenarioPath = carried.Scenario;
+            ApplicationRow.FilePath = carried.Application;
+            MountFolderRow.FilePath = carried.MountFolder;
+        }
+
+        _handoverNotice = RunScreenModel.HandoverNotice(handoverRefused, carried?.LeftBehind ?? [], _culture);
 
         _pulse = new DispatcherTimer(PulseInterval, DispatcherPriority.Background, OnPulse, Dispatcher);
         _pulse.Stop();
@@ -213,6 +240,7 @@ public partial class RunScenarioWindow : Window
         _lastReport = null;
         _runStatusKey = UiStrings.RunIdle;
         _closeWhenStopped = false;
+        _handoverNotice = null;
 
         ClearEarlierRun();
         LogSection.Visibility = Visibility.Visible;
@@ -433,7 +461,20 @@ public partial class RunScenarioWindow : Window
         // A launch profile names its own folder (mountPath), so the row is for a program named
         // directly - ApplicationChoice reads it only then, and the hint says so.
         MountFolderRow.IsEnabled = !running && ApplicationChoice.NamesAProgram(ApplicationRow.FilePath);
-        RunButton.IsEnabled = !reading && !running && ScenarioToRun() is not null;
+
+        // Run waits while the offer stands: pressed, it could only end in the refusal the offer
+        // is there to spare - so one filled, pressable button still says what can be done.
+        bool elevationOffered = RunScreenModel.OffersElevation(_hasCreationRights, ApplicationRow.FilePath);
+        Elevation.Visibility = elevationOffered ? Visibility.Visible : Visibility.Collapsed;
+        Elevation.CanRestart = elevationOffered && !running;
+
+        // An answer about an offer that is gone would read as being about something else.
+        if (!elevationOffered)
+        {
+            Elevation.AnswerText = null;
+        }
+
+        RunButton.IsEnabled = !reading && !running && ScenarioToRun() is not null && !elevationOffered;
 
         bool stopOffered = OffersStop(_active);
         StopButton.IsEnabled = stopOffered;
@@ -448,7 +489,7 @@ public partial class RunScenarioWindow : Window
             ? RunScreenModel.ActivityOf(running: true, activeRun.WithApplication, activeRun.StopRequested, activeRun.Interruption.Phase)
             : RunActivity.None;
 
-        RunStatus.Text = Text(_active switch
+        RunStatus.Text = _active is null && _handoverNotice is { } notice ? notice : Text(_active switch
         {
             null => _runStatusKey,
             { StopRequested: true } => _closeWhenStopped ? UiStrings.RunWillClose : UiStrings.RunStopping,
@@ -459,6 +500,32 @@ public partial class RunScenarioWindow : Window
         // No wait cursor during a run: the window stays usable for as long as the application
         // works, and Stop is in reach the whole time.
         Cursor = reading ? Cursors.Wait : null;
+    }
+
+    /// <summary>Starts this window again as administrator, carrying the form, and closes this one once it has.</summary>
+    /// <remarks>
+    /// Never during a run - the offer cannot be pressed then, and this checks again rather than
+    /// trust that. Windows asks the person; a "no" or a failure is said under the button and this
+    /// window stays exactly as it was.
+    /// </remarks>
+    private void OnRestartAsAdministrator(object? sender, EventArgs e)
+    {
+        if (_active is not null)
+        {
+            return;
+        }
+
+        string form = FormHandover.Of(
+            ScenarioRow.FilePath, ApplicationRow.FilePath, MountFolderRow.FilePath, Environment.CurrentDirectory).Encode();
+
+        ElevatedRestartAnswer answer = ElevatedRestart.Start([.. App.CarriedArguments(), FormHandover.ArgumentPrefix + form]);
+
+        Elevation.AnswerText = RunScreenModel.ElevationAnswerText(answer, _culture);
+
+        if (answer.Outcome == ElevatedRestartOutcome.Started)
+        {
+            Close();
+        }
     }
 
     /// <summary>The folder the run will mount the device in, as far as this screen knows it.</summary>

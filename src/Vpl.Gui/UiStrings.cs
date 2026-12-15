@@ -239,6 +239,7 @@ public static class UiStrings
     public const string CaptionResult = "gui.caption.result";
     public const string CaptionLog = "gui.caption.log";
     public const string CaptionCopyButton = "gui.caption.copyButton";
+    public const string CaptionElevationOffer = "gui.caption.elevationOffer";
     public const string CaptionActivityBadge = "gui.caption.activityBadge";
     public const string CaptionScenarioSummary = "gui.caption.scenarioSummary";
     public const string SampleScenarioDescription = "gui.sample.scenarioDescription";
@@ -275,6 +276,12 @@ public static class UiStrings
     public const string StopQuestionClosing = "gui.run.stopQuestionClosing";
     public const string ActionConfirmStop = "gui.action.confirmStop";
     public const string ActionKeepRunning = "gui.action.keepRunning";
+    public const string ElevationOffer = "gui.run.elevationOffer";
+    public const string ActionRestartAsAdministrator = "gui.action.restartAsAdministrator";
+    public const string ElevationDeclined = "gui.run.elevationDeclined";
+    public const string ElevationNotStarted = "gui.run.elevationNotStarted";
+    public const string HandoverRefused = "gui.run.handoverRefused";
+    public const string HandoverLeftBehind = "gui.run.handoverLeftBehind";
     public const string FactApplicationStopped = "gui.run.fact.applicationStopped";
     public const string FactDeviceNotReleased = "gui.run.fact.deviceNotReleased";
     public const string FactDeviceNoLetter = "gui.run.fact.deviceNoLetter";
@@ -670,6 +677,8 @@ public static class UiStrings
         [CaptionResult] = "Run result: headline, facts and a verdict for each rule",
         [CaptionLog] = "Log: empty, then with lines",
         [CaptionCopyButton] = "Copy button: ready, disabled, after a copy, after the clipboard refused",
+        [CaptionElevationOffer] =
+            "Restart as administrator: offered, during a run, after a declined prompt, after a failure with the longest text",
         [CaptionActivityBadge] = "Run activity: starting, running, stopping, finishing",
         [CaptionScenarioSummary] =
             "Scenario summary: name and description, then a device no program saving files finds, then one "
@@ -729,6 +738,21 @@ public static class UiStrings
             + "window closes. Stop the run and close?",
         [ActionConfirmStop] = "Stop the run",
         [ActionKeepRunning] = "Keep running",
+        [ElevationOffer] =
+            "A run with an application creates a virtual device, which needs administrator rights this "
+            + "window does not have. Restart the window as administrator - Windows asks for permission, and "
+            + "the scenario, application and folder chosen here move to the new window, where the Run button "
+            + "is available. Without an application these rights are not needed.",
+        [ActionRestartAsAdministrator] = "Restart as administrator",
+        [ElevationDeclined] =
+            "The window was not restarted, because the request for administrator rights was declined. "
+            + "This window stays as it was.",
+        [ElevationNotStarted] = "Windows could not restart the window as administrator. {0}",
+        [HandoverRefused] =
+            "This window was started with the form of another window, but that form could not be read, "
+            + "so the fields start empty.",
+        [HandoverLeftBehind] =
+            "These fields were too long to carry over from the previous window and start empty: {0}.",
         [FactApplicationStopped] = "ended when the run was stopped",
         [FactDeviceNotReleased] = "{0}, not fully released - it may still be attached, see the run log",
         [FactDeviceNoLetter] = "{0}, no drive letter",
@@ -1454,6 +1478,8 @@ public static class UiStrings
         [CaptionResult] = "Wynik przebiegu: nagłówek, fakty i werdykt dla każdej reguły",
         [CaptionLog] = "Dziennik: pusty, potem z liniami",
         [CaptionCopyButton] = "Przycisk kopiowania: gotowy, wyłączony, po skopiowaniu, po odmowie schowka",
+        [CaptionElevationOffer] =
+            "Ponowne uruchomienie jako administrator: oferta, w trakcie przebiegu, po odmowie, po błędzie z najdłuższym tekstem",
         [CaptionActivityBadge] = "Stan przebiegu: uruchamianie, działa, zatrzymywanie, kończenie",
         [CaptionScenarioSummary] =
             "Podsumowanie scenariusza: nazwa i opis, potem urządzenie, którego program zapisujący pliki nie "
@@ -1515,6 +1541,20 @@ public static class UiStrings
             + "Potem okno się zamknie. Zatrzymać przebieg i zamknąć?",
         [ActionConfirmStop] = "Zatrzymaj przebieg",
         [ActionKeepRunning] = "Nie zatrzymuj",
+        [ElevationOffer] =
+            "Przebieg z aplikacją tworzy urządzenie wirtualne, a to wymaga praw administratora, których "
+            + "to okno nie ma. Uruchom okno ponownie jako administrator - Windows zapyta o zgodę, a wybrany "
+            + "scenariusz, aplikacja i folder przejdą do nowego okna, w którym przycisk „Uruchom” będzie "
+            + "dostępny. Bez aplikacji te prawa nie są potrzebne.",
+        [ActionRestartAsAdministrator] = "Uruchom ponownie jako administrator",
+        [ElevationDeclined] =
+            "Okno nie zostało uruchomione ponownie, bo prośba o prawa administratora została odrzucona. "
+            + "To okno zostaje bez zmian.",
+        [ElevationNotStarted] = "Windows nie uruchomił okna ponownie jako administrator. {0}",
+        [HandoverRefused] =
+            "To okno uruchomiono z formularzem innego okna, ale nie dało się go odczytać, więc pola są puste.",
+        [HandoverLeftBehind] =
+            "Te pola były za długie, żeby przejść z poprzedniego okna, i są puste: {0}.",
         [FactApplicationStopped] = "zakończona przy zatrzymaniu przebiegu",
         [FactDeviceNotReleased] = "{0}, nie zwolnione w całości - może być nadal podpięte, zobacz dziennik przebiegu",
         [FactDeviceNoLetter] = "{0}, bez litery dysku",

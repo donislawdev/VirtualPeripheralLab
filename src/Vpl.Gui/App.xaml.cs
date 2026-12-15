@@ -44,6 +44,19 @@ public partial class App : System.Windows.Application
     private const string CreateScreen = "device-create";
     private const string RunScreen = "run";
 
+    private const string LanguagePrefix = "--language=";
+
+    /// <summary>
+    /// The arguments a window started again carries over besides its form: the language, when it
+    /// is one this program speaks.
+    /// </summary>
+    /// <remarks>
+    /// Checked against the languages there are rather than passed on as typed, so a window started
+    /// with administrator rights is never handed a word this one was given but did not use.
+    /// </remarks>
+    internal static IReadOnlyList<string> CarriedArguments() =>
+        UiStrings.Languages.ContainsKey(Language) ? [LanguagePrefix + Language] : [];
+
     /// <summary>
     /// Opens the screen the arguments asked for.
     /// </summary>
@@ -92,10 +105,13 @@ public partial class App : System.Windows.Application
 
         foreach (string argument in e.Args)
         {
-            Take(argument, "--language=", value => Language = value);
+            Take(argument, LanguagePrefix, value => Language = value);
             Take(argument, "--screen=", value => screen = value);
             Take(argument, "--scenario=", value => scenario = value);
         }
+
+        // Only the run screen takes a carried form: it is the one window that offers the restart.
+        (FormHandover? carried, bool handoverRefused) = FormHandover.Read(e.Args);
 
         base.OnStartup(e);
 
@@ -104,7 +120,7 @@ public partial class App : System.Windows.Application
             GalleryScreen => new Views.GalleryWindow(),
             PreviewScreen => new Views.PreviewDeviceWindow(scenario),
             CreateScreen => new Views.CreateDeviceWindow(scenario),
-            _ => new Views.RunScenarioWindow(scenario),
+            _ => new Views.RunScenarioWindow(scenario, carried, handoverRefused),
         };
 
         MainWindow = window;

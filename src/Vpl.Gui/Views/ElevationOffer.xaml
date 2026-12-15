@@ -1,0 +1,40 @@
+<!--
+    The offer to start the window again as administrator, shown where a run would need rights
+    the window does not have.
+
+    A RAISED CARD RIGHT ABOVE THE RUN BUTTON, because it explains why that button is not
+    available and is the one thing that makes it available. The button is filled because it is
+    then the only step that does something - Run is disabled for as long as the offer stands, so
+    one filled, pressable button still says what can be done.
+
+    THE ANSWER LINE stays collapsed until Windows has answered something other than "started":
+    a declined prompt or a failure is said here, under the button that asked, and the window
+    stays as it was.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.ElevationOffer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- The card's edges on the column the fields and buttons stand in, as DevicePlanView's card. -->
+    <Border Style="{StaticResource SurfaceCard}" Margin="{StaticResource SpacingSnug}">
+        <StackPanel>
+            <TextBlock x:Name="Explanation"
+                       AutomationProperties.AutomationId="elevationOffer"
+                       Style="{StaticResource TextReadingBlock}" />
+            <WrapPanel>
+                <Button x:Name="RestartButton"
+                        AutomationProperties.AutomationId="restartAsAdministrator"
+                        Style="{StaticResource ButtonPrimary}"
+                        Click="OnRestart"
+                        Margin="{StaticResource SpacingSnug}" />
+            </WrapPanel>
+            <TextBlock x:Name="Answer"
+                       AutomationProperties.AutomationId="elevationAnswer"
+                       Style="{StaticResource TextReadingBlock}"
+                       Visibility="Collapsed" />
+        </StackPanel>
+    </Border>
+</UserControl>

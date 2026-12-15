@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using Vpl.Adapters.Storage;
 using Vpl.Application.Runs;
@@ -34,6 +35,10 @@ public static class ApplicationChoice
     public static RequestedLaunch? LaunchFor(string? path, string? mountFolder = null) =>
         SourceFor(path, mountFolder) is { } source ? new RequestedLaunch(source, ConsentGivenInAdvance: false) : null;
 
+    /// <summary>Whether the row names an application at all - a program or a launch profile.</summary>
+    /// <remarks>The one test of "a run with an application", so the screen and the launch can never disagree about it.</remarks>
+    public static bool NamesAnApplication([NotNullWhen(true)] string? path) => !string.IsNullOrWhiteSpace(path);
+
     /// <summary>Whether the row names a program directly, the one case the folder row applies to.</summary>
     public static bool NamesAProgram(string? path) =>
         !string.IsNullOrWhiteSpace(path)
@@ -42,7 +47,7 @@ public static class ApplicationChoice
     /// <summary>Where the profile comes from, or null when the row is empty.</summary>
     public static ILaunchProfileSource? SourceFor(string? path, string? mountFolder = null)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (!NamesAnApplication(path))
         {
             return null;
         }

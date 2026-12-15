@@ -1,5 +1,6 @@
 using System.Windows;
 using Vpl.Adapters.Iscsi;
+using Vpl.Adapters.Launch;
 using Vpl.Core.Devices;
 using Vpl.Core.Observation;
 using Vpl.Core.Runs;
@@ -211,6 +212,13 @@ public partial class GalleryWindow : Window
 
         CopyDoneSample.Confirmation = CopyConfirmation.Copied;
         CopyRefusedSample.Confirmation = CopyConfirmation.NotCopied;
+
+        ElevationCaption.Text = Text(UiStrings.CaptionElevationOffer);
+        ElevationDuringRunSample.CanRestart = false;
+        ElevationDeclinedSample.AnswerText = RunScreenModel.ElevationAnswerText(
+            new ElevatedRestartAnswer(ElevatedRestartOutcome.Declined, string.Empty), App.Language);
+        ElevationFailedSample.AnswerText = RunScreenModel.ElevationAnswerText(
+            new ElevatedRestartAnswer(ElevatedRestartOutcome.NotStarted, Text(UiStrings.SampleLongest)), App.Language);
 
         ActivityCaption.Text = Text(UiStrings.CaptionActivityBadge);
         ActivityStartingSample.Activity = RunActivity.Starting;

@@ -105,6 +105,12 @@ public sealed class ExecutionBoundaryTests
     /// deliberate: the iSCSI adapter calls out to sc.exe and iscsicli to attach a device,
     /// and the launch adapter starts the application under test. Anything else appearing
     /// here later is a decision somebody has to make in the open.
+    ///
+    /// The launch adapter also starts this program again as administrator when a person
+    /// presses the window's offer (ElevatedRestart, 2026-12-16). That is a second process
+    /// start in a unit already on this list rather than a third unit, and it is not on the
+    /// scenario path: it starts this program's own file, and the form it carries only fills
+    /// the new window's fields (FormHandover).
     /// </remarks>
     private static readonly string[] StartProcessesOnPurpose =
     [

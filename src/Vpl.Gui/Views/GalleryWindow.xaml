@@ -290,6 +290,15 @@
                               Margin="{StaticResource SpacingInlineSnug}" />
         </WrapPanel>
 
+        <!-- The offer to start again as administrator in each state it can stand in. On the run
+             screen it shows only without the rights, so this is where it can be seen on any machine. -->
+        <TextBlock x:Name="ElevationCaption" FontSize="{StaticResource TypeCaptionSize}"
+                   Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
+        <views:ElevationOffer x:Name="ElevationOfferedSample" Margin="{StaticResource SpacingSnug}" />
+        <views:ElevationOffer x:Name="ElevationDuringRunSample" Margin="{StaticResource SpacingSnug}" />
+        <views:ElevationOffer x:Name="ElevationDeclinedSample" Margin="{StaticResource SpacingSnug}" />
+        <views:ElevationOffer x:Name="ElevationFailedSample" Margin="{StaticResource SpacingSnug}" />
+
         <!-- The run activity badge in each state a run passes through. Between runs it is not
              shown at all, so that state has nothing to show here. -->
         <TextBlock x:Name="ActivityCaption" FontSize="{StaticResource TypeCaptionSize}"

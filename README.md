@@ -83,7 +83,8 @@ Keep each folder together: the window does not start without the five libraries 
 **Creating a device needs administrator rights**, because Windows attaches the device through its
 iSCSI initiator service, and only an administrator may start that service and add disks. Start the
 window or the terminal **as administrator**. Without those rights the tool says so and creates
-nothing. Previewing a scenario and reading one need no rights at all.
+nothing, and the window offers *Restart as administrator*, which keeps the scenario, the program and
+the folder you chose. Previewing a scenario and reading one need no rights at all.
 
 The `.msi` is the other way in, and it installs exactly what the full archive holds. It puts both
 programs and the scenario library into `Program Files\Virtual Peripheral Lab` for every account on
@@ -93,7 +94,8 @@ run silently - `msiexec /i VirtualPeripheralLab-win-x64.msi /qn`. Besides the pr
 Start menu entry, the PATH entry, an entry in Settings, Apps, and the key
 `HKLM\SOFTWARE\DonislawDev\Virtual Peripheral Lab`. Uninstalling removes all of that, and the
 reports you saved stay where you saved them. The Start menu entry opens the window without
-administrator rights - choose *Run as administrator* from its menu to create a device. A newer
+administrator rights - choose *Run as administrator* from its menu, or *Restart as administrator*
+in the window, to create a device. A newer
 version installs over an older one, and an older one is refused. The installer closes nothing that
 is running, so **finish every run and close the window and any `vpl` before you upgrade**. The new
 version is in place at once, but each program reads parts of itself from its own file as it needs
