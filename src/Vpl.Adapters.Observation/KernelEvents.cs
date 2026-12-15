@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 
 namespace Vpl.Adapters.Observation;
 
@@ -301,6 +302,20 @@ internal static class KernelEvents
         version = copied[42];
         sixtyFourBit = (BinaryPrimitives.ReadUInt16LittleEndian(copied[4..]) & SixtyFourBitHeader) != 0;
         return Find(provider, id);
+    }
+
+    /// <summary>Lays one event out the way everything below reads it: the header, then the event's own data.</summary>
+    /// <remarks>
+    /// 🔴 SPANS, NOT POINTER ARITHMETIC. The destination comes from a pool, and nothing but the pool's
+    /// promise says it is as long as asked for. A shorter one makes this throw an ArgumentException
+    /// instead of writing past the array, and the caller counts that event as dropped. CodeQL flagged
+    /// the pointer version (cs/unvalidated-local-pointer-arithmetic, 2026-12-14).
+    /// </remarks>
+    [SupportedOSPlatform("windows")]
+    public static void CopyInto(in EtwNative.EVENT_HEADER header, ReadOnlySpan<byte> data, Span<byte> destination)
+    {
+        MemoryMarshal.Write(destination, in header);
+        data.CopyTo(destination[HeaderLength..]);
     }
 
     /// <summary>The counter at the event, from a copied header.</summary>

@@ -444,6 +444,12 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     /// <summary>Whether TDH describes this kind of event with the fields the decoder was measured on.</summary>
     private static bool DescribedAsMeasured(byte[] buffer, int length, KernelLayout layout)
     {
+        // The pointers below are taken inside what Copy wrote, and this says so rather than trusting it.
+        if (length < KernelEvents.HeaderLength || length > buffer.Length)
+        {
+            return false;
+        }
+
         fixed (byte* copied = buffer)
         {
             EVENT_RECORD record = default;
@@ -516,21 +522,20 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
 
         try
         {
-            fixed (byte* target = buffer)
-            {
-                *(EVENT_HEADER*)target = record->EventHeader;
-
-                if (dataLength > 0)
-                {
-                    Buffer.MemoryCopy((void*)record->UserData, target + KernelEvents.HeaderLength, dataLength, dataLength);
-                }
-            }
+            KernelEvents.CopyInto(
+                record->EventHeader,
+                new ReadOnlySpan<byte>((void*)record->UserData, dataLength),
+                buffer.AsSpan(0, length));
 
             queued = queue.TryAdd(new CopiedEvent(buffer, length));
         }
         catch (InvalidOperationException)
         {
             // The queue was closed by a stop that gave up waiting for the reader. Nothing reads it now.
+        }
+        catch (ArgumentException)
+        {
+            // A pooled array shorter than asked for. The copy refused rather than write past it.
         }
 
         if (!queued)

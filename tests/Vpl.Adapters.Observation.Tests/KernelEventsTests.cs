@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.Versioning;
 using System.Text;
 using Vpl.Adapters.Observation;
 using Xunit;
@@ -116,6 +117,47 @@ public sealed class KernelEventsTests
         byte[] copied = Event(KernelEvents.KernelFile, id: 16, version: 1, data => data.Write(4096UL));
 
         Assert.False(KernelEvents.TryDecode(KernelEvents.LayoutOf(copied, out _, out _, out _, out _)!, copied, out _));
+    }
+
+    /// <summary>What the session copies out of an event is what the reader finds in it.</summary>
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void ACopiedEventReadsBackAsTheHeaderAndDataItWasCopiedFrom()
+    {
+        EtwNative.EVENT_HEADER header = default;
+        header.ProcessId = 5120;
+        header.TimeStamp = 123_456_789L;
+        header.ProviderId = KernelEvents.KernelFile;
+        header.EventDescriptor.Id = 16;
+        header.EventDescriptor.Version = 1;
+        byte[] data = [1, 2, 3, 4, 5, 6, 7, 8];
+        byte[] copied = new byte[KernelEvents.HeaderLength + data.Length];
+
+        KernelEvents.CopyInto(header, data, copied);
+
+        Assert.NotNull(KernelEvents.LayoutOf(copied, out Guid provider, out ushort id, out byte version, out _));
+        Assert.Equal(KernelEvents.KernelFile, provider);
+        Assert.Equal((ushort)16, id);
+        Assert.Equal((byte)1, version);
+        Assert.Equal(123_456_789L, KernelEvents.TimestampOf(copied));
+        Assert.Equal(5120, BinaryPrimitives.ReadInt32LittleEndian(copied.AsSpan(12)));
+        Assert.Equal(data, copied[KernelEvents.HeaderLength..]);
+    }
+
+    /// <summary>
+    /// 🔴 A destination shorter than header and data is refused, never written past - the reason the
+    /// copy is made of spans (CodeQL cs/unvalidated-local-pointer-arithmetic).
+    /// </summary>
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void ACopyIntoTooShortABufferIsRefusedRatherThanWrittenPastItsEnd()
+    {
+        byte[] data = [1, 2, 3, 4, 5, 6, 7, 8];
+
+        _ = Assert.ThrowsAny<ArgumentException>(
+            () => KernelEvents.CopyInto(default, data, new byte[KernelEvents.HeaderLength + data.Length - 1]));
+        _ = Assert.ThrowsAny<ArgumentException>(
+            () => KernelEvents.CopyInto(default, [], new byte[KernelEvents.HeaderLength - 1]));
     }
 
     [Fact]
