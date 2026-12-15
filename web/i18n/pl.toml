@@ -320,6 +320,10 @@ other = "Przerwane przez użytkownika."
 [words_dc5d3203295d]
 other = "Zakończone przez system operacyjny."
 
+# README, Download and run: The window and the command line, installed for every account on the machine, with `vpl` on PATH
+[words_271e9b3f1028]
+other = "Okno i wiersz poleceń zainstalowane dla każdego konta na komputerze, z `vpl` w ścieżce PATH"
+
 # README, Download and run: The window and the command line, `vpl-gui.exe` and `vpl.exe` - no .NET to install
 [words_ee30db2bf942]
 other = "Okno i wiersz poleceń, `vpl-gui.exe` i `vpl.exe` - bez instalowania .NET"

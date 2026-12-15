@@ -146,8 +146,12 @@ to a font installed on the machine running the program. No Segoe font file is ca
 
 A release built as one self-contained file carries the .NET runtime and its libraries inside it,
 and the window carries the desktop runtime as well - that is WPF itself, which draws every window
-the program opens. MIT licensed, © Microsoft Corporation and the .NET Foundation and Contributors.
-The version is whatever .NET built the file, rather than a number written here.
+the program opens. Five of WPF's own libraries travel beside the window rather than inside it:
+`D3DCompiler_47_cor3.dll`, `PenImc_cor3.dll`, `PresentationNative_cor3.dll`,
+`vcruntime140_cor3.dll` and `wpfgfx_cor3.dll`, each with Microsoft's own signature. MIT licensed,
+© Microsoft Corporation and the .NET Foundation and Contributors. The version is whatever .NET
+built the file, rather than a number written here - the bill of materials published beside each
+release file names the exact one.
 
 ---
 
@@ -166,13 +170,18 @@ list should be able to tell at a glance which side of the line each one falls on
 
 ## Keeping this true
 
-`ThirdPartyNoticesTests` in `tests/Vpl.Structure.Tests` fails the build when a project under
+`PublicDocumentsTests` in `tests/Vpl.Structure.Tests` fails the build when a project under
 `src/` references a package this file does not name. A notice file that quietly stops matching the
 dependency list is worse than none, because it reads like a completed check.
 
-What that test cannot do, said plainly so a green build is not read as more than it is: it sees
-the packages a project asks for by name, not the ones that arrive with them - `DiskAccessLibrary`,
-`System.CodeDom` and `WPF-UI.Abstractions` above were found by listing what the build resolves.
-And it compares names, not terms. Whether a licence still says what it said when somebody read
+That test sees the packages a project asks for by name, not the ones that arrive with them -
+`DiskAccessLibrary`, `System.CodeDom` and `WPF-UI.Abstractions` above were found by listing what
+the build resolves. Those are covered by `packaging/components.json`, the list every release is
+built and described from: the release build compares it with everything each program actually
+carries, in both directions, and `ReleaseRegisterTests` requires every entry in it to be named
+here with its version.
+
+What neither can do, said plainly so a green build is not read as more than it is: they compare
+names and versions, not terms. Whether a licence still says what it said when somebody read
 it, and whether a new version of a package changed what it incorporates, is a question for a
 person.

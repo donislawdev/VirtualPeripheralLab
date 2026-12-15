@@ -71,19 +71,13 @@ jobs:
       - name: test
         run: dotnet test --solution Vpl.slnx -c Release --no-build
 
-      # Publishing is its own way to break, and the release archives are made of exactly these
-      # two programs. A publish that stops working is cheapest to find here.
-      - name: both programs still publish as single files
-        run: |
-          dotnet publish src/Vpl.Cli/Vpl.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/cli
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish src/Vpl.Gui/Vpl.Gui.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/gui
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      # A file that exists is not a file that runs. The command line program is asked for its
-      # help, which proves the bundle unpacks and the runtime starts. The window is not run: it
-      # would open on a desktop nobody is looking at and never come back.
-      - name: the command line program starts
-        run: |
-          ./publish/cli/vpl.exe --help | Out-Null
-          if ($LASTEXITCODE -ne 0) { throw "vpl.exe --help ended with $LASTEXITCODE" }
+      # Publishing is its own way to break, and a release is built by exactly this script, so a
+      # package that stops building is cheapest to find here. It publishes both programs as
+      # single files, checks the pinned bytes of every unsigned third-party library, RUNS the
+      # command line program out of each package (its help, and a preview of a scenario from the
+      # packaged library), and checks the component register against what each publish carries,
+      # in both directions - so a dependency bump that forgets packaging/components.json turns
+      # red on its own pull request. The window is not run: it would open on a desktop nobody is
+      # looking at and never come back.
+      - name: the release packages still build
+        run: ./packaging/build-dist.ps1

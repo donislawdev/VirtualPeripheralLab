@@ -70,33 +70,74 @@ Grab the latest build from the
 
 | File | What it is |
 |---|---|
+| `VirtualPeripheralLab-win-x64.msi` | The window and the command line, installed for every account on the machine, with `vpl` on PATH |
 | `VirtualPeripheralLab-win-x64.zip` | The window and the command line, `vpl-gui.exe` and `vpl.exe` - no .NET to install |
 | `vpl-cli-win-x64.zip` | The command line alone, for a CI agent |
 
-Windows 11, 64-bit. Unzip and run - nothing to install. The `scenarios` folder in this repository
-is the library, and the archive carries it too.
+Windows 11, 64-bit. Each archive unzips to a folder you run from - nothing to install. The full
+archive's `VirtualPeripheralLab` folder holds both programs, five WPF libraries the window loads
+from beside itself, the licences, the notices for the borrowed code and the `scenarios` library.
+The command line archive's `vpl` folder holds `vpl.exe`, the licences, the notices and the library.
+Keep each folder together: the window does not start without the five libraries next to it.
 
 **Creating a device needs administrator rights**, because Windows attaches the device through its
 iSCSI initiator service, and only an administrator may start that service and add disks. Start the
 window or the terminal **as administrator**. Without those rights the tool says so and creates
 nothing. Previewing a scenario and reading one need no rights at all.
 
-The executables carry an Authenticode signature, so Windows names the publisher rather than an
-unknown one. SmartScreen can still warn about a brand new build until enough people have run it -
-that reputation is earned over downloads, and a signature does not buy it outright.
+The `.msi` is the other way in, and it installs exactly what the full archive holds. It puts both
+programs and the scenario library into `Program Files\Virtual Peripheral Lab` for every account on
+the machine, a Start menu entry for the window, and that folder on the machine's PATH, so `vpl`
+answers in a new terminal and on a build agent. Installing needs administrator rights, and it can
+run silently - `msiexec /i VirtualPeripheralLab-win-x64.msi /qn`. Besides the programs it adds the
+Start menu entry, the PATH entry, an entry in Settings, Apps, and the key
+`HKLM\SOFTWARE\DonislawDev\Virtual Peripheral Lab`. Uninstalling removes all of that, and the
+reports you saved stay where you saved them. The Start menu entry opens the window without
+administrator rights - choose *Run as administrator* from its menu to create a device. A newer
+version installs over an older one, and an older one is refused. The installer closes nothing that
+is running, so **finish every run and close the window and any `vpl` before you upgrade**. The new
+version is in place at once, but each program reads parts of itself from its own file as it needs
+them, so a copy left running can stop with an error the next time it reaches for one - and a run
+that stops that way leaves its device attached.
+
+The executables and the installer carry an Authenticode signature with a timestamp, so Windows
+names the publisher rather than an unknown one. SmartScreen can still warn about a brand new build
+until enough people have run it - that reputation is earned over downloads, and a signature does
+not buy it outright.
 
 ### Check what you downloaded
 
-Every release publishes a `SHA256SUMS` file beside the archives. In the folder you downloaded into:
+Every release publishes, beside each archive and beside the installer: a bill of materials naming
+everything inside it that somebody else wrote, a signed attestation of that document, and one file
+of SHA-256 sums. Run these in the folder you downloaded into, for the files you downloaded. The
+first three need nothing at all. The last three need the [GitHub CLI](https://cli.github.com/), and
+because the `.sigstore.json` beside each file is passed to `--bundle`, they check it against what
+GitHub signed rather than by asking GitHub.
 
+<!-- verify-commands -->
 ```powershell
 if (-not ((Get-Content SHA256SUMS) -match ('^' + (Get-FileHash VirtualPeripheralLab-win-x64.zip -Algorithm SHA256).Hash.ToLower() + '\s+\*?VirtualPeripheralLab-win-x64\.zip$'))) { throw 'VirtualPeripheralLab-win-x64.zip does not match SHA256SUMS' }
 if (-not ((Get-Content SHA256SUMS) -match ('^' + (Get-FileHash vpl-cli-win-x64.zip -Algorithm SHA256).Hash.ToLower() + '\s+\*?vpl-cli-win-x64\.zip$'))) { throw 'vpl-cli-win-x64.zip does not match SHA256SUMS' }
+if (-not ((Get-Content SHA256SUMS) -match ('^' + (Get-FileHash VirtualPeripheralLab-win-x64.msi -Algorithm SHA256).Hash.ToLower() + '\s+\*?VirtualPeripheralLab-win-x64\.msi$'))) { throw 'VirtualPeripheralLab-win-x64.msi does not match SHA256SUMS' }
+gh attestation verify VirtualPeripheralLab-win-x64.zip --repo donislawdev/VirtualPeripheralLab --predicate-type https://spdx.dev/Document/v2.3 --bundle VirtualPeripheralLab-win-x64.zip.sigstore.json
+gh attestation verify vpl-cli-win-x64.zip --repo donislawdev/VirtualPeripheralLab --predicate-type https://spdx.dev/Document/v2.3 --bundle vpl-cli-win-x64.zip.sigstore.json
+gh attestation verify VirtualPeripheralLab-win-x64.msi --repo donislawdev/VirtualPeripheralLab --predicate-type https://spdx.dev/Document/v2.3 --bundle VirtualPeripheralLab-win-x64.msi.sigstore.json
 ```
+<!-- /verify-commands -->
 
-Each line matches a whole entry - the digest **and** the file name written against it - rather than
-looking for the digest anywhere in the file. A sums file listing your digest under another name
+The first three match a whole line - the digest **and** the file name written against it - rather
+than looking for the digest anywhere in the file. A sums file listing your digest under another name
 would otherwise pass.
+
+**`--predicate-type` is not optional, and leaving it out looks like a broken release.** The tools
+ask for build provenance by default, and a signed file deliberately has none: a person signed those
+bytes on their own machine with a card in a reader, and an attestation saying a workflow produced
+them would not be true. What is attested is what is inside the file. Without the flag one spelling
+answers "no attestation found" and another returns 404.
+
+These six commands are not decoration: a workflow runs them, out of this file and unchanged, every
+time a release is published. If the command you are about to type has stopped working, that
+workflow is what turns red.
 
 > **Early release.** Devices, faults, the launch of your application, the report and both
 > interfaces work end to end. What is not there yet is under [Honest limits](#honest-limits), and

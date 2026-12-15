@@ -15,3 +15,27 @@ existing files and scripts. Every such change is listed here under *Changed*, an
 the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
+
+The first public release.
+
+### Added
+
+- **Virtual pendrives and disks.** A scenario file describes a device - its size, its file system,
+  removable or fixed, a drive letter or a folder - and the tool attaches it to Windows for the
+  length of a run. Your real disks are never touched.
+- **Six faults on a timeline:** `write-error`, `write-protect`, `latency`, `no-space`,
+  `unflushed-write-cache` and `silent-corruption`, each switched on at the point of the run the
+  scenario names.
+- **Your application, started while the faults run.** A launch profile names the program, its
+  arguments and its working folder. Before anything starts, the window and the terminal show every
+  part of the command and ask first. `--allow-launch` gives that consent in CI.
+- **A report of what happened:** what each fault did on the device and what your application's own
+  processes did with their files, in JSON and in JUnit XML. The nine verdict rules say why they
+  cannot judge yet - see *Honest limits* in the README.
+- **An exit code for every way a run can end**, listed in `vpl --help`, so a pipeline can tell a
+  run that proved nothing from one that found something.
+- **One run at a time on a machine.** A second run creates nothing and says so.
+- **Eight ready scenarios**, from a healthy pendrive to a dying one.
+- **The window**, in English and Polish, and the `vpl` command line over the same engine.
+- **An installer and two archives.** Each comes with a bill of materials, a signed attestation of
+  it and SHA-256 sums, and both programs and the installer carry an Authenticode signature.

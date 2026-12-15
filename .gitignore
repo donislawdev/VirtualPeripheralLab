@@ -36,6 +36,10 @@ CHANGELOG-DEV.md
 [Bb]in/
 [Oo]bj/
 [Tt]est[Rr]esults/
+# What packaging/build-dist.ps1 builds and the folder packaging/sign-release.ps1 signs in.
+# Anchored like the folders above: a folder named build or dist deeper in the tree is not ours.
+/dist/
+/build/
 *.user
 *.log
 *.tmp

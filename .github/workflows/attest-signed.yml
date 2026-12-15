@@ -1,0 +1,165 @@
+# Phase C of the release: attest the bill of materials of the SIGNED bytes.
+#
+# Dispatched by packaging/sign-release.ps1 once the card has signed the executables and the
+# repacked archives and the installer are on the draft release.
+#
+# IT DOES NOT ATTEST PROVENANCE, and that is a statement rather than an omission. Build
+# provenance says "this workflow produced these bytes". A person produced these bytes, on their
+# own machine, with a card in a reader - claiming otherwise would be the one lie an attestation
+# must never carry. What CAN be said about a signed archive is what is inside it, so that is what
+# is attested here. The unsigned build phase A made has provenance, and phase B verified it before
+# touching anything.
+#
+# A CONSEQUENCE FOR WHOEVER VERIFIES: the tools default to asking for build provenance, and the
+# signed archive deliberately has none. Without `--predicate-type https://spdx.dev/Document/v2.3`
+# one spelling says "no attestation found" and another returns 404, and both look like a broken
+# release. The commands in README.md carry that flag, and phase D runs those commands verbatim.
+name: attest-signed
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag whose signed assets to attest, e.g. v0.3.0
+        required: true
+        type: string
+      digests:
+        description: Comma-separated <file>=<sha256> of what phase B signed, as a cross-check
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  attest:
+    name: attest the signed files
+    # Nothing here needs Windows: it downloads, hashes and attests.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      # Attaching the attestation bundles to the release as assets.
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # The dispatch inputs reach the scripts through the environment rather than through `${{ }}`
+      # inside a `run:` block. Template expansion happens BEFORE the shell sees the script, so an
+      # input is pasted into the source of the script and the quotes around it in this file
+      # protect nothing - a value carrying a quote closes the string it landed in and the rest of
+      # it runs as code, in a job that holds `id-token: write` and `attestations: write`.
+      TAG: ${{ inputs.tag }}
+      DIGESTS: ${{ inputs.digests }}
+      REPO: ${{ github.repository }}
+      # Every published file, named as packaging/components.json names it.
+      # ReleaseRegisterTests holds these three names to the register.
+      FULL_ZIP: VirtualPeripheralLab-win-x64.zip
+      CLI_ZIP: vpl-cli-win-x64.zip
+      INSTALLER: VirtualPeripheralLab-win-x64.msi
+    steps:
+      # THE FILES COME FROM THE RELEASE, not from the caller. Attesting a digest somebody handed
+      # us would attest a number rather than a file, and the number and the file are the same
+      # thing only if nothing went wrong - which is precisely what is being checked. The digests
+      # that were passed in stay as a cross-check below.
+      - name: download what the release actually carries
+        run: |
+          mkdir -p assets
+          gh release download "$TAG" --repo "$REPO" \
+            --pattern '*.zip' --pattern '*.msi' --pattern '*.spdx.json' --dir assets
+          ls -l assets
+
+      - name: the bytes on the release must be the bytes phase B signed
+        run: |
+          fail=0
+          for pair in $(echo "$DIGESTS" | tr ',' ' '); do
+            name="${pair%%=*}"
+            expected="${pair#*=}"
+            if [ ! -f "assets/$name" ]; then
+              echo "::error::the release carries no $name"
+              fail=1
+              continue
+            fi
+            actual=$(sha256sum "assets/$name" | cut -d' ' -f1)
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::$name on the release is not what phase B signed"
+              echo "  signed:   $expected"
+              echo "  released: $actual"
+              fail=1
+            else
+              echo "$name matches the digest phase B signed"
+            fi
+          done
+          [ "$fail" -eq 0 ] || exit 1
+
+          # AND EVERY FILE HAS TO BE NAMED IN THE INPUT, which the loop above cannot say. It
+          # walks what DIGESTS carries, so a dispatch with an empty value, a value that is only
+          # commas, or one that names a single archive passes it without checking the others -
+          # and the steps below then attest files nobody cross-checked. This is a
+          # workflow_dispatch input, so the value may be typed by a person rather than produced
+          # by phase B. nullglob, because a release with no installer would otherwise hand the
+          # loop the pattern itself as a file name and fail on a file that was never there.
+          shopt -s nullglob
+          for file in assets/*.zip assets/*.msi; do
+            name=$(basename "$file")
+            case ",$DIGESTS," in
+              *",$name="*) ;;
+              *) echo "::error::no digest was passed for $name, so nothing cross-checked it"; exit 1 ;;
+            esac
+          done
+
+      # The installer is attested when the release carries one. WHETHER it should carry one is
+      # phase B's rule (sign-release.ps1, Test-Installer) and phase D asks it again of the
+      # published page, so this step only reads what is there.
+      - name: whether the release carries the installer
+        id: installer
+        run: |
+          if [ -f "assets/$INSTALLER" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+            echo "the release carries $INSTALLER"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "the release carries no installer"
+          fi
+
+      - name: attest the bill of materials for the full archive
+        id: full
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: assets/${{ env.FULL_ZIP }}
+          sbom-path: assets/${{ env.FULL_ZIP }}.spdx.json
+
+      - name: attest the bill of materials for the command line archive
+        id: cli
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: assets/${{ env.CLI_ZIP }}
+          sbom-path: assets/${{ env.CLI_ZIP }}.spdx.json
+
+      - name: attest the bill of materials for the installer
+        id: msi
+        if: steps.installer.outputs.present == 'true'
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: assets/${{ env.INSTALLER }}
+          sbom-path: assets/${{ env.INSTALLER }}.spdx.json
+
+      # Published as assets, with the extension the tooling and the scanners recognise, so the
+      # attestation can be checked offline with `--bundle` by somebody who would rather not call
+      # the API - and so a scanner looking over the release page finds it at all.
+      - name: attach the attestation bundles to the release
+        env:
+          FULL_BUNDLE: ${{ steps.full.outputs.bundle-path }}
+          CLI_BUNDLE: ${{ steps.cli.outputs.bundle-path }}
+          MSI_BUNDLE: ${{ steps.msi.outputs.bundle-path }}
+          MSI_PRESENT: ${{ steps.installer.outputs.present }}
+        run: |
+          cp "$FULL_BUNDLE" "$FULL_ZIP.sigstore.json"
+          cp "$CLI_BUNDLE" "$CLI_ZIP.sigstore.json"
+          bundles=("$FULL_ZIP.sigstore.json" "$CLI_ZIP.sigstore.json")
+          if [ "$MSI_PRESENT" = "true" ]; then
+            cp "$MSI_BUNDLE" "$INSTALLER.sigstore.json"
+            bundles+=("$INSTALLER.sigstore.json")
+          fi
+          gh release upload "$TAG" "${bundles[@]}" --repo "$REPO" --clobber

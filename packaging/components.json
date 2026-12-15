@@ -1,0 +1,192 @@
+{
+  "//": "The register of everything a release of Virtual Peripheral Lab publishes and everything inside it that somebody else wrote. This file is the SOURCE: packaging/build-dist.ps1 builds the archives from it, packaging/sbom.ps1 renders the SPDX document attached to each published file from it, packaging/sign-release.ps1 reads which executables are ours from it, and THIRD-PARTY-NOTICES.md carries the same set of components with the licence texts. ReleaseRegisterTests in tests/Vpl.Structure.Tests holds it against the projects, the central package versions, the notices and the workflows.",
+
+  "//why-not-a-scan": "Both programs publish as a single self-contained file, so every library below is INSIDE vpl.exe or vpl-gui.exe with no package metadata left on disk. A scanner over a release would find two executables and assign a licence to neither. sbom.ps1 instead checks this register against the .deps.json each publish produced, in both directions and by name, and refuses a build that carries something unnamed here.",
+
+  "//versions": "A package we reference carries its version as a literal (`version`), because we chose it and a bump has to be noticed: ReleaseRegisterTests compares it with Directory.Packages.props, so a Dependabot bump that forgets this file turns red on its own pull request. A runtime pack the SDK resolves carries `version_from: build`, because its version is whatever .NET built the file - sbom.ps1 reads the exact number out of the build manifest.",
+
+  "schema": "vpl.components/1",
+
+  "product": {
+    "name": "Virtual Peripheral Lab",
+    "supplier": "Person: DonislawDev",
+    "license": "GPL-3.0-only",
+    "copyright": "Copyright (C) 2026 DonislawDev",
+    "homepage": "https://virtualperipherallab.donislawdev.com",
+    "source": "https://github.com/donislawdev/VirtualPeripheralLab"
+  },
+
+  "//programs": "The two executables we build, each published once. `loose` names the files a publish leaves BESIDE the executable that the program needs at run time, and build-dist.ps1 refuses a publish that leaves anything else (debugging symbols aside, which are never shipped).",
+
+  "//loose-libraries": "THE WINDOW'S FIVE WPF LIBRARIES TRAVEL BESIDE IT, NOT INSIDE IT, AND THAT IS A SECURITY DECISION. Bundled into the executable (IncludeNativeLibrariesForSelfExtract), the .NET host would unpack them before Main into a folder under the account's temporary directory and load them from there. Creating a device needs administrator rights, so the window runs elevated - and a folder under the temporary directory is one any program of the account can write to, before the elevated window starts. Beside the executable they are loaded from the folder the program itself came from, which is exactly as trustworthy as the program: a folder only administrators can change under Program Files after the installer, whatever folder a person unzipped into otherwise. They are Microsoft's own files from the desktop runtime pack and carry Microsoft's Authenticode signature, which sign-release.ps1 checks it leaves intact and verify-release.yml checks on the published archive.",
+
+  "programs": {
+    "window": {
+      "project": "src/Vpl.Gui/Vpl.Gui.csproj",
+      "executable": "vpl-gui.exe",
+      "loose": [
+        "D3DCompiler_47_cor3.dll",
+        "PenImc_cor3.dll",
+        "PresentationNative_cor3.dll",
+        "vcruntime140_cor3.dll",
+        "wpfgfx_cor3.dll"
+      ]
+    },
+    "cli": {
+      "project": "src/Vpl.Cli/Vpl.Cli.csproj",
+      "executable": "vpl.exe",
+      "loose": []
+    }
+  },
+
+  "//packages": "The archives a release publishes, named as README.md names them. `folder` is what the archive unzips to, deliberately not versioned: a path that carried the version would change every release and every check that opens the archive by path would have to learn it. Both carry the documents under `alongside` and the scenario library under `library`.",
+
+  "packages": {
+    "full": {
+      "zip": "VirtualPeripheralLab-win-x64.zip",
+      "folder": "VirtualPeripheralLab",
+      "programs": ["window", "cli"],
+      "description": "The window and the command line, with the scenario library - no .NET to install"
+    },
+    "cli": {
+      "zip": "vpl-cli-win-x64.zip",
+      "folder": "vpl",
+      "programs": ["cli"],
+      "description": "The command line alone, with the scenario library, for a CI agent"
+    }
+  },
+
+  "//alongside": "Every package carries these beside its programs. The GPL asks for its own text, and the LGPL that covers iSCSIConsole and DiskAccessLibrary is a set of permissions on top of it, so it comes as a second text. THIRD-PARTY-NOTICES.md carries the notices the borrowed code asks to travel with it.",
+  "alongside": ["LICENSE", "LICENSE-LGPL-3.0", "THIRD-PARTY-NOTICES.md"],
+
+  "library": "scenarios",
+
+  "//installer": "The Windows installer. It lays down the `from` package as it unzips - built in phase B from the SIGNED package, so its bill of materials is exactly that package's components and nothing here repeats a list. packaging/build-msi.ps1 builds it and says why each line of it is there.",
+  "installer": {
+    "file": "VirtualPeripheralLab-win-x64.msi",
+    "from": "full",
+    "description": "The window and the command line for every account on the machine, with the command line on PATH"
+  },
+
+  "//components": "`in` names the PROGRAMS a component is part of, and a package carries the components of its programs. `notice` is the name THIRD-PARTY-NOTICES.md gives the component, which ReleaseRegisterTests requires it to carry together with the package name and version. `nuget` appears in a build manifest as `<name>/<version>`, `dotnet-runtime-pack` as `runtimepack.<name>/<version>`. license_declared is what the component states, license_concluded the option we take under it - the same for every entry here, because none offers a choice.",
+
+  "//files": "A `files` entry pins the bytes of a third-party library that its publisher does NOT sign with Authenticode, by the file the build manifest names as its runtime asset. Every other binary in both programs is Microsoft's and carries Microsoft's own signature. build-dist.ps1 checks each pin against the package NuGet restored before anything is packed, on every build of build.yml - so a version bump that forgets the pin turns red on its own pull request, and a swapped file on a build machine stops a release. Take a new hash from the package on disk, never from a web page.",
+
+  "components": [
+    {
+      "name": "Microsoft.NETCore.App.Runtime.win-x64",
+      "version_from": "build",
+      "kind": "dotnet-runtime-pack",
+      "license_declared": "MIT",
+      "license_concluded": "MIT",
+      "supplier": "Microsoft Corporation",
+      "source": "https://github.com/dotnet/runtime",
+      "notice": "Microsoft.NETCore.App",
+      "in": ["window", "cli"]
+    },
+    {
+      "name": "Microsoft.WindowsDesktop.App.Runtime.win-x64",
+      "version_from": "build",
+      "kind": "dotnet-runtime-pack",
+      "license_declared": "MIT",
+      "license_concluded": "MIT",
+      "supplier": "Microsoft Corporation",
+      "source": "https://github.com/dotnet/wpf",
+      "notice": "Microsoft.WindowsDesktop.App",
+      "in": ["window"]
+    },
+    {
+      "name": "ISCSI",
+      "version": "1.5.6",
+      "kind": "nuget",
+      "license_declared": "LGPL-3.0-or-later",
+      "license_concluded": "LGPL-3.0-or-later",
+      "supplier": "Tal Aloni",
+      "source": "https://github.com/TalAloni/iSCSIConsole",
+      "notice": "ISCSI.dll",
+      "in": ["window", "cli"],
+      "files": [
+        { "path": "ISCSI.dll", "sha256": "dcc78eb2fdb467b32c58522a6bf107ab3e4420ab0c16ca99209445d46b491519" }
+      ]
+    },
+    {
+      "name": "DiskAccessLibrary",
+      "version": "1.6.6",
+      "kind": "nuget",
+      "license_declared": "LGPL-3.0-or-later",
+      "license_concluded": "LGPL-3.0-or-later",
+      "supplier": "Tal Aloni",
+      "source": "https://github.com/TalAloni/DiskAccessLibrary",
+      "notice": "DiskAccessLibrary.dll",
+      "in": ["window", "cli"],
+      "files": [
+        { "path": "DiskAccessLibrary.dll", "sha256": "44f4b7943c4665f31510e47e527433d65f41ab9cd8b2ca7242beb99119f29217" }
+      ]
+    },
+    {
+      "name": "YamlDotNet",
+      "version": "18.1.1",
+      "kind": "nuget",
+      "license_declared": "MIT",
+      "license_concluded": "MIT",
+      "supplier": "Antoine Aubry and contributors",
+      "source": "https://github.com/aaubry/YamlDotNet",
+      "notice": "YamlDotNet.dll",
+      "in": ["window", "cli"],
+      "files": [
+        { "path": "YamlDotNet.dll", "sha256": "3316b41a0d2717b593774ff04fc0a42e538bef8e3dbd7b15d22c174a1037481b" }
+      ]
+    },
+    {
+      "name": "System.Management",
+      "version": "10.0.16",
+      "kind": "nuget",
+      "license_declared": "MIT",
+      "license_concluded": "MIT",
+      "supplier": "Microsoft Corporation",
+      "source": "https://github.com/dotnet/runtime",
+      "notice": "System.Management.dll",
+      "in": ["window", "cli"]
+    },
+    {
+      "name": "System.CodeDom",
+      "version": "10.0.16",
+      "kind": "nuget",
+      "license_declared": "MIT",
+      "license_concluded": "MIT",
+      "supplier": "Microsoft Corporation",
+      "source": "https://github.com/dotnet/runtime",
+      "notice": "System.CodeDom.dll",
+      "in": ["cli"],
+      "//": "Arrives with System.Management. Only the command line resolves it as a package: in the window the desktop runtime already carries it, measured 2026-12-15 in both build manifests."
+    },
+    {
+      "name": "WPF-UI",
+      "version": "4.3.0",
+      "kind": "nuget",
+      "license_declared": "MIT",
+      "license_concluded": "MIT",
+      "supplier": "Leszek Pomianowski and WPF UI Contributors",
+      "source": "https://github.com/lepoco/wpfui",
+      "notice": "Wpf.Ui.dll",
+      "in": ["window"],
+      "files": [
+        { "path": "Wpf.Ui.dll", "sha256": "966176695819e39752211df271a53cee7df91f55a5e20ef9bf61fc7220fcaa1a" }
+      ]
+    },
+    {
+      "name": "WPF-UI.Abstractions",
+      "version": "4.3.0",
+      "kind": "nuget",
+      "license_declared": "MIT",
+      "license_concluded": "MIT",
+      "supplier": "Leszek Pomianowski and WPF UI Contributors",
+      "source": "https://github.com/lepoco/wpfui",
+      "notice": "Wpf.Ui.Abstractions.dll",
+      "in": ["window"],
+      "files": [
+        { "path": "Wpf.Ui.Abstractions.dll", "sha256": "defcd3554e362ce84be4dbbf98a18308705bf7c16eac5f483532df83cb1f87fe" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "//": "The code-signing certificate this project's releases are signed with, pinned by fingerprint. Read by packaging/sign-release.ps1 to pick the certificate out of the Windows store and again AFTER signing, to check that each file was signed by THAT certificate and not by another one that happened to be on the machine. Read again by .github/workflows/verify-release.yml on every published release.",
+
+  "//what-is-not-here": "The certificate's subject. A certificate issued to an individual carries the holder's name, town and province, and every signed file carries them with it - that exposure is the holder's to make, not the repository's. Only the fingerprint belongs here.",
+
+  "//why-two-digests": "signtool selects a certificate by SHA-1, the only selector it takes, and this file pins SHA-256, the digest worth pinning. The script resolves one to the other at signing time, so the two cannot drift apart in a file.",
+
+  "//renewal": "A RENEWAL IS A DIFFERENT CERTIFICATE, not the same one with a later date. When the card's certificate is renewed this fingerprint has to move with it or the next release refuses to sign, and the script says so from 90 days before expiry.",
+
+  "//where-this-came-from": "The certificate that signs the owner's other projects (Better Windows Services, Chrono Mock), on the owner's decision of 2026-12-14 to sign this project's releases with the card the same way. Checked on the owner's machine with `pwsh -File packaging/sign-release.ps1 -ListCertificates` before the first release - CHANGELOG-DEV of that day has what it answered.",
+
+  "schema": "vpl.codesign/1",
+
+  "certificate_sha256": "47b79ad3cfa53ef846cad03a59148f8c981d0b1196891e48b8c8d7982b10c148",
+
+  "//timestamp_url": "An RFC 3161 timestamp is not optional. Without it the signature dies when the certificate expires, and an open source code-signing certificate is valid for a year. The authority is the issuing CA's own.",
+  "timestamp_url": "http://time.certum.pl/"
+}

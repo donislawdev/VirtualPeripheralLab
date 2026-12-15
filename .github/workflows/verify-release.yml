@@ -1,0 +1,223 @@
+# Phase D of the release: check the published release page the way a user does.
+#
+# The three phases before this one check an artifact, a draft, and a digest handed between
+# workflows. NONE OF THEM TOUCHES THE RELEASE PAGE, which is the only thing a user ever sees -
+# and that gap is how a broken verification command can sit in a README for two releases without
+# anybody noticing.
+#
+# So this downloads the published assets and asks, of the release itself:
+#   * is every file there (a missing one means some phase did not finish),
+#   * do the checksums agree,
+#   * do the commands in README.md still work - run VERBATIM, not as equivalents, because if the
+#     command a reader will type has stopped working then IT is the thing that should turn red,
+#   * is every executable we build signed by the pinned certificate, and timestamped, and does
+#     every library beside them still carry its own publisher's valid signature,
+#   * and, for a full release, does "latest" point here, since that is where the download button
+#     aims.
+#
+# READ-ONLY PERMISSIONS. A verifier that can publish is not a verifier any more.
+#
+# It also runs on demand with a tag, because "does that old release still verify" is a question
+# worth being able to ask without cutting a new one.
+name: verify-release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag to re-check, e.g. v0.3.0
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: check the release page
+    # Windows, because the Authenticode checks below are the point and they need it.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+      REPO: ${{ github.repository }}
+    steps:
+      # THE TREE OF THE TAG, not of the branch the workflow was started from. On `published` that
+      # is what checkout takes anyway. A run started by hand with an older tag would otherwise
+      # read TODAY's README and register and hold an old release to them. A release is held to
+      # what its own tree says it publishes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: download everything the release publishes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path published -Force | Out-Null
+          gh release download $env:TAG --repo $env:REPO --dir published
+          if ($LASTEXITCODE -ne 0) { throw "cannot download the assets of $env:TAG" }
+          Get-ChildItem published | ForEach-Object { "  {0,14:N0}  {1}" -f $_.Length, $_.Name }
+
+      - name: every expected asset must be there
+        shell: pwsh
+        run: |
+          # Built from packaging/components.json rather than written out, so that this workflow
+          # and the script that uploads the assets read one list. THE DAY AN ASSET IS RENAMED
+          # this step needs to know both spellings, or re-checking an older tag fails with
+          # "missing" for files that are present under their own names. There is no such day yet.
+          $register = Get-Content -Raw packaging/components.json | ConvertFrom-Json
+          $archives = @($register.packages.PSObject.Properties | ForEach-Object { $_.Value.zip })
+          $expected = $archives +
+            ($archives | ForEach-Object { "$_.spdx.json" }) +
+            ($archives | ForEach-Object { "$_.sigstore.json" }) +
+            @('SHA256SUMS')
+          $present = (Get-ChildItem published -File).Name
+          # THE INSTALLER, by the rule phase B builds it by (sign-release.ps1, Test-Installer): the
+          # register of this tag's tree names one, and the tag is not a candidate. Asked both ways,
+          # because an installer on a candidate is as wrong as one missing from a release - Windows
+          # Installer reads three numbers, so it would block the release on that machine.
+          if ($register.PSObject.Properties['installer']) {
+            $installer = [string]$register.installer.file
+            if (-not $env:TAG.Contains('-')) {
+              $expected += @($installer, "$installer.spdx.json", "$installer.sigstore.json")
+            }
+            elseif ($present -contains $installer) {
+              throw "$env:TAG is a release candidate and carries $installer - a candidate gets none. Remove it, its SBOM and its bundle from the release"
+            }
+          }
+          $missing = @($expected | Where-Object { $present -notcontains $_ })
+          if ($missing) {
+            throw "the release is missing $($missing -join ', ') - some phase of the release did not finish"
+          }
+          Write-Host "all $($expected.Count) assets present"
+
+      - name: the checksums must agree
+        shell: pwsh
+        run: |
+          $bad = @()
+          foreach ($line in (Get-Content published/SHA256SUMS)) {
+            if (-not $line.Trim()) { continue }
+            $parts = $line -split '\s+', 2
+            $expected = $parts[0]
+            $name = $parts[1].Trim().TrimStart('*')
+            $path = "published/$name"
+            if (-not (Test-Path -LiteralPath $path)) { $bad += "$name is in SHA256SUMS and not on the release"; continue }
+            $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected.ToLowerInvariant()) { $bad += "$name : published $expected, actual $actual" }
+            else { Write-Host "  ok  $name" }
+          }
+          if ($bad) { throw "checksums disagree: $($bad -join '; ')" }
+
+      # EXTRACTED FROM README.md AND RUN AS WRITTEN. Not equivalents: the point is that the
+      # command a reader will actually type still works, so if it stops working the README is
+      # what turns red.
+      - name: the verification commands in the README must work as written
+        shell: pwsh
+        working-directory: published
+        run: |
+          $readme = Get-Content -Raw ../README.md
+          $block = [regex]::Match($readme, '(?s)<!-- verify-commands -->\s*```powershell(.*?)```\s*<!-- /verify-commands -->')
+          if (-not $block.Success) { throw 'README.md has no <!-- verify-commands --> block to run' }
+          $commands = @($block.Groups[1].Value -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') })
+          # A RELEASE CANDIDATE PUBLISHES NO INSTALLER (the rule of the step that lists the
+          # assets), so the README's commands naming it would fail there on a file that was never
+          # meant to be published. Left out for a candidate and said so - and only those: every
+          # other command still runs as written, and a full release runs all of them.
+          $register = Get-Content -Raw ../packaging/components.json | ConvertFrom-Json
+          if ($register.PSObject.Properties['installer'] -and $env:TAG.Contains('-')) {
+            $installer = [string]$register.installer.file
+            $skipped = @($commands | Where-Object { $_.Contains($installer) })
+            $commands = @($commands | Where-Object { -not $_.Contains($installer) })
+            Write-Host "$env:TAG is a release candidate and carries no installer - $($skipped.Count) command(s) naming $installer are not run"
+          }
+          if ($commands.Count -lt 2) { throw "expected at least two verification commands in the README, found $($commands.Count)" }
+          foreach ($command in $commands) {
+            Write-Host "`n  $command"
+            # RESET BEFORE EACH ONE. $LASTEXITCODE is set by native programs only: a command
+            # written in pure PowerShell leaves whatever the previous one put there, and before
+            # the first command it is $null - which compares as not equal to zero and would fail
+            # this step on a README that is perfectly fine. A pure PowerShell command that goes
+            # wrong throws, and the step fails on that.
+            $global:LASTEXITCODE = 0
+            Invoke-Expression $command
+            if ($LASTEXITCODE -ne 0) { throw "the README's own command failed: $command" }
+          }
+
+      - name: every executable we build must be signed by the pinned certificate, and timestamped
+        shell: pwsh
+        run: |
+          $pin = (Get-Content -Raw packaging/codesign.json | ConvertFrom-Json).certificate_sha256
+          if ($pin -notmatch '^[0-9a-f]{64}$') { throw 'packaging/codesign.json carries no usable certificate_sha256' }
+          function Get-Signer($signature) {
+            (([System.Security.Cryptography.SHA256]::Create().ComputeHash($signature.SignerCertificate.RawData) |
+                ForEach-Object { $_.ToString('x2') }) -join '')
+          }
+          # Every program of every archive, from the register. Both publish as a single
+          # self-contained file. The libraries the window keeps beside it are Microsoft's: they
+          # are asked to carry a VALID signature of their own, which our signing must not have
+          # touched, and never ours.
+          $register = Get-Content -Raw packaging/components.json | ConvertFrom-Json
+          $bad = @()
+          foreach ($entry in $register.packages.PSObject.Properties) {
+            $archive = $entry.Value.zip
+            $where = "extracted/$([System.IO.Path]::GetFileNameWithoutExtension($archive))"
+            Expand-Archive -LiteralPath "published/$archive" -DestinationPath $where -Force
+            foreach ($programId in $entry.Value.programs) {
+              $program = $register.programs.$programId
+              $file = Join-Path $where (Join-Path $entry.Value.folder $program.executable)
+              if (-not (Test-Path -LiteralPath $file)) { $bad += "$archive : $($program.executable) is not in the archive"; continue }
+              $signature = Get-AuthenticodeSignature -LiteralPath $file
+              if ($signature.Status -ne 'Valid') { $bad += "$archive : $($program.executable) signature status $($signature.Status)" }
+              elseif ((Get-Signer $signature) -ne $pin) { $bad += "$archive : $($program.executable) signed by $(Get-Signer $signature), and this repository pins $pin" }
+              # Without a timestamp the signature dies with the certificate, which is a year away.
+              elseif (-not $signature.TimeStamperCertificate) { $bad += "$archive : $($program.executable) signed but NOT timestamped" }
+              else { Write-Host "  ok  $archive : $($entry.Value.folder)/$($program.executable)" }
+              foreach ($loose in $program.loose) {
+                $library = Join-Path $where (Join-Path $entry.Value.folder $loose)
+                if (-not (Test-Path -LiteralPath $library)) { $bad += "$archive : $loose is not beside $($program.executable)"; continue }
+                $state = (Get-AuthenticodeSignature -LiteralPath $library).Status
+                if ($state -ne 'Valid') { $bad += "$archive : $loose signature status $state" }
+                else { Write-Host "  ok  $archive : $($entry.Value.folder)/$loose carries its own valid signature" }
+              }
+            }
+          }
+          # The installer is what an administrator runs with the machine's highest rights, so it
+          # is held to the same pin and the same timestamp as the programs inside it. Whether it
+          # has to be there is the step above - this one asks the file that is.
+          if ($register.PSObject.Properties['installer']) {
+            $installer = "published/$($register.installer.file)"
+            if (Test-Path -LiteralPath $installer) {
+              $signature = Get-AuthenticodeSignature -LiteralPath $installer
+              if ($signature.Status -ne 'Valid') { $bad += "the installer : signature status $($signature.Status)" }
+              elseif ((Get-Signer $signature) -ne $pin) { $bad += "the installer : signed by $(Get-Signer $signature), and this repository pins $pin" }
+              elseif (-not $signature.TimeStamperCertificate) { $bad += 'the installer : signed but NOT timestamped' }
+              else { Write-Host "  ok  $($register.installer.file)" }
+            }
+          }
+          if ($bad) { throw "signature check failed: $($bad -join '; ')" }
+
+      # The download button aims at "latest", so for a full release that is the claim worth
+      # checking. A pre-release is not supposed to be latest, and this says so rather than
+      # failing.
+      - name: for a full release, latest must point here
+        shell: pwsh
+        run: |
+          # THE FIELD LIST IS QUOTED. In PowerShell argument mode a space ends a token, so an
+          # unquoted list with a space reaches gh as two arguments and it refuses with exit 1.
+          $release = gh release view $env:TAG --repo $env:REPO --json 'isPrerelease,isDraft' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $release) { throw "cannot read the state of $env:TAG, so this step cannot say anything about it" }
+          if ($release.isDraft) { throw "$env:TAG is still a draft, so it publishes nothing" }
+          if ($release.isPrerelease) {
+            Write-Host "$env:TAG is a pre-release, so latest is not expected to point at it"
+            exit 0
+          }
+          $latest = gh release view --repo $env:REPO --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $latest) { throw 'cannot read which release is latest, so this step cannot say that it is this one' }
+          if ($latest.tagName -ne $env:TAG) {
+            throw "latest points at $($latest.tagName) and this release is $env:TAG - the download button offers the other one"
+          }
+          Write-Host "latest points at $env:TAG"
