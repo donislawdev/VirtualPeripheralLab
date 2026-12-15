@@ -57,6 +57,7 @@
                 <views:FilePathRow x:Name="ApplicationRow" PathEdited="OnApplicationPathEdited"
                                    CaptionKey="{x:Static gui:UiStrings.ApplicationFileLabel}"
                                    BrowseFilterKey="{x:Static gui:UiStrings.ApplicationFileFilter}"
+                                   OpensInTheLibrary="False"
                                    FieldAutomationId="applicationPath"
                                    BrowseAutomationId="browseApplication" />
                 <TextBlock x:Name="ApplicationHint"
@@ -69,6 +70,7 @@
                                    CaptionKey="{x:Static gui:UiStrings.MountFolderLabel}"
                                    BrowseFilterKey=""
                                    PicksAFolder="True"
+                                   OpensInTheLibrary="False"
                                    FieldAutomationId="mountFolderPath"
                                    BrowseAutomationId="browseMountFolder" />
                 <TextBlock x:Name="MountFolderHint"

@@ -16,6 +16,13 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Browse for a scenario opens the scenario library** that comes with the program, so the ready
+  scenarios are one click away after installing or unpacking. Until now the installed program
+  could open wherever Windows last remembered for it, for example a folder of the unpacked archive.
+  The next Browse in the same field opens where the last chosen file was.
+
 ## [0.3.0] - 2026-12-15
 
 The first public release.

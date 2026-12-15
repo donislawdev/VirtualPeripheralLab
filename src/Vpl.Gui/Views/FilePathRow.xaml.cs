@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -34,8 +35,8 @@ namespace Vpl.Gui.Views;
 ///
 /// ⚠️ NO STARTING FOLDER IS DERIVED FROM THE FIELD, on purpose. The path may be on a network
 /// share (threat model 5a), and asking whether its folder exists would be file system work
-/// on the interface thread - the freeze R11 moved off it. The dialog remembers the last
-/// folder by itself.
+/// on the interface thread - the freeze R11 moved off it. A file picker opens in the scenario
+/// library next to the program, then where the last picked file was - PickerStartFolder.
 /// </remarks>
 public partial class FilePathRow : UserControl
 {
@@ -54,6 +55,8 @@ public partial class FilePathRow : UserControl
     private string _captionKey = UiStrings.ScenarioFileLabel;
     private string _browseFilterKey = UiStrings.ScenarioFileFilter;
     private bool _picksAFolder;
+    private bool _opensInTheLibrary = true;
+    private string? _chosenFolder;
 
     public FilePathRow()
     {
@@ -129,6 +132,14 @@ public partial class FilePathRow : UserControl
             _picksAFolder = value;
             Render();
         }
+    }
+
+    /// <summary>Whether the file picker first opens in the scenario library - true for the scenario rows.</summary>
+    /// <remarks>A row for another kind of file sets it false and leaves its first folder to Windows.</remarks>
+    public bool OpensInTheLibrary
+    {
+        get => _opensInTheLibrary;
+        set => _opensInTheLibrary = value;
     }
 
     /// <summary>The automation handle of the field. Stable across languages.</summary>
@@ -207,11 +218,18 @@ public partial class FilePathRow : UserControl
             Multiselect = false,
         };
 
+        string? library = _opensInTheLibrary ? PickerStartFolder.Library : null;
+        if (PickerStartFolder.Choose(_chosenFolder, library, Directory.Exists) is { } start)
+        {
+            picker.InitialDirectory = start;
+        }
+
         if (picker.ShowDialog(Window.GetWindow(this)) != true)
         {
             return;
         }
 
+        _chosenFolder = Path.GetDirectoryName(picker.FileName);
         PathInput.Text = picker.FileName;
         PathChosen?.Invoke(this, e);
         Settle(evenIfUnchanged: true);
