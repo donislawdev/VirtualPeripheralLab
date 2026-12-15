@@ -724,15 +724,37 @@ public sealed class ScenarioRunTests : IDisposable
     /// 🔴 OBS-108: the process ending while the device is created - the last resort asked for on
     /// another thread - waits for creation, releases the device once, and nothing is armed or started.
     /// </summary>
+    /// <remarks>
+    /// 🔴 WHICH THREAD PUTS THE DEVICE DOWN IS A RACE, AND THE TEST DOES NOT BET ON IT. Once creation
+    /// answers, the waiting last resort and the run's own way out both reach for the one release. On
+    /// a busy machine the run can release and withdraw the registration before the waiting thread is
+    /// scheduled again, and the last resort then has nothing left to do - measured on a hosted CI
+    /// runner on 2026-12-14, where the old assertion on the last resort's own sentence failed. What
+    /// the person ending the process relies on is the order, so that is what is asserted: the device
+    /// was down by the time the last resort returned, and somebody said so. The wait itself, with
+    /// nobody racing it, is LastResortTests' job.
+    /// </remarks>
     [Fact]
     public void TheLastResortDuringCreationWaitsReleasesOnceAndStartsNothing()
     {
         IReadOnlyList<string> saidByTheLastResort = [];
+        int deviceDown = 0;
+        bool downWhenTheLastResortReturned = false;
         Thread? ending = null;
+
+        executor.ReleaseWith = () =>
+        {
+            _ = Interlocked.Exchange(ref deviceDown, 1);
+            return ReleaseOutcome.Success();
+        };
 
         executor.DuringCreate = () =>
         {
-            ending = new Thread(() => saidByTheLastResort = LastResort.Release(TimeSpan.FromSeconds(10)));
+            ending = new Thread(() =>
+            {
+                saidByTheLastResort = LastResort.Release(TimeSpan.FromSeconds(10));
+                downWhenTheLastResortReturned = Volatile.Read(ref deviceDown) == 1;
+            });
             ending.Start();
 
             // The storage layer answers only once the waiting release has asked the run to stop.
@@ -742,11 +764,18 @@ public sealed class ScenarioRunTests : IDisposable
         RunResult result = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
         ending!.Join();
 
+        string released = "say:" + ApplicationMessageKeys.DeviceReleasedAfterFailure;
+
         Assert.Equal(ExitCode.Terminated, result.Code);
         Assert.False(log.Saw("executor:arm"), "A device being put down by the last resort was armed.");
         Assert.False(log.Saw("app:start"), "The application was started on a device the last resort was putting down.");
         Assert.Equal(1, log.CountOf("executor:release"));
-        Assert.Contains("say:" + ApplicationMessageKeys.DeviceReleasedAfterFailure, saidByTheLastResort);
+        Assert.True(
+            downWhenTheLastResortReturned,
+            "The last resort returned before the device was released, so a process ending on it would leave the device attached.");
+        Assert.True(
+            saidByTheLastResort.Contains(released) || narrator.TriedLines.Any(line => line.AsIs == released),
+            "The device was released and nobody said so.");
     }
 
     /// <summary>ADR-57: a request arriving while the device is created lets creation finish, then arms and starts nothing.</summary>
