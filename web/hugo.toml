@@ -113,7 +113,7 @@ publishDir = "public"
   source = "../.github/social-preview/social-preview.png"
   target = "assets/social-preview.png"
 
-# The two screenshots of the window the README shows.
+# The pictures the README and the documentation pages show.
 [[module.mounts]]
   source = "../.github/readme"
   target = "assets/screens"

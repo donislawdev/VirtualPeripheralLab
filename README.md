@@ -54,12 +54,15 @@ finds out it exists.
 - **Come with a library** - eight ready scenarios, from a dying pendrive to a locked memory card.
   A window and a command line over one engine, offline, GPL-3.0.
 
-![The Virtual Peripheral Lab window after a run of the dying-pendrive scenario against a program that writes a 12 MB file. The result card is headed Not judged, a rule had nothing to judge with, and shows exit code 11, three faults requested and three injected, what each fault did - 264 delayed operations, 71 refused writes, the medium held read only - the application ended with code 7, what the application's own processes did - 7077888 bytes written to one file and 86 failed operations - the device on drive E, and the first rules marked blocked, each with its reason.](.github/readme/run-result.png)
+![Three windows side by side during a run of the write-error-after-1mb scenario. On the left Virtual Peripheral Lab with the scenario loaded, a pendrive that takes the first megabyte and then refuses every write. In the middle Testing Files Generator, set to write into F:, says another run is already writing there. On the right Explorer shows the pendrive F: empty, then two half-written files appear, are selected and deleted, the generator is started again and stops after 0 files because its lock file is in use, and Explorer shows the deleted files back beside the lock file.](.github/readme/write-error-run.gif)
 
-*A real run of `scenarios/dying-pendrive.yaml` against a program that writes a 12 MB file. The 71
-writes the device refused along the way never reached the program as errors - Windows absorbed
-them - and its first error came only when the pendrive turned read only, 7 MB in. It ended with its
-own code 7. The rules say why they could not judge yet, see [Honest limits](#honest-limits).*
+*A real run of `scenarios/write-error-after-1mb.yaml`: a pendrive that takes the first megabyte
+and then refuses every write. The application under test is Testing Files Generator, and Explorer
+is open on the pendrive, drive F. An earlier batch left half-written files there, so the generator
+will not start a new one. Explorer deletes them without a word - and a moment later they are back,
+and the generator still cannot start.*
+
+![The Star button on the page of this repository, clicked, turning into Starred.](.github/readme/star.gif)
 
 ---
 
