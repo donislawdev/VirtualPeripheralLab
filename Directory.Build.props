@@ -22,7 +22,7 @@
        statement to users, not housekeeping. Without one the SDK stamps 1.0.0.0, which
        would claim a first release that has not happened. -->
   <PropertyGroup>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
   </PropertyGroup>
 
   <!-- Identity of the product, in one place so the name never drifts between the two
