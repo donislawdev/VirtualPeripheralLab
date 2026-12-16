@@ -24,6 +24,13 @@ the scenario format raises `scenarioSchema`.
   scenario, the application and the folder you chose. *Run* stays unavailable until then, instead
   of failing after you press it.
 
+### Changed
+
+- **The virtual device is ready about two seconds sooner.** The tool now notices the attached
+  device sooner and starts watching the application's file activity sooner. On our test machine
+  the time from accepting a scenario to the device being ready went down from about 6 s to about
+  4 s.
+
 ### Fixed
 
 - **A run no longer says it started the iSCSI initiator service when the service was already

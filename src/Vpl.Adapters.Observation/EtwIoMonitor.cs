@@ -85,6 +85,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     /// <summary>How long a start waits for the first event before letting the run go on.</summary>
     private static readonly TimeSpan FirstEventPatience = TimeSpan.FromSeconds(5);
 
+    /// <summary>How often a start hands the session's buffers over while it waits for the first event.</summary>
+    private static readonly TimeSpan FirstEventFlushStep = TimeSpan.FromMilliseconds(50);
+
     /// <summary>How long a stop waits for the system to return from ProcessTrace, and for the decoder to finish.</summary>
     private static readonly TimeSpan StopPatience = TimeSpan.FromSeconds(15);
 
@@ -290,9 +293,21 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         };
         reader.Start();
 
-        // The machine raises file events all the time, so the first arrives in milliseconds. A quiet
-        // machine does not stop the run: the application's own start proves the session heard it.
-        _ = firstEvent.Wait(FirstEventPatience);
+        // The machine raises file events all the time, but on its own the session hands a buffer over
+        // only once per FlushTimer, so the first event reached this reader about 1.1 s after the start
+        // (measured 2026-12-15, ETW trace of a run, tools/sondy/czas-tworzenia). A flush hands the
+        // buffers over at once (ControlTrace, EVENT_TRACE_CONTROL_FLUSH): it changes when events
+        // arrive, never which - a session keeps what it buffered until a consumer takes it. Measured
+        // 2026-12-16 with the product monitor on a real kernel session (tools/sondy/a4b2-monitor, three
+        // runs): the start took 121-692 ms instead of 1.03 s, with every floor held and nothing lost.
+        // A quiet machine does not stop the run: the application's own start proves the session heard it.
+        Stopwatch waited = Stopwatch.StartNew();
+        do
+        {
+            Reset();
+            _ = ControlTraceW(session, null, properties, ControlFlush);
+        }
+        while (!firstEvent.Wait(FirstEventFlushStep) && waited.Elapsed < FirstEventPatience);
     }
 
     /// <summary>Flushes, waits for the last events, reads the statistics and stops the session.</summary>

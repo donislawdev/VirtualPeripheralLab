@@ -101,6 +101,15 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     /// </remarks>
     private static readonly TimeSpan AttachTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long to wait between two looks for the attached drive and for its volume.</summary>
+    /// <remarks>
+    /// Each look is a handful of handle opens or one volume enumeration - no WMI - so a short step
+    /// costs little and the device is used as soon as Windows has it. At 500 ms a run waited about
+    /// 0.6 s here for a disk that had appeared long before the next look (measured 2026-12-15,
+    /// ETW trace of a run, tools/sondy/czas-tworzenia).
+    /// </remarks>
+    private static readonly TimeSpan AttachPollStep = TimeSpan.FromMilliseconds(100);
+
     /// <summary>How long to wait for the initiator service to actually be running.</summary>
     private static readonly TimeSpan ServiceStartTimeout = TimeSpan.FromSeconds(20);
 
@@ -1895,7 +1904,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
                 return null;
             }
 
-            Thread.Sleep(500);
+            Thread.Sleep(AttachPollStep);
         }
 
         return null;
@@ -1918,7 +1927,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
                 return number;
             }
 
-            Thread.Sleep(500);
+            Thread.Sleep(AttachPollStep);
         }
 
         return -1;
