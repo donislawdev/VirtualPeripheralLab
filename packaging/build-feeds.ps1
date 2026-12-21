@@ -197,6 +197,46 @@ function Get-PackagedArchives($register) {
     return $archives
 }
 
+# The checksum the zip format keeps beside every entry, over the bytes that were really copied out.
+# Compiled, because a program is around a hundred megabytes and a PowerShell loop over each byte takes minutes.
+Add-Type -TypeDefinition @'
+namespace Vpl
+{
+    public static class ZipChecksum
+    {
+        private static readonly uint[] Table = Build();
+
+        public static uint Add(uint sum, byte[] buffer, int count)
+        {
+            uint rest = ~sum;
+            for (int at = 0; at < count; at++)
+            {
+                rest = Table[(rest ^ buffer[at]) & 0xFF] ^ (rest >> 8);
+            }
+
+            return ~rest;
+        }
+
+        private static uint[] Build()
+        {
+            var table = new uint[256];
+            for (uint index = 0; index < 256; index++)
+            {
+                uint value = index;
+                for (int bit = 0; bit < 8; bit++)
+                {
+                    value = (value & 1) != 0 ? 0xEDB88320u ^ (value >> 1) : value >> 1;
+                }
+
+                table[index] = value;
+            }
+
+            return table;
+        }
+    }
+}
+'@
+
 # A program has to be in its archive at that path and at the tag's version. It is copied out into the scratch
 # folder so that its signature can be asked, and the copy is returned. An archive of another release is
 # refused here and not by the person who installs it.
@@ -216,9 +256,11 @@ function Expand-Checked([string] $zip, [string] $program, [string] $version, [st
         if ($entry.Length -gt $ProgramCap) { Stop-Render "$zipName declares $program at $($entry.Length) bytes, and no program of ours comes near $ProgramCap" }
         $copy = Join-Path $scratch ([guid]::NewGuid().ToString('N') + [System.IO.Path]::GetExtension($program))
         # Copied by hand and counted, not by ExtractToFile, because what the .NET reader does with an entry
-        # whose header lies depends on the runtime (measured in Better Windows Services, 2026-11-03 and
-        # 2026-11-17): one version read a stored entry to the end of its data whatever the header said, a
-        # later one refuses before the first byte. The count is what bounds the bytes written either way.
+        # whose header lies depends on the runtime. Three answers have been measured: the entry read to the
+        # end of its data whatever the header says, a refusal before the first byte (both in Better Windows
+        # Services, 2026-11-03 and 2026-11-17), and only as many bytes as the header declares, without a word
+        # (PowerShell 7.6.11 on .NET 10.0.16, 2026-12-21). The count bounds the bytes written, and the checksum
+        # says whether they are the whole program, whichever answer this runtime gives.
         $lied = "$zipName does not hold $program the way its header declares it"
         $from = $null
         $into = $null
@@ -227,11 +269,14 @@ function Expand-Checked([string] $zip, [string] $program, [string] $version, [st
             $into = [System.IO.File]::Open($copy, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
             $buffer = [byte[]]::new(1MB)
             $written = [long]0
+            $sum = [uint32]0
             while (($read = $from.Read($buffer, 0, $buffer.Length)) -gt 0) {
                 $written += $read
                 if ($written -gt $entry.Length) { Stop-Render "$lied - it holds more than the $($entry.Length) bytes it declares" }
                 $into.Write($buffer, 0, $read)
+                $sum = [Vpl.ZipChecksum]::Add($sum, $buffer, $read)
             }
+            if ($sum -ne $entry.Crc32) { Stop-Render "$lied - the $written bytes read do not match the checksum kept beside them" }
         }
         catch {
             $cause = $_.Exception
