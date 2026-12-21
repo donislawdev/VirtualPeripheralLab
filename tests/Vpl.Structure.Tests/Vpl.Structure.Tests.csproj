@@ -12,6 +12,15 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
 
+  <!-- The C# parser, for the code shape guards and nothing else - CodeShape.cs says
+       what it measures. The build compiles LangVersion latest with the compiler the
+       SDK in global.json carries, and this parser must not be older than that one:
+       CodeShapeGuards.EveryFileParsesWithoutASyntaxError turns red, naming the file,
+       the day it is. A package, not a project, so the matrix below stays true. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
   <!-- NO PROJECT REFERENCE, AND THAT IS THE POINT RATHER THAN AN OMISSION.
 
        This suite guards the graph of references between every compilation unit, so

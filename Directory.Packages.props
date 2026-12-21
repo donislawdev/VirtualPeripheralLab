@@ -54,6 +54,14 @@
          on purpose. xunit.v3 asks for one exact version of each, and both are the
          newest releases those packages have. -->
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.16" />
+
+    <!-- The C# parser the code shape guards read the tree with. Test-only, MIT.
+         Newer than the SDK's compiler is safe and older is not: a parser older than
+         the compiler reads new syntax as errors. It brings Microsoft.CodeAnalysis.Common
+         at exactly its own version, and Microsoft.CodeAnalysis.Analyzers, left unpinned:
+         the parser excludes its analyzers, so what reaches the build is a rule settings
+         file for analyzers that never run (read from project.assets.json, 2026-12-21). -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>
 
 </Project>
