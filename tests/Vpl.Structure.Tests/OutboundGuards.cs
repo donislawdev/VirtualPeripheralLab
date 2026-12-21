@@ -30,14 +30,14 @@ namespace Vpl.Structure.Tests;
 /// ⚠️ WHAT IT DOES NOT PROVE, said before anybody leans on it, as section 3 requires. A test of
 /// references is not a measurement of traffic. It does not see:
 ///
-///   - a path to another machine handed to a file call (\\server\share), which is the surface of
-///     docs/model-zagrozen.md section 5a and is held where paths are read,
+///   - a path to another machine handed to a file call (\\server\share). A path from outside is
+///     the surface of docs/model-zagrozen.md section 5a and is held where paths are read. A literal
+///     one in the product is held by OutboundSourceGuards,
 ///   - what the .NET runtime and WPF themselves do, which are Microsoft's and are not read here,
-///   - a program the product starts. Which units may start one is ExecutionBoundaryTests, and
-///     what the launcher starts is the application under test, chosen by the person running it,
-///   - WMI pointed at another machine, which goes through COM rather than through any of this.
-///     The product asks the local machine only, and that is a fact of the source, not of the
-///     metadata.
+///   - a program the product starts, or WMI pointed at another machine, which goes through COM
+///     rather than through any of this. Both are facts of the source, not of the metadata, and
+///     OutboundSourceGuards holds them there. What the launcher starts is the application under
+///     test, chosen by the person running it.
 ///
 /// A run on the measurement machine watching the connections the process actually makes is the
 /// full proof, and it does not exist yet. Until it does this guard is PARTIAL, and is described
