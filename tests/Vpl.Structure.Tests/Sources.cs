@@ -11,6 +11,14 @@ namespace Vpl.Structure.Tests;
 /// </summary>
 internal static class Sources
 {
+    /// <summary>
+    /// How long a guard may spend matching one regular expression before it gives up. These
+    /// patterns run over our own files, so nothing hostile reaches them - the ceiling is here so a
+    /// mistake in a pattern reddens the run instead of hanging it, because a run that never ends
+    /// reports nothing at all. Generous on purpose: the job is to stop a hang, not to time anything.
+    /// </summary>
+    internal static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(5);
+
     /// <summary>Every C# file that ends up in the product.</summary>
     internal static IEnumerable<string> Shipped() => Under("src", "*.cs");
 
