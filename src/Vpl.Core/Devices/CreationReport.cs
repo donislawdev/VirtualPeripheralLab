@@ -22,33 +22,31 @@ public sealed record CreationReport(
     bool? LayoutAdopted,
     FaultProof Proof,
 
-    /// <summary>Whether the system reports the medium read only.</summary>
-    /// <remarks>
-    /// Carried beside the proof rather than folded into it, and the choice is deliberate.
-    /// FaultProof is read by the verdict engine, and widening a type the rules consume in
-    /// order to print one line would hand them a field nothing asks them to judge. This is
-    /// evidence the REPORT carries, so the report is what receives it.
-    /// </remarks>
+    // Whether the system reports the medium read only.
+    //
+    // Carried beside the proof rather than folded into it, and the choice is deliberate.
+    // FaultProof is read by the verdict engine, and widening a type the rules consume in
+    // order to print one line would hand them a field nothing asks them to judge. This is
+    // evidence the REPORT carries, so the report is what receives it.
     bool MediumReportedProtected,
 
-    /// <summary>Operations the device served.</summary>
-    /// <remarks>
-    /// Travels WITH the field above on purpose: the two are only readable together.
-    /// Protection with no operations served says the medium was never asked, and protection
-    /// with operations served says it was asked and held.
-    /// </remarks>
+    // Operations the device served.
+    //
+    // Travels WITH the field above on purpose: the two are only readable together.
+    // Protection with no operations served says the medium was never asked, and protection
+    // with operations served says it was asked and held.
     long ServedOperations,
 
-    /// <summary>The evidence for the one fault that leaves every other counter alone.</summary>
+    // The evidence for the one fault that leaves every other counter alone.
     long DelayedOperations,
 
-    /// <summary>What a bytesWritten trigger counts (ADR-47), on both reports since ADR-43.</summary>
+    // What a bytesWritten trigger counts (ADR-47), on both reports since ADR-43.
     long MediumBytesWritten,
 
-    /// <summary>Where each switch landed - ADR-51, on both reports in one breath.</summary>
+    // Where each switch landed - ADR-51, on both reports in one breath.
     IReadOnlyList<long> FiredAtBytes,
 
-    /// <summary>The seed - ADR-52. A report that cannot name it describes a run nobody can repeat.</summary>
+    // The seed - ADR-52. A report that cannot name it describes a run nobody can repeat.
     ScenarioMeta? Meta)
 {
     /// <summary>The free space the system reported once no-space was armed, or null when it never was.</summary>

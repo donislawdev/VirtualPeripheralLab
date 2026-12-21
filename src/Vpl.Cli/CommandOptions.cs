@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vpl.Core;
 using Vpl.Core.Runs;
 
@@ -164,7 +165,7 @@ internal sealed record CommandOptions
             // the first and ignoring the rest is how a line that says one thing gets a run
             // that does another.
             malformed = Messages.UsageTooManyArguments;
-            malformedArgument = maximumArguments.ToString();
+            malformedArgument = maximumArguments.ToString(CultureInfo.InvariantCulture);
         }
 
         return new CommandOptions

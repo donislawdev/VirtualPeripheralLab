@@ -18,13 +18,17 @@ internal sealed class ScriptedRunLock(
     public RunLockTaking TryTake()
     {
         log.Add("runLock:take");
+#pragma warning disable CA2000 // the answer carries it to the run under test, which lets it go
         return Answer(answer, new LetGo(log));
+#pragma warning restore CA2000
     }
 
     public RunLockTaking Ask()
     {
         log.Add("runLock:ask");
+#pragma warning disable CA2000 // it holds nothing to let go of
         return Answer(askAnswer ?? answer, new NothingToLetGo());
+#pragma warning restore CA2000
     }
 
     private RunLockTaking Answer(RunLockAnswer given, IDisposable hold) => given switch

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -235,16 +236,25 @@ public sealed class ReleaseRegisterTests
     }
 
     /// <summary>One program of the register.</summary>
-    private sealed record ReleaseProgram(string Project, string Executable);
+    internal sealed record ReleaseProgram(string Project, string Executable);
 
     /// <summary>One archive of the register.</summary>
-    private sealed record Package(string Zip, string Folder);
+    internal sealed record Package(string Zip, string Folder);
 
-    /// <summary>One third-party component of the register.</summary>
-    private sealed record Component(string Name, string? Version, string Kind, string Notice);
+    /// <summary>One third-party component of the register, and the programs it ships in.</summary>
+    internal sealed record Component(string Name, string? Version, string Kind, string Notice)
+    {
+        /// <summary>The program ids of the register this component is inside, such as window and cli.</summary>
+        public IReadOnlyList<string> In { get; init; } = [];
+    }
 
     /// <summary>The parts of <c>packaging/components.json</c> these checks read.</summary>
-    private sealed record Register(
+    /// <remarks>
+    /// Internal rather than private since the outbound guard (<see cref="OutboundGuards"/>)
+    /// reads the same register to know which libraries it must have looked inside - one reader
+    /// of one file, so the two guards cannot disagree about what ships.
+    /// </remarks>
+    internal sealed record Register(
         IReadOnlyDictionary<string, ReleaseProgram> Programs,
         IReadOnlyDictionary<string, Package> Packages,
         IReadOnlyList<Component> Components,
@@ -268,7 +278,10 @@ public sealed class ReleaseRegisterTests
                 entry.GetProperty("name").GetString()!,
                 entry.TryGetProperty("version", out JsonElement version) ? version.GetString() : null,
                 entry.GetProperty("kind").GetString()!,
-                entry.GetProperty("notice").GetString()!)).ToList();
+                entry.GetProperty("notice").GetString()!)
+            {
+                In = [.. entry.GetProperty("in").EnumerateArray().Select(program => program.GetString()!)],
+            }).ToList();
             JsonElement installer = top.GetProperty("installer");
 
             return new Register(programs, packages, components, installer.GetProperty("file").GetString()!, installer.GetProperty("from").GetString()!);
@@ -360,7 +373,8 @@ public sealed class ReleaseRegisterTests
         Match block = Regex.Match(
             readme,
             @"<!-- verify-commands -->\s*```powershell(?<body>.*?)```\s*<!-- /verify-commands -->",
-            RegexOptions.Singleline | RegexOptions.CultureInvariant);
+            RegexOptions.Singleline | RegexOptions.CultureInvariant,
+            RegexLimit.Time);
         return block.Success ? block.Groups["body"].Value.Replace("\r\n", "\n", StringComparison.Ordinal) : string.Empty;
     }
 

@@ -53,7 +53,7 @@ public sealed class FaultNamesTests
     /// entry from the mandatory seven that this version refuses, and the day one of them
     /// is delivered this test reddens on purpose - the row comes out, and the slice that
     /// delivered it says so. unflushed-write-cache came out on 2026-09-22. A test whose
-    /// fixture expires by design is honest only when its name says so; the timeline test
+    /// fixture expires by design is honest only when its name says so. The timeline test
     /// that asked the same question with the same borrowed name has moved to a fixture
     /// that cannot expire, because its property is a different one.
     /// </remarks>
@@ -119,7 +119,7 @@ public sealed class FaultNamesTests
     /// <summary>Every name this version resolves is spelled exactly as the catalogue spells it.</summary>
     /// <remarks>
     /// 🔴 ONE ROW PER PUBLIC NAME, AND THE STRING IS WRITTEN OUT RATHER THAN READ FROM THE
-    /// CONSTANT. The test above pins one name; the mutation register found on 2026-09-22
+    /// CONSTANT. The test above pins one name. The mutation register found on 2026-09-22
     /// that a twisted write-protect constant survived, because the timeline test it had
     /// been pointed at had long since moved to a fixture without that fault. A row here
     /// is what a twisted constant has to get past, for every name at once, and adding a

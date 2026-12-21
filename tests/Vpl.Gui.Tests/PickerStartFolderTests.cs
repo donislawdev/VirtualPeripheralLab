@@ -1,6 +1,5 @@
 using System.IO;
 using System.Text.Json;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

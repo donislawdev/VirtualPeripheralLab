@@ -1,8 +1,7 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -14,7 +13,7 @@ namespace Vpl.Gui.Tests;
 /// 🔴 THE FAULT THIS CATCHES BUILDS CLEANLY, PASSES BOTH APPEARANCE GUARDS AND KILLS THE
 /// WINDOW. Measured 2026-08-23: BorderThickness pointing at StrokeFocus produced exit
 /// code 0xE0434352 at startup. StrokeFocus is a sys:Double, because it is a shape's
-/// stroke thickness; BorderThickness needs a Thickness. A resource reference hands the
+/// stroke thickness. BorderThickness needs a Thickness. A resource reference hands the
 /// value over WITHOUT a type converter, so nothing between the two notices.
 ///
 /// ⚠️ BOTH EXISTING GUARDS ANSWER "CLEAN" TO A VIEW THAT CANNOT BE SHOWN. The name IS
@@ -231,12 +230,12 @@ public sealed class AppearanceTypeTests
     }
 
     private static readonly Regex OpeningTag =
-        new(@"<([A-Za-z][A-Za-z0-9_.:]*)", RegexOptions.Compiled);
+        new(@"<([A-Za-z][A-Za-z0-9_.:]*)", RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex DeclaredResource =
-        new(@"<([A-Za-z][A-Za-z0-9_:]*)\s+x:Key\s*=\s*""([^""]+)""", RegexOptions.Compiled);
+        new(@"<([A-Za-z][A-Za-z0-9_:]*)\s+x:Key\s*=\s*""([^""]+)""", RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex PropertyNamingAResource =
         new(@"([A-Za-z][A-Za-z0-9_.]*)\s*=\s*""\{\s*StaticResource\s+([A-Za-z0-9_.]+)\s*\}""",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 }

@@ -163,7 +163,7 @@ public partial class CreateDeviceWindow : Window
 
         try
         {
-            outcome = await pending;
+            outcome = await pending.ConfigureAwait(true);
 
             if (outcome is not null && SettledRead.StillNamed(path, PathRow.FilePath))
             {
@@ -245,7 +245,7 @@ public partial class CreateDeviceWindow : Window
     /// else in this product a narrow catch is the rule. Here an escaping exception ends
     /// the application, and the application ending is what leaves a real disk attached
     /// with nothing left pointing at it - the failure is not the crash, it is the device.
-    /// A named error on the screen is an answer; a dead window is a device somebody has
+    /// A named error on the screen is an answer. A dead window is a device somebody has
     /// to find with disk management.
     /// </remarks>
     private async void OnCreate(object sender, RoutedEventArgs e)
@@ -338,7 +338,7 @@ public partial class CreateDeviceWindow : Window
                         lockHeld.Dispose();
                     }
                 }
-            });
+            }).ConfigureAwait(true);
 
             if (!created.Succeeded)
             {
@@ -347,7 +347,9 @@ public partial class CreateDeviceWindow : Window
 
             ShowCreation(created, device, executor, lockRefused);
         }
+#pragma warning disable CA1031 // everything: a throw leaving an event handler ends the application with a device attached
         catch (Exception failure)
+#pragma warning restore CA1031
         {
             _custody.CreationEnded();
             ShowThrownWhileCreating(failure);
@@ -499,7 +501,7 @@ public partial class CreateDeviceWindow : Window
         Refresh();
 
         DeviceCustody custody = _custody;
-        ReleaseReport? report = await Task.Run(custody.Release);
+        ReleaseReport? report = await Task.Run(custody.Release).ConfigureAwait(true);
 
         Refresh();
 

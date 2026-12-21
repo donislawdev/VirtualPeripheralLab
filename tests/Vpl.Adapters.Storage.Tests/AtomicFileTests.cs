@@ -1,5 +1,4 @@
 using System.Text;
-using Vpl.Adapters.Storage;
 using Xunit;
 
 namespace Vpl.Adapters.Storage.Tests;

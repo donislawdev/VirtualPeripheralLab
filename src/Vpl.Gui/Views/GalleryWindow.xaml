@@ -135,7 +135,7 @@
              these hues and a textual surface carries no colour at all.
 
              THE REAL LINE, ONE PER STATUS. Until 2026-11-17 this was four hand made copies of
-             a mark and a word; the run screen made a verdict a control, and a catalogue that
+             a mark and a word. The run screen made a verdict a control, and a catalogue that
              kept its own copies would look right while the screen drifted. The last line
              carries a long reason, which is what wraps on the run screen. -->
         <TextBlock x:Name="VerdictsCaption" FontSize="{StaticResource TypeCaptionSize}"
@@ -196,7 +196,7 @@
              long the path, the field stops at the reading column and the button stays
              beside it. It cannot show the field GIVING WAY, because this window sizes
              itself to its content and is therefore never narrower than the row. That
-             half is measured by tools/gui/uciecie-wiersza.ps1 on the preview screen,
+             half is measured from outside the program, on the preview screen,
              where a scroll bar really takes the room away - OBS-72. -->
         <TextBlock x:Name="PathRowCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />

@@ -9,7 +9,7 @@ namespace Vpl.Core.Runs;
 /// end of its run, which covers every ordinary way of leaving. Neither covers an exception
 /// nothing catches on a thread nobody owns: the process ends, the ordinary path never runs,
 /// and a real disk stays attached to somebody's machine with nothing left pointing at it.
-/// Inviolable rule 17 is about not touching a physical device; rule 1 is about not leaving
+/// Inviolable rule 17 is about not touching a physical device. Rule 1 is about not leaving
 /// quietly, and this is the second one.
 ///
 /// ⚠️ IN THE CORE SINCE W11 (2026-10-26), AND IN THE INTERFACE BEFORE THAT. The command line
@@ -170,7 +170,9 @@ public static class LastResort
         {
             return action();
         }
+#pragma warning disable CA1031 // everything: this runs while a failure is being handled, and the message is returned
         catch (Exception failure)
+#pragma warning restore CA1031
         {
             return [failure.Message];
         }
@@ -214,7 +216,9 @@ public static class LastResort
             {
                 stopWhatFollows?.Invoke();
             }
+#pragma warning disable CA1031 // everything: the release that follows matters more than why this failed
             catch (Exception)
+#pragma warning restore CA1031
             {
                 // The release that follows is worth more than the reason this failed.
             }

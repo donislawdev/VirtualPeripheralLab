@@ -1,6 +1,4 @@
-using System;
 using System.Runtime.ExceptionServices;
-using System.Threading;
 using System.Windows.Threading;
 
 namespace Vpl.Gui.Tests;
@@ -34,7 +32,9 @@ internal static class InterfaceThread
             {
                 body();
             }
+#pragma warning disable CA1031 // everything: carried to the test thread, which throws it again
             catch (Exception caught)
+#pragma warning restore CA1031
             {
                 failure = ExceptionDispatchInfo.Capture(caught);
             }

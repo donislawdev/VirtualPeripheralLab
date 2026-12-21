@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Vpl.Core.Devices;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Cli.Tests;
@@ -189,12 +190,12 @@ public sealed partial class SiteFactsTests
 
     internal sealed record Code(int Value, string Name, string Meaning);
 
-    [GeneratedRegex("^  (\\S.*?\\S)\\s{2,}(\\S.*)$")]
+    [GeneratedRegex("^  (\\S.*?\\S)\\s{2,}(\\S.*)$", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex UsageLine();
 
-    [GeneratedRegex("^\\s*(\\d+)  ([A-Z_]+)\\s+(\\S.*)$")]
+    [GeneratedRegex("^\\s*(\\d+)  ([A-Z_]+)\\s+(\\S.*)$", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex ExitCodeLine();
 
-    [GeneratedRegex("<Version>([^<]+)</Version>")]
+    [GeneratedRegex("<Version>([^<]+)</Version>", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex VersionElement();
 }

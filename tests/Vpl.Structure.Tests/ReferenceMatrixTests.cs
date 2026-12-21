@@ -18,8 +18,9 @@ namespace Vpl.Structure.Tests;
 ///
 ///   - whether an allowed edge SHOULD be allowed. The matrix records a decision and
 ///     cannot second guess it. What it removes is the silent edge, not the wrong one.
-///   - package references. A project taking a dependency on a library is a different
-///     question with its own rule - the licence sieve - and nothing here looks at it.
+///   - whether a package may be used at all. That is the licence sieve, a person reading a
+///     licence. What is held here is WHERE a package may be taken, so that one cannot
+///     arrive in the core, or anywhere else, without a line saying so.
 ///   - a project outside src and tests. The search is two directories deep on
 ///     purpose, so a unit parked somewhere else is invisible to every assertion below.
 ///   - whether a declared reference is USED. That is the other guard's question, and
@@ -98,6 +99,45 @@ public sealed class ReferenceMatrixTests
         }
 
         Report(violations);
+    }
+
+    /// <summary>Every project takes exactly the packages its row names.</summary>
+    /// <remarks>
+    /// Both directions. A package nobody wrote down is a dependency nobody decided on, and in
+    /// the core even one it never uses would open the layer. A package a row still names after
+    /// the project dropped it reads as a permission still being given.
+    /// </remarks>
+    [Fact]
+    public void EveryProjectTakesExactlyThePackagesItsRowNames()
+    {
+        Report([.. ProjectGraph.OnDisk().SelectMany(unit => PackageProblems(unit, RowFor(unit.Name)?.Takes ?? []))]);
+
+        Assert.Contains(ProjectGraph.OnDisk(), unit => unit.Packages.Length > 0);
+    }
+
+    /// <summary>The files every project inherits bring one package, and it never ships.</summary>
+    [Fact]
+    public void TheSharedBuildFilesBringNoPackageButTheAnalysers()
+    {
+        string[] shared = [.. Sources.BuildFiles().Where(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))];
+        string[] brought =
+        [
+            .. new[] { "PackageReference", "GlobalPackageReference" }
+                .SelectMany(element => shared.SelectMany(file => ProjectGraph.Declared(file, element)
+                    .Select(package => $"{CodeShape.NameOf(file)}: {element} {package}"))),
+        ];
+
+        Assert.Equal(["Directory.Packages.props: GlobalPackageReference Meziantou.Analyzer"], brought);
+    }
+
+    [Fact]
+    public void APackageOnOneSideOnlyIsNamed()
+    {
+        var planted = new CompilationUnit { Name = "Planted", Location = "src/Planted", References = [], Packages = ["Taken", "Extra"] };
+
+        Assert.Empty(PackageProblems(planted, ["Extra", "Taken"]));
+        Assert.Contains("takes the package 'Extra'", Assert.Single(PackageProblems(planted, ["Taken"])), StringComparison.Ordinal);
+        Assert.Contains("no longer takes 'Gone'", Assert.Single(PackageProblems(planted, ["Taken", "Extra", "Gone"])), StringComparison.Ordinal);
     }
 
     /// <summary>Every project in the tree has a row.</summary>
@@ -227,6 +267,15 @@ public sealed class ReferenceMatrixTests
 
     private static MatrixRow? RowFor(string name) =>
         ReferenceMatrix.Rows.FirstOrDefault(row => string.Equals(row.Name, name, StringComparison.Ordinal));
+
+    private static IEnumerable<string> PackageProblems(CompilationUnit unit, string[] named) =>
+    [
+        .. unit.Packages.Except(named, StringComparer.OrdinalIgnoreCase).Select(package =>
+            $"{unit.Location} takes the package '{package}' and its row in the matrix does not name it. A new package "
+            + "needs its licence read against GPL-3.0 first, and then a line here saying which project may take it."),
+        .. named.Except(unit.Packages, StringComparer.OrdinalIgnoreCase).Select(package =>
+            $"{unit.Location} no longer takes '{package}' and its row still names it. Take it off the row."),
+    ];
 
     private static string Describe(string[] allowed) =>
         allowed.Length == 0 ? "nothing at all" : "only " + string.Join(", ", allowed);

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Adapters.Iscsi.Tests;
@@ -54,7 +55,7 @@ public sealed class LoopbackBindingTests
 
         foreach ((string file, string text) in AdapterSources())
         {
-            foreach (Match match in Regex.Matches(text, @"IPAddress\.(\w+)"))
+            foreach (Match match in Regex.Matches(text, @"IPAddress\.(\w+)", RegexOptions.None, RegexLimit.Time))
             {
                 seen++;
                 string member = match.Groups[1].Value;
@@ -87,7 +88,7 @@ public sealed class LoopbackBindingTests
 
         foreach ((string file, string text) in AdapterSources())
         {
-            foreach (Match match in Regex.Matches(text, @"new IPEndPoint\(\s*([^,]+),"))
+            foreach (Match match in Regex.Matches(text, @"new IPEndPoint\(\s*([^,]+),", RegexOptions.None, RegexLimit.Time))
             {
                 seen++;
                 string first = match.Groups[1].Value.Trim();
@@ -120,7 +121,7 @@ public sealed class LoopbackBindingTests
 
         foreach ((string file, string text) in AdapterSources())
         {
-            foreach (Match match in Regex.Matches(text, @"PortalAddress\s*=\s*""([^""]*)"""))
+            foreach (Match match in Regex.Matches(text, @"PortalAddress\s*=\s*""([^""]*)""", RegexOptions.None, RegexLimit.Time))
             {
                 seen++;
                 string value = match.Groups[1].Value;

@@ -41,7 +41,7 @@ public static class CoordinateDraw
     /// </summary>
     /// <remarks>
     /// 🔴 SPLIT OFF SO THAT THE EXECUTOR NEVER LEARNS WHAT A SEED IS. The core folds the
-    /// seed and the step number into one number and hands that to the schedule; the hot
+    /// seed and the step number into one number and hands that to the schedule. The hot
     /// path mixes it with an operation index and compares. That keeps ADR-48 true here
     /// as well - the executor carries out and does not decide - and it keeps the seed
     /// out of a component that has no business knowing a scenario exists.

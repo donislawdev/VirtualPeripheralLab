@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Vpl.Core.Scenarios;
 
 /// <summary>
@@ -7,7 +9,7 @@ namespace Vpl.Core.Scenarios;
 /// 🔴 THE FIELD IS `scenarioSchema` AND THE CONCEPT IS `schemaVersion` - ADR-52, and the
 /// two names are different on purpose. The glossary carries one entry for the idea that
 /// every artifact kind states its own contract version, because D16 gives four of them
-/// independent versions; the key inside a scenario names WHICH artifact it belongs to,
+/// independent versions. The key inside a scenario names WHICH artifact it belongs to,
 /// which is what keeps it unambiguous once a repro file carries a scenario's timeline.
 ///
 /// ⚠️ EVERY FILE THIS PROJECT SHIPPED USED THE OTHER SPELLING UNTIL 2026-09-08, because
@@ -60,7 +62,7 @@ public static class SchemaVersion
                 formerSpellingPresent: Find(root, FormerField) is not null);
         }
 
-        if (!int.TryParse(text, out int version))
+        if (!int.TryParse(text, CultureInfo.InvariantCulture, out int version))
         {
             return SchemaVersionResult.NotAWholeNumber(text);
         }

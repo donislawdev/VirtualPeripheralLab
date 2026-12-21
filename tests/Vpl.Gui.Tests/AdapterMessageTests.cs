@@ -1,7 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -96,7 +95,7 @@ public sealed class AdapterMessageTests
     }
 
     private static readonly Regex KeyEntry =
-        new(@"public\s+const\s+string\s+(\w+)\s*=\s*""([^""]+)""", RegexOptions.Compiled);
+        new(@"public\s+const\s+string\s+(\w+)\s*=\s*""([^""]+)""", RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>
     /// The executor's message keys, read out of the adapter's source. Brace counting

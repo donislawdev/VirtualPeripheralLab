@@ -1,7 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -192,7 +191,7 @@ public sealed class TextContrastTests
     public void EveryBrushDrawingTextIsOnTheTextList()
     {
         // This is what stops TextColours being a wish. The list above says which colours paint
-        // words; this reads the markup and finds which ones ACTUALLY do. Painting text with a
+        // words. This reads the markup and finds which ones ACTUALLY do. Painting text with a
         // brush classified as non-text - AccentHover, say, which is declared and unused - would
         // otherwise escape the threshold entirely while the classification test stayed green.
         IReadOnlyDictionary<string, string> brushColours = Wcag.BrushColours();
@@ -246,11 +245,11 @@ public sealed class TextContrastTests
     }
 
     private static readonly Regex ForegroundAttribute =
-        new(@"Foreground=""\{StaticResource\s+([A-Za-z0-9_]+)\s*\}""", RegexOptions.Compiled);
+        new(@"Foreground=""\{StaticResource\s+([A-Za-z0-9_]+)\s*\}""", RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex ForegroundSetter =
         new(@"Property=""Foreground""\s+Value=""\{StaticResource\s+([A-Za-z0-9_]+)\s*\}""",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>
     /// Every brush used to paint text, from the views AND from the dictionary. The dictionary

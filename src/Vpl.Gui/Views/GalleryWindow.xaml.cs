@@ -138,7 +138,7 @@ public partial class GalleryWindow : Window
 
         // A run that broke an assertion, because that is the one tone this screen paints
         // red, and every status appears in its list. The facts are formatted through the
-        // same keys the screen will use; only the numbers and the device name are samples.
+        // same keys the screen will use. Only the numbers and the device name are samples.
         ResultCaption.Text = Text(UiStrings.CaptionResult);
 
         // The two values the screen computes from the report rather than a single key: one line

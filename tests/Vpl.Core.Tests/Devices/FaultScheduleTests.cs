@@ -120,7 +120,7 @@ public sealed class FaultScheduleTests
     /// 🔴 THE ONE THING A "READ ONLY LIST" DOES NOT PROMISE. The caller may still hold the
     /// underlying list and mutate it afterwards - and the executor reads this on the hot
     /// path, where a schedule changing under it would switch faults at moments nothing
-    /// recorded. ADR-48 calls the schedule immutable; this is what makes that true rather
+    /// recorded. ADR-48 calls the schedule immutable. This is what makes that true rather
     /// than merely written down.
     /// </remarks>
     [Fact]

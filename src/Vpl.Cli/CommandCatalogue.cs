@@ -133,7 +133,7 @@ internal static class CommandCatalogue
     /// Derived here rather than written into the message, for the reason this whole
     /// type exists. The message that used to answer an unknown command named a single
     /// command as though it were the only one - so somebody typing "vpl device" was
-    /// told about "vpl run". The wording is still a translation key; only the list of
+    /// told about "vpl run". The wording is still a translation key. Only the list of
     /// names is filled in from the one place that knows them.
     /// </remarks>
     public static string KnownCommands() =>

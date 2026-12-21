@@ -1,9 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Reflection;
 using Vpl.Core.Devices;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

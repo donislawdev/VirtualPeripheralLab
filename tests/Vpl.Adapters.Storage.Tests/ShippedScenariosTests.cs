@@ -1,8 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using Vpl.Adapters.Storage;
 using Vpl.Core.Devices;
 using Vpl.Core.Scenarios;
 using Xunit;

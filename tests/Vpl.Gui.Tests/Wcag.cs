@@ -1,7 +1,7 @@
 using System.IO;
-using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 
 namespace Vpl.Gui.Tests;
 
@@ -55,7 +55,7 @@ internal static class Wcag
         value <= 0.03928 ? value / 12.92 : Math.Pow((value + 0.055) / 1.055, 2.4);
 
     private static readonly Regex ColourEntry =
-        new(@"<Color\s+x:Key=""([A-Za-z0-9_]+)""\s*>\s*#([0-9A-Fa-f]{6})\s*</Color>", RegexOptions.Compiled);
+        new(@"<Color\s+x:Key=""([A-Za-z0-9_]+)""\s*>\s*#([0-9A-Fa-f]{6})\s*</Color>", RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>
     /// The named colours, read from the dictionary file rather than from a loaded resource, so
@@ -83,7 +83,7 @@ internal static class Wcag
 
     private static readonly Regex BrushEntry =
         new(@"<SolidColorBrush\s+x:Key=""([A-Za-z0-9_]+)""\s+Color=""\{StaticResource\s+([A-Za-z0-9_]+)\s*\}""",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>
     /// Which named colour each named brush is painted from, read from the dictionary rather

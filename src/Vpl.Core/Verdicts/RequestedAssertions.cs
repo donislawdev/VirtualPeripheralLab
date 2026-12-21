@@ -61,7 +61,7 @@ public readonly record struct UnknownRuleName(string Typed, string? Nearest);
 /// <remarks>
 /// Reads only what the format puts there and judges it against the catalogue - the
 /// same division Timeline follows for the timeline. It fires nothing and decides no
-/// exit code; both belong to the caller.
+/// exit code. Both belong to the caller.
 /// </remarks>
 public static class RequestedAssertions
 {

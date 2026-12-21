@@ -197,7 +197,7 @@ public partial class RunScenarioWindow : Window
 
         try
         {
-            outcome = await pending;
+            outcome = await pending.ConfigureAwait(true);
 
             if (outcome is not null && SettledRead.StillNamed(path, ScenarioRow.FilePath))
             {
@@ -234,7 +234,9 @@ public partial class RunScenarioWindow : Window
         }
 
         RequestedLaunch? launch = ApplicationChoice.LaunchFor(ApplicationRow.FilePath, MountFolderRow.FilePath);
+#pragma warning disable CA2000 // the run owns the interruption, and it is disposed when the run is over
         var active = new ActiveRun(new RunInterruption(), new ApplicationOutputBuffer(ApplicationOutputLines), launch is not null);
+#pragma warning restore CA2000
 
         _active = active;
         _lastReport = null;
@@ -252,7 +254,7 @@ public partial class RunScenarioWindow : Window
         // moves on: by the time a field is read there it may describe another run.
         Dispatcher dispatcher = Dispatcher;
         NarrationLog log = RunLog;
-        var narrator = new ScreenNarrator(_culture, line => dispatcher.InvokeAsync(() => log.Append(line)));
+        var narrator = new ScreenNarrator(_culture, line => dispatcher.Post(() => log.Append(line)));
         var run = new ScenarioRun(
             narrator,
             active.Interruption,
@@ -270,9 +272,11 @@ public partial class RunScenarioWindow : Window
 
         try
         {
-            result = await Task.Run(() => run.Execute(document, meta, launch));
+            result = await Task.Run(() => run.Execute(document, meta, launch)).ConfigureAwait(true);
         }
+#pragma warning disable CA1031 // everything: a throw leaving an event handler ends the application with a device attached
         catch (Exception failure)
+#pragma warning restore CA1031
         {
             threw = true;
             RunLog.Append(Text(UiStrings.RunThrew));
@@ -289,7 +293,7 @@ public partial class RunScenarioWindow : Window
             // tree on another thread, through this interruption - so it is let go only after.
             if (active.StopRequest is { } stopping)
             {
-                await stopping;
+                await stopping.ConfigureAwait(true);
             }
 
             active.Interruption.Dispose();
@@ -314,7 +318,7 @@ public partial class RunScenarioWindow : Window
         Refresh();
 
         // After the result has been laid out, or there is nothing yet to bring into view.
-        _ = Dispatcher.InvokeAsync(() => ResultSection.BringIntoView(), DispatcherPriority.Background);
+        Dispatcher.Post(() => ResultSection.BringIntoView(), DispatcherPriority.Background);
     }
 
     /// <summary>The scenario that was read, as long as the field still names the file it came from.</summary>
@@ -374,11 +378,11 @@ public partial class RunScenarioWindow : Window
         string culture = _culture;
         Task<InterruptionResponse> request = Task.Run(() => active.Interruption.Request(
             InterruptionSource.Person,
-            decided => dispatcher.InvokeAsync(
+            decided => dispatcher.Post(
                 () => log.Append(UiStrings.Render(RunInterruption.MessageKeyFor(decided), culture)))));
         active.StopRequest = request;
 
-        await request;
+        await request.ConfigureAwait(true);
     }
 
     private void ShowStopConfirmation(string questionKey)
@@ -387,7 +391,7 @@ public partial class RunScenarioWindow : Window
         StopConfirmation.Visibility = Visibility.Visible;
 
         // The safe answer takes the keyboard, as in the consent window.
-        _ = Dispatcher.InvokeAsync(() =>
+        Dispatcher.Post(() =>
         {
             StopConfirmation.BringIntoView();
             KeepRunningButton.Focus();
@@ -505,7 +509,7 @@ public partial class RunScenarioWindow : Window
     /// <summary>Starts this window again as administrator, carrying the form, and closes this one once it has.</summary>
     /// <remarks>
     /// Never during a run - the offer cannot be pressed then, and this checks again rather than
-    /// trust that. Windows asks the person; a "no" or a failure is said under the button and this
+    /// trust that. Windows asks the person. A "no" or a failure is said under the button and this
     /// window stays exactly as it was.
     /// </remarks>
     private void OnRestartAsAdministrator(object? sender, EventArgs e)
@@ -596,7 +600,7 @@ public partial class RunScenarioWindow : Window
                 {
                     RunReportWriter.WriteMachineReport(writer, report);
                 }
-            }));
+            })).ConfigureAwait(true);
             Result.ShowSaveOutcome(UiStrings.Render(UiStrings.ReportSaved, _culture, path));
         }
         catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)

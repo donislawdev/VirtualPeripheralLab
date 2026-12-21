@@ -310,7 +310,7 @@ public static class Timeline
             // deliberate enough to be worth a sentence. Until P6c-2 write-protect was
             // refused with anything but `start`, because its second half is a Windows
             // system call and ADR-48 evaluates triggers on the hot path. That refusal
-            // named itself temporary and named the slice that would end it; the slice
+            // named itself temporary and named the slice that would end it. The slice
             // exists, so the refusal is gone rather than left standing as a promise the
             // product no longer needs to make. The mechanism is ADR-49 and the executor
             // carries it - the reader's job was only ever to refuse what nothing could
@@ -391,7 +391,7 @@ public static class Timeline
     /// system it has a write cache, and the system reads that answer at login - before
     /// any schedule exists. So the plan has to carry the bit, and the plan is built from
     /// the document, of which the timeline is a part. DeviceProperties.AdvertisesWriteCache
-    /// is where the answer lands; this is the one place it is computed.
+    /// is where the answer lands. This is the one place it is computed.
     ///
     /// Carriable steps only. A step refused for a bad modifier or a parameter this
     /// version does not read will never be armed, and a device advertising a cache for a
@@ -462,7 +462,7 @@ public static class Timeline
 
         string? text = (only.Value as DocumentScalar)?.Value;
 
-        if (text is null || !long.TryParse(text, out long thresholdBytes))
+        if (text is null || !long.TryParse(text, CultureInfo.InvariantCulture, out long thresholdBytes))
         {
             refusalKey = TimelineRefusalKeys.ThresholdIsNotAWholeNumber;
             return false;
@@ -493,7 +493,7 @@ public static class Timeline
     /// the fault does, so ignoring one does not degrade the experiment, it replaces it.
     ///
     /// The concrete case is in the catalogue today. latency takes delayMs AND
-    /// operations; this version reads the first. A file saying both, honoured halfway,
+    /// operations. This version reads the first. A file saying both, honoured halfway,
     /// would delay every operation instead of the ten it asked for, report success, and
     /// carry the name of the experiment it did not run. That is the same argument the
     /// modifiers branch above makes, and inviolable rule 1 decides it the same way.
@@ -574,7 +574,7 @@ public static class Timeline
         // number of milliseconds", which is a sentence somebody would read twice while
         // looking at a perfectly good integer. Both values are refused either way - this
         // only decides which sentence a person is sent away with.
-        if (delayText is null || !long.TryParse(delayText, out long delayMs))
+        if (delayText is null || !long.TryParse(delayText, CultureInfo.InvariantCulture, out long delayMs))
         {
             refusalKey = TimelineRefusalKeys.DelayIsNotAWholeNumber;
             return false;
@@ -672,7 +672,7 @@ public static class Timeline
     /// <summary>Reads the `modifiers` block into how often the fault is to strike.</summary>
     /// <remarks>
     /// 🔴 A CLOSED SET, THE SAME WAY `with` IS ONE - ADR-45, and for the same measured
-    /// reason. The catalogue gives this block three modifiers; this version applies ONE.
+    /// reason. The catalogue gives this block three modifiers. This version applies ONE.
     /// Reading `frequency` and passing over `progression` beside it would run a scenario
     /// asking for errors that GROW as if it had asked for errors that do not, under the
     /// name its author wrote. That is a different experiment, and the report would look
@@ -680,8 +680,8 @@ public static class Timeline
     ///
     /// ⚠️ SO AN UNKNOWN MODIFIER REFUSES THE STEP RATHER THAN BEING IGNORED, which is the
     /// second recorded exception to the format's "unknown fields are tolerated" rule.
-    /// Section 3b tolerates unknown fields so a newer file can be read by an older tool;
-    /// it cannot tolerate them where ignoring one changes what the run DID.
+    /// Section 3b tolerates unknown fields so a newer file can be read by an older tool.
+    /// It cannot tolerate them where ignoring one changes what the run DID.
     ///
     /// A step with no modifiers block is not an absence to complain about: it asks for
     /// the fault on every operation, which is what Always means.
@@ -773,7 +773,7 @@ public static class Timeline
         // Parsed wider than the field it lands in, the same way the delay and the
         // threshold are, so that a number too large is complained about as a SIZE rather
         // than as a non number.
-        if (oneInText is null || !long.TryParse(oneInText, out long oneIn))
+        if (oneInText is null || !long.TryParse(oneInText, CultureInfo.InvariantCulture, out long oneIn))
         {
             refusalKey = TimelineRefusalKeys.OneInIsNotAWholeNumber;
             return false;
@@ -906,9 +906,9 @@ public static class TimelineRefusalKeys
     /// <summary>The fault named does not do its work operation by operation.</summary>
     /// <remarks>
     /// 🔴 A DIFFERENT KEY FROM ModifierNotSupported, and the pair is the point. That one
-    /// means "the tool will apply this later"; this one means "this pairing has no
+    /// means "the tool will apply this later". This one means "this pairing has no
     /// meaning and no later version will give it one". A person told the first sentence
-    /// waits for a release; a person told the second one edits their file.
+    /// waits for a release. A person told the second one edits their file.
     /// </remarks>
     public const string FrequencyNotApplicable = "error.timeline.frequencyNotApplicable";
 
@@ -932,7 +932,7 @@ public static class TimelineRefusalKeys
     /// <summary>The `with` block carries a key this fault does not take.</summary>
     /// <remarks>
     /// 🔴 A DIFFERENT KEY FROM ParametersNotSupported, and the pair is the point. That
-    /// one means "this fault takes no parameters at all"; this one means "it takes
+    /// one means "this fault takes no parameters at all". This one means "it takes
     /// parameters and that is not one of them". They send a reader to different halves
     /// of the catalogue, and one message covering both would be true and useless.
     /// </remarks>
@@ -969,7 +969,7 @@ public static class TimelineRefusalKeys
     /// <summary>This step fires no later than the one before it.</summary>
     /// <remarks>
     /// 🔴 THE ONLY REFUSAL HERE THAT IS NOT ABOUT THE STEP ITSELF. Every other one can be
-    /// decided by looking at a single step; this one needs its predecessor, because
+    /// decided by looking at a single step. This one needs its predecessor, because
     /// `bytesWritten` counts from the start of the run and not from the previous step. A
     /// timeline whose thresholds do not advance is asking for a state that can never be
     /// the device's: the later step is already satisfied when the earlier one fires, so it

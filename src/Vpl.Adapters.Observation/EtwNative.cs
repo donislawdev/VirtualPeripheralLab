@@ -6,7 +6,7 @@ namespace Vpl.Adapters.Observation;
 
 /// <summary>The trace session's structures and calls, as the Windows headers declare them.</summary>
 /// <remarks>
-/// 🔴 CHECKED AT EVERY START, NOT TRUSTED - sonda A2. A structure laid out wrongly still hands the
+/// 🔴 CHECKED AT EVERY START, NOT TRUSTED - probe A2. A structure laid out wrongly still hands the
 /// system a pointer, and the events that come back look real. <see cref="LayoutProblem"/> compares
 /// sizes and offsets with values worked out from the Windows SDK 10.0.28000 headers (evntrace.h,
 /// evntcons.h, tdh.h, wmistr.h), measured on the real structures by pointer arithmetic rather than

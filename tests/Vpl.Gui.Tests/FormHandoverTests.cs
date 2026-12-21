@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Text;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

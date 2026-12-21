@@ -66,7 +66,7 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         {
             // 🔴 GUARDED THOUGH IT DESTROYS NOTHING, and that is the point worth
             // writing down. The other three verbs are refused because they would change
-            // somebody else's device; this one is refused because it would READ it.
+            // somebody else's device. This one is refused because it would READ it.
             // Inviolable rule 17 says the tool never touches a physical device, and a
             // raw sector read of the user's disk is a touch - it hands us the contents
             // of storage we were never pointed at. Refused before delegating, so
@@ -142,13 +142,13 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         if (!decision.IsAllowed)
         {
             // 🔴 The sharpest of the three. A write that got through would put our bytes
-            // on somebody else's disk; a fault that got through would make that disk
+            // on somebody else's disk. A fault that got through would make that disk
             // START REFUSING THEIR WRITES, and keep doing it after this run ends. The
             // refusal happens before delegating, so nothing below this line runs.
             //
             // ⚠️ A SCHEDULE MAKES THIS WORSE, NOT MILDER, WHICH IS WHY THE CHECK DID NOT
             // MOVE WHEN THE SHAPE CHANGED. One fault reaching somebody else's disk refuses
-            // their writes; a schedule reaching it keeps changing what it does to them as
+            // their writes. A schedule reaching it keeps changing what it does to them as
             // they work.
             return InjectOutcome.RefusedByGuard(decision);
         }

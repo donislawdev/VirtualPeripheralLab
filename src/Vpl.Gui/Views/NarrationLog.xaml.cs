@@ -125,7 +125,7 @@ public partial class NarrationLog : UserControl
         if (atTheEnd)
         {
             // After the new line has been laid out, or the end would be the old end.
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, Scroller.ScrollToEnd);
+            Dispatcher.Post(Scroller.ScrollToEnd, DispatcherPriority.Background);
         }
     }
 

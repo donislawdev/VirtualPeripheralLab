@@ -481,7 +481,7 @@ internal static class WindowsStorage
             // ⚠️ REPORTED, NEVER THROWN. This method is called by the teardown, and an
             // exception from there abandons the steps that follow - which is the exact
             // defect the teardown was rewritten to remove. A failed enumeration is an
-            // answer the caller can act on; a thrown one is a device left attached.
+            // answer the caller can act on. A thrown one is a device left attached.
             enumerationFailed = Marshal.GetLastWin32Error() != ErrorNoMoreFiles;
         }
         finally
@@ -1138,7 +1138,7 @@ internal static class WindowsStorage
     /// <summary>Asks the system whether it now holds this disk as read only.</summary>
     /// <remarks>
     /// 🔴 A SECOND QUESTION, NOT A RESTATEMENT OF THE FIRST. SetDiskReadOnly returns
-    /// what the call answered; this returns what the system believes afterwards, and a
+    /// what the call answered. This returns what the system believes afterwards, and a
     /// report may only rest on the second. The difference is the one this project
     /// already paid for on hardware, where a release reported success without asking
     /// and left a disk attached.
@@ -1414,7 +1414,7 @@ internal static class WindowsStorage
         catch (Win32Exception exception)
         {
             // The tool is not there, or this account may not start it. Both are things
-            // the caller reports; neither is a reason to end the run from here.
+            // the caller reports. Neither is a reason to end the run from here.
             return (-1, exception.Message);
         }
         catch (InvalidOperationException exception)

@@ -118,7 +118,7 @@ public sealed class RunInterruption : IDisposable
     /// <summary>The code the run ends with because of a request, or null when none arrived.</summary>
     /// <remarks>
     /// The first request decides it. A person pressing Ctrl+C and then closing the window
-    /// interrupted the run; the close only shortened the time left to clean up.
+    /// interrupted the run. The close only shortened the time left to clean up.
     /// </remarks>
     public ExitCode? ExitCode
     {

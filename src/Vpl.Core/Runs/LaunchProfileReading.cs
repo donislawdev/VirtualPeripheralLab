@@ -12,7 +12,7 @@ namespace Vpl.Core.Runs;
 /// exercised without a file - including the shapes nobody would create by hand.
 ///
 /// ⚠️ IT DOES NOT KNOW WHERE THE DOCUMENT CAME FROM, and must not learn. A profile and
-/// a scenario are both YAML documents; what separates them is which artifact the user
+/// a scenario are both YAML documents. What separates them is which artifact the user
 /// pointed at, and that is settled before anything reaches here (ADR-31). A reader that
 /// tried to tell them apart by content would be guessing at intent from data.
 ///

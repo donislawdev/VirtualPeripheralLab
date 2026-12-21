@@ -1,5 +1,4 @@
 using SCSI;
-using Vpl.Adapters.Iscsi;
 using Vpl.Core.Devices;
 using Xunit;
 

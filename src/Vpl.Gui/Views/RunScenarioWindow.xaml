@@ -12,7 +12,7 @@
     the badge above would otherwise suggest a device is coming either way.
 
     THE RESULT STANDS ABOVE THE LOG, not under it. While a run is going, the log is what a
-    person watches and the result is not there yet; once it ends, the result is the answer they
+    person watches and the result is not there yet. Once it ends, the result is the answer they
     came for, and it appears where it can be read without scrolling past everything the run
     said on the way.
 
@@ -142,7 +142,7 @@
         <!-- HIDDEN UNTIL THE FIRST RUN. Shown empty from the start, the well took four tenths
              of the window before anything had happened and made the screen taller than a
              1080 desktop (screenshot 2026-11-17). The first line arrives the moment Run is
-             pressed, so the empty state lasts an instant; once shown, the log stays. -->
+             pressed, so the empty state lasts an instant. Once shown, the log stays. -->
         <HeaderedContentControl x:Name="LogSection"
                                 Style="{StaticResource ScreenSection}"
                                 Visibility="Collapsed">

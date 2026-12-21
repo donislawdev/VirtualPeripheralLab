@@ -230,7 +230,7 @@ def link_problems(site: Site, path: Path, page: Page, read_page) -> list[str]:
         if not target.is_file():
             found.append(f"links to {href!r}, which is not a page")
             continue
-        # A heading in Polish has an id such as `co-pamięta`, and the link to it
+        # A heading in Polish has an id with an accent in it, and the link to it
         # arrives percent-escaped. A browser decodes a fragment before it looks
         # for the element (the HTML standard, scrolling to a fragment), so this does too.
         fragment = unquote(urlsplit(href).fragment)

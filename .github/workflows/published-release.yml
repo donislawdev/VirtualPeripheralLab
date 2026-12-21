@@ -1,0 +1,52 @@
+# Asks whether the release people download today carries something with a published advisory.
+#
+# Both programs are single files with .NET and every library inside, so a fix to any of those
+# reaches nobody until there is a new release. The code here moving on says nothing about that.
+# Every release has a bill of materials beside each file, and this reads those of the latest one.
+#
+# Red means that a new release is due, not that anything in the repository is wrong. That is why it
+# is a workflow of its own and not a job of osv-scanner.yml.
+name: published release
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+  # A change to the check itself, so that it is not first tried on a Monday.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/published-release.yml'
+      - 'ci/osv*'
+      - 'ci/pinned_image.sh'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/published-release.yml'
+      - 'ci/osv*'
+      - 'ci/pinned_image.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published-release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: what the latest release carries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: the gate's own cases
+        run: python3 -m unittest discover --start-directory ci --pattern test_osv_gate.py
+
+      - name: scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/osv_scan.sh release

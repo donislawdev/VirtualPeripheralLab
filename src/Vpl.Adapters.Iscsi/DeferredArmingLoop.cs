@@ -44,7 +44,9 @@ internal static class DeferredArmingLoop
             {
                 outcome = finish(target);
             }
+#pragma warning disable CA1031 // everything, only at this boundary: a throw here would leave the schedule waiting
             catch (Exception)
+#pragma warning restore CA1031
             {
                 // 🔴 THE CATCH IS DELIBERATELY EVERYTHING, AND ONLY AT THIS BOUNDARY. The
                 // switch is finished as a call that failed - ADR-49: half of write-protect

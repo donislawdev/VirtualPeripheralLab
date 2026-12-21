@@ -7,7 +7,7 @@
 
     🔴 THE WIDTH DOES NOT MOVE. All three captions sit in one cell and only one is visible. The
     other two are Hidden, which keeps their size in the layout. So the button is as wide as its
-    longest caption from the start ("Nie skopiowano" in Polish), and the row beside it does not
+    longest caption from the start (in Polish, the one for a failed copy), and the row beside it does not
     jump when the caption changes. Laid out, not measured: no width is worked out anywhere.
 
     The captions take the button's own foreground, so the template's disabled look greys them

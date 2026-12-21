@@ -1,4 +1,3 @@
-using Vpl.Adapters.Iscsi;
 using Xunit;
 
 namespace Vpl.Adapters.Iscsi.Tests;
@@ -7,7 +6,7 @@ namespace Vpl.Adapters.Iscsi.Tests;
 /// The write back cache on its own: what it holds, what a commit moves, what a drop loses.
 /// </summary>
 /// <remarks>
-/// The target tests drive the same class through SCSI commands; these pin the
+/// The target tests drive the same class through SCSI commands. These pin the
 /// accounting at the edges the commands do not reach on their own - a write past the
 /// end, a write that crosses sectors, the sum the port defines.
 /// </remarks>

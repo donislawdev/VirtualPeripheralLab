@@ -136,7 +136,7 @@ internal static class CommandRunner
     ///
     /// ⚠️ THE PARAMETERLESS WAIT AFTER THE BOUNDED ONE IS NOT REDUNDANT. WaitForExit
     /// with a timeout returns when the process ends and says nothing about the redirected
-    /// streams having been flushed; the overload without one is what waits for those.
+    /// streams having been flushed. The overload without one is what waits for those.
     /// Dropping it truncates output at random and only under load, which is the worst
     /// possible way for a test suite to be wrong.
     /// </remarks>
@@ -179,7 +179,7 @@ internal static class CommandRunner
         return new CommandResult(process.ExitCode, output.Result, error.Result);
     }
 
-    private static ProcessStartInfo BuildStartInfo(string[] arguments)
+    internal static ProcessStartInfo BuildStartInfo(string[] arguments)
     {
         string directory = AppContext.BaseDirectory;
 

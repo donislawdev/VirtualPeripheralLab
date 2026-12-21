@@ -63,7 +63,7 @@ public readonly record struct MountFolderFacts(
 /// on the dead mount point, with no disk present, cleared it and it did not come back.
 ///
 /// 🔴 LIVE AND DEAD ARE TOLD APART BY THE LIST OF VOLUMES, NOT BY THE NAME - measured on `test`
-/// (tools/sondy/m1-mountpath/sonda-zywy-martwy.ps1, 2026-11-30). Asking a dead mount point for its
+/// (probe m1, 2026-11-30). Asking a dead mount point for its
 /// volume name still succeeds, because the mount manager remembers volumes that have gone. What
 /// changes when the volume leaves is that FindFirstVolume/FindNextVolume stop listing it (its device
 /// cannot be opened and the folder cannot be listed either). When it comes back, it is listed again.

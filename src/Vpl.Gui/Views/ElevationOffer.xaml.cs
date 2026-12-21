@@ -5,7 +5,7 @@ namespace Vpl.Gui.Views;
 
 /// <summary>The offer to start the window again as administrator, with Windows' answer under it.</summary>
 /// <remarks>
-/// The card says and shows; the window decides when it stands and does the restart - the press
+/// The card says and shows. The window decides when it stands and does the restart - the press
 /// arrives as <see cref="RestartRequested"/>. <see cref="AnswerText"/> is settable so that the
 /// gallery can show each answer standing still.
 /// </remarks>

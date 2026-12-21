@@ -1,4 +1,3 @@
-using Vpl.Adapters.Iscsi;
 using Xunit;
 
 namespace Vpl.Adapters.Iscsi.Tests;

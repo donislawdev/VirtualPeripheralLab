@@ -1,5 +1,4 @@
 using System.Reflection;
-using Vpl.Core;
 using Xunit;
 
 namespace Vpl.Core.Tests.Architecture;
@@ -123,7 +122,8 @@ public sealed class CoreIsolationTests
     {
         // The core is pure: no input, no output, no time, no global randomness. A
         // type that mentions any of these in its public shape has already left the
-        // layer it belongs to.
+        // layer it belongs to. What a method does INSIDE does not show here, and
+        // CorePurityGuards in the structure suite reads that from the built file.
         string[] leaks = Core.GetTypes()
             .Where(type => type.IsPublic)
             .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static))

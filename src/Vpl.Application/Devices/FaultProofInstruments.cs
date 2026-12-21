@@ -298,8 +298,8 @@ internal sealed class FaultProofInstruments(INarrator narrator)
 
     /// <summary>Proves a fault whose evidence is the content the device returns.</summary>
     /// <remarks>
-    /// 🔴 FOUR STEPS AND NONE OF THEM IS OPTIONAL. Write a known pattern; read it back
-    /// BEFORE arming anything and require it to match; arm; read the same address again
+    /// 🔴 FOUR STEPS AND NONE OF THEM IS OPTIONAL. Write a known pattern. Read it back
+    /// BEFORE arming anything and require it to match. Arm. Read the same address again
     /// and require it to differ.
     ///
     /// The third step is the one a reader will want to drop as redundant. It is the
@@ -396,15 +396,15 @@ internal sealed class FaultProofInstruments(INarrator narrator)
 
     /// <summary>Proves a fault whose evidence is bytes the medium lacks, in two halves.</summary>
     /// <remarks>
-    /// 🔴 FIVE STEPS AND THE ORDER IS THE PROOF. Arm; write a known pattern; read the
+    /// 🔴 FIVE STEPS AND THE ORDER IS THE PROOF. Arm. Write a known pattern. Read the
     /// same address around the system cache and require the medium NOT to have it -
-    /// the write was withheld; send a flush request; read again and require the medium
+    /// the write was withheld. Send a flush request. Read again and require the medium
     /// to have it now - the flush committed. The two halves are two claims and a device
     /// that passes only the first swallows data whatever the application does, which is
     /// the probe of 2026-08-17 and not the catalogue's fault.
     ///
     /// ⚠️ THE RANGE WAS ZEROED BY THIS RUN, AND THAT IS THE POSITIVE CONTROL. ClearLayout
-    /// wrote zeroes here and the caller proved that write landed; a first read coming
+    /// wrote zeroes here and the caller proved that write landed. A first read coming
     /// back as the pattern therefore means the write went straight to the medium, and a
     /// first read coming back as anything but zeroes or the pattern means the instrument
     /// is reading somewhere else. Both are reported as what they are rather than as a

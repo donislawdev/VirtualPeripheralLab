@@ -247,7 +247,7 @@ public static class ScsiAnswers
     /// and this bit decides whether the fault that withholds durability can be reached
     /// at all. Measured 2026-09-22: with the library's page as it comes (bit clear)
     /// Windows sent SYNCHRONIZE CACHE zero times in 2412 commands, an application's
-    /// Flush(true) included; with the bit set, exactly one per Flush, and no attempt to
+    /// Flush(true) included. With the bit set, exactly one per Flush, and no attempt to
     /// switch the cache off. A device that has a volatile write cache and says so is
     /// telling the truth - the fault is in what happens to the cache, not in the bit.
     ///

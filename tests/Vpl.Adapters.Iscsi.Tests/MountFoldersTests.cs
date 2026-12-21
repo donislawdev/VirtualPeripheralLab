@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Vpl.Adapters.Iscsi;
 using Xunit;
 
 namespace Vpl.Adapters.Iscsi.Tests;
@@ -178,8 +177,18 @@ public sealed class MountFoldersTests : IDisposable
             made.WaitForExit(10_000);
         }
 
-        Assert.True(Directory.Exists(junction), "The junction this test needs was not made.");
-        Assert.Equal(MountFolderState.NotAPlainFolder, MountFolders.Inspect(junction));
+        try
+        {
+            Assert.True(Directory.Exists(junction), "The junction this test needs was not made.");
+            Assert.Equal(MountFolderState.NotAPlainFolder, MountFolders.Inspect(junction));
+        }
+        finally
+        {
+            // Taken away by its own name, because the recursive delete in Dispose asks Windows to
+            // unmount a volume there first, and without administrator rights that is refused -
+            // DeleteVolumeMountPoint on a junction, code 5, measured 2026-12-21.
+            Directory.Delete(junction);
+        }
     }
 
     [Fact]

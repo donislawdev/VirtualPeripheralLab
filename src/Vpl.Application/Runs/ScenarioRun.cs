@@ -633,7 +633,7 @@ public sealed class ScenarioRun
         long bytesAtStart = 0;
 
         // 🔴 REFUSED WHEN A REQUEST ARRIVED WHILE THE DEVICE WAS BEING CREATED - ADR-57.
-        // Creation could not be stopped halfway, so it finished; now nothing is laid out,
+        // Creation could not be stopped halfway, so it finished. Now nothing is laid out,
         // armed or started, and the run goes straight to the release below with the
         // interruption as its stop.
         if (!interruption.TryEnter(RunPhase.HoldingDevice))
@@ -647,7 +647,7 @@ public sealed class ScenarioRun
             // 🔴 THE MONITOR STARTS ONCE THE VOLUME EXISTS AND BEFORE ANY FAULT IS ARMED - architecture
             // 5e. It recognises our files by the volume's kernel name, which the layout creates, and an
             // operation the application makes after the first switch must not be missed. The start
-            // waits for the session's first delivery, about a second (sonda a4b2, 2026-12-09).
+            // waits for the session's first delivery, about a second (probe a4b2, 2026-12-09).
             if (cleared.Succeeded)
             {
                 monitoring.Start(new IoMonitorTarget(readings.VolumeDeviceName, Environment.ProcessId));
@@ -764,7 +764,7 @@ public sealed class ScenarioRun
         // 🔴 THE MONITOR LISTENS UNTIL THE DEVICE IS GONE - ADR-62. The system writes an application's
         // cached data seconds after the application ended (M2c), and only the release says nothing
         // more can reach the device. The stop waits for the session's last delivery, about a second
-        // and a half (sonda a4b2).
+        // and a half (probe a4b2).
         MonitorEvidence? watched = monitoring.Stop(new MonitorConclusion(launch.Process, evidenceClosedAt, releasedAt));
 
         foreach (string residue in released.ResidueMessageKeys)

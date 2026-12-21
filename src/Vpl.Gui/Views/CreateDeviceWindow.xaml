@@ -89,8 +89,8 @@
              person needs all three.
 
              NO SPINNER AND NO PROGRESS TRACK, considered and rejected. The complaint
-             this slice answers is a window frozen for tens of seconds with no feedback;
-             the freeze is gone because the work moved off this thread, and the feedback
+             this slice answers is a window frozen for tens of seconds with no feedback.
+             The freeze is gone because the work moved off this thread, and the feedback
              is the status line plus every input going inert. A progress control would
              mean styling one for the dark theme, which is a measured pitfall area in
              this library, and this slice must not turn into theme work. Worth revisiting

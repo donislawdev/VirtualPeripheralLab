@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -142,7 +143,8 @@ public sealed partial class PublicDocumentsTests
         names.Where(name => !Regex.IsMatch(
                 text,
                 @"(?<![A-Za-z0-9.\-])" + Regex.Escape(name) + @"(?![A-Za-z0-9\-]|\.[A-Za-z])",
-                RegexOptions.CultureInvariant))
+                RegexOptions.CultureInvariant,
+                RegexLimit.Time))
             .ToList();
 
     /// <summary>The Markdown files that go out with the repository.</summary>
@@ -251,15 +253,15 @@ public sealed partial class PublicDocumentsTests
     /// Only the closing half of a link is matched, so a link wrapped around an image - a
     /// badge pointing at the licence - yields both targets instead of only the outer one.
     /// </remarks>
-    [GeneratedRegex(@"\]\((?<target>[^)\s]+)\)")]
+    [GeneratedRegex(@"\]\((?<target>[^)\s]+)\)", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex MarkdownLink();
 
-    [GeneratedRegex(@"^```.*?^```", RegexOptions.Multiline | RegexOptions.Singleline)]
+    [GeneratedRegex(@"^```.*?^```", RegexOptions.Multiline | RegexOptions.Singleline, RegexLimit.Milliseconds)]
     private static partial Regex FencedCode();
 
-    [GeneratedRegex(@"^#{1,6}[ \t]+(?<title>.+?)[ \t]*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^#{1,6}[ \t]+(?<title>.+?)[ \t]*$", RegexOptions.Multiline, RegexLimit.Milliseconds)]
     private static partial Regex Heading();
 
-    [GeneratedRegex(@"[^\p{L}\p{Nd}\p{Mn}_ \-]")]
+    [GeneratedRegex(@"[^\p{L}\p{Nd}\p{Mn}_ \-]", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex AnchorDropped();
 }

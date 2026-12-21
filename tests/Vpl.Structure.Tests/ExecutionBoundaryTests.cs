@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Xml.Linq;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -200,14 +199,4 @@ public sealed class ExecutionBoundaryTests
                 + "which reads as a stub rather than as the real unit.");
         }
     }
-
-    /// <summary>Loads a project's built assembly, found rather than guessed.</summary>
-    /// <remarks>
-    /// The file name is NOT the project name - Vpl.Cli builds vpl.dll - so it is read
-    /// from the project file instead of assumed. The configuration folder is searched
-    /// rather than hard coded, because a Release test pass puts the output somewhere
-    /// else and a guard that only works in Debug is a guard that stops working exactly
-    /// when somebody runs the full pipeline.
-    /// </remarks>
-
 }

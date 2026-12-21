@@ -59,7 +59,7 @@ public enum ExitCode
     /// <remarks>
     /// ⚠️ THE WORDING USED TO SAY "a repro file", and that was narrower than the rule it
     /// carries. D19 wrote the five conditions for the repro file because that artifact
-    /// travels between people; ADR-30 found that nothing said what protects a LOCAL
+    /// travels between people. ADR-30 found that nothing said what protects a LOCAL
     /// launch profile, and extended them. The two decisions read like a pair and are
     /// not one.
     ///

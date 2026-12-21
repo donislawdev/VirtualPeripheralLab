@@ -1,5 +1,4 @@
 using System.Windows.Media;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

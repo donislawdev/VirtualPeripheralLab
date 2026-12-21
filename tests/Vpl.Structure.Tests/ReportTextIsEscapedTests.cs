@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -45,7 +46,7 @@ public sealed class ReportTextIsEscapedTests
     /// matching it here would report one fault as the other.
     /// </remarks>
     private static readonly Regex HandQuotedValue =
-        new(@"\\""[A-Za-z][A-Za-z0-9]*\\"":\s*\\""\{", RegexOptions.Compiled);
+        new(@"\\""[A-Za-z][A-Za-z0-9]*\\"":\s*\\""\{", RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>
     /// A line the scan must find, so an empty or misread file cannot pass.

@@ -15,7 +15,7 @@ namespace Vpl.Adapters.Observation;
 /// The input-output monitor as a real-time kernel trace session of its own - ioMonitor in the glossary.
 /// </summary>
 /// <remarks>
-/// 🔴 BUILT ON THE SYSTEM'S OWN CALLS, AS SONDA A2 MEASURED THEM - ADR-62 conditions 1 to 3. A session
+/// 🔴 BUILT ON THE SYSTEM'S OWN CALLS, AS PROBE A2 MEASURED THEM - ADR-62 conditions 1 to 3. A session
 /// with Microsoft-Windows-Kernel-File and Microsoft-Windows-Kernel-Process, read live with
 /// StartTrace, EnableTraceEx2, OpenTrace and ProcessTrace, held every floor of the file session of
 /// M1 in six arms, and named every loss through the session's statistics.
@@ -91,7 +91,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     /// <summary>How long a stop waits for the system to return from ProcessTrace, and for the decoder to finish.</summary>
     private static readonly TimeSpan StopPatience = TimeSpan.FromSeconds(15);
 
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly string name;
     private readonly MonitorEvidenceBuilder builder;
     private readonly KernelFileJoin join;
@@ -142,7 +142,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         {
             started.Open();
         }
+#pragma warning disable CA1031 // everything: the monitor never ends a run, and what went wrong is kept for the evidence
         catch (Exception unexpected)
+#pragma warning restore CA1031
         {
             started.NotStarted(MonitorCoverageReason.SessionNotStarted, unexpected.Message);
         }
@@ -392,7 +394,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
 
                 DecodeOne(copied.Buffer, copied.Length);
             }
+#pragma warning disable CA1031 // everything: the monitor never ends a run, and what went wrong is kept for the evidence
             catch (Exception unexpected)
+#pragma warning restore CA1031
             {
                 // A decoder that threw read nothing it can vouch for, which is what this reason says.
                 decoderReasons.Add(MonitorCoverageReason.UnknownEventLayout);
@@ -411,7 +415,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         long timestamp = KernelEvents.TimestampOf(copied);
 
         // 🔴 READ IN EVERY RUN, NOT ASSUMED - architecture 5e. Delivery was in time order on 1 005 433
-        // events of one machine (a2-kolejnosc.ps1), and the tree is built as events arrive.
+        // events of one machine (probe A2), and the tree is built as events arrive.
         if (timestamp < lastTimestamp)
         {
             decoderReasons.Add(MonitorCoverageReason.OutOfOrder);
@@ -522,7 +526,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
                 owner.Copy(record);
             }
         }
+#pragma warning disable CA1031 // everything: called by the system, and a throw would end the process with the device attached
         catch (Exception)
+#pragma warning restore CA1031
         {
             // Only a handle that no longer leads to its session gets here. Copy counts its own failures.
         }

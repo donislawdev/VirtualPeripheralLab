@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vpl.Core.Devices;
 using Vpl.Core.Scenarios;
 using Xunit;
@@ -106,7 +107,7 @@ public sealed class DeviceSectionTests
     /// </summary>
     /// <remarks>
     /// Derived here rather than at the call sites so that every surface prints the same
-    /// plan. The device block is identical in both documents below; only the timeline
+    /// plan. The device block is identical in both documents below. Only the timeline
     /// differs, and the bit follows it.
     /// </remarks>
     [Fact]
@@ -344,7 +345,7 @@ public sealed class DeviceSectionTests
         // every large number would satisfy it just as well. The boundary is inclusive:
         // this exact value was measured to allocate.
         DeviceReadResult result = DeviceSection.Read(Scenario(
-            DocumentField.Of("sizeBytes", DeviceLimits.LargestBackableDeviceBytes.ToString())));
+            DocumentField.Of("sizeBytes", DeviceLimits.LargestBackableDeviceBytes.ToString(CultureInfo.InvariantCulture))));
 
         Assert.True(result.IsAccepted);
         Assert.Equal(DeviceLimits.LargestBackableDeviceBytes, result.Properties!.SizeBytes);
@@ -356,7 +357,7 @@ public sealed class DeviceSectionTests
         // The pair with the test above turns the limit into an EDGE rather than a
         // direction. Either one alone is satisfied by a guard in the wrong place.
         DeviceReadResult result = DeviceSection.Read(Scenario(
-            DocumentField.Of("sizeBytes", (DeviceLimits.LargestBackableDeviceBytes + 1).ToString())));
+            DocumentField.Of("sizeBytes", (DeviceLimits.LargestBackableDeviceBytes + 1).ToString(CultureInfo.InvariantCulture))));
 
         Assert.False(result.IsAccepted);
         Assert.Equal(DeviceRefusalKeys.SizeBeyondWhatCanBeBacked, result.RefusalMessageKey);

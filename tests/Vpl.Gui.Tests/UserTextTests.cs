@@ -1,8 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using Vpl.Gui;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -32,7 +30,7 @@ public sealed class UserTextTests
         // ordinary markup, so the next person copies it without knowing they are
         // stepping around a guard. That is exactly what happened on 2026-09-05.
         new(@"^\{\s*(Static|Dynamic)Resource[\s}]|^\{\s*TemplateBinding[\s}]|^\{\s*Binding[\s}]|^\{\s*x:Static[\s}]",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 
     [Fact]
     public void NoViewSpellsOutTextAPersonReads()
@@ -46,7 +44,7 @@ public sealed class UserTextTests
             {
                 foreach (string property in TextProperties)
                 {
-                    foreach (Match match in Regex.Matches(lines[number], @"(?<![\w.])" + property + @"\s*=\s*""([^""]*)"""))
+                    foreach (Match match in Regex.Matches(lines[number], @"(?<![\w.])" + property + @"\s*=\s*""([^""]*)""", RegexOptions.None, RegexLimit.Time))
                     {
                         string value = match.Groups[1].Value.Trim();
                         if (value.Length == 0 || NamedReference.IsMatch(value))

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vpl.Core.Devices;
 
 namespace Vpl.Core.Scenarios;
@@ -79,7 +80,7 @@ public static class DeviceSection
         string? sizeText = Scalar(device, SizeBytesField);
         if (sizeText is not null)
         {
-            if (!long.TryParse(sizeText, out long parsed) || parsed <= 0)
+            if (!long.TryParse(sizeText, CultureInfo.InvariantCulture, out long parsed) || parsed <= 0)
             {
                 return DeviceReadResult.Rejected(SizeBytesField, sizeText);
             }
@@ -91,7 +92,7 @@ public static class DeviceSection
         string? declaredText = Scalar(device, DeclaredSizeBytesField);
         if (declaredText is not null)
         {
-            if (!long.TryParse(declaredText, out long parsed) || parsed <= 0)
+            if (!long.TryParse(declaredText, CultureInfo.InvariantCulture, out long parsed) || parsed <= 0)
             {
                 return DeviceReadResult.Rejected(DeclaredSizeBytesField, declaredText);
             }
@@ -210,7 +211,7 @@ public static class DeviceSection
             // 🔴 THE ONE PROPERTY OF THE DEVICE THAT COMES FROM OUTSIDE ITS OWN BLOCK, and
             // it is read here rather than at the call sites so that every surface shows
             // the same plan. The preview, the run, the create command and the window all
-            // start from this record; a bit derived at three of the four would be a plan
+            // start from this record. A bit derived at three of the four would be a plan
             // that differed by which command printed it, which is the parity defect this
             // project keeps a guard against. The reason it is a property of the device at
             // all is in the record: the system asks for it at login, before any schedule.

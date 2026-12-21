@@ -70,23 +70,25 @@ jobs:
       # THIS WORKFLOW BUILDS AND DOES NOT TEST. Without this step the only thing standing between
       # a red commit and a release is somebody's memory of having looked. Asked by WORKFLOW FILE
       # NAME rather than "are all the checks green": a repository accumulates checks, some
-      # advisory, and "all green" quietly becomes "none of them has said no yet". `build` is the
-      # one that runs the suite.
-      - name: the build workflow must have been green on this exact commit
+      # advisory, and "all green" quietly becomes "none of them has said no yet". These three run
+      # the suite, read the source for dangerous shapes, and ask about published advisories.
+      - name: the build and both scans must have been green on this exact commit
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         run: |
           $sha = $env:GITHUB_SHA
-          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$sha&per_page=20" --jq '.workflow_runs[] | "\(.conclusion)|\(.status)|\(.html_url)"'
-          if ($LASTEXITCODE -ne 0) { throw "cannot read the build runs for $sha" }
-          $lines = @($runs -split "`n" | Where-Object { $_ })
-          if ($lines.Count -eq 0) {
-            throw "the build workflow never ran on $sha. A tag on a commit nothing has tested is a release nothing checked - push the commit to main first and let build go green."
+          foreach ($workflow in 'build.yml', 'security.yml', 'osv-scanner.yml') {
+            $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$sha&per_page=20" --jq '.workflow_runs[] | "\(.conclusion)|\(.status)|\(.html_url)"'
+            if ($LASTEXITCODE -ne 0) { throw "cannot read the runs of $workflow for $sha" }
+            $lines = @($runs -split "`n" | Where-Object { $_ })
+            if ($lines.Count -eq 0) {
+              throw "$workflow never ran on $sha. A tag on a commit nothing has checked is a release nothing checked - push the commit to main first and let it go green."
+            }
+            if (-not ($lines | Where-Object { $_.StartsWith('success|') })) {
+              throw "$workflow on $sha did not conclude successfully:`n$($lines -join "`n")"
+            }
+            Write-Host "$workflow was green on $sha"
           }
-          if (-not ($lines | Where-Object { $_.StartsWith('success|') })) {
-            throw "the build workflow on $sha did not conclude successfully:`n$($lines -join "`n")"
-          }
-          Write-Host "build was green on $sha"
 
       # The version lives in exactly one file, and moving it is the owner's decision. A tag is
       # where disagreement costs the most, because every address and document name downstream is

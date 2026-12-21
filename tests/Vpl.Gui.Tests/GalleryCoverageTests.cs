@@ -1,7 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -187,7 +186,7 @@ public sealed class GalleryCoverageTests
         var absent = new List<string>();
         foreach (string input in InputsWithADisabledLook)
         {
-            if (!Regex.IsMatch(gallery, "<" + input + @"\b[^>]*?IsEnabled\s*=\s*""False""", RegexOptions.Singleline))
+            if (!Regex.IsMatch(gallery, "<" + input + @"\b[^>]*?IsEnabled\s*=\s*""False""", RegexOptions.Singleline, RegexLimit.Time))
             {
                 absent.Add(input);
             }
@@ -205,7 +204,7 @@ public sealed class GalleryCoverageTests
         var neverEnabled = new List<string>();
         foreach (string input in InputsWithADisabledLook)
         {
-            string[] tags = [.. Regex.Matches(gallery, "<" + input + @"\b[^>]*>", RegexOptions.Singleline)
+            string[] tags = [.. Regex.Matches(gallery, "<" + input + @"\b[^>]*>", RegexOptions.Singleline, RegexLimit.Time)
                 .Select(match => match.Value)];
 
             if (!tags.Any(tag => !tag.Contains("IsEnabled", StringComparison.Ordinal)))
@@ -240,7 +239,7 @@ public sealed class GalleryCoverageTests
     }
 
     private static readonly Regex NamedStyle =
-        new(@"Style\s*=\s*""\{\s*StaticResource\s+([A-Za-z0-9_]+)\s*\}""", RegexOptions.Compiled);
+        new(@"Style\s*=\s*""\{\s*StaticResource\s+([A-Za-z0-9_]+)\s*\}""", RegexOptions.Compiled, RegexLimit.Time);
 
     private static HashSet<string> NamedStyles(IEnumerable<string> files)
     {
@@ -264,7 +263,7 @@ public sealed class GalleryCoverageTests
             string text = File.ReadAllText(file);
             foreach (string control in CatalogueableControls)
             {
-                if (Regex.IsMatch(text, "<" + control + @"[\s>]"))
+                if (Regex.IsMatch(text, "<" + control + @"[\s>]", RegexOptions.None, RegexLimit.Time))
                 {
                     found.Add(control);
                 }
@@ -294,9 +293,9 @@ public sealed class GalleryCoverageTests
     }
 
     private static bool PlacesComponent(string gallery, string component) =>
-        Regex.IsMatch(gallery, @"<[A-Za-z][A-Za-z0-9_]*:" + Regex.Escape(component) + @"[\s/>]");
+        Regex.IsMatch(gallery, @"<[A-Za-z][A-Za-z0-9_]*:" + Regex.Escape(component) + @"[\s/>]", RegexOptions.None, RegexLimit.Time);
 
-    private static readonly Regex ComponentRoot = new(@"<UserControl[\s>]", RegexOptions.Compiled);
+    private static readonly Regex ComponentRoot = new(@"<UserControl[\s>]", RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>Every view except the catalogue itself.</summary>
     private static string[] DeviceScreens() =>

@@ -18,7 +18,9 @@ internal static class DeviceExecutors
     [SupportedOSPlatform("windows")]
     public static ExecutorHandle Create()
     {
+#pragma warning disable CA2000 // the handle owns it, and the use case disposes the handle
         var executor = new IscsiDeviceExecutor();
+#pragma warning restore CA2000
         return new ExecutorHandle(executor, executor, executor);
     }
 }

@@ -21,4 +21,9 @@
     <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>
 
+  <!-- How long a test may spend on one regular expression, written once for every test project. -->
+  <ItemGroup>
+    <Compile Include="..\RegexLimit.cs" Link="RegexLimit.cs" />
+  </ItemGroup>
+
 </Project>

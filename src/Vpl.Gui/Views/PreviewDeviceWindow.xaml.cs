@@ -92,7 +92,7 @@ public partial class PreviewDeviceWindow : Window
 
         try
         {
-            outcome = await pending;
+            outcome = await pending.ConfigureAwait(true);
 
             if (outcome is not null && SettledRead.StillNamed(path, PathRow.FilePath))
             {

@@ -69,7 +69,7 @@ public class ScenarioReading<TOutcome>
 
         try
         {
-            TOutcome outcome = await Task.Run(() => this.read(path));
+            TOutcome outcome = await Task.Run(() => this.read(path)).ConfigureAwait(true);
             return this.abandoned ? null : outcome;
         }
         finally

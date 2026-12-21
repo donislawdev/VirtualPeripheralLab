@@ -58,7 +58,7 @@ public static class RefusalNarration
     /// <summary>Names, step by step, why nothing on the timeline could run.</summary>
     /// <remarks>
     /// Diagnostic channel, never the data channel. The machine report carries counts
-    /// a pipeline can act on; this is the sentence a person needs, and mixing them
+    /// a pipeline can act on. This is the sentence a person needs, and mixing them
     /// would put prose where a parser is reading (rule 09 section 7).
     ///
     /// Every reason for every step, rather than the first problem found. A person

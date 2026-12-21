@@ -1,4 +1,3 @@
-using ISCSI.Server;
 using SCSI;
 using Vpl.Core.Devices;
 
@@ -211,7 +210,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// <summary>How many operations a frequency modifier judged, and how many it let through.</summary>
     /// <remarks>
     /// 🔴 THE PAIR IS THE ONLY EVIDENCE A MODIFIER LEAVES, and neither number is readable
-    /// without the other. "Twelve refused" says a fault fired; "twelve of the sixty one
+    /// without the other. "Twelve refused" says a fault fired. "Twelve of the sixty one
     /// it judged" says it fired as often as it was asked to, which is the thing one in
     /// five claims.
     ///
@@ -396,7 +395,7 @@ internal sealed class VplScsiTarget : SCSITarget
         // 🔴 THE END OF A WITHHOLDING PERIOD IS THE MEDIUM GOING AWAY, and it happens on
         // every switch out of that fault - to another fault, to None at teardown, or to
         // the same fault again, because two steps are two periods. Whatever the cache
-        // still held is lost; nothing of it reaches the medium.
+        // still held is lost. Nothing of it reaches the medium.
         //
         // ⚠️ THE FLAG GOES DOWN BEFORE THE CACHE IS DROPPED. A write arriving between the
         // two lines then lands on the medium, which is what a write to a medium with no
@@ -437,7 +436,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// <remarks>
     /// 🔴 EVERY CANDIDATE IS COUNTED BEFORE THE ANSWER IS DECIDED, and that ordering is
     /// the evidence rather than bookkeeping. A run under one in five has to be able to
-    /// say "it struck twelve of the sixty one it could have"; counting only the strikes
+    /// say "it struck twelve of the sixty one it could have". Counting only the strikes
     /// would leave a reader unable to tell a modifier that worked from a fault that
     /// barely fired.
     ///
@@ -637,8 +636,8 @@ internal sealed class VplScsiTarget : SCSITarget
         // definition, and a device refusing them would be write-error under the wrong
         // name - the failure that is worst here, because the run still looks right.
         // 🔴 THE DRAW COMES LAST, AFTER BOTH CHEAP TESTS, AND THE ORDER IS THE WHOLE
-        // COST STORY. A device with no fault never reaches it; a device with a fault but
-        // no modifier returns from it on one comparison; only a write under a fault that
+        // COST STORY. A device with no fault never reaches it. A device with a fault but
+        // no modifier returns from it on one comparison. Only a write under a fault that
         // was asked to strike one in N pays for a mix. Putting it first would charge
         // every command on every device for a feature almost none of them use.
         //
@@ -854,7 +853,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// 🔴 COUNTED AFTER THE MEDIUM TOOK THE BYTES, AND ONLY THEN - ADR-47. A write that
     /// came back anything but Good did not write, so counting it would let a threshold
     /// be reached by operations the device refused. The refusing branches return long
-    /// before this is reached, so they are already excluded; this guards the ones the
+    /// before this is reached, so they are already excluded. This guards the ones the
     /// library itself turns away.
     ///
     /// ⚠️ ACCEPTED MEANS ACKNOWLEDGED, NOT DURABLE. A write taken into the write back

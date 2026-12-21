@@ -1,13 +1,10 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using Vpl.Application.Runs;
 using Vpl.Core;
 using Vpl.Core.Devices;
 using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Verdicts;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

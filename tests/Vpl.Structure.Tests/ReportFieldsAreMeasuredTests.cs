@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -202,7 +203,7 @@ public sealed class ReportFieldsAreMeasuredTests
 
     /// <summary>A report key as it appears in the source of an interpolated string.</summary>
     private static readonly Regex ReportKey =
-        new(@"\\""([A-Za-z][A-Za-z0-9]*)\\"":", RegexOptions.Compiled);
+        new(@"\\""([A-Za-z][A-Za-z0-9]*)\\"":", RegexOptions.Compiled, RegexLimit.Time);
 
     [Fact]
     public void EveryReportFieldPrintsAValueTheRunMeasured()

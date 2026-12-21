@@ -1,8 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using Vpl.Gui;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -93,7 +91,7 @@ public sealed class WindowTitleTests
     {
         // 🔴 THE HALF THAT WOULD HAVE PASSED SILENTLY. Until 2026-09-05 this catalogue's
         // Render never called Format, so a sentence carrying {0} came back carrying {0}.
-        // The command line half had the identical hole and the audit named it S-15; W3
+        // The command line half had the identical hole and the audit named it S-15. W3
         // repaired that side and left this one, because no interface sentence took an
         // argument yet. The window title is the first that does.
         //
@@ -167,7 +165,9 @@ public sealed class WindowTitleTests
 
             Match match = Regex.Match(
                 File.ReadAllText(path),
-                @"WindowTitleFor\(\s*UiStrings\.([A-Za-z0-9_]+)");
+                @"WindowTitleFor\(\s*UiStrings\.([A-Za-z0-9_]+)",
+                RegexOptions.None,
+                RegexLimit.Time);
 
             Assert.True(match.Success, $"{file} does not build its title through WindowTitleFor.");
 

@@ -7,7 +7,7 @@ namespace Vpl.Core.Devices;
 /// is the whole point of the schedule existing as a separate thing from the timeline.
 ///
 /// 🔴 A DRAW KEY RATHER THAN A SEED, AND THAT IS WHY THE SEED STOPS HERE. The core mixes
-/// the scenario's seed with the step's number into one value; the executor mixes that
+/// the scenario's seed with the step's number into one value. The executor mixes that
 /// with an operation index and compares. So the executor gets a number it can use and
 /// cannot interpret - it never learns that a seed exists, which is the same boundary
 /// ADR-48 draws for the thresholds beside it.
@@ -45,7 +45,7 @@ public readonly record struct FaultScheduleEntry(
 /// threshold, and switches. It chooses nothing, reads no file and knows no fault names.
 ///
 /// The precedent is in this codebase already. DeviceLayout computes the corruption range
-/// in the core and the hot path only applies it; the comment there says the executor "does
+/// in the core and the hot path only applies it. The comment there says the executor "does
 /// not get a vote". This is the same shape with a list instead of one pair of numbers.
 ///
 /// 🔴 WHY NOT A CALLBACK, WHICH WOULD BE THE OBVIOUS ALTERNATIVE. A callback would put

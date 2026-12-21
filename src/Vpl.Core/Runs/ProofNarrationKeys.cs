@@ -6,7 +6,7 @@ namespace Vpl.Core.Runs;
 /// <remarks>
 /// 🔴 IN THE CORE BECAUSE THE CHOICE WAS ONLY REACHABLE WITH A REAL DEVICE, and that is
 /// the same reason FaultBehaviour and DeviceTeardown live where they live. The choice
-/// used to be two inline conditions beside the command; on 2026-09-07 a run on the
+/// used to be two inline conditions beside the command. On 2026-09-07 a run on the
 /// measurement machine printed, about a proven latency, that "the same write that
 /// succeeded before the injection was refused after it, with error code 0". Nothing was
 /// refused - the write succeeded, late, which is the entire fault. Every test was green,
@@ -19,7 +19,7 @@ namespace Vpl.Core.Runs;
 /// exactly as long as there are two cases.**
 ///
 /// THE KEYS LIVE HERE RATHER THAN BESIDE THE CATALOGUE OF SENTENCES, the same way the
-/// timeline's refusal keys do. The core emits keys and data; only the command line and
+/// timeline's refusal keys do. The core emits keys and data. Only the command line and
 /// the interface turn them into prose, so both surfaces can say the same finding in
 /// their own words without either owning the vocabulary.
 /// </remarks>
@@ -55,7 +55,7 @@ public static class ProofNarrationKeys
     /// <remarks>
     /// 🔴 A THIRD SENTENCE FOR ONE SHAPE, WHERE EVERY OTHER SHAPE HAS TWO, and the reason
     /// is that this proof has two halves that fail differently. "Nothing withheld" sends
-    /// a reader to the arming; "withheld and never committed" describes a device that
+    /// a reader to the arming. "Withheld and never committed" describes a device that
     /// swallows data whatever the application does - the probe of 2026-08-17, not the
     /// catalogue's fault - and sends them to the flush path. Borrowing the first sentence
     /// for the second failure is the exact mistake this type was created to stop.

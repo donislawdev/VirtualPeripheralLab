@@ -140,7 +140,7 @@ internal ref struct KernelRecord
 /// <remarks>
 /// 🔴 THE LAYOUTS ARE MEASUREMENTS, AND EACH IS CHECKED AGAINST THE SYSTEM BEFORE IT IS TRUSTED. The
 /// names and input types below are the system's own description of each event, read on the test
-/// machine by sonda A2 (2026-11-03, the "#POLA" lines), where decoding by this table and by TDH
+/// machine by probe A2 (2026-11-03, the "#POLA" lines), where decoding by this table and by TDH
 /// agreed on 585 thousand events. The session asks TDH once per kind of event and run whether the
 /// description still matches, and a kind that does not match - or arrives in another version - is
 /// not decoded at all and makes the view incomplete (unknownEventLayout). A guessed layout reads as

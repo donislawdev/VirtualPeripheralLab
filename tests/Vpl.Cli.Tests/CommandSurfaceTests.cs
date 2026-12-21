@@ -1044,7 +1044,7 @@ public sealed class TimelineRefusalSurfaceTests
     /// it was supposed to. **Nothing was red.** It was found by reading the prose.
     ///
     /// ⚠️ TWO ASSERTIONS BECAUSE ONE OF THEM ALONE IS WEAK. The count proves the numbers
-    /// were computed; the absent absolute proves the sentence around them was not left
+    /// were computed. The absent absolute proves the sentence around them was not left
     /// behind. A repair that fixed the numbers and kept the word would pass the first.
     /// </remarks>
     [Fact]
@@ -1096,7 +1096,7 @@ public sealed class TimelineRefusalSurfaceTests
     /// the same step now trips ONE, and the test went red for a change that was correct.
     ///
     /// 🔴 THE LESSON IS ABOUT WHAT IT WAS MEASURING. The property is "all reasons at
-    /// once"; the number three was a fact about the preset on that day. Pinning a
+    /// once". The number three was a fact about the preset on that day. Pinning a
     /// property to a fixture that the roadmap is committed to changing means the test
     /// weakens silently every time a feature lands - it would have kept passing at two
     /// reasons, and at one it went red instead of at zero, which is luck.
@@ -1159,13 +1159,13 @@ public sealed class TimelineRefusalSurfaceTests
     ///
     /// ⚠️ IT HAS ALREADY FIRED TWICE, ON 2026-09-07 AND 2026-09-08, WHICH IS THE POINT OF
     /// IT EXISTING. The first version asserted that step ONE was blocked by its trigger
-    /// alone; delivering the bytesWritten trigger made that step carriable and this test
+    /// alone. Delivering the bytesWritten trigger made that step carriable and this test
     /// went red on the same day it was meant to. The second asserted that step THREE was
-    /// blocked by write-protect's missing second half; P6c-2 delivered the deferred system
+    /// blocked by write-protect's missing second half. P6c-2 delivered the deferred system
     /// call of ADR-49 and it went red again. The marker now sits two notches further along.
     ///
     /// ✅ IT FIRED A THIRD TIME ON 2026-09-12 AND THAT WAS THE LAST OF ITS OLD SHAPE.
-    /// `frequency: { oneIn: N }` was step 2's only remaining blocker; delivering it left
+    /// `frequency: { oneIn: N }` was step 2's only remaining blocker. Delivering it left
     /// the preset with nothing refused at all, so an assertion counting refusals had
     /// nothing left to count. As its own comment demanded, it is now an assertion about
     /// the preset RUNNING WHOLE rather than about how far it gets.
@@ -1179,7 +1179,7 @@ public sealed class TimelineRefusalSurfaceTests
     /// catalogue, not here.
     ///
     /// ⚠️ THE REFUSAL ASSERTIONS STAY, IN THE OPPOSITE DIRECTION. They no longer mark
-    /// progress; they are a ratchet. A refusal widened by accident - a modifier reader
+    /// progress. They are a ratchet. A refusal widened by accident - a modifier reader
     /// made stricter, a limit mis-stated - would put a step back on the list, and this is
     /// the only thing that would notice the preset quietly ceasing to run.
     /// </remarks>

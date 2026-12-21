@@ -16,8 +16,8 @@ namespace Vpl.Application.Tests;
 /// </summary>
 /// <remarks>
 /// 🔴 THESE PIN TODAY'S BEHAVIOUR, they do not propose new behaviour. A4a moved the run out of
-/// the command line without changing it (byte comparisons of the command line before and after,
-/// tools/podglad/pomiar-run.ps1 and pomiar-profil.ps1), so what these assert is what the run did
+/// the command line without changing it (byte comparisons of the command line before and after),
+/// so what these assert is what the run did
 /// on 9e0ea80 - read from the code it was moved from, and now held where a fake can reach it.
 ///
 /// What a fake cannot show: the real executor, the real launcher and a real Windows. Those stay
