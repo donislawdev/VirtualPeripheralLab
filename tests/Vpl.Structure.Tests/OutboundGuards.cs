@@ -90,6 +90,30 @@ public sealed class OutboundGuards
             + Environment.NewLine + string.Join(Environment.NewLine, stale));
     }
 
+    [Fact]
+    public void AnotherBuildKeptUnderneathIsNotReadAsPartOfThisOne()
+    {
+        string output = Directory.CreateTempSubdirectory("vpl-built-into-").FullName;
+
+        try
+        {
+            foreach (string file in (string[])["vpl.dll", "Library.dll", "runtimes/win/Library.Native.dll", "win-x64/vpl.dll", "win-x64/Framework.dll", "win-x64/pl/Words.dll"])
+            {
+                string path = Path.Combine(output, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllBytes(path, []);
+            }
+
+            Assert.Equal(
+                ["Library.dll", "Library.Native.dll", "vpl.dll"],
+                BuiltInto(Path.Combine(output, "vpl.dll")).Select(path => Path.GetFileName(path)).Order(StringComparer.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
     /// <summary>
     /// 🔴 THE CANARY. A reader that reads nothing finds nothing, in the same green as a clean build.
     /// </summary>
@@ -273,8 +297,7 @@ public sealed class OutboundGuards
 
         foreach ((string program, ReleaseRegisterTests.ReleaseProgram entry) in register.Programs)
         {
-            string output = Path.GetDirectoryName(ProjectGraph.BuiltPath(Path.GetFileNameWithoutExtension(entry.Project)))!;
-            foreach (string path in Directory.GetFiles(output, "*.dll", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            foreach (string path in BuiltInto(ProjectGraph.BuiltPath(Path.GetFileNameWithoutExtension(entry.Project))))
             {
                 string file = Path.GetFileName(path);
                 if (!ours.Contains(file) && HasMetadata(path))
@@ -283,6 +306,28 @@ public sealed class OutboundGuards
                 }
             }
         }
+    }
+
+    /// <summary>The libraries one build put beside a program, without those of another build kept underneath it.</summary>
+    /// <remarks>
+    /// Building a release leaves its output in a folder named after the runtime, inside the output of
+    /// the ordinary Release build, and that one carries all of .NET. Measured 2026-12-21: with both on
+    /// disk this guard read the framework as our libraries and refused its network types. A
+    /// folder that holds the same program again is another build.
+    /// </remarks>
+    private static IEnumerable<string> BuiltInto(string program)
+    {
+        string output = Path.GetDirectoryName(program)!;
+        string[] otherBuilds =
+        [
+            .. Directory.GetFiles(output, Path.GetFileName(program), SearchOption.AllDirectories)
+                .Select(path => Path.GetDirectoryName(path) + Path.DirectorySeparatorChar)
+                .Where(folder => folder.Length > output.Length + 1),
+        ];
+
+        return Directory.GetFiles(output, "*.dll", SearchOption.AllDirectories)
+            .Where(path => !otherBuilds.Any(folder => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)))
+            .Order(StringComparer.Ordinal);
     }
 
     private static bool HasMetadata(string path)
