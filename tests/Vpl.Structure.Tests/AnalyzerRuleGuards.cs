@@ -85,6 +85,13 @@ public sealed class AnalyzerRuleGuards
         "StartupHookSupport", "EnableHotReloadInRuntimeConfigDevFile",
     ];
 
+    /// <summary>
+    /// The one command that may restore without the audit. It is the audit: it scans what the
+    /// restore resolved, and the restore's own would stop at the first advisory with nothing
+    /// written down to scan.
+    /// </summary>
+    private const string ScanOfPackages = "ci/osv_scan.sh: passes NuGetAudit to a build";
+
     /// <summary>What the shared file has to say, each with what is lost the day it stops saying it.</summary>
     private static readonly Dictionary<string, string> SharedMustSay = new(StringComparer.Ordinal)
     {
@@ -160,7 +167,7 @@ public sealed class AnalyzerRuleGuards
         string[] problems =
         [
             .. Sources.BuildFiles().SelectMany(file => Weakenings(CodeShape.NameOf(file), File.ReadAllText(file))),
-            .. Sources.BuildCommands().SelectMany(file => WeakeningArguments(CodeShape.NameOf(file), File.ReadAllText(file))),
+            .. Sources.BuildCommands().SelectMany(file => WeakeningArguments(CodeShape.NameOf(file), File.ReadAllText(file))).Where(found => found != ScanOfPackages),
             .. SharedMustSay.Where(said => !Contains(shared, said.Key)).Select(said => $"{Shared} no longer says {said.Key}, so {said.Value}"),
             .. SetMoreThanOnce(shared).Select(property => $"{Shared} sets {property} more than once, and the build takes the last one"),
             .. OtherConfigurations().Select(file => $"{file}: a second analyser configuration, which can override the one recorded here"),
@@ -212,7 +219,9 @@ public sealed class AnalyzerRuleGuards
 
         Assert.True(projects.Length >= 12, $"The solution was read as listing {projects.Length} projects.");
         Assert.True(missed.Length == 0, "The build file scan no longer reads these." + Listed("Missed:", missed));
-        Assert.Contains(".github/workflows/build.yml", Sources.BuildCommands().Select(CodeShape.NameOf));
+        string[] commands = [.. Sources.BuildCommands().Select(CodeShape.NameOf)];
+        Assert.Contains(".github/workflows/build.yml", commands);
+        Assert.Contains("ci/osv_scan.sh", commands);
     }
 
     [Fact]

@@ -28,7 +28,7 @@ internal static class Sources
     internal static IEnumerable<string> BuildFiles() =>
         new[] { "*.csproj", "*.props", "*.targets" }.SelectMany(InTheBuild);
 
-    /// <summary>The files that run a build where nobody watches: the workflows and the packaging scripts.</summary>
+    /// <summary>The files that run a build where nobody watches: the workflows and the scripts they start.</summary>
     internal static IEnumerable<string> BuildCommands()
     {
         string root = ProjectGraph.RepositoryRoot();
@@ -36,6 +36,7 @@ internal static class Sources
         [
             .. Directory.EnumerateFiles(Path.Combine(root, ".github", "workflows"), "*.yml"),
             .. Directory.EnumerateFiles(Path.Combine(root, "packaging"), "*.ps1"),
+            .. Directory.EnumerateFiles(Path.Combine(root, "ci"), "*.sh"),
         ];
     }
 

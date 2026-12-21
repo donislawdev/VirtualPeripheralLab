@@ -27,6 +27,8 @@ public sealed class WorkflowGuards
 
     private static readonly Regex PinnedImage = new("^FROM [^@ ]+:[^@ ]+@sha256:[0-9a-f]{64}$", RegexOptions.None, RegexLimit.Time);
 
+    private static readonly Regex Tolerated = new(@"^[^#]*(continue-on-error\s*:(?!\s*false\b)|\|\|\s*(true|:)\s*$)", RegexOptions.None, RegexLimit.Time);
+
     [Fact]
     public void EveryActionIsNamedByItsCommitAndSaysWhichReleaseItIs()
     {
@@ -55,13 +57,56 @@ public sealed class WorkflowGuards
     }
 
     [Fact]
-    public void TheImageThatBuildsTheWebsiteIsNamedByItsDigest()
+    public void EveryImageAWorkflowRunsIsNamedByItsDigest()
     {
-        string[] from = [.. File.ReadAllLines(Path.Combine(ProjectGraph.RepositoryRoot(), "ci", "hugo", "Dockerfile")).Where(line => line.StartsWith("FROM", StringComparison.OrdinalIgnoreCase))];
+        foreach (string folder in ImageFolders())
+        {
+            string[] from = [.. File.ReadAllLines(Path.Combine(ProjectGraph.RepositoryRoot(), folder, "Dockerfile")).Where(line => line.StartsWith("FROM", StringComparison.OrdinalIgnoreCase))];
 
-        Assert.Matches(PinnedImage, Assert.Single(from));
+            Assert.Matches(PinnedImage, Assert.Single(from));
+        }
+
         Assert.DoesNotMatch(PinnedImage, "FROM ghcr.io/gohugoio/hugo:v0.172.3");
     }
+
+    /// <summary>
+    /// An image is held still by its digest, so the only thing that ever moves it is Dependabot,
+    /// and it looks in the folders it is told about.
+    /// </summary>
+    [Fact]
+    public void DependabotWatchesEveryImageAWorkflowRuns()
+    {
+        string[] lines = File.ReadAllLines(Path.Combine(ProjectGraph.RepositoryRoot(), ".github", "dependabot.yml"));
+
+        Assert.Equal(ImageFolders(), WatchedImages(lines));
+        Assert.Equal(["ci/one"], WatchedImages(["  - package-ecosystem: docker", "    directories:", "      - \"/ci/one\"", "    schedule:", "  - package-ecosystem: nuget", "    directories:", "      - \"/src\""]));
+    }
+
+    [Fact]
+    public void NoStepIsAllowedToFail()
+    {
+        string[] scripts = [.. Directory.EnumerateFiles(Path.Combine(ProjectGraph.RepositoryRoot(), "ci"), "*.sh")];
+        string[] problems =
+        [
+            .. Workflows().Concat(scripts.Select(path => (Path.GetFileName(path), File.ReadAllLines(path))))
+                .SelectMany(file => file.Item2.Where(line => Tolerated.IsMatch(line)).Select(line => $"  {file.Item1}: {line.Trim()}")),
+        ];
+
+        Assert.True(scripts.Length >= 3, $"Only {scripts.Length} scripts were read under ci.");
+        Assert.True(
+            problems.Length == 0,
+            "A check that may fail without anybody hearing of it is a green tick that says nothing:"
+            + Environment.NewLine + string.Join(Environment.NewLine, problems));
+    }
+
+    [Theory]
+    [InlineData("        continue-on-error: true", true)]
+    [InlineData("    continue-on-error: ${{ matrix.new }}", true)]
+    [InlineData("          python3 ci/gate.py report.json || true", true)]
+    [InlineData("        continue-on-error: false", false)]
+    [InlineData("      # continue-on-error: true would hide it", false)]
+    [InlineData("  tool > report || code=$?", false)]
+    public void AStepThatMayFailIsSeen(string line, bool seen) => Assert.Equal(seen, Tolerated.IsMatch(line));
 
     [Theory]
     [InlineData("      - uses: actions/checkout@v7", "is not named by a commit")]
@@ -92,6 +137,27 @@ public sealed class WorkflowGuards
         .. Directory.EnumerateFiles(Path.Combine(ProjectGraph.RepositoryRoot(), ".github", "workflows"))
             .Where(path => Path.GetExtension(path) is ".yml" or ".yaml")
             .Select(path => (Path.GetFileName(path), File.ReadAllLines(path))),
+    ];
+
+    /// <summary>The folders under ci that name an image, as paths from the root.</summary>
+    private static string[] ImageFolders()
+    {
+        string ci = Path.Combine(ProjectGraph.RepositoryRoot(), "ci");
+        string[] folders = [.. Directory.GetDirectories(ci).Where(folder => File.Exists(Path.Combine(folder, "Dockerfile"))).Select(folder => "ci/" + Path.GetFileName(folder)).Order(StringComparer.Ordinal)];
+        Assert.True(folders.Length >= 3, $"Only {folders.Length} images were found under ci.");
+
+        return folders;
+    }
+
+    /// <summary>The folders the docker entry of dependabot.yml lists.</summary>
+    private static string[] WatchedImages(string[] lines) =>
+    [
+        .. lines.SkipWhile(line => !line.Contains("package-ecosystem: docker", StringComparison.Ordinal))
+            .SkipWhile(line => line.Trim() != "directories:")
+            .Skip(1)
+            .TakeWhile(line => line.TrimStart().StartsWith("- \"/", StringComparison.Ordinal))
+            .Select(line => line.Trim()[4..^1])
+            .Order(StringComparer.Ordinal),
     ];
 
     private static IEnumerable<string> LooseActions(string file, string[] lines)
