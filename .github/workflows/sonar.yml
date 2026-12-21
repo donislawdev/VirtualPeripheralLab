@@ -32,7 +32,8 @@ jobs:
     # only fail there would say nothing about the change, and Semgrep and CodeQL read both.
     if: >-
       github.event_name != 'pull_request' ||
-      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]')
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -62,16 +63,13 @@ jobs:
       - name: sign in
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
 
-      # No coverage is measured here, and a scan told nothing about it reports every new line as
-      # untested. What the other analysers of the build say is left out as well: build.yml already
-      # fails on it.
+      # What the scan leaves out, and why, is in the file it is given here.
       - name: begin
         run: >
           dotnet sonarscanner begin
           "/k:donislawdev_VirtualPeripheralLab"
           "/o:donislawdev"
-          "/d:sonar.coverage.exclusions=**/*"
-          "/d:sonar.cs.roslyn.ignoreIssues=true"
+          "/s:${{ github.workspace }}/.github/sonar-analysis.xml"
 
       - name: build
         run: dotnet build Vpl.slnx -c Release --no-restore

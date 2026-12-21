@@ -108,7 +108,7 @@ def plant(folder: Path) -> None:
             }
         ],
     }
-    written(folder, LOCK, lock_file(dict([PLANTED_PACKAGE])))
+    written(folder, LOCK, lock_file({PLANTED_PACKAGE[0]: PLANTED_PACKAGE[1]}))
     written(folder, PurePosixPath(PLANTED_DOCUMENT).name, json.dumps(document, indent=2) + "\n")
 
 
@@ -132,18 +132,22 @@ def runtime_packs(register: dict) -> set[str]:
     return names
 
 
+def downloads(manifest: dict) -> list[tuple[str, str]]:
+    """The name and version of every pack one restore asked for beside its packages."""
+    frameworks = part(part(manifest, "project", dict, "a restore"), "frameworks", dict, "a restore")
+    return [
+        (str(download.get("name")), str(download.get("version")).strip("[]").split(",")[0])
+        for framework in frameworks.values()
+        for download in framework.get("downloadDependencies") or []
+    ]
+
+
 def resolved_runtime(assets: list[dict], wanted: set[str]) -> dict[str, str]:
     """The version of each runtime pack the restore for Windows asked for."""
     found: dict[str, str] = {}
-    for manifest in assets:
-        frameworks = part(part(manifest, "project", dict, "a restore"), "frameworks", dict, "a restore")
-        for framework in frameworks.values():
-            for download in framework.get("downloadDependencies") or []:
-                name, version = str(download.get("name")), str(download.get("version")).strip("[]").split(",")[0]
-                if name not in wanted:
-                    continue
-                if found.setdefault(name, version) != version:
-                    raise Unreadable(f"{name} is resolved to both {found[name]} and {version}")
+    for name, version in [download for manifest in assets for download in downloads(manifest)]:
+        if name in wanted and found.setdefault(name, version) != version:
+            raise Unreadable(f"{name} is resolved to both {found[name]} and {version}")
     if missing := sorted(wanted - set(found)):
         raise Unreadable(f"no restore names a version of {', '.join(missing)}")
     return found
@@ -208,15 +212,16 @@ def judge(
 
 def moved(log: dict, files: dict[str, str]) -> int:
     """Points every location at the file in the repository behind it. Returns how many there were."""
+    where = "a location"
     places = []
     for run in part(log, "runs", list, "the SARIF file"):
         places += [part(artifact, "location", dict, "an artifact") for artifact in run.get("artifacts") or []]
         for result in run.get("results") or []:
             for location in part(result, "locations", list, "a result"):
-                physical = part(location, "physicalLocation", dict, "a location")
-                places.append(part(physical, "artifactLocation", dict, "a location"))
+                physical = part(location, "physicalLocation", dict, where)
+                places.append(part(physical, "artifactLocation", dict, where))
     for place in places:
-        path = unquote(urlsplit(part(place, "uri", str, "a location")).path)
+        path = unquote(urlsplit(part(place, "uri", str, where)).path)
         if path not in files:
             raise Unreadable(f"an alert points at {path}, which is not one of the files scanned")
         place["uri"] = files[path]
