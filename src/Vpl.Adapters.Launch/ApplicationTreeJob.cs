@@ -58,22 +58,22 @@ internal sealed class ApplicationTreeJob : IDisposable
     {
         ArgumentNullException.ThrowIfNull(started);
 
-        SafeJobHandle job = CreateJobObjectW(IntPtr.Zero, null);
-        if (job.IsInvalid)
+        SafeJobHandle created = CreateJobObjectW(IntPtr.Zero, null);
+        if (created.IsInvalid)
         {
             string why = LastError();
-            job.Dispose();
+            created.Dispose();
             return new ApplicationTreeJob(null, why);
         }
 
-        if (!AssignProcessToJobObject(job, started.SafeHandle))
+        if (!AssignProcessToJobObject(created, started.SafeHandle))
         {
             string why = LastError();
-            job.Dispose();
+            created.Dispose();
             return new ApplicationTreeJob(null, why);
         }
 
-        return new ApplicationTreeJob(job, string.Empty);
+        return new ApplicationTreeJob(created, string.Empty);
     }
 
     /// <summary>Ends every process in the job.</summary>

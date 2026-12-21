@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Linq;
 using Vpl.Core.Devices;
 using Xunit;
 

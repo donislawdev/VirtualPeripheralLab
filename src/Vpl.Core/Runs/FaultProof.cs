@@ -28,52 +28,47 @@ public readonly record struct FaultProof(
     long ProofOffset,
     long ProofLength,
 
-    /// <summary>What kind of evidence this proof rests on.</summary>
-    /// <remarks>
-    /// 🔴 ADDED 2026-09-07 BECAUSE A RUN ON THE MEASUREMENT MACHINE PRINTED A FALSE
-    /// SENTENCE, and the shape of the mistake is worth more than the fix. The sentence a
-    /// proven fault gets was chosen by asking RestsOnReading - a question that separated
-    /// the two faults that existed and stopped separating anything when a third arrived.
-    /// A proven latency run therefore read: "the same write that succeeded before the
-    /// injection was refused after it, with error code 0". Nothing was refused. The write
-    /// succeeded, late, which is the entire point of that fault.
-    ///
-    /// ⚠️ THE OLD QUESTION WAS NOT WRONG, IT WAS EXHAUSTED - and that is the failure mode
-    /// to watch for. A two way split reads as a decision for as long as there are two
-    /// cases; the third case does not make it fail, it makes it answer the wrong half.
-    /// Nothing reddened, because this sentence is only reachable with a real device.
-    ///
-    /// Still a property of the PROOF rather than the fault's name. The reason the
-    /// original comment gave holds: a switch on names here would be a second list of
-    /// faults to keep in step with the first.
-    /// </remarks>
+    // What kind of evidence this proof rests on.
+    //
+    // 🔴 ADDED 2026-09-07 BECAUSE A RUN ON THE MEASUREMENT MACHINE PRINTED A FALSE
+    // SENTENCE, and the shape of the mistake is worth more than the fix. The sentence a
+    // proven fault gets was chosen by asking RestsOnReading - a question that separated
+    // the two faults that existed and stopped separating anything when a third arrived.
+    // A proven latency run therefore read: "the same write that succeeded before the
+    // injection was refused after it, with error code 0". Nothing was refused. The write
+    // succeeded, late, which is the entire point of that fault.
+    //
+    // ⚠️ THE OLD QUESTION WAS NOT WRONG, IT WAS EXHAUSTED - and that is the failure mode
+    // to watch for. A two way split reads as a decision for as long as there are two
+    // cases; the third case does not make it fail, it makes it answer the wrong half.
+    // Nothing reddened, because this sentence is only reachable with a real device.
+    //
+    // Still a property of the PROOF rather than the fault's name. The reason the
+    // original comment gave holds: a switch on names here would be a second list of
+    // faults to keep in step with the first.
     ProofEvidence Evidence = ProofEvidence.None,
 
-    /// <summary>Operations the device held back, when that is what proves the fault.</summary>
+    // Operations the device held back, when that is what proves the fault.
     long DelayedOperations = 0,
 
-    /// <summary>
-    /// Bytes the device acknowledged that the medium does not hold, when that is what
-    /// proves the fault.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 THE FOURTH SHAPE OF EVIDENCE NEEDS TWO NUMBERS, NOT ONE, and the second is
-    /// what keeps the first honest. unflushed-write-cache is proven by bytes the medium
-    /// LACKS - but an application that flushed everything leaves that at zero while the
-    /// fault worked perfectly, so the bytes committed ON REQUEST travel beside it.
-    /// Together they say what happened: held and lost, held and rescued, or never held.
-    /// </remarks>
+    // Bytes the device acknowledged that the medium does not hold, when that is what
+    // proves the fault.
+    //
+    // 🔴 THE FOURTH SHAPE OF EVIDENCE NEEDS TWO NUMBERS, NOT ONE, and the second is
+    // what keeps the first honest. unflushed-write-cache is proven by bytes the medium
+    // LACKS - but an application that flushed everything leaves that at zero while the
+    // fault worked perfectly, so the bytes committed ON REQUEST travel beside it.
+    // Together they say what happened: held and lost, held and rescued, or never held.
     long UnflushedBytes = 0,
 
-    /// <summary>Bytes the device committed to the medium on flush requests while armed.</summary>
+    // Bytes the device committed to the medium on flush requests while armed.
     long FlushedBytes = 0,
 
-    /// <summary>Flush requests the device received while armed.</summary>
-    /// <remarks>
-    /// Zero here is a finding rather than a gap: measured 2026-09-22, Windows sends a
-    /// flush request only when an application asks for one, never on its own during a
-    /// run. So "nobody asked the medium to make anything durable" is what zero says.
-    /// </remarks>
+    // Flush requests the device received while armed.
+    //
+    // Zero here is a finding rather than a gap: measured 2026-09-22, Windows sends a
+    // flush request only when an application asks for one, never on its own during a
+    // run. So "nobody asked the medium to make anything durable" is what zero says.
     long FlushRequests = 0)
 {
     /// <summary>Whether this fault's proof rests on reading the device back.</summary>

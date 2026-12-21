@@ -1,4 +1,3 @@
-using Vpl.Adapters.Observation;
 using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Xunit;

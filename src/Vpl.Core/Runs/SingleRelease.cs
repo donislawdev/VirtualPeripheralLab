@@ -81,7 +81,9 @@ public sealed class SingleRelease
             {
                 this.outcome = this.release();
             }
+#pragma warning disable CA1031 // everything: most callers are already handling a failure, and this one is reported
             catch (Exception failure)
+#pragma warning restore CA1031
             {
                 // 🔴 THE CATCH IS DELIBERATELY EVERYTHING, for the reason LastResort gives
                 // for its own: two of the three callers are already handling a failure, so

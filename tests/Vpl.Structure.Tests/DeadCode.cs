@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Vpl.Tests;
 
 namespace Vpl.Structure.Tests;
 
@@ -35,6 +36,9 @@ namespace Vpl.Structure.Tests;
 /// Owner.Name and never GetName, SetName or NameProperty: a markup word after a dot keeps all three
 /// alive. Measured 2026-12-21: four owners in the window (ButtonLook, VerdictLook, WheelHandover,
 /// WindowSizing) read as dead without it.
+///
+/// <b>A class that only holds extension methods is handled</b>, because a call to one spells the
+/// method and never the class: an extension method that is alive keeps the class it stands in.
 /// </summary>
 internal static class DeadCode
 {
@@ -68,6 +72,10 @@ internal static class DeadCode
     /// <summary>A static method called Main - what the runtime starts a program from.</summary>
     internal static bool IsEntryPoint(MethodDeclarationSyntax method) =>
         method.Identifier.ValueText == "Main" && method.Modifiers.Any(SyntaxKind.StaticKeyword);
+
+    /// <summary>A method called as if it belonged to its first argument.</summary>
+    internal static bool IsExtension(MethodDeclarationSyntax method) =>
+        method.ParameterList.Parameters.FirstOrDefault()?.Modifiers.Any(SyntaxKind.ThisKeyword) is true;
 
     /// <summary>
     /// The pure half: life spreads from the roots to a fixed point, and whatever it never reaches is
@@ -174,7 +182,7 @@ internal sealed record Definition(string Key, string Name, string File, int Line
 /// </summary>
 internal sealed class DeadCodeScan
 {
-    private static readonly Regex Word = new("[A-Za-z_][A-Za-z0-9_]*", RegexOptions.None, Sources.Ceiling);
+    private static readonly Regex Word = new("[A-Za-z_][A-Za-z0-9_]*", RegexOptions.None, RegexLimit.Time);
 
     private readonly List<Definition> _definitions = [];
     private readonly Dictionary<SyntaxNode, int> _index = [];
@@ -197,6 +205,7 @@ internal sealed class DeadCodeScan
         shipped.ForEach(file => scan.Define(file.File, file.Root));
         shipped.ForEach(file => scan.Mention(file.Root, fromTests: false));
         shipped.ForEach(file => scan.MentionEntryPoints(file.Root));
+        shipped.ForEach(file => scan.MentionExtensionHolders(file.Root));
         foreach (var root in tests)
         {
             scan.Mention(root, fromTests: true);
@@ -274,6 +283,21 @@ internal sealed class DeadCodeScan
         foreach (var holder in holders)
         {
             Add(holder.Identifier.ValueText, DeadCode.Root);
+        }
+    }
+
+    /// <summary>
+    /// A call to an extension method spells the method and never the class holding it, so the class
+    /// is mentioned here from its own method: alive while one of them is, and dead with the last.
+    /// </summary>
+    private void MentionExtensionHolders(SyntaxNode root)
+    {
+        foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>().Where(DeadCode.IsExtension))
+        {
+            if (method.Parent is BaseTypeDeclarationSyntax holder && _index.TryGetValue(method, out var index))
+            {
+                Add(holder.Identifier.ValueText, index);
+            }
         }
     }
 

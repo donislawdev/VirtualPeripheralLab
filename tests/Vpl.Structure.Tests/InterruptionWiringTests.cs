@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -63,7 +64,7 @@ public sealed class InterruptionWiringTests
     {
         // Line comments and documentation comments, so a sentence that NAMES a call cannot
         // stand in for the call. Block comments are not used in these files.
-        return Regex.Replace(File.ReadAllText(path), @"^\s*//.*$", string.Empty, RegexOptions.Multiline);
+        return Regex.Replace(File.ReadAllText(path), @"^\s*//.*$", string.Empty, RegexOptions.Multiline, RegexLimit.Time);
     }
 
     private static string InTheRepository(string[] parts) =>
@@ -76,7 +77,7 @@ public sealed class InterruptionWiringTests
             .ToArray();
 
     private static int Count(string code, string needle) =>
-        Regex.Matches(code, Regex.Escape(needle)).Count;
+        Regex.Matches(code, Regex.Escape(needle), RegexOptions.None, RegexLimit.Time).Count;
 
     /// <summary>
     /// 🔴 THE FLOOR. A guard that read nothing finds nothing wrong.

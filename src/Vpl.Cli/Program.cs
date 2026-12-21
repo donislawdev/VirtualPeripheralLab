@@ -37,7 +37,7 @@ internal static class Program
     /// finalizer unregisters it - and the process would go back to dying on Ctrl+C at
     /// whatever moment the collector chose.
     /// </remarks>
-    private static PosixSignalRegistration[] signalRegistrations = [];
+    private static readonly List<PosixSignalRegistration> SignalRegistrations = [];
 
     private static int Main(string[] args)
     {
@@ -55,7 +55,9 @@ internal static class Program
         {
             return RunCommand(args);
         }
+#pragma warning disable CA1031 // everything: the last boundary of the program, where the unexpected becomes exit code 1
         catch (Exception failure)
+#pragma warning restore CA1031
         {
             // 🔴 REACHED ONLY AFTER EVERY `finally` BELOW HAS RUN, which is the point. A
             // command holding a device releases it on the way out, so by the time this
@@ -130,17 +132,13 @@ internal static class Program
     /// </remarks>
     private static void ListenForInterruptions()
     {
-        signalRegistrations =
-        [
-            PosixSignalRegistration.Create(
-                PosixSignal.SIGINT, context => OnInterruption(context, InterruptionSource.Person)),
-            PosixSignalRegistration.Create(
-                PosixSignal.SIGQUIT, context => OnInterruption(context, InterruptionSource.Person)),
-            PosixSignalRegistration.Create(
-                PosixSignal.SIGHUP, context => OnInterruption(context, InterruptionSource.System)),
-            PosixSignalRegistration.Create(
-                PosixSignal.SIGTERM, context => OnInterruption(context, InterruptionSource.System)),
-        ];
+        Listen(PosixSignal.SIGINT, InterruptionSource.Person);
+        Listen(PosixSignal.SIGQUIT, InterruptionSource.Person);
+        Listen(PosixSignal.SIGHUP, InterruptionSource.System);
+        Listen(PosixSignal.SIGTERM, InterruptionSource.System);
+
+        static void Listen(PosixSignal signal, InterruptionSource source) =>
+            SignalRegistrations.Add(PosixSignalRegistration.Create(signal, context => OnInterruption(context, source)));
     }
 
     /// <summary>Carries out what the interruption decided for the phase the run is in.</summary>

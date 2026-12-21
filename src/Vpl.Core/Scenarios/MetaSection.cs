@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Vpl.Core.Scenarios;
 
 /// <summary>
@@ -85,7 +87,7 @@ public static class MetaSection
         {
             refusals.Add(MetaRefusalKeys.SeedMissing);
         }
-        else if (!long.TryParse(seedText, out seed))
+        else if (!long.TryParse(seedText, CultureInfo.InvariantCulture, out seed))
         {
             // 🔴 THE VALUE IS NOT QUOTED BACK FROM HERE. Whatever a stranger wrote goes
             // through the surface that renders this, which escapes it - the core hands

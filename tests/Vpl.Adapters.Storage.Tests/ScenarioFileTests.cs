@@ -1,4 +1,3 @@
-using Vpl.Adapters.Storage;
 using Vpl.Core;
 using Vpl.Core.Scenarios;
 using Xunit;
@@ -316,18 +315,12 @@ public sealed class ScenarioFileTests : IDisposable
     [Fact]
     public void EveryScenarioThisRepositoryShipsStillLoads()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Vpl.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        Assert.NotNull(directory);
+        string repository = RepositoryRoot();
 
         string[] shipped =
         [
-            .. Directory.GetFiles(Path.Combine(directory.FullName, "scenarios"), "*.yaml"),
-            .. Directory.GetFiles(Path.Combine(directory.FullName, "tests", "scenarios"), "*.yaml"),
+            .. Directory.GetFiles(Path.Combine(repository, "scenarios"), "*.yaml"),
+            .. Directory.GetFiles(Path.Combine(repository, "tests", "scenarios"), "*.yaml"),
         ];
         Assert.True(shipped.Length >= 11, $"Expected the library and the scenarios for tests, eleven files, and found {shipped.Length}.");
 
@@ -339,6 +332,18 @@ public sealed class ScenarioFileTests : IDisposable
         Assert.True(refused.Length == 0, "Shipped scenarios that no longer load: " + string.Join(", ", refused));
     }
 
+    private static string RepositoryRoot()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "Vpl.slnx")))
+        {
+            folder = folder.Parent;
+        }
+
+        Assert.NotNull(folder);
+        return folder.FullName;
+    }
+
     /// <summary>The library scenario this repository ships still loads.</summary>
     /// <remarks>
     /// The one file that is not written by a test. Every limit and every refusal in
@@ -348,16 +353,10 @@ public sealed class ScenarioFileTests : IDisposable
     [Fact]
     public void TheScenarioThisRepositoryShipsStillLoads()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Vpl.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        Assert.NotNull(directory);
+        string repository = RepositoryRoot();
 
         ScenarioLoadResult result = ScenarioFile.Load(
-            Path.Combine(directory.FullName, "scenarios", "dying-pendrive.yaml"));
+            Path.Combine(repository, "scenarios", "dying-pendrive.yaml"));
 
         Assert.True(result.IsLoaded);
     }

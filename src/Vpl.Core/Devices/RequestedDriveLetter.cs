@@ -86,7 +86,7 @@ public readonly record struct RequestedDriveLetter
         DriveLetterKind.Auto => present is not null,
         DriveLetterKind.Specific => present is { } letter
             && char.ToUpperInvariant(letter) == char.ToUpperInvariant(Letter),
-        _ => throw new ArgumentOutOfRangeException(nameof(Kind)),
+        _ => throw new InvalidOperationException($"The drive letter request has a kind nobody defined: {Kind}."),
     };
 
     /// <summary>
@@ -140,6 +140,6 @@ public readonly record struct RequestedDriveLetter
         DriveLetterKind.None => "none",
         DriveLetterKind.Auto => "auto",
         DriveLetterKind.Specific => Letter.ToString(),
-        _ => throw new ArgumentOutOfRangeException(nameof(Kind)),
+        _ => throw new InvalidOperationException($"The drive letter request has a kind nobody defined: {Kind}."),
     };
 }

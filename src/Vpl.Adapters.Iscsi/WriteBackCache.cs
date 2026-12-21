@@ -40,7 +40,7 @@ internal sealed class WriteBackCache
     private readonly byte[] _shadow;
     private readonly ulong[] _dirty;
     private readonly int _bytesPerSector;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private long _dirtySectors;
     private long _droppedBytes;
     private long _flushedBytes;

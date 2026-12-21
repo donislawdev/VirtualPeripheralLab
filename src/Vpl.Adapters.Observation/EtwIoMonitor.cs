@@ -91,7 +91,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     /// <summary>How long a stop waits for the system to return from ProcessTrace, and for the decoder to finish.</summary>
     private static readonly TimeSpan StopPatience = TimeSpan.FromSeconds(15);
 
-    private readonly object gate = new();
+    private readonly Lock gate = new();
     private readonly string name;
     private readonly MonitorEvidenceBuilder builder;
     private readonly KernelFileJoin join;
@@ -142,7 +142,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         {
             started.Open();
         }
+#pragma warning disable CA1031 // everything: the monitor never ends a run, and what went wrong is kept for the evidence
         catch (Exception unexpected)
+#pragma warning restore CA1031
         {
             started.NotStarted(MonitorCoverageReason.SessionNotStarted, unexpected.Message);
         }
@@ -392,7 +394,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
 
                 DecodeOne(copied.Buffer, copied.Length);
             }
+#pragma warning disable CA1031 // everything: the monitor never ends a run, and what went wrong is kept for the evidence
             catch (Exception unexpected)
+#pragma warning restore CA1031
             {
                 // A decoder that threw read nothing it can vouch for, which is what this reason says.
                 decoderReasons.Add(MonitorCoverageReason.UnknownEventLayout);
@@ -522,7 +526,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
                 owner.Copy(record);
             }
         }
+#pragma warning disable CA1031 // everything: called by the system, and a throw would end the process with the device attached
         catch (Exception)
+#pragma warning restore CA1031
         {
             // Only a handle that no longer leads to its session gets here. Copy counts its own failures.
         }

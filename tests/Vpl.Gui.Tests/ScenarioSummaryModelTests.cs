@@ -1,8 +1,6 @@
-using System.Linq;
 using Vpl.Application.Narration;
 using Vpl.Core.Devices;
 using Vpl.Core.Scenarios;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

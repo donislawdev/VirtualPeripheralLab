@@ -120,15 +120,15 @@ public static class WindowSizing
 
         if (HandoverOf(window)?.ContentSettled() is true)
         {
-            window.Dispatcher.BeginInvoke(
-                DispatcherPriority.Loaded,
-                new Action(() =>
+            window.Dispatcher.Post(
+                () =>
                 {
                     if (window.IsLoaded)
                     {
                         HandOver(window);
                     }
-                }));
+                },
+                DispatcherPriority.Loaded);
         }
     }
 

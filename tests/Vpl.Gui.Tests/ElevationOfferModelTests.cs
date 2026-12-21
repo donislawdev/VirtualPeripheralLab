@@ -1,5 +1,4 @@
 using Vpl.Adapters.Launch;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

@@ -21,7 +21,9 @@ internal static class DeviceExecutors
     /// <summary>A new executor in the shape a use case asks for, disposed by that use case.</summary>
     public static ExecutorHandle Create()
     {
+#pragma warning disable CA2000 // the handle owns it, and the use case disposes the handle
         IscsiDeviceExecutor executor = NewExecutor();
+#pragma warning restore CA2000
         return new ExecutorHandle(executor, executor, executor);
     }
 }

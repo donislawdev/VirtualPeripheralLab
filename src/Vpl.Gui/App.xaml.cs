@@ -183,7 +183,9 @@ public partial class App : System.Windows.Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+#pragma warning disable CA1031 // everything: a throw here would replace the original failure
         catch (Exception)
+#pragma warning restore CA1031
         {
             // Nothing left to try and nowhere left to say so. Swallowed rather than
             // rethrown, because a rethrow here loses the original failure as well.

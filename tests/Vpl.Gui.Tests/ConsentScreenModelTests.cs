@@ -1,6 +1,4 @@
-using System.Linq;
 using Vpl.Core.Runs;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Vpl.Core.Scenarios;
 
 /// <summary>
@@ -60,7 +62,7 @@ public static class SchemaVersion
                 formerSpellingPresent: Find(root, FormerField) is not null);
         }
 
-        if (!int.TryParse(text, out int version))
+        if (!int.TryParse(text, CultureInfo.InvariantCulture, out int version))
         {
             return SchemaVersionResult.NotAWholeNumber(text);
         }

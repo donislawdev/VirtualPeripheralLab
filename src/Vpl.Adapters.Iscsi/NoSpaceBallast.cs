@@ -120,7 +120,9 @@ internal sealed class NoSpaceBallast : IDisposable
 
             if (free - wantedFreeBytes < cluster)
             {
+#pragma warning disable CA2000 // the answer carries it to the executor, which releases it with the device
                 return BallastLaying.Laid(new NoSpaceBallast(handle), free);
+#pragma warning restore CA2000
             }
         }
 

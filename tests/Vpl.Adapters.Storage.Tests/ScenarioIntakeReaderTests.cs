@@ -1,4 +1,4 @@
-using Vpl.Adapters.Storage;
+using System.Globalization;
 using Vpl.Core.Scenarios;
 using Xunit;
 
@@ -144,7 +144,7 @@ public sealed class ScenarioIntakeReaderTests
         var bomb = new System.Text.StringBuilder("a0: &a0 [x, x, x, x]\n");
         for (int level = 1; level <= 7; level++)
         {
-            bomb.Append($"a{level}: &a{level} [");
+            bomb.Append(CultureInfo.InvariantCulture, $"a{level}: &a{level} [");
             bomb.AppendJoin(", ", Enumerable.Repeat($"*a{level - 1}", 4));
             bomb.Append("]\n");
         }

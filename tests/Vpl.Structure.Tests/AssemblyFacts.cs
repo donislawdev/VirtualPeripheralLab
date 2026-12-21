@@ -62,7 +62,7 @@ internal sealed record AssemblyFacts(
         {
             ComImports = [.. reader.TypeDefinitions
                 .Select(reader.GetTypeDefinition)
-                .Where(type => (type.Attributes & TypeAttributes.Import) != 0)
+                .Where(type => type.Attributes.HasFlag(TypeAttributes.Import))
                 .Select(type => reader.GetString(type.Namespace) + "." + reader.GetString(type.Name))],
         };
     }

@@ -1,5 +1,4 @@
 using System.Runtime.Versioning;
-using Vpl.Adapters.Observation;
 using Vpl.Core.Runs;
 using Xunit;
 

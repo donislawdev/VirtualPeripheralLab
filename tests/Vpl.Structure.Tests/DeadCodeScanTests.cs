@@ -126,6 +126,22 @@ public sealed class DeadCodeScanTests
     }
 
     [Fact]
+    public void AClassOfExtensionMethodsLivesWhileOneOfThemIsCalledAndDiesWithTheLast()
+    {
+        var found = Unreached(
+            """
+            public static class Reached { public static int Twice(this int number) => number * 2; }
+
+            public static class Unused { public static int Thrice(this int number) => number * 3; }
+
+            public static class NotAnExtension { public static int Twice(int number) => number; }
+            """,
+            "var answer = 21.Twice();");
+
+        Assert.Equal(["Unused", "NotAnExtension"], found);
+    }
+
+    [Fact]
     public void MarkupAndAnAttributeEachKeepANameAlive()
     {
         var found = Unreached(

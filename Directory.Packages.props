@@ -30,6 +30,13 @@
     <PackageVersion Include="WPF-UI" Version="4.3.0" />
   </ItemGroup>
 
+  <!-- Analysers for every project, at build time only: a global reference keeps its
+       assets private, so nothing that ships carries it. MIT. Which of its rules are on,
+       and why the others are off, is written in .editorconfig. -->
+  <ItemGroup>
+    <GlobalPackageReference Include="Meziantou.Analyzer" Version="3.0.359" />
+  </ItemGroup>
+
   <!-- Tests. -->
   <ItemGroup>
     <PackageVersion Include="xunit.v3" Version="4.0.4" />

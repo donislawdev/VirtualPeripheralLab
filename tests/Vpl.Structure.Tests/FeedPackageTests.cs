@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -167,7 +168,7 @@ public sealed class FeedPackageTests
     public void TheUpgradeCodeReachesThePackagesOnlyThroughTheInstallerSource()
     {
         string root = ProjectGraph.RepositoryRoot();
-        string code = Regex.Match(File.ReadAllText(Path.Combine(root, "packaging", "build-msi.ps1")), @"(?m)^\$UpgradeCode = '([0-9A-F-]{36})'", RegexOptions.None, TimeSpan.FromSeconds(5)).Groups[1].Value;
+        string code = Regex.Match(File.ReadAllText(Path.Combine(root, "packaging", "build-msi.ps1")), @"(?m)^\$UpgradeCode = '([0-9A-F-]{36})'", RegexOptions.None, RegexLimit.Time).Groups[1].Value;
         Assert.True(code.Length == 36, "build-msi.ps1 no longer assigns $UpgradeCode, so this check does not know what to look for.");
 
         string[] files = new[] { Path.Combine(root, "packaging", "build-feeds.ps1") }
@@ -226,7 +227,7 @@ public sealed class FeedPackageTests
 
             // A refusal ending in a dash promises its cause after it. The cause differs by runtime,
             // so only that one is there is held - a sentence that dropped it would still match above.
-            if (says.EndsWith(" - ", StringComparison.Ordinal) && !Regex.IsMatch(said, Regex.Escape(says) + @"\S", RegexOptions.None, TimeSpan.FromSeconds(5)))
+            if (says.EndsWith(" - ", StringComparison.Ordinal) && !Regex.IsMatch(said, Regex.Escape(says) + @"\S", RegexOptions.None, RegexLimit.Time))
             {
                 return $"{change}: said \"{says}\" with no cause after it:{Environment.NewLine}{said}";
             }
@@ -345,7 +346,7 @@ public sealed class FeedPackageTests
         foreach ((string kind, string key, string name) in PublishedNames)
         {
             string pattern = $@"(?m)^\s*Kind\s*=\s*'{kind}'\s*$(?:(?!^\s*Kind\s*=)[\s\S])*?^\s*{key}\s*=\s*'{Regex.Escape(name)}'\s*$";
-            if (!Regex.IsMatch(script, pattern, RegexOptions.None, TimeSpan.FromSeconds(5)))
+            if (!Regex.IsMatch(script, pattern, RegexOptions.None, RegexLimit.Time))
             {
                 problems.Add($"The {kind} package of build-feeds.ps1 does not say {key} = '{name}'.");
             }

@@ -170,7 +170,9 @@ public static class LastResort
         {
             return action();
         }
+#pragma warning disable CA1031 // everything: this runs while a failure is being handled, and the message is returned
         catch (Exception failure)
+#pragma warning restore CA1031
         {
             return [failure.Message];
         }
@@ -214,7 +216,9 @@ public static class LastResort
             {
                 stopWhatFollows?.Invoke();
             }
+#pragma warning disable CA1031 // everything: the release that follows matters more than why this failed
             catch (Exception)
+#pragma warning restore CA1031
             {
                 // The release that follows is worth more than the reason this failed.
             }

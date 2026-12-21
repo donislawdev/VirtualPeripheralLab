@@ -1,4 +1,5 @@
 using System.Reflection;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -146,7 +147,8 @@ public sealed class MessageCatalogueTests
         try
         {
             string formatted = string.Format(System.Globalization.CultureInfo.InvariantCulture, sentence, arguments);
-            return !System.Text.RegularExpressions.Regex.IsMatch(formatted, @"\{\d+\}");
+            return !System.Text.RegularExpressions.Regex.IsMatch(
+                formatted, @"\{\d+\}", System.Text.RegularExpressions.RegexOptions.None, RegexLimit.Time);
         }
         catch (FormatException)
         {

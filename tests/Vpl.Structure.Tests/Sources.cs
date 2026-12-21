@@ -11,14 +11,6 @@ namespace Vpl.Structure.Tests;
 /// </summary>
 internal static class Sources
 {
-    /// <summary>
-    /// How long a guard may spend matching one regular expression before it gives up. These
-    /// patterns run over our own files, so nothing hostile reaches them - the ceiling is here so a
-    /// mistake in a pattern reddens the run instead of hanging it, because a run that never ends
-    /// reports nothing at all. Generous on purpose: the job is to stop a hang, not to time anything.
-    /// </summary>
-    internal static readonly TimeSpan Ceiling = TimeSpan.FromSeconds(5);
-
     /// <summary>Every C# file that ends up in the product.</summary>
     internal static IEnumerable<string> Shipped() => Under("src", "*.cs");
 
@@ -31,6 +23,41 @@ internal static class Sources
     /// long in the same way.
     /// </summary>
     internal static IEnumerable<string> ShippedMarkup() => Under("src", "*.xaml");
+
+    /// <summary>Every file that tells MSBuild how to build the solution: projects, shared properties, targets.</summary>
+    internal static IEnumerable<string> BuildFiles() =>
+        new[] { "*.csproj", "*.props", "*.targets" }.SelectMany(InTheBuild);
+
+    /// <summary>The files that run a build where nobody watches: the workflows and the packaging scripts.</summary>
+    internal static IEnumerable<string> BuildCommands()
+    {
+        string root = ProjectGraph.RepositoryRoot();
+        return
+        [
+            .. Directory.EnumerateFiles(Path.Combine(root, ".github", "workflows"), "*.yml"),
+            .. Directory.EnumerateFiles(Path.Combine(root, "packaging"), "*.ps1"),
+        ];
+    }
+
+    /// <summary>
+    /// Files of one name in the places the solution builds from: the root itself, src and tests.
+    /// Nothing else can reach a project of the solution, because MSBuild and the compiler look
+    /// for their shared files in the folders above a project and in no others.
+    /// </summary>
+    internal static IEnumerable<string> InTheBuild(string pattern)
+    {
+        // Hidden files count, which is not the default: the build reads them like any other.
+        var everything = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.None };
+        string root = ProjectGraph.RepositoryRoot();
+
+        return
+        [
+            .. Directory.EnumerateFiles(root, pattern, new EnumerationOptions { AttributesToSkip = FileAttributes.None }),
+            .. new[] { "src", "tests" }
+                .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(root, folder), pattern, everything))
+                .Where(path => !Beneath(path, "obj", "bin")),
+        ];
+    }
 
     private static IEnumerable<string> Under(string folder, string pattern) =>
         Directory

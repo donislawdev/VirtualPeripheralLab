@@ -34,7 +34,7 @@ namespace Vpl.Adapters.Iscsi;
 /// </remarks>
 public sealed class DeviceAdmission
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private ulong? _inside;
 
     /// <summary>Whether a comer holds the device right now.</summary>

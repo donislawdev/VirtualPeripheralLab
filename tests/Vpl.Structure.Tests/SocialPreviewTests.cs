@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -230,28 +231,28 @@ public sealed partial class SocialPreviewTests
 
     private sealed record Facts(int FaultCount, string Steps, long Delayed, long Refused, long AppBytes, long AppFailed, long ExitCode);
 
-    [GeneratedRegex("public const string \\w+ = \"([a-z-]+)\";")]
+    [GeneratedRegex("public const string \\w+ = \"([a-z-]+)\";", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex FaultName();
 
-    [GeneratedRegex("bytesWritten:\\s*(\\d+)")]
+    [GeneratedRegex("bytesWritten:\\s*(\\d+)", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex Threshold();
 
-    [GeneratedRegex("^\\s*apply:\\s*([a-z-]+)", RegexOptions.Multiline)]
+    [GeneratedRegex("^\\s*apply:\\s*([a-z-]+)", RegexOptions.Multiline, RegexLimit.Milliseconds)]
     private static partial Regex Applied();
 
-    [GeneratedRegex("step 1 \\('latency'\\): took effect - delayed operations: (\\d+)\\.")]
+    [GeneratedRegex("step 1 \\('latency'\\): took effect - delayed operations: (\\d+)\\.", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex Delayed();
 
-    [GeneratedRegex("step 2 \\('write-error'\\): took effect - refused operations: (\\d+),")]
+    [GeneratedRegex("step 2 \\('write-error'\\): took effect - refused operations: (\\d+),", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex Refused();
 
-    [GeneratedRegex("own processes did on this device: bytes written (\\d+) \\(files: 1\\)")]
+    [GeneratedRegex("own processes did on this device: bytes written (\\d+) \\(files: 1\\)", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex AppBytes();
 
-    [GeneratedRegex("bytes read \\d+, failed operations (\\d+)\\.")]
+    [GeneratedRegex("bytes read \\d+, failed operations (\\d+)\\.", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex AppFailed();
 
-    [GeneratedRegex("The application ended with code (\\d+)\\.")]
+    [GeneratedRegex("The application ended with code (\\d+)\\.", RegexOptions.None, RegexLimit.Milliseconds)]
     private static partial Regex ExitCode();
 
     private const string SampleCarried =

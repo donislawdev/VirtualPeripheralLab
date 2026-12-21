@@ -1,4 +1,3 @@
-using ISCSI.Server;
 using SCSI;
 using Vpl.Core.Devices;
 

@@ -11,7 +11,17 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- A documentation file, written and never shipped. The compiler reports a using
+       directive nothing needs (IDE0005) only in a build that writes one. The same switch
+       makes it read every XML comment, so a comment naming a member that is gone, or one
+       attached to nothing, fails the build. The two publish lines keep the files out of
+       the release archives, which carry only what packaging/components.json names. -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
   <!-- InvariantGlobalization is not a performance tweak. Determinism is a product

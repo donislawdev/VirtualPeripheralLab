@@ -1,5 +1,4 @@
 using System.Reflection;
-using Vpl.Core;
 using Xunit;
 
 namespace Vpl.Core.Tests.Architecture;

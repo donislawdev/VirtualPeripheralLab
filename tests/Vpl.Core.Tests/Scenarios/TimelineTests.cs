@@ -957,7 +957,7 @@ public sealed class TimelineTests
                     StartTrigger(),
                     DocumentField.Of("apply", "latency"),
                     new DocumentField("with", DocumentMap.Of(
-                        DocumentField.Of("delayMs", delay.ToString())))));
+                        DocumentField.Of("delayMs", delay.ToString(System.Globalization.CultureInfo.InvariantCulture))))));
 
             TimelineStep only = Assert.Single(Timeline.Read(document));
 

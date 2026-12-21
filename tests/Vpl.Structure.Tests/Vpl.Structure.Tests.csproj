@@ -33,4 +33,9 @@
        it judges would have to be excluded from its own matrix, and an entry that
        excuses itself is the first row anybody stops trusting. -->
 
+  <!-- How long a test may spend on one regular expression, written once for every test project. -->
+  <ItemGroup>
+    <Compile Include="..\RegexLimit.cs" Link="RegexLimit.cs" />
+  </ItemGroup>
+
 </Project>

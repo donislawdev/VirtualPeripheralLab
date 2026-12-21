@@ -1,7 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -62,7 +61,7 @@ public sealed class DisabledLookTests
             string block = StyleBlock(input);
 
             Assert.True(
-                Regex.IsMatch(block, @"<Trigger\s+Property\s*=\s*""IsEnabled""\s+Value\s*=\s*""False"""),
+                Regex.IsMatch(block, @"<Trigger\s+Property\s*=\s*""IsEnabled""\s+Value\s*=\s*""False""", RegexOptions.None, RegexLimit.Time),
                 $"The {input} style answers IsMouseOver and not IsEnabled=False, so a disabled "
                 + $"{input} keeps the look of one that is ready to use. That is how a disabled "
                 + "TextBox came out pixel for pixel identical to an enabled one.");
@@ -129,7 +128,7 @@ public sealed class DisabledLookTests
     private static string StyleBlock(string targetType)
     {
         string text = Dictionary();
-        var opening = new Regex($@"<Style\s+TargetType\s*=\s*""{targetType}""\s*>");
+        var opening = new Regex($@"<Style\s+TargetType\s*=\s*""{targetType}""\s*>", RegexOptions.None, RegexLimit.Time);
         Match match = opening.Match(text);
         if (!match.Success)
         {

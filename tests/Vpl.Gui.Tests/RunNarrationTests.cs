@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
@@ -9,7 +6,6 @@ using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

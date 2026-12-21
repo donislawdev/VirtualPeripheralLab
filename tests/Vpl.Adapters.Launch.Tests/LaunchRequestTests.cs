@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using Vpl.Adapters.Launch;
 using Vpl.Core.Runs;
 using Xunit;
 

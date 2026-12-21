@@ -1,7 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -246,11 +245,11 @@ public sealed class TextContrastTests
     }
 
     private static readonly Regex ForegroundAttribute =
-        new(@"Foreground=""\{StaticResource\s+([A-Za-z0-9_]+)\s*\}""", RegexOptions.Compiled);
+        new(@"Foreground=""\{StaticResource\s+([A-Za-z0-9_]+)\s*\}""", RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex ForegroundSetter =
         new(@"Property=""Foreground""\s+Value=""\{StaticResource\s+([A-Za-z0-9_]+)\s*\}""",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>
     /// Every brush used to paint text, from the views AND from the dictionary. The dictionary

@@ -12,10 +12,10 @@ namespace Vpl.Structure.Tests;
 /// found seventeen such things, and several had a comment describing a use the product no longer
 /// makes - the prose outlived the code it was about, as it had in the project this comes from.
 ///
-/// <b>Private members are read here too, and nothing else holds them.</b> The project this comes
-/// from refuses a dead private member in the build, through IDE0051 and IDE0052. This one has no
-/// analyser configuration, so this scan is the only thing that sees one. <see cref="DeadCode"/> is
-/// the scan, and says what it cannot see.
+/// <b>Private members are read here too, and the build refuses most of them first</b>, through
+/// IDE0051 and IDE0052 in .editorconfig. What only this scan sees is a public or internal member,
+/// because no analyser looks across the assemblies and the markup. <see cref="DeadCode"/> is the
+/// scan, and says what it cannot see.
 ///
 /// <b>A test is not a consumer.</b> A definition only its tests name is dead code with a test suite
 /// attached - it passes, it reads as maintained, and nothing in the program would notice it gone.

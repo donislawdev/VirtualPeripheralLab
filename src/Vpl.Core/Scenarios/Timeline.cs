@@ -462,7 +462,7 @@ public static class Timeline
 
         string? text = (only.Value as DocumentScalar)?.Value;
 
-        if (text is null || !long.TryParse(text, out long thresholdBytes))
+        if (text is null || !long.TryParse(text, CultureInfo.InvariantCulture, out long thresholdBytes))
         {
             refusalKey = TimelineRefusalKeys.ThresholdIsNotAWholeNumber;
             return false;
@@ -574,7 +574,7 @@ public static class Timeline
         // number of milliseconds", which is a sentence somebody would read twice while
         // looking at a perfectly good integer. Both values are refused either way - this
         // only decides which sentence a person is sent away with.
-        if (delayText is null || !long.TryParse(delayText, out long delayMs))
+        if (delayText is null || !long.TryParse(delayText, CultureInfo.InvariantCulture, out long delayMs))
         {
             refusalKey = TimelineRefusalKeys.DelayIsNotAWholeNumber;
             return false;
@@ -773,7 +773,7 @@ public static class Timeline
         // Parsed wider than the field it lands in, the same way the delay and the
         // threshold are, so that a number too large is complained about as a SIZE rather
         // than as a non number.
-        if (oneInText is null || !long.TryParse(oneInText, out long oneIn))
+        if (oneInText is null || !long.TryParse(oneInText, CultureInfo.InvariantCulture, out long oneIn))
         {
             refusalKey = TimelineRefusalKeys.OneInIsNotAWholeNumber;
             return false;

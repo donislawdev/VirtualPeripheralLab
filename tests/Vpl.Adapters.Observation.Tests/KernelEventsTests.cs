@@ -1,7 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.Versioning;
 using System.Text;
-using Vpl.Adapters.Observation;
 using Xunit;
 
 namespace Vpl.Adapters.Observation.Tests;

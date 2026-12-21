@@ -1,5 +1,4 @@
-﻿using Vpl.Adapters.Iscsi;
-using Vpl.Core.Devices;
+﻿using Vpl.Core.Devices;
 using Xunit;
 
 namespace Vpl.Adapters.Iscsi.Tests;

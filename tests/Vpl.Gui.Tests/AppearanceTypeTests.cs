@@ -1,8 +1,7 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -231,12 +230,12 @@ public sealed class AppearanceTypeTests
     }
 
     private static readonly Regex OpeningTag =
-        new(@"<([A-Za-z][A-Za-z0-9_.:]*)", RegexOptions.Compiled);
+        new(@"<([A-Za-z][A-Za-z0-9_.:]*)", RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex DeclaredResource =
-        new(@"<([A-Za-z][A-Za-z0-9_:]*)\s+x:Key\s*=\s*""([^""]+)""", RegexOptions.Compiled);
+        new(@"<([A-Za-z][A-Za-z0-9_:]*)\s+x:Key\s*=\s*""([^""]+)""", RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex PropertyNamingAResource =
         new(@"([A-Za-z][A-Za-z0-9_.]*)\s*=\s*""\{\s*StaticResource\s+([A-Za-z0-9_.]+)\s*\}""",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 }

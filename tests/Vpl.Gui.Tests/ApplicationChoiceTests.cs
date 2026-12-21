@@ -1,7 +1,6 @@
 using Vpl.Application.Runs;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
-using Vpl.Gui;
 using Xunit;
 
 namespace Vpl.Gui.Tests;

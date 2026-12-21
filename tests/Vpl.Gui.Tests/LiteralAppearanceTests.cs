@@ -1,7 +1,6 @@
 using System.IO;
-using System.Linq;
-using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Gui.Tests;
@@ -53,7 +52,7 @@ public sealed class LiteralAppearanceTests
     /// </remarks>
     private static readonly Regex NamedReference =
         new(@"^\{\s*(Static|Dynamic)Resource[\s}]|^\{\s*TemplateBinding[\s}]|^\{\s*Binding[\s}]|^\{\s*ThemeResource[\s}]",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 
     [Fact]
     public void NoViewSpellsOutADesignValue()
@@ -67,7 +66,7 @@ public sealed class LiteralAppearanceTests
             {
                 foreach (string property in DesignProperties)
                 {
-                    foreach (Match match in Regex.Matches(lines[number], property + @"\s*=\s*""([^""]*)"""))
+                    foreach (Match match in Regex.Matches(lines[number], property + @"\s*=\s*""([^""]*)""", RegexOptions.None, RegexLimit.Time))
                     {
                         string value = match.Groups[1].Value.Trim();
                         if (value.Length == 0 || NamedReference.IsMatch(value))
@@ -156,10 +155,10 @@ public sealed class LiteralAppearanceTests
     }
 
     private static readonly Regex ResourceReference =
-        new(@"\{\s*(?:Static|Dynamic)Resource\s+(\{[^}]*\}|[A-Za-z0-9_.]+)", RegexOptions.Compiled);
+        new(@"\{\s*(?:Static|Dynamic)Resource\s+(\{[^}]*\}|[A-Za-z0-9_.]+)", RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex DictionaryKey =
-        new(@"x:Key\s*=\s*""([^""]+)""", RegexOptions.Compiled);
+        new(@"x:Key\s*=\s*""([^""]+)""", RegexOptions.Compiled, RegexLimit.Time);
 
     /// <summary>
     /// The names our own dictionary defines. Read from the file rather than from a
@@ -261,10 +260,10 @@ public sealed class LiteralAppearanceTests
 
     private static readonly Regex ChainedStyle =
         new(@"BasedOn\s*=\s*""\{\s*(?:Static|Dynamic)Resource\s+(\{[^}]*\}|[A-Za-z0-9_.]+)",
-            RegexOptions.Compiled);
+            RegexOptions.Compiled, RegexLimit.Time);
 
     private static readonly Regex TypeKeyed =
-        new(@"^\{\s*x:Type\s+([^}\s]+)\s*\}$", RegexOptions.Compiled);
+        new(@"^\{\s*x:Type\s+([^}\s]+)\s*\}$", RegexOptions.Compiled, RegexLimit.Time);
 
     private static string DictionaryPath() =>
         Path.Combine(ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml");

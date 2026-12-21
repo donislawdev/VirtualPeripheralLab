@@ -1,8 +1,7 @@
-using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Core.Tests;
@@ -144,7 +143,7 @@ public sealed class RequestedAssertionsTests
 
         string[] documented =
         [
-            .. Regex.Matches(catalogue, @"^### `([a-z][a-z-]+)`", RegexOptions.Multiline)
+            .. Regex.Matches(catalogue, @"^### `([a-z][a-z-]+)`", RegexOptions.Multiline, RegexLimit.Time)
                 .Select(match => match.Groups[1].Value)
         ];
 

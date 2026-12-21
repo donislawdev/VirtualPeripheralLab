@@ -57,7 +57,6 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     private ISCSIServer? _server;
     private VirtualDisk? _disk;
     private VplScsiTarget? _target;
-    private DeviceAdmission? _admission;
     private string? _serial;
     private string? _targetName;
     private int _driveNumber = -1;
@@ -213,7 +212,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         {
             return CreateOnAFreshAttempt(properties);
         }
+#pragma warning disable CA1031 // everything: a throw that escapes leaves a device attached that nobody will release
         catch (Exception failure)
+#pragma warning restore CA1031
         {
             return AfterAThrow(failure);
         }
@@ -333,14 +334,13 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             // away. Discovery DOES hand out that name - measured 2026-08-29.
             var iscsiTarget = new ISCSITarget(_targetName, target);
 
-            // 🔴 THE HANDLERS HOLD THE ADMISSION ITSELF, NEVER THE FIELD. Reading the
-            // field means reading it AT THE MOMENT THE EVENT ARRIVES, and putting the
-            // device down sets that field to null. Logging a session out is a deliberate
-            // step of the teardown, so a session termination event is not merely possible
-            // in that window - it is provoked there. The null it would find ends the
-            // process, because the event runs on one of the library's threads.
+            // 🔴 THE HANDLERS HOLD THE ADMISSION ITSELF, NEVER A FIELD. A field would be
+            // read AT THE MOMENT THE EVENT ARRIVES, and putting the device down would have
+            // set it to null by then. Logging a session out is a deliberate step of the
+            // teardown, so a session termination event is not merely possible in that
+            // window - it is provoked there. The null it would find ends the process,
+            // because the event runs on one of the library's threads.
             var admission = new DeviceAdmission();
-            _admission = admission;
             iscsiTarget.OnAuthorizationRequest += (_, e) => e.Accept = admission.Admit(e.ISID);
             iscsiTarget.OnSessionTermination += (_, e) => admission.Release(e.ISID);
             _server.AddTarget(iscsiTarget);
@@ -692,7 +692,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             {
                 _leftovers.AddRange(TearDown());
             }
+#pragma warning disable CA1031 // everything: this runs while a failure is already being handled
             catch (Exception)
+#pragma warning restore CA1031
             {
                 _leftovers.Add(AdapterMessageKeys.CreationCleanupIncomplete);
             }
@@ -1799,7 +1801,6 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         _server = null;
         _disk = null;
         _target = null;
-        _admission = null;
         _driveNumber = -1;
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vpl.Core.Devices;
 
 namespace Vpl.Core.Scenarios;
@@ -79,7 +80,7 @@ public static class DeviceSection
         string? sizeText = Scalar(device, SizeBytesField);
         if (sizeText is not null)
         {
-            if (!long.TryParse(sizeText, out long parsed) || parsed <= 0)
+            if (!long.TryParse(sizeText, CultureInfo.InvariantCulture, out long parsed) || parsed <= 0)
             {
                 return DeviceReadResult.Rejected(SizeBytesField, sizeText);
             }
@@ -91,7 +92,7 @@ public static class DeviceSection
         string? declaredText = Scalar(device, DeclaredSizeBytesField);
         if (declaredText is not null)
         {
-            if (!long.TryParse(declaredText, out long parsed) || parsed <= 0)
+            if (!long.TryParse(declaredText, CultureInfo.InvariantCulture, out long parsed) || parsed <= 0)
             {
                 return DeviceReadResult.Rejected(DeclaredSizeBytesField, declaredText);
             }

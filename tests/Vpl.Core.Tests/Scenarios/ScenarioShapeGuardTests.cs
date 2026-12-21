@@ -1,4 +1,3 @@
-using Vpl.Core;
 using Vpl.Core.Scenarios;
 using Xunit;
 

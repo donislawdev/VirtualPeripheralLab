@@ -130,7 +130,9 @@ public sealed class MachineRunLock : IRunLock
                     // descriptor we may not open - another run's mutex.
                     answer = RunLockAnswer.HeldByAnotherRun;
                 }
+#pragma warning disable CA1031 // everything: a throw leaving this thread would end the process
                 catch (Exception failure)
+#pragma warning restore CA1031
                 {
                     // 🔴 EVERYTHING, AND ONLY HERE. An exception leaving this thread would end the
                     // process, so every other failure - a name taken by an object of another kind,
@@ -156,7 +158,9 @@ public sealed class MachineRunLock : IRunLock
                 Name = "vpl run lock",
             };
 
+#pragma warning disable CA2000 // the answer carries it to the run when the lock is taken, and otherwise its thread has ended and it holds nothing
             holder = new MutexHolder(thread);
+#pragma warning restore CA2000
             thread.Start();
             answered.Wait();
 

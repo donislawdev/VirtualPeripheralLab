@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Structure.Tests;
@@ -372,7 +373,8 @@ public sealed class ReleaseRegisterTests
         Match block = Regex.Match(
             readme,
             @"<!-- verify-commands -->\s*```powershell(?<body>.*?)```\s*<!-- /verify-commands -->",
-            RegexOptions.Singleline | RegexOptions.CultureInvariant);
+            RegexOptions.Singleline | RegexOptions.CultureInvariant,
+            RegexLimit.Time);
         return block.Success ? block.Groups["body"].Value.Replace("\r\n", "\n", StringComparison.Ordinal) : string.Empty;
     }
 
