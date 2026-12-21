@@ -174,9 +174,7 @@ internal static class ProjectGraph
                 return handedOut;
             }
 
-            string directory = Path.Combine(RepositoryRoot(), "src", project);
-            string name = AssemblyNameOf(directory, project);
-            string fileName = name + ".dll";
+            string name = AssemblyNameOf(Path.Combine(RepositoryRoot(), "src", project), project);
 
             Assembly? inProcess = AppDomain.CurrentDomain.GetAssemblies()
                 .FirstOrDefault(assembly =>
@@ -188,20 +186,31 @@ internal static class ProjectGraph
                 return inProcess;
             }
 
-            string[] found = Directory.Exists(Path.Combine(directory, "bin"))
-                ? Directory.GetFiles(Path.Combine(directory, "bin"), fileName, SearchOption.AllDirectories)
-                : [];
-
-            Assert.True(found.Length > 0, $"No built assembly named {fileName} under {directory}/bin.");
-
-            // Newest wins when both configurations are present. Judging the stale one
-            // would report the state of a build nobody is running.
-            string newest = found.OrderByDescending(File.GetLastWriteTimeUtc).First();
-
-            Assembly loaded = Assembly.LoadFrom(newest);
+            Assembly loaded = Assembly.LoadFrom(BuiltPath(project));
             AlreadyLoaded[project] = loaded;
             return loaded;
         }
+    }
+
+    /// <summary>Where a source project's built assembly is, found rather than guessed.</summary>
+    /// <remarks>
+    /// Shared by the guard that loads an assembly and the one that only reads its metadata
+    /// (<see cref="AssemblyFacts"/>), so the two can never judge different files.
+    /// </remarks>
+    public static string BuiltPath(string project)
+    {
+        string directory = Path.Combine(RepositoryRoot(), "src", project);
+        string fileName = AssemblyNameOf(directory, project) + ".dll";
+
+        string[] found = Directory.Exists(Path.Combine(directory, "bin"))
+            ? Directory.GetFiles(Path.Combine(directory, "bin"), fileName, SearchOption.AllDirectories)
+            : [];
+
+        Assert.True(found.Length > 0, $"No built assembly named {fileName} under {directory}/bin.");
+
+        // Newest wins when both configurations are present. Judging the stale one
+        // would report the state of a build nobody is running.
+        return found.OrderByDescending(File.GetLastWriteTimeUtc).First();
     }
 
     private static string AssemblyNameOf(string directory, string project)
