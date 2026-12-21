@@ -28,6 +28,28 @@
        promise (D24), and number formatting and text sorting taken from the machine
        locale would break it silently on someone else's computer. -->
 
+  <!-- Nothing runs before Main. The runtime loads and runs every assembly named in the
+       DOTNET_STARTUP_HOOKS variable before the program's own first line, and a program
+       started as administrator gets the variables of the account that started it. So
+       anything able to set a variable for an account could have had its code run with
+       administrator rights here - measured with a planted hook, 2026-12-21. Nothing
+       here uses a hook. The second line matters from the .NET 11 SDK on, which writes a
+       file beside a Debug build that switches hooks back on for Hot Reload. -->
+  <PropertyGroup>
+    <StartupHookSupport>false</StartupHookSupport>
+    <EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
+  </PropertyGroup>
+
+  <!-- A package with a published advisory fails the restore, whether a project names it or
+       it arrives through another package. These are the SDK's defaults today, written down
+       because a default can move, and a check that has gone reports nothing. The restore
+       stops only together with TreatWarningsAsErrors above: an advisory is a warning. -->
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+  </PropertyGroup>
+
   <!-- The version, set by the owner and changed only by the owner: a version is a
        statement to users, not housekeeping. Without one the SDK stamps 1.0.0.0, which
        would claim a first release that has not happened. -->

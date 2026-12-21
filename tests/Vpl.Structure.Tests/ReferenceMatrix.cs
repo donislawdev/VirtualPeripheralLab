@@ -21,6 +21,13 @@ internal sealed record MatrixRow
     /// <summary>Every project this one may declare a reference to. May be empty.</summary>
     public required string[] MayReference { get; init; }
 
+    /// <summary>
+    /// Every package this one takes, exactly. Left out, it takes none, so a new package is
+    /// refused until somebody writes it here - and before that, its licence is read against
+    /// GPL-3.0 and it gets its line in packaging/components.json if it ships.
+    /// </summary>
+    public string[] Takes { get; init; } = [];
+
     /// <summary>Why those and not others.</summary>
     public required string Reason { get; init; }
 }
@@ -76,6 +83,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Adapters.Storage",
             Location = "src/Vpl.Adapters.Storage",
             MayReference = ["Vpl.Core"],
+            Takes = ["YamlDotNet"],
             Reason = "An adapter reaches the core directly because the layer that would sit "
                    + "between them does not exist yet - ADR-17.",
         },
@@ -84,9 +92,9 @@ internal static class ReferenceMatrix
             Name = "Vpl.Adapters.Iscsi",
             Location = "src/Vpl.Adapters.Iscsi",
             MayReference = ["Vpl.Core"],
+            Takes = ["ISCSI", "System.Management"],
             Reason = "The same, and the architecture note says it in as many words for this one. "
-                   + "It is also the only unit allowed to know the iSCSI library exists, which is "
-                   + "a package reference and therefore outside what this matrix can see.",
+                   + "It is also the only unit allowed to know the iSCSI library exists.",
         },
         new()
         {
@@ -142,6 +150,7 @@ internal static class ReferenceMatrix
             MayReference =
                 ["Vpl.Core", "Vpl.Application", "Vpl.Adapters.Storage", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch",
                  "Vpl.Adapters.Observation"],
+            Takes = ["WPF-UI"],
             Reason = "The only unit that knows WPF and WPF-UI exist. Widened 2026-08-23 by the "
                    + "slice that built the device preview and device create screens, and the "
                    + "previous wording asked for exactly that: the row was left narrow so this "
@@ -173,6 +182,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Core.Tests",
             Location = "tests/Vpl.Core.Tests",
             MayReference = ["Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "Until 2026-08-22 this also referenced Vpl.Adapters.Storage, for one file "
                    + "of six tests aimed at the YAML reader. Writing that edge down as allowed "
                    + "would have been recording an accident as a decision, so the file moved to "
@@ -183,6 +193,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Application.Tests",
             Location = "tests/Vpl.Application.Tests",
             MayReference = ["Vpl.Application", "Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "The use cases under test, plus the core because every port they are handed "
                    + "and every report they return is a core type. No adapter: the fakes stand "
                    + "where the executor, the launcher and the terminal stand in the product, and "
@@ -193,6 +204,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Adapters.Storage.Tests",
             Location = "tests/Vpl.Adapters.Storage.Tests",
             MayReference = ["Vpl.Adapters.Storage", "Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "The adapter under test, plus the core because the document model the "
                    + "reader produces is defined there and the assertions name it.",
         },
@@ -201,6 +213,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Adapters.Iscsi.Tests",
             Location = "tests/Vpl.Adapters.Iscsi.Tests",
             MayReference = ["Vpl.Adapters.Iscsi", "Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "The adapter under test, plus the core because the INQUIRY answers are "
                    + "DERIVED from a core record and the tests assert that derivation. Only the "
                    + "clean half of the adapter is reachable this way - the live half is proved "
@@ -211,6 +224,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Adapters.Launch.Tests",
             Location = "tests/Vpl.Adapters.Launch.Tests",
             MayReference = ["Vpl.Adapters.Launch", "Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "The adapter under test, plus the core because the profile it shapes and "
                    + "the outcome it returns are both core types and the assertions name them. "
                    + "This is the one suite in the tree that starts real processes, which is "
@@ -223,6 +237,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Adapters.Observation.Tests",
             Location = "tests/Vpl.Adapters.Observation.Tests",
             MayReference = ["Vpl.Adapters.Observation", "Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "The adapter under test, plus the core because the answers it gives are core "
                    + "types and the assertions name them. The run lock is tested on a real mutex "
                    + "under a name of the test's own, so no test can meet a real run.",
@@ -232,6 +247,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Cli.Tests",
             Location = "tests/Vpl.Cli.Tests",
             MayReference = ["Vpl.Cli", "Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "ADR-15: this suite runs the BUILT BINARY as a process rather than calling "
                    + "product types, because the unit shaped variant leaves untouched exactly "
                    + "the line that was broken. The reference is what puts the executable next "
@@ -242,6 +258,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Gui.Tests",
             Location = "tests/Vpl.Gui.Tests",
             MayReference = ["Vpl.Gui"],
+            Takes = ["xunit.v3"],
             Reason = "The interface under test and nothing else. This is the only suite that "
                    + "targets a windows specific framework, so anything it referenced would be "
                    + "dragged onto that target with it.",
@@ -251,6 +268,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Parity.Tests",
             Location = "tests/Vpl.Parity.Tests",
             MayReference = ["Vpl.Cli", "Vpl.Core"],
+            Takes = ["xunit.v3"],
             Reason = "Guards the boundary between the two surfaces, so it belongs to neither. It "
                    + "reaches the command line project to get the binary copied next to it and "
                    + "to read the command catalogue, and checks the screen side by looking for "
@@ -261,6 +279,7 @@ internal static class ReferenceMatrix
             Name = "Vpl.Structure.Tests",
             Location = "tests/Vpl.Structure.Tests",
             MayReference = [],
+            Takes = ["xunit.v3", "Microsoft.CodeAnalysis.CSharp"],
             Reason = "This suite. The empty set is load bearing: a guard that referenced the "
                    + "projects it judges would be a node in the graph it judges, and its own row "
                    + "would have to excuse itself. It reads project files as text instead.",

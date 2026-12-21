@@ -7,7 +7,9 @@ namespace Vpl.Structure.Tests;
 /// <summary>
 /// Holds everything AROUND the analysers, which the analysers cannot see: that the rules chosen
 /// for this project are still on, that nothing turns them off for one project, and that every
-/// place the code steps around them is counted.
+/// place the code steps around them is counted. The other build settings that would vanish just
+/// as quietly are held the same way: the audit of packages, and the switch that keeps code
+/// named in an environment variable from running before the program.
 ///
 /// A check that has vanished cannot say so. Deleting a line from .editorconfig turns a red build
 /// green and leaves it looking exactly as guarded as before, so the configuration is recorded
@@ -68,7 +70,7 @@ public sealed class AnalyzerRuleGuards
     };
 
     /// <summary>
-    /// Build properties and items that turn an analyser off, weaken it, keep a finding from failing
+    /// Build properties and items that turn a check off, weaken it, keep a finding from failing
     /// the build, or load a configuration this guard never reads. Only the shared file may set one,
     /// and only as <see cref="SharedMustSay"/> has it.
     /// </summary>
@@ -78,6 +80,9 @@ public sealed class AnalyzerRuleGuards
         "CodeAnalysisRuleSet", "WarningLevel", "EnforceCodeStyleInBuild", "TreatWarningsAsErrors",
         "CodeAnalysisTreatWarningsAsErrors", "GlobalAnalyzerConfigFiles", "EditorConfigFiles",
         "PublishDocumentationFile", "PublishReferencesDocumentationFiles",
+        "NuGetAudit", "NuGetAuditMode", "NuGetAuditLevel", "NuGetAuditSuppress",
+        "MSBuildWarningsAsMessages", "MSBuildWarningsNotAsErrors",
+        "StartupHookSupport", "EnableHotReloadInRuntimeConfigDevFile",
     ];
 
     /// <summary>What the shared file has to say, each with what is lost the day it stops saying it.</summary>
@@ -88,6 +93,13 @@ public sealed class AnalyzerRuleGuards
         ["<PublishDocumentationFile>false</PublishDocumentationFile>"] = "each program's documentation file lands beside it when it is published",
         ["<PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>"] =
             "the documentation files of the libraries land beside the programs when they are published",
+        ["<NuGetAudit>true</NuGetAudit>"] = "whether packages are checked for published advisories is the SDK's choice again",
+        ["<NuGetAuditMode>all</NuGetAuditMode>"] = "a package that arrives through another one may go unchecked",
+        ["<NuGetAuditLevel>low</NuGetAuditLevel>"] = "an advisory below some severity may pass",
+        ["<StartupHookSupport>false</StartupHookSupport>"] =
+            "both programs run whatever DOTNET_STARTUP_HOOKS names before their own first line, as administrator too",
+        ["<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>"] =
+            "a Debug build by the .NET 11 SDK switches startup hooks back on",
     };
 
     /// <summary>
@@ -140,7 +152,7 @@ public sealed class AnalyzerRuleGuards
     }
 
     [Fact]
-    public void NothingSwitchesAnAnalyserOff()
+    public void NothingWeakensWhatTheBuildRefuses()
     {
         string root = ProjectGraph.RepositoryRoot();
         string shared = File.ReadAllText(Path.Combine(root, Shared));
@@ -150,10 +162,11 @@ public sealed class AnalyzerRuleGuards
             .. Sources.BuildFiles().SelectMany(file => Weakenings(CodeShape.NameOf(file), File.ReadAllText(file))),
             .. Sources.BuildCommands().SelectMany(file => WeakeningArguments(CodeShape.NameOf(file), File.ReadAllText(file))),
             .. SharedMustSay.Where(said => !Contains(shared, said.Key)).Select(said => $"{Shared} no longer says {said.Key}, so {said.Value}"),
+            .. SetMoreThanOnce(shared).Select(property => $"{Shared} sets {property} more than once, and the build takes the last one"),
             .. OtherConfigurations().Select(file => $"{file}: a second analyser configuration, which can override the one recorded here"),
         ];
 
-        Assert.True(problems.Length == 0, "Something weakens the analysers." + Listed("Found:", problems));
+        Assert.True(problems.Length == 0, "Something weakens what the build refuses." + Listed("Found:", problems));
         Assert.True(
             Contains(File.ReadAllText(Path.Combine(root, Packages)), "<GlobalPackageReference Include=\"Meziantou.Analyzer\""),
             $"{Packages} no longer brings Meziantou.Analyzer to every project, so every MA rule is configured and nothing runs it.");
@@ -166,15 +179,22 @@ public sealed class AnalyzerRuleGuards
     [InlineData("<GlobalAnalyzerConfigFiles Include=\"quiet.txt\" />")]
     [InlineData("<NoWarn>$(NoWarn);CA1031</NoWarn>")]
     [InlineData("<WarningsNotAsErrors>IDE0005</WarningsNotAsErrors>")]
-    public void AProjectThatWeakensAnAnalyserIsNamed(string line) =>
+    [InlineData("<NuGetAudit>false</NuGetAudit>")]
+    [InlineData("<NuGetAuditSuppress Include=\"https://github.com/advisories/GHSA-planted\" />")]
+    [InlineData("<StartupHookSupport>true</StartupHookSupport>")]
+    public void AProjectThatWeakensTheBuildIsNamed(string line) =>
         Assert.Single(Weakenings("src/Planted/Planted.csproj", $"<Project><PropertyGroup>{line}</PropertyGroup></Project>"));
+
+    [Fact]
+    public void ASettingTheSharedFileRepeatsIsNamed() =>
+        Assert.Equal(["NuGetAudit"], SetMoreThanOnce("<NuGetAudit>true</NuGetAudit><NuGetAuditMode>all</NuGetAuditMode><NuGetAudit Condition=\"true\">false</NuGetAudit>"));
 
     [Theory]
     [InlineData("dotnet build Vpl.slnx -p:RunAnalyzers=false", 1)]
     [InlineData("dotnet build Vpl.slnx /property:TreatWarningsAsErrors=false", 1)]
     [InlineData("dotnet build Vpl.slnx -p:NoWarn=CA1031", 1)]
     [InlineData("dotnet build Vpl.slnx -p:Configuration=Release", 0)]
-    public void ABuildCommandThatWeakensAnAnalyserIsNamed(string line, int expected) =>
+    public void ABuildCommandThatWeakensTheBuildIsNamed(string line, int expected) =>
         Assert.Equal(expected, WeakeningArguments("planted.yml", line).Count());
 
     [Fact]
@@ -263,6 +283,11 @@ public sealed class AnalyzerRuleGuards
             yield return $"{name}: {element.Groups[1].Value} silences {element.Groups["value"].Value.Trim()}";
         }
     }
+
+    /// <summary>The settings <see cref="SharedMustSay"/> names that a file sets again, where the later one wins.</summary>
+    private static IEnumerable<string> SetMoreThanOnce(string text) =>
+        Switches.Where(SharedSets).Where(property =>
+            Regex.Count(text, $@"<{property}[\s>]", RegexOptions.IgnoreCase, RegexLimit.Time) > 1);
 
     private static bool SharedSets(string property) =>
         SharedMustSay.Keys.Any(said => said.StartsWith($"<{property}>", StringComparison.Ordinal));

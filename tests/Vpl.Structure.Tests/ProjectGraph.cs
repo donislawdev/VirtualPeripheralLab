@@ -15,6 +15,9 @@ internal sealed record CompilationUnit
 
     /// <summary>The names this project DECLARES a reference to, in file order.</summary>
     public required string[] References { get; init; }
+
+    /// <summary>The packages this project takes, in file order. Versions live in one shared file.</summary>
+    public required string[] Packages { get; init; }
 }
 
 /// <summary>
@@ -73,7 +76,8 @@ internal static class ProjectGraph
                     {
                         Name = Path.GetFileNameWithoutExtension(project.Name),
                         Location = $"{area}/{directory.Name}",
-                        References = ReferencesOf(project.FullName),
+                        References = [.. Declared(project.FullName, "ProjectReference").Select(NameFromPath).Where(name => name.Length > 0)],
+                        Packages = [.. Declared(project.FullName, "PackageReference")],
                     });
                 }
             }
@@ -117,19 +121,18 @@ internal static class ProjectGraph
         throw new DirectoryNotFoundException("The repository root could not be located.");
     }
 
-    private static string[] ReferencesOf(string projectFile)
+    /// <summary>What every element of this name includes, in one project or shared build file.</summary>
+    public static IEnumerable<string> Declared(string buildFile, string elementName)
     {
-        XDocument project = XDocument.Load(projectFile);
-
         // Matched on the local name so that a project file carrying the old MSBuild
         // namespace reads the same as one without it. A namespace qualified match
         // would return nothing for such a file, which is the failure mode this whole
         // suite is least able to notice by itself - hence the floor in the tests.
-        return [.. project
+        return XDocument.Load(buildFile)
             .Descendants()
-            .Where(element => element.Name.LocalName == "ProjectReference")
-            .Select(element => NameFromPath((string?)element.Attribute("Include") ?? string.Empty))
-            .Where(name => name.Length > 0)];
+            .Where(element => element.Name.LocalName == elementName)
+            .Select(element => (string?)element.Attribute("Include") ?? string.Empty)
+            .Where(include => include.Length > 0);
     }
 
     /// <summary>Loads the assembly a source project was actually built into.</summary>

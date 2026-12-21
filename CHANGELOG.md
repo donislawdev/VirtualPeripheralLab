@@ -16,6 +16,13 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+### Security
+
+- **Both programs now ignore the `DOTNET_STARTUP_HOOKS` variable.** It names code that .NET runs
+  before the program itself, and a program started as administrator sees the variables of the
+  account that started it. Up to 0.4.0, anything able to set a variable for your account could
+  have had its code run with administrator rights the next time you started the tool that way.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added

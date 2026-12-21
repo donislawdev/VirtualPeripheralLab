@@ -179,7 +179,7 @@ internal static class CommandRunner
         return new CommandResult(process.ExitCode, output.Result, error.Result);
     }
 
-    private static ProcessStartInfo BuildStartInfo(string[] arguments)
+    internal static ProcessStartInfo BuildStartInfo(string[] arguments)
     {
         string directory = AppContext.BaseDirectory;
 
