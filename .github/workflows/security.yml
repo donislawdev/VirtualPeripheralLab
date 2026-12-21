@@ -1,0 +1,68 @@
+# Reads the source and what it depends on, on every push to main and every pull request.
+#
+# Beside build.yml rather than inside it, because nothing here needs a compiler: the answer is
+# there in a minute, and it runs where the scanner is at home, on Linux.
+#
+#   Semgrep            looks for dangerous shapes in the code, the workflows and the website.
+#   Dependency review  asks whether what a change ADDS, a package or an action, has a published
+#                      advisory.
+#
+# What is asked elsewhere: a package already here with an advisory stops the restore in build.yml
+# and is scanned every week by osv-scanner.yml. The licence of every package is held by
+# tests/Vpl.Structure.Tests/PackageLicenceTests.cs. CodeQL runs from the repository's settings.
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels the older run. On main every push has a run of its own:
+# the dependency review compares a push with the one before it, so a run that was skipped would be
+# a change nobody compared.
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: the gate's own cases
+        run: python3 -m unittest discover --start-directory ci --pattern test_semgrep_gate.py
+
+      - name: scan
+        run: bash ci/semgrep_scan.sh
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # On a push the two commits are the tip of main before it and after it. GitHub learns what
+      # the packages of a commit are from a job that takes a minute or two after the push, so the
+      # comparison waits for that before it answers.
+      #
+      # The licence half is off, because this action reports a licence it could not read and passes.
+      - name: nothing added has a published advisory
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          base-ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fail-on-severity: low
+          license-check: false
+          comment-summary-in-pr: never
+          retry-on-snapshot-warnings: true
+          retry-on-snapshot-warnings-timeout: 240
