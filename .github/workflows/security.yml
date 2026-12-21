@@ -1,4 +1,7 @@
-# Reads the source and what it depends on, on every push to main and every pull request.
+# Reads the source and what it depends on, on every pull request and on main after every merge.
+#
+# Both jobs have to be green before a pull request can be merged, and GitHub knows them by name. See
+# tests/Vpl.Structure.Tests/RequiredCheckTests.cs before renaming one.
 #
 # Beside build.yml rather than inside it, because nothing here needs a compiler: the answer is
 # there in a minute, and it runs where the scanner is at home, on Linux.

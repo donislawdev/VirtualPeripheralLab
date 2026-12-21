@@ -1,0 +1,78 @@
+# SonarQube Cloud, run from here so that it reads the C#.
+#
+# Its own Automatic Analysis needs no file, and never opened a .cs file of this repository: asked on
+# 2026-12-21, it had read PowerShell, Python, shell, YAML and one Dockerfile, and its quality gate
+# was green. The scanner below reads what the compiler reads.
+#
+# The two exclude each other. While Automatic Analysis is on in the project's Administration >
+# Analysis Method, the last step here fails and says so.
+#
+# No key is stored. The job proves to SonarQube Cloud which repository it runs in, and gets a token
+# for this one project that soon expires.
+name: Sonar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scan:
+    name: Sonar
+    # A pull request from a fork cannot sign in, and neither can one from Dependabot. A job that can
+    # only fail there would say nothing about the change, and Semgrep and CodeQL read both.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # to prove to SonarQube Cloud which repository this is
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, which is where the scanner reads which lines are new.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Its version is in .config/dotnet-tools.json, where Dependabot reads it.
+      - name: install the scanner
+        run: dotnet tool restore
+
+      - name: restore
+        run: dotnet restore Vpl.slnx
+
+      - name: sign in
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
+
+      # What the scan leaves out, and why, is in the file it is given here.
+      - name: begin
+        run: >
+          dotnet sonarscanner begin
+          "/k:donislawdev_VirtualPeripheralLab"
+          "/o:donislawdev"
+          "/s:${{ github.workspace }}/.github/sonar-analysis.xml"
+
+      - name: build
+        run: dotnet build Vpl.slnx -c Release --no-restore
+
+      - name: send what was found
+        run: dotnet sonarscanner end

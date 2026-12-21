@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What the scan in workflows/sonar.yml is told, with a reason beside each line.
+
+  A rule goes here when it is wrong for this code as a whole. A rule that is right in general and
+  missed once is answered on SonarQube Cloud, on the one remark, with a comment there.
+
+  The project key and the organisation cannot stand in this file, so the workflow passes them.
+-->
+<SonarQubeAnalysisProperties xmlns="http://www.sonarsource.com/msbuild/integration/2015/1">
+
+  <!-- No coverage is measured here, and a scan told nothing about it reports every new line as
+       untested. -->
+  <Property Name="sonar.coverage.exclusions">**/*</Property>
+
+  <!-- Only Sonar's own rules. By default it also imports what every other analyser in the build
+       says, and build.yml already fails on that. -->
+  <Property Name="sonar.cs.roslyn.ignoreIssues">true</Property>
+
+  <!-- Each name in this list has its rule and its place below. -->
+  <Property Name="sonar.issue.ignore.multicriteria">root,arguments</Property>
+
+  <!-- "This image might run as root." Nothing builds these files, they only name an image, and each
+       script under ci that starts one starts it as the account it runs under itself. -->
+  <Property Name="sonar.issue.ignore.multicriteria.root.ruleKey">docker:S6471</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.root.resourceKey">ci/*/Dockerfile</Property>
+
+  <!-- "A path from the command line is opened." That is what these scripts are for. The path comes
+       from the shell script beside them, and anyone able to pass another one can already open that
+       file without their help. -->
+  <Property Name="sonar.issue.ignore.multicriteria.arguments.ruleKey">pythonsecurity:S8707</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.arguments.resourceKey">ci/*.py</Property>
+</SonarQubeAnalysisProperties>

@@ -115,6 +115,20 @@ the one test that comes closest hands over a scenario whose device cannot be cre
 devices is for `vpl device create` and `vpl run --launch-profile`, run by you - preferably in a
 virtual machine, because each run attaches a real disk to Windows for as long as it lasts.
 
+### How a change gets in
+
+Every change to `main` goes through a pull request, the maintainer's own included. It can be merged
+when all of these are green:
+
+- **build and test** builds the solution and runs the suite on Windows.
+- **Semgrep** looks for dangerous shapes in the code, the workflows and the website.
+- **OSV-Scanner** and **Dependency review** ask whether any package, or the copy of .NET inside the
+  programs, has a published security advisory.
+- **build and check the website** builds the site with your change and looks for broken links.
+- **CodeQL** finds nothing serious in the lines you changed.
+
+None of them needs anything from you. The log of a red one says what it found and what to do.
+
 ### Conventions
 
 The last two are guarded by tests. The rest are kept by review, so a pull request that breaks

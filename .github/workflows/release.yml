@@ -82,7 +82,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "cannot read the runs of $workflow for $sha" }
             $lines = @($runs -split "`n" | Where-Object { $_ })
             if ($lines.Count -eq 0) {
-              throw "$workflow never ran on $sha. A tag on a commit nothing has checked is a release nothing checked - push the commit to main first and let it go green."
+              throw "$workflow never ran on $sha. A tag on a commit nothing has checked is a release nothing checked - merge the change into main first and let it go green."
             }
             if (-not ($lines | Where-Object { $_.StartsWith('success|') })) {
               throw "$workflow on $sha did not conclude successfully:`n$($lines -join "`n")"
