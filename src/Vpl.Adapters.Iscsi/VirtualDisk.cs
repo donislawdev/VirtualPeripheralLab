@@ -174,7 +174,7 @@ internal sealed class VirtualDisk : Disk
     ///
     /// 🔴 IT TAKES AN ABSENT RANGE RATHER THAN OFFERING A SEPARATE "STOP", and that
     /// shape is the fix for a defect rather than a preference. The port promises that
-    /// asking for a second fault REPLACES the first; with two methods, replacing
+    /// asking for a second fault REPLACES the first. With two methods, replacing
     /// silent-corruption by write-error meant remembering to call the other one, and
     /// forgetting left the disk quietly corrupting under a fault that says nothing
     /// about content. One method with a nullable argument has nothing to forget.

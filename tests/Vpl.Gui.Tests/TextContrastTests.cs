@@ -191,7 +191,7 @@ public sealed class TextContrastTests
     public void EveryBrushDrawingTextIsOnTheTextList()
     {
         // This is what stops TextColours being a wish. The list above says which colours paint
-        // words; this reads the markup and finds which ones ACTUALLY do. Painting text with a
+        // words. This reads the markup and finds which ones ACTUALLY do. Painting text with a
         // brush classified as non-text - AccentHover, say, which is declared and unused - would
         // otherwise escape the threshold entirely while the classification test stayed green.
         IReadOnlyDictionary<string, string> brushColours = Wcag.BrushColours();

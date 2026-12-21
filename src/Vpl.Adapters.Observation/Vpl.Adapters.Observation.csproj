@@ -7,14 +7,14 @@
        time hold a device, and - from step A4b-2 - the input-output monitor.
 
        No package reference, and that is ADR-62 condition 3: the monitor is built on the
-       system's own calls, chosen over a tracing library after sonda A2 held every floor
+       system's own calls, chosen over a tracing library after probe A2 held every floor
        without one. A dependency here would also be a dependency of the one component
        that reads file names from the whole machine. -->
 
   <PropertyGroup>
     <!-- THE TRACE SESSION HANDS EVERY EVENT OVER AS A POINTER, ON ITS OWN THREAD. The callback
          copies each record out with a block copy and the session's structures are checked byte
-         for byte against the Windows headers at every start (sonda A2), which needs pointers.
+         for byte against the Windows headers at every start (probe A2), which needs pointers.
          Only EtwNative and the session use them - decoding and joining work on copied bytes and
          are tested without a system. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

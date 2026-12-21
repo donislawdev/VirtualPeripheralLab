@@ -56,7 +56,7 @@ public sealed class VerdictJudgementTests
     public void ARuleNothingFedSaysSoRatherThanClaimingItCouldNotJudge()
     {
         // 🔴 THE DISTINCTION ADR-39 EXISTS FOR. "There was nothing to judge" is an
-        // ordinary healthy outcome on nearly every run; "I could not judge this" means
+        // ordinary healthy outcome on nearly every run. "I could not judge this" means
         // something outside the application needs fixing. They encode almost identically
         // and mean opposite things.
         Verdict verdict = Judge(NothingAsked(), VerdictRules.IgnoredError);
@@ -82,7 +82,7 @@ public sealed class VerdictJudgementTests
     public void ARuleWhoseThresholdNobodyMeasuredIsBlockedRatherThanGuessedAt()
     {
         // 🔴 THE TEMPTING WRONG ANSWER IS TO JUDGE IT ANYWAY. The catalogue's threshold
-        // column is proposals to be measured and says so; ADR-4 is open because the only
+        // column is proposals to be measured and says so. ADR-4 is open because the only
         // honest way to pick one is to count warnings against a mature application. A
         // threshold set too low produces the avalanche that teaches people to ignore
         // every verdict, including the true ones.

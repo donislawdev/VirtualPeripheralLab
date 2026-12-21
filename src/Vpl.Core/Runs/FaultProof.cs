@@ -40,7 +40,7 @@ public readonly record struct FaultProof(
     //
     // ⚠️ THE OLD QUESTION WAS NOT WRONG, IT WAS EXHAUSTED - and that is the failure mode
     // to watch for. A two way split reads as a decision for as long as there are two
-    // cases; the third case does not make it fail, it makes it answer the wrong half.
+    // cases. The third case does not make it fail, it makes it answer the wrong half.
     // Nothing reddened, because this sentence is only reachable with a real device.
     //
     // Still a property of the PROOF rather than the fault's name. The reason the
@@ -75,7 +75,7 @@ public readonly record struct FaultProof(
     /// <remarks>
     /// The two faults are proven by different instruments and the report has to say
     /// different sentences about them. write-error is proven by an error code, so it
-    /// owes no read; silent-corruption succeeds at everything and can only be proven by
+    /// owes no read. silent-corruption succeeds at everything and can only be proven by
     /// comparing content. Asking the route rather than the fault NAME keeps this from
     /// becoming a second list of faults that has to be kept in step with the first.
     /// </remarks>
@@ -288,7 +288,7 @@ public readonly record struct FaultProof(
     /// <remarks>
     /// 🔴 THE THIRD SHAPE OF PROOF, AND THE FIRST WHERE THE OPERATION SUCCEEDING IS PART
     /// OF THE EVIDENCE RATHER THAN ITS ABSENCE. write-error is proven by a write that
-    /// came back refused; silent-corruption by a read that came back wrong. latency is
+    /// came back refused, silent-corruption by a read that came back wrong. latency is
     /// proven by a write that came back CORRECT and LATE - so a proving write that failed
     /// here disproves the fault instead of confirming it, which is the opposite of the
     /// first shape and worth saying out loud.

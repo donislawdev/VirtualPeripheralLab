@@ -31,8 +31,8 @@ public sealed record ElevatedRestartAnswer(ElevatedRestartOutcome Outcome, strin
 /// carries only text, so the window's own references stay as the guard requires.
 ///
 /// IT IS NOT ON THE SCENARIO PATH. What it starts is this program's own file
-/// (<see cref="Environment.ProcessPath"/>), never a path from a scenario, a profile or a field;
-/// the arguments are the caller's, and the window passes its form there only as one encoded
+/// (<see cref="Environment.ProcessPath"/>), never a path from a scenario, a profile or a field.
+/// The arguments are the caller's, and the window passes its form there only as one encoded
 /// text that the new window reads as hostile and uses to fill its fields (FormHandover).
 ///
 /// THE SHELL'S runas VERB, so Windows asks the person - this code holds no right to grant and

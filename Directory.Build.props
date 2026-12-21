@@ -58,7 +58,7 @@
   </PropertyGroup>
 
   <!-- Identity of the product, in one place so the name never drifts between the two
-       executables. Windows shows these in a file's properties and in Task Manager; each
+       executables. Windows shows these in a file's properties and in Task Manager. Each
        executable adds its own AssemblyTitle, which Windows shows as the file description.
        The holder and the wording match the owner's other projects. -->
   <PropertyGroup>

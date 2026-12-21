@@ -13,7 +13,7 @@ namespace Vpl.Core.Tests.Runs;
 /// close never happens - and that is the case this type exists for.
 ///
 /// ⚠️ THE REGISTRATION IS PROCESS WIDE, so every test that touches it lives in THIS class
-/// and nowhere else. Tests within a class run one after another; classes do not. A second
+/// and nowhere else. Tests within a class run one after another. Classes do not. A second
 /// class reaching for the same registration would pass alone and fail at random beside
 /// this one, which is the worst failure a suite can have.
 /// </remarks>

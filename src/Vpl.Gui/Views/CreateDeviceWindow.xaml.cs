@@ -245,7 +245,7 @@ public partial class CreateDeviceWindow : Window
     /// else in this product a narrow catch is the rule. Here an escaping exception ends
     /// the application, and the application ending is what leaves a real disk attached
     /// with nothing left pointing at it - the failure is not the crash, it is the device.
-    /// A named error on the screen is an answer; a dead window is a device somebody has
+    /// A named error on the screen is an answer. A dead window is a device somebody has
     /// to find with disk management.
     /// </remarks>
     private async void OnCreate(object sender, RoutedEventArgs e)

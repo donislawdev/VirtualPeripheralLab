@@ -13,7 +13,7 @@ namespace Vpl.Gui.Tests;
 /// 🔴 THE FAULT THIS CATCHES BUILDS CLEANLY, PASSES BOTH APPEARANCE GUARDS AND KILLS THE
 /// WINDOW. Measured 2026-08-23: BorderThickness pointing at StrokeFocus produced exit
 /// code 0xE0434352 at startup. StrokeFocus is a sys:Double, because it is a shape's
-/// stroke thickness; BorderThickness needs a Thickness. A resource reference hands the
+/// stroke thickness. BorderThickness needs a Thickness. A resource reference hands the
 /// value over WITHOUT a type converter, so nothing between the two notices.
 ///
 /// ⚠️ BOTH EXISTING GUARDS ANSWER "CLEAN" TO A VIEW THAT CANNOT BE SHOWN. The name IS

@@ -71,7 +71,7 @@ public static class FaultBehaviour
     /// <remarks>
     /// 🔴 A QUESTION ABOUT ARMING, NOT ABOUT WHAT THE FAULT DOES, and that is why it is a
     /// fifth question instead of a reuse of ReportsMediumProtected above. That one asks
-    /// what the medium says about itself; this one asks whether the executor can finish
+    /// what the medium says about itself. This one asks whether the executor can finish
     /// arming on the path the trigger fired on. One fault answers yes to both today, so a
     /// comparison written at the call site would look identical and stay right by
     /// coincidence - which is the coincidence this type exists to keep out of the
@@ -221,7 +221,7 @@ public static class FaultBehaviour
     /// <remarks>
     /// 🔴 THE FIFTH QUESTION, AND THE FIRST WHERE THE DEVICE HONOURS A REQUEST. A write
     /// under this fault is accepted, answered with success and kept in the device's own
-    /// volatile write cache; a flush request commits that cache to the medium; the end
+    /// volatile write cache. A flush request commits that cache to the medium. The end
     /// of the fault's period discards whatever was never flushed. Nothing is refused,
     /// nothing is altered, nothing is delayed - the three counters those faults are
     /// proven by all stay at zero however much data this one loses.
@@ -235,10 +235,10 @@ public static class FaultBehaviour
     ///
     /// 🔴 THE REQUEST ONLY ARRIVES IF THE DEVICE CLAIMS A CACHE. Measured 2026-09-22:
     /// with the caching page's WCE bit clear Windows sent no SYNCHRONIZE CACHE in 2412
-    /// commands, Flush(true) included; with it set, exactly one per Flush. That bit is a
+    /// commands, Flush(true) included. With it set, exactly one per Flush. That bit is a
     /// property of the device from the moment it attaches - DeviceProperties, derived
     /// from the timeline - because Windows reads it at login and never again. This
-    /// predicate says what the fault does once armed; that property says what the
+    /// predicate says what the fault does once armed. That property says what the
     /// device has to have said about itself beforehand for the fault to be reachable.
     ///
     /// Reads are served from the MEDIUM while this is active, not from the cache. A
@@ -326,7 +326,7 @@ public static class FaultBehaviour
             // thoroughly protected medium as a fault that never fired.
             //
             // ⚠️ THE HONEST WEAKNESS, WRITTEN DOWN RATHER THAN GLOSSED OVER. The other
-            // two faults are proven by somebody BUMPING INTO them; this one is proven by
+            // two faults are proven by somebody BUMPING INTO them. This one is proven by
             // the medium BEING protected. Its shape in the catalogue is a period rather
             // than an event, so being true for the whole run is what it means for it to
             // be in effect - but it does follow that a run where the application never

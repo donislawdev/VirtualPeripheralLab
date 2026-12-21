@@ -16,7 +16,7 @@ namespace Vpl.Core.Scenarios;
 ///
 /// ⚠️ EVERY REASON AT ONCE, never the first one. Format section 12: fixing one error per
 /// run is the cheapest way to put somebody off a tool. The device reader answers with a
-/// single refusal because its fields are judged against each other; these three are
+/// single refusal because its fields are judged against each other. These three are
 /// independent, so there is nothing to stop them being reported together.
 ///
 /// WHAT THIS DELIBERATELY DOES NOT CHECK, said rather than left to be discovered: that
@@ -53,7 +53,7 @@ public static class MetaSection
         // 🔴 ADR-60: A LIST OR A BLOCK IS NOT A MISSING FIELD. Until 2026-11-02 each of the
         // three came back from Scalar as null, so `name: [x]` was told it had no name - a
         // sentence that sends somebody looking for a line they can see. The refusal stood
-        // either way; it now says what is wrong.
+        // either way. It now says what is wrong.
         string? name = Scalar(meta, NameField);
         if (IsNotASingleValue(meta, NameField))
         {

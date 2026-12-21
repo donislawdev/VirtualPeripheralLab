@@ -23,13 +23,13 @@ namespace Vpl.Gui.Tests;
 /// own type deriving from Window - so it applied to nothing. It built, it parsed, no
 /// guard reddened, and all three windows lost their background AND their sizing at once.
 /// The tell was three different screens coming up at an identical 2880x1537. ⚠️ A single
-/// wrong number would have read as a layout opinion; only the SAMENESS gave it away.
+/// wrong number would have read as a layout opinion. Only the SAMENESS gave it away.
 ///
 /// ⚠️ WHAT THESE READ AND WHAT THEY THEREFORE CANNOT SAY. They read the view files as
 /// text, which is what every appearance guard here does. That answers "is the wiring
 /// present" and never "does the window fit on a 1366x768 laptop" - the second is a
 /// question about a live desktop and its answer is tools/gui/stany-okna.ps1 plus a
-/// person. These stop the wiring being removed by accident; they do not stop a layout
+/// person. These stop the wiring being removed by accident. They do not stop a layout
 /// from being wrong. Full reasoning: ADR-54.
 /// </remarks>
 public sealed class WindowFitTests
@@ -71,7 +71,7 @@ public sealed class WindowFitTests
     public void NoWindowDecidesItsOwnSizingRules()
     {
         // 🔴 THE POINT IS THE SECOND WINDOW, NOT THE FIRST. One window spelling this out
-        // is merely untidy; the fault was that THREE did, so the same mistake had to be
+        // is merely untidy. The fault was that THREE did, so the same mistake had to be
         // found and fixed three times and could be fixed in two of them.
         // 🔴 THE EQUALS SIGN IS THE WHOLE ASSERTION. Without it this matches the word
         // wherever it appears, and these files EXPLAIN what the setting does - so the

@@ -114,7 +114,7 @@ internal static class CommandProbe
         // is the deadlock itself. Reading standard output to its end first means a child
         // that fills the few kilobytes of the error pipe blocks writing, never closes the
         // stream being read, and both sides wait forever. The product's tool runner was
-        // repaired for this in W1 as S-01; nobody looked here, because the audit read
+        // repaired for this in W1 as S-01. Nobody looked here, because the audit read
         // only src/.
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> error = process.StandardError.ReadToEndAsync();

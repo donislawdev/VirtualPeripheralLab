@@ -107,7 +107,7 @@ public sealed class DeviceSectionTests
     /// </summary>
     /// <remarks>
     /// Derived here rather than at the call sites so that every surface prints the same
-    /// plan. The device block is identical in both documents below; only the timeline
+    /// plan. The device block is identical in both documents below. Only the timeline
     /// differs, and the bit follows it.
     /// </remarks>
     [Fact]

@@ -15,7 +15,7 @@ namespace Vpl.Adapters.Observation;
 /// The input-output monitor as a real-time kernel trace session of its own - ioMonitor in the glossary.
 /// </summary>
 /// <remarks>
-/// 🔴 BUILT ON THE SYSTEM'S OWN CALLS, AS SONDA A2 MEASURED THEM - ADR-62 conditions 1 to 3. A session
+/// 🔴 BUILT ON THE SYSTEM'S OWN CALLS, AS PROBE A2 MEASURED THEM - ADR-62 conditions 1 to 3. A session
 /// with Microsoft-Windows-Kernel-File and Microsoft-Windows-Kernel-Process, read live with
 /// StartTrace, EnableTraceEx2, OpenTrace and ProcessTrace, held every floor of the file session of
 /// M1 in six arms, and named every loss through the session's statistics.
@@ -415,7 +415,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         long timestamp = KernelEvents.TimestampOf(copied);
 
         // 🔴 READ IN EVERY RUN, NOT ASSUMED - architecture 5e. Delivery was in time order on 1 005 433
-        // events of one machine (a2-kolejnosc.ps1), and the tree is built as events arrive.
+        // events of one machine (probe A2), and the tree is built as events arrive.
         if (timestamp < lastTimestamp)
         {
             decoderReasons.Add(MonitorCoverageReason.OutOfOrder);

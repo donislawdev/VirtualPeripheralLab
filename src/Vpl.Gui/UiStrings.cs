@@ -171,7 +171,7 @@ public static class UiStrings
     public const string ActionSaveReport = "gui.action.saveReport";
     public const string RunVerdictsCaption = "gui.run.verdictsCaption";
 
-    // The facts under a run's headline. The labels are prose; the values carry numbers,
+    // The facts under a run's headline. The labels are prose. The values carry numbers,
     // names and drive letters, which are data and are never translated.
     public const string FactExitCode = "gui.run.fact.exitCode";
     public const string FactFaults = "gui.run.fact.faults";

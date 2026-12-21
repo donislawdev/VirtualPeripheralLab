@@ -45,6 +45,7 @@ CHANGELOG-DEV.md
 *.tmp
 .vs/
 .vscode/
+.claude/
 .idea/
 .hugo_build.lock
 

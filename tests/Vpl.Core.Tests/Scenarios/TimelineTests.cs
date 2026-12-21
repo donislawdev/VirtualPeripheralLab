@@ -71,7 +71,7 @@ public sealed class TimelineTests
 
     /// <summary>The write cache fault takes no parameters, and a `with` block refuses the step.</summary>
     /// <remarks>
-    /// holdBytes and holdMs are catalogue parameters this version does not read; a step
+    /// holdBytes and holdMs are catalogue parameters this version does not read. A step
     /// carrying them has to be told rather than run without them (ADR-45). The reader
     /// already refuses every `with` on a fault that takes none, so this pins that the
     /// fifth fault is on the right side of that rule.
@@ -109,7 +109,7 @@ public sealed class TimelineTests
     /// <remarks>
     /// ⚠️ THIS TEST WAS PINNED TO THE SIGNATURE SCENARIO UNTIL 2026-09-07 AND DECAYED
     /// TWICE IN TWO DAYS. Its step tripped an unsupported fault, an unreadable parameter
-    /// block and an unsupported trigger; delivering latency took two of those away and
+    /// block and an unsupported trigger. Delivering latency took two of those away and
     /// delivering the bytesWritten trigger took the third. Each time the test went red
     /// for a change that was correct, which is the cheap failure - the expensive one is
     /// that between those slices it was silently asserting less than its name claims.
@@ -118,7 +118,7 @@ public sealed class TimelineTests
     /// stricter bar than the one applied last time. A made up FAULT name is permanent -
     /// the vocabulary is closed (D20) - and so is a made up TRIGGER name, for the same
     /// reason. The previous rebuild kept only the first of those and paired it with
-    /// `bytesWritten`, which was already on the roadmap; two durable blockers are worth
+    /// `bytesWritten`, which was already on the roadmap. Two durable blockers are worth
     /// more than three where one is a feature waiting to land.
     ///
     /// Two is enough to prove the property. "Every reason" versus "the first one found"
@@ -891,7 +891,7 @@ public sealed class TimelineTests
     /// version reads one. A file asking for both, honoured halfway, would delay EVERY
     /// operation instead of the ten it asked for, report success, and carry the name of
     /// an experiment nobody ran. Section 3b of the format promises unknown fields are
-    /// ignored; its own exception already excludes closed value vocabularies, and a
+    /// ignored. Its own exception already excludes closed value vocabularies, and a
     /// fault's parameters are that one level down.
     /// </remarks>
     [Fact]
@@ -1114,7 +1114,7 @@ public sealed class TimelineTests
         //
         // ⚠️ WHY THE FIRST STEP IS STILL REFUSED CHANGED ON 2026-09-07 WITHOUT THIS TEST
         // NOTICING, and that is worth leaving written down. It used to be refused
-        // because latency could not be injected at all; it is refused now because the
+        // because latency could not be injected at all. It is refused now because the
         // fault takes a delay and this step names none. Same colour, different fact - so
         // the reason is asserted below rather than left to the flag.
         // ⚠️ THE THREE STEPS STOPPED BEING ALL-AT-START ON 2026-09-07, because a timeline

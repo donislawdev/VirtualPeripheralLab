@@ -136,7 +136,7 @@ public sealed record LaunchOutcome
     /// <remarks>
     /// Evidence after the sentence, never instead of it - the same arrangement the
     /// device adapter uses for its initiator transcript. "Could not start" is our
-    /// wording and it is translatable; "access is denied" against "cannot find the
+    /// wording and it is translatable. "Access is denied" against "cannot find the
     /// file" is the system's, it is the half that tells a person what to fix, and
     /// inventing our own version of it would be inventing detail.
     /// </remarks>

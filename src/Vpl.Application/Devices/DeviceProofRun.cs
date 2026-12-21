@@ -183,7 +183,7 @@ public sealed class DeviceProofRun
         WriteOutcome cleared = LayoutClearing.ClearLayout(guarded, created.Device, device);
 
         // 🔴 THE FAULT GOES IN AFTER THE PROVING WRITE, and the order IS the evidence.
-        // The write above had to succeed; the identical write below has to fail. One
+        // The write above had to succeed. The identical write below has to fail. One
         // address, one operation, two results, and the only thing that changed between
         // them is the injection - so a failure here has no other explanation available.
         //

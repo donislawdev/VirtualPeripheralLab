@@ -40,7 +40,7 @@
 
         <!-- The two lists kept apart, because reading the contract is permissive and
              acting on it is not - ADR-16 and ADR-20. Everything the scenario left unsaid
-             is one list; the narrower set that CREATING refuses over is another, and
+             is one list. The narrower set that CREATING refuses over is another, and
              folding them together would either invent required fields or let a device be
              built out of blanks. -->
         <TextBlock x:Name="UnspecifiedCaption" FontSize="{StaticResource TypeCaptionSize}"

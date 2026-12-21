@@ -10,7 +10,7 @@ namespace Vpl.Core.Runs;
 /// releases after the application. A `finally` releases when something threw on the way.
 /// LastResort releases when a thread nobody owns failed and the process is about to end.
 /// Until W11 each path had exactly one caller, so "once" followed from the shape of the
-/// code; with three it has to be a mechanism, because a second teardown would log out of
+/// code. With three it has to be a mechanism, because a second teardown would log out of
 /// a session that is already gone and hand the refusal to a person as news.
 ///
 /// ⚠️ A CALLER WHO ARRIVES WHILE THE RELEASE IS RUNNING WAITS FOR IT. The case that needs
@@ -53,7 +53,7 @@ public sealed class SingleRelease
     /// </summary>
     /// <remarks>
     /// Evidence after the sentence, the same arrangement the launcher uses for what the
-    /// system said. The outcome carries a key a surface translates; this carries the part
+    /// system said. The outcome carries a key a surface translates. This carries the part
     /// only the failure itself knows.
     /// </remarks>
     public string FailureDetail

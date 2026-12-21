@@ -509,7 +509,7 @@ public partial class RunScenarioWindow : Window
     /// <summary>Starts this window again as administrator, carrying the form, and closes this one once it has.</summary>
     /// <remarks>
     /// Never during a run - the offer cannot be pressed then, and this checks again rather than
-    /// trust that. Windows asks the person; a "no" or a failure is said under the button and this
+    /// trust that. Windows asks the person. A "no" or a failure is said under the button and this
     /// window stays exactly as it was.
     /// </remarks>
     private void OnRestartAsAdministrator(object? sender, EventArgs e)

@@ -31,7 +31,7 @@ public interface IDeviceReadings
     /// <remarks>
     /// What the input-output monitor recognises our files by (ADR-62). The kernel names a file by
     /// its volume, so one opened through the letter and one opened through the folder carry the
-    /// same name - measured by sonda a4b2 on 2026-12-09.
+    /// same name - measured by probe a4b2 on 2026-12-09.
     /// </remarks>
     string? VolumeDeviceName { get; }
 

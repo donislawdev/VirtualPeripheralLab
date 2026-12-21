@@ -140,7 +140,7 @@ public partial class App : System.Windows.Application
     /// </summary>
     /// <remarks>
     /// 🔴 THE RELEASE COMES FIRST AND THE MESSAGE SECOND. A real disk attached to
-    /// somebody's machine outlives this process; a message does not. So the device is
+    /// somebody's machine outlives this process. A message does not. So the device is
     /// dealt with while there is still a thread to do it on, and what the attempt found
     /// travels into the sentence a person reads.
     ///

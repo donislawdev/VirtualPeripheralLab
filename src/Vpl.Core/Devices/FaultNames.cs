@@ -5,7 +5,7 @@ namespace Vpl.Core.Devices;
 /// </summary>
 /// <remarks>
 /// 🔴 THE ONE PLACE THE TWO VOCABULARIES MEET. Scenario files carry kebab-case names
-/// that are public identifiers and may never be renamed (D20); the executor works on
+/// that are public identifiers and may never be renamed (D20). The executor works on
 /// a closed enum. Every other part of the product uses one side or the other and
 /// never both, which is what keeps a rename in either from quietly changing meaning.
 ///
@@ -15,7 +15,7 @@ namespace Vpl.Core.Devices;
 /// reporting success for work it never did, which inviolable rule 1 forbids outright.
 ///
 /// The set here is DELIBERATELY SMALLER than the catalogue. The catalogue describes
-/// what the product is for; this describes what today's executor delivers, and the
+/// what the product is for. This describes what today's executor delivers, and the
 /// gap between them is honest rather than embarrassing. Every entry added here has to
 /// be measured on the real mechanism first.
 /// </remarks>

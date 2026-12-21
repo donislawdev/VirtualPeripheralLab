@@ -24,7 +24,7 @@ namespace Vpl.Adapters.Observation;
 /// the builder knows which processes are the application's.
 ///
 /// 🔴 A READ OR WRITE SAYS HOW IT REACHES THE VOLUME BY ITS FLAGS - M1 compared the paging bit with
-/// the System process on every write, and sonda a4b2 (2026-12-09) counted every cached write twice
+/// the System process on every write, and probe a4b2 (2026-12-09) counted every cached write twice
 /// until the route was taken from them. Paging is the system moving pages, never a request.
 /// </remarks>
 internal sealed class KernelFileJoin
@@ -182,7 +182,7 @@ internal sealed class KernelFileJoin
         }
 
         // The rename's own request, and any other still waiting on the old name, ends after this
-        // event. Left with the old path it would bring the old name back into the report (sonda
+        // event. Left with the old path it would bring the old name back into the report (probe
         // a4b2, 2026-12-09). Requests wait for milliseconds, so there are few to look through.
         if (from is not null)
         {

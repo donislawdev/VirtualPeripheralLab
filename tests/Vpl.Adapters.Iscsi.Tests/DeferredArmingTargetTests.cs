@@ -249,7 +249,7 @@ public sealed class DeferredArmingTargetTests
     /// </summary>
     /// <remarks>
     /// 🔴 THIS IS THE SHAPE OF OBS-49 ONE LEVEL DOWN. Teardown clears the read only
-    /// attribute; a switch arming after that would leave the target claiming a protected
+    /// attribute. A switch arming after that would leave the target claiming a protected
     /// medium on a device the run has already finished reporting on, and the next run
     /// inherits the mess. The executor waits for the thread as well, so this is the belt
     /// to that brace - and both are needed, because the wait can time out.

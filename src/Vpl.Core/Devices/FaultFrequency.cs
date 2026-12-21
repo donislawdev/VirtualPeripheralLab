@@ -12,7 +12,7 @@ namespace Vpl.Core.Devices;
 /// ⚠️ ONE IS NOT A VALUE THIS CAN HOLD FROM A SCENARIO. A fault striking every operation
 /// is what a step without the modifier already means, so accepting `oneIn: 1` would give
 /// one meaning two spellings - the same fault FaultTrigger refuses for `start: true`
-/// against `bytesWritten: 0`. The reader turns it away; <see cref="Always"/> exists for
+/// against `bytesWritten: 0`. The reader turns it away. <see cref="Always"/> exists for
 /// the steps that never asked, and is the value the schedule carries for them.
 /// </remarks>
 public readonly record struct FaultFrequency(int OneIn)

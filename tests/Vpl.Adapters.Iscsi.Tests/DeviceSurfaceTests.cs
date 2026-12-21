@@ -11,7 +11,7 @@ namespace Vpl.Adapters.Iscsi.Tests;
 /// 🔴 THIS IS INPUT SURFACE W7 AND IT IS THE ONLY ONE THAT WAS NOT VALIDATED. The
 /// remarks above the executor that opens the socket say it plainly: the bytes arrive
 /// from any process on the machine, at any privilege level. Every other input in this
-/// product is inspected before it is believed; the command block was indexed straight
+/// product is inspected before it is believed. The command block was indexed straight
 /// away, and the numbers inside it were multiplied without a glance.
 ///
 /// 🔴 EVERY ASSERTION HERE IS ABOUT THE PROCESS SURVIVING, and that is not the same as
@@ -296,7 +296,7 @@ public sealed class DeviceSurfaceTests
     ///
     /// ⚠️ A RACE IS NOT PROVED BY A TEST PASSING ONCE, and this one does not claim to
     /// prove it. It exercises the path with real contention so that a version without
-    /// the compare and swap has somewhere to go wrong; the argument for correctness is
+    /// the compare and swap has somewhere to go wrong. The argument for correctness is
     /// the loop itself.
     /// </remarks>
     [Fact]
@@ -414,7 +414,7 @@ public sealed class DeviceSurfaceTests
     /// <remarks>
     /// Every call added another handler with nothing taking one off, so the answers
     /// would be written twice - harmless while they agree and impossible to reason about
-    /// the moment they do not. Called once today; the method is public and its own
+    /// the moment they do not. Called once today. The method is public and its own
     /// remarks call it the part that goes wrong.
     /// </remarks>
     [Fact]

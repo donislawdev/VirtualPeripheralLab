@@ -48,7 +48,7 @@ public sealed class ReportSaveDialogTests
         Assert.True(dialog.AddExtension);
     }
 
-    /// <summary>The file is what its name says; only a name with neither extension follows the type picked.</summary>
+    /// <summary>The file is what its name says. Only a name with neither extension follows the type picked.</summary>
     [Theory]
     [InlineData(1, @"C:\r\run-report.json", ReportSaveDialog.Format.Json)]
     [InlineData(2, @"C:\r\run-report.xml", ReportSaveDialog.Format.JUnit)]

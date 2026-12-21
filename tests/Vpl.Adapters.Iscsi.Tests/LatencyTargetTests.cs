@@ -156,7 +156,7 @@ public sealed class LatencyTargetTests
     /// DIRECTION. A counter that was incremented without any waiting would satisfy every
     /// other test in this file while delivering a device that is not slow at all - the
     /// evidence would be a number with nothing behind it. Thread.Sleep never returns
-    /// early, so the lower bound holds on any machine; a slow machine only ever makes
+    /// early, so the lower bound holds on any machine. A slow machine only ever makes
     /// this pass more comfortably.
     /// </remarks>
     [Fact]

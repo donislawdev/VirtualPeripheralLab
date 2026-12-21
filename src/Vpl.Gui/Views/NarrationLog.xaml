@@ -10,7 +10,7 @@
     somebody needs it. HeightLogVisible in the dictionary says how the height was derived.
 
     A NESTED SCROLLER, AND THAT IS ALLOWED HERE. The rule in the dictionary is that a window's
-    content sits in one; this well has a height of its own, so its scroller measures against a
+    content sits in one. This well has a height of its own, so its scroller measures against a
     bounded box and wraps its lines like every other text on the screen. At either end it hands
     the mouse wheel to the page (WheelHandover), or the page could not be scrolled with the
     pointer over a log.

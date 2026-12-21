@@ -73,7 +73,7 @@ public readonly record struct DeviceHold(
     // everything - the run this fault exists to distinguish - and only
     // FlushedBytes says so. Zero flush requests beside unflushed bytes says nobody
     // ever asked the medium to keep anything, which is the sentence the verdict
-    // catalogue wants said; measured 2026-09-22, Windows sends a flush request
+    // catalogue wants said. Measured 2026-09-22, Windows sends a flush request
     // only when an application asks, so during a run this count is theirs.
     //
     // Read one line before the release, which drops the cache - the port's
@@ -97,7 +97,7 @@ public readonly record struct DeviceHold(
     // How many switches the timeline scheduled, and how many happened.
     //
     // 🔴 BOTH NUMBERS, BECAUSE EITHER ALONE INVITES THE WRONG READING. "Two
-    // scheduled" says nothing about the run; "one fired" reads like completeness
+    // scheduled" says nothing about the run. "One fired" reads like completeness
     // until you know three were asked for. The pair is what says a run was cut short
     // by an application that stopped writing - the most likely thing to happen with
     // a threshold nobody calibrated.
@@ -107,7 +107,7 @@ public readonly record struct DeviceHold(
     // The medium byte count at which each scheduled switch happened.
     //
     // 🔴 THE PAIR OF COUNTS ABOVE CANNOT SHOW WHAT THIS DOES - ADR-51. "One of three
-    // fired" says how much of the experiment ran; this says WHERE, and the two
+    // fired" says how much of the experiment ran. This says WHERE, and the two
     // numbers a reader wants to compare are the threshold they wrote and the count
     // they got. They never match: a command is known to have crossed a threshold only
     // once it has been served, so the switch lands past it by at least that payload -

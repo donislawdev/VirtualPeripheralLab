@@ -202,7 +202,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         BeginAttempt();
 
         // 🔴 NOTHING THIS ATTEMPT BUILT MAY OUTLIVE AN EXCEPTION FROM IT - W12, OBS-83. Every
-        // failure this method REPORTS tears down what it did; one it did not expect escaped
+        // failure this method REPORTS tears down what it did. One it did not expect escaped
         // instead, and both surfaces then had nothing to release with: the command line
         // stopped the server in its `using` and left the session, and the create screen
         // never learned the device's name. The catch is everything for the reason LastResort
@@ -678,7 +678,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     /// <summary>Takes down what a creation that threw had built, and says so.</summary>
     /// <remarks>
     /// A teardown that had already started is not started again. If it finished, what it
-    /// left is already listed; if it stopped halfway, the device may still be attached and
+    /// left is already listed. If it stopped halfway, the device may still be attached and
     /// the residue says exactly that. The second catch is everything for the same reason
     /// as the first: it runs while a failure is already being handled.
     /// </remarks>
@@ -1144,7 +1144,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     /// <summary>What went wrong finishing a deferred switch, or null when nothing did.</summary>
     /// <remarks>
     /// 🔴 REPORTED AFTERWARDS BECAUSE IT HAPPENS AFTER THE ANSWER WAS GIVEN. ArmSchedule
-    /// returns while the application is still to be launched; a switch keyed to a
+    /// returns while the application is still to be launched. A switch keyed to a
     /// threshold fails, if it fails, in the middle of somebody else's run with nobody
     /// left to return a value to. Inviolable rule 1 does not stop applying because the
     /// moment is inconvenient, so the failure is kept and read back with the counters.
@@ -1530,7 +1530,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     /// <remarks>
     /// 🔴 ONE BODY FOR RELEASING AND FOR EVERY FAILED CREATION, and having two was the
     /// defect. Release knew that putting a device down takes four steps in a fixed
-    /// order; the five failure paths inside creation called Dispose, which stops our own
+    /// order. The five failure paths inside creation called Dispose, which stops our own
     /// server and touches nothing else. On the paths that run after a successful login
     /// that difference is the whole problem: stopping the server without logging out
     /// converts a live session into a phantom disk.
@@ -1600,7 +1600,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         // system call still in flight sets the disk read only AFTER the branch below took
         // it off - which is precisely how OBS-49 poisoned the measurement machine for
         // every later run, keyed on constants no new run can change. Disarm above has
-        // already told the thread to stop; this waits for it to have stopped.
+        // already told the thread to stop. This waits for it to have stopped.
         //
         // ⚠️ THE WAIT IS GENEROUS ON PURPOSE. The residue sentence it can produce tells
         // somebody their machine is broken for every future run, and the same message got

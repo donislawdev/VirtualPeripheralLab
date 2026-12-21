@@ -30,7 +30,7 @@ public enum IoOperation
 /// <summary>How an observed operation reaches the volume - ioRoute in the glossary.</summary>
 /// <remarks>
 /// 🔴 ONE WRITE OF AN APPLICATION IS SEEN TWICE WHEN IT GOES THROUGH THE CACHE - measured in M1 and
-/// again by sonda a4b2 on 2026-12-09. The request lands in the system's cache, and the system
+/// again by probe a4b2 on 2026-12-09. The request lands in the system's cache, and the system
 /// later moves the same bytes to the volume as paging, in the application's own context when it
 /// flushes or writes through, and in the System process otherwise. Counting both doubled every
 /// cached write. So the requests say who asked and how much, and only what reaches the volume -

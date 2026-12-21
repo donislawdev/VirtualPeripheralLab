@@ -106,7 +106,7 @@ public sealed class ScheduledFaultTargetTests
     /// </summary>
     /// <remarks>
     /// 🔴 ADR-59, AND THE TARGET'S HALF OF IT. FaultSwitchboardTests prove the moments with
-    /// counters a test supplies; this proves the counters handed in are the target's - the
+    /// counters a test supplies. This proves the counters handed in are the target's - the
     /// write that crossed the threshold was served before the switch, so the snapshot holds it,
     /// and the refusal after the switch belongs to the step's period, not to the snapshot.
     /// </remarks>
@@ -305,7 +305,7 @@ public sealed class ScheduledFaultTargetTests
     /// catch clause, which returns before the counter is ever reached. There is no way
     /// from a test to make the library answer a write with anything but success or an
     /// exception - so the check guards a state this suite cannot produce. It stays in the
-    /// code because it is cheap and correct; its mutation entry was removed, with the
+    /// code because it is cheap and correct. Its mutation entry was removed, with the
     /// reason written into the registry rather than left as a surviving mutant.
     /// </remarks>
     [Fact]

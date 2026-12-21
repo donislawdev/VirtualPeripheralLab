@@ -331,8 +331,8 @@ internal static class Messages
             + "action.",
         // 🔴 THE OPENING CLAUSE USED TO SAY "Nothing on the timeline can run as written"
         // AND THAT BECAME A LIE ON 2026-09-07, silently, in a run that reported success.
-        // It was true while a refused step meant the whole timeline was out of reach;
-        // delivering the bytesWritten trigger made the signature preset's first step
+        // It was true while a refused step meant the whole timeline was out of reach.
+        // Delivering the bytesWritten trigger made the signature preset's first step
         // carriable while two others were not, and the sentence went on claiming nothing
         // could run. Found by READING the prose of a run, not by a test - the same way
         // OBS-52 was found, one slice earlier, in the same file.

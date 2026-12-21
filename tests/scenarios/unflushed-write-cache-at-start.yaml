@@ -10,7 +10,7 @@
 # not "the device loses data" - a device that did that whatever the application asked
 # would be a lie the catalogue does not describe. It is "the device loses what nobody
 # asked it to keep". So the tool writes, reads the medium around the system cache and
-# requires the bytes NOT to be there; then sends a flush request, reads again and
+# requires the bytes NOT to be there, then sends a flush request, reads again and
 # requires them to be there now. A device passing only the first half is reported as
 # exactly that, with its own sentence, and earns no proof.
 #

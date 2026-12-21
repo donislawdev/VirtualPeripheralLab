@@ -9,7 +9,7 @@ namespace Vpl.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// Against the real process, for the reason ADR-15 records. The writer's mapping is tested on its
-/// own beside it (JUnitReportWriterTests); what is held here is what only the command line decides:
+/// own beside it (JUnitReportWriterTests). What is held here is what only the command line decides:
 /// where the document goes, what happens to the JSON report, and which code the run ends with.
 ///
 /// 🔴 NOTHING HERE CREATES A DEVICE. No line carries a launch profile together with consent, so every

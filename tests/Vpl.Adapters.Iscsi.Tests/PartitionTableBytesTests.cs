@@ -14,7 +14,7 @@ namespace Vpl.Adapters.Iscsi.Tests;
 ///
 /// These assertions read OFFSETS, not a whole expected array. A test comparing 512
 /// bytes against a golden copy fails as one opaque difference and has to be rewritten
-/// whenever anything moves; these say which field is wrong.
+/// whenever anything moves. These say which field is wrong.
 /// </remarks>
 public sealed class PartitionTableBytesTests
 {

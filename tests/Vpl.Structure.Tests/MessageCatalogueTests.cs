@@ -233,7 +233,7 @@ public sealed class MessageCatalogueTests
     /// <remarks>
     /// 🔴 ASKING AN ASSEMBLY FOR ITS TYPES THROWS WHEN ONE OF THEM MENTIONS A LIBRARY
     /// THAT IS NOT BESIDE THIS TEST, and the iSCSI adapter mentions two. The types this
-    /// guard cares about hold nothing but string constants and load fine; the ones that
+    /// guard cares about hold nothing but string constants and load fine. The ones that
     /// fail are the ones that talk to the library.
     ///
     /// ⚠️ THE PARTIAL RESULT IS TAKEN ON PURPOSE AND THE FLOOR IS WHAT MAKES THAT SAFE.

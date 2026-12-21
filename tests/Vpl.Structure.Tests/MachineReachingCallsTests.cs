@@ -91,7 +91,7 @@ public sealed class MachineReachingCallsTests
     /// 🔴 THE FLOOR. A guard that read nothing finds nothing wrong.
     /// </summary>
     /// <remarks>
-    /// Both halves are needed. Reading files proves the search reached the tree; finding
+    /// Both halves are needed. Reading files proves the search reached the tree. Finding
     /// the known use proves the pattern still matches something, which is the failure a
     /// renamed method would cause and the one that would otherwise be silent.
     /// </remarks>

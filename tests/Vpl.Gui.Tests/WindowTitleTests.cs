@@ -91,7 +91,7 @@ public sealed class WindowTitleTests
     {
         // 🔴 THE HALF THAT WOULD HAVE PASSED SILENTLY. Until 2026-09-05 this catalogue's
         // Render never called Format, so a sentence carrying {0} came back carrying {0}.
-        // The command line half had the identical hole and the audit named it S-15; W3
+        // The command line half had the identical hole and the audit named it S-15. W3
         // repaired that side and left this one, because no interface sentence took an
         // argument yet. The window title is the first that does.
         //

@@ -203,7 +203,7 @@ public sealed class MonitorEvidenceBuilderTests
         MonitorEvidenceBuilder builder = WithApplication(out MonitorConclusion run);
 
         // The application writes through the cache and flushes, so the system pages the same
-        // bytes in its context (sonda a4b2, 2026-12-09: every cached write counted twice).
+        // bytes in its context (probe a4b2, 2026-12-09: every cached write counted twice).
         builder.Observed(On(400, 1000, IoOperation.Write, @"\data.bin", 65_536));
         builder.Observed(On(410, 1000, IoOperation.Write, @"\data.bin", 65_536, route: IoRoute.Paging));
         builder.Observed(On(420, 1000, IoOperation.Flush, @"\data.bin"));

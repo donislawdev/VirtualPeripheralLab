@@ -9,7 +9,7 @@ namespace Vpl.Core.Runs;
 /// end of its run, which covers every ordinary way of leaving. Neither covers an exception
 /// nothing catches on a thread nobody owns: the process ends, the ordinary path never runs,
 /// and a real disk stays attached to somebody's machine with nothing left pointing at it.
-/// Inviolable rule 17 is about not touching a physical device; rule 1 is about not leaving
+/// Inviolable rule 17 is about not touching a physical device. Rule 1 is about not leaving
 /// quietly, and this is the second one.
 ///
 /// ⚠️ IN THE CORE SINCE W11 (2026-10-26), AND IN THE INTERFACE BEFORE THAT. The command line

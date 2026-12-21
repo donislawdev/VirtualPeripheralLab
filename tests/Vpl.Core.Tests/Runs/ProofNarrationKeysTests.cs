@@ -15,7 +15,7 @@ namespace Vpl.Core.Tests.Runs;
 ///
 /// ⚠️ THE CONDITION THAT PRODUCED IT WAS NOT WRONG, IT WAS EXHAUSTED. It asked whether
 /// the proof rested on reading the medium back, which separated the two faults that
-/// existed at the time. The third fault did not make it fail; it made it keep answering,
+/// existed at the time. The third fault did not make it fail. It made it keep answering,
 /// with the wrong half. **A two way split reads like a decision for exactly as long as
 /// there are two cases.**
 ///
@@ -172,7 +172,7 @@ public sealed class ProofNarrationKeysTests
     /// SENTENCE.
     /// </summary>
     /// <remarks>
-    /// Nothing withheld sends a reader to the arming; withheld and never committed
+    /// Nothing withheld sends a reader to the arming. Withheld and never committed
     /// describes a device that swallows data whatever the application does, and sends
     /// them to the flush path. The record tells the two apart by whether bytes are
     /// still unflushed, and a KeyFor that asked only "provoked" would answer the second
@@ -191,8 +191,8 @@ public sealed class ProofNarrationKeysTests
     /// <summary>Which shape of evidence each fault leaves behind.</summary>
     /// <remarks>
     /// ⚠️ TWO FAULTS SHARE A SHAPE ON PURPOSE, so this is not a copy of the fault set.
-    /// write-error and write-protect are both proven by an operation coming back refused;
-    /// they differ in the CODE the application receives, which is the report's business
+    /// write-error and write-protect are both proven by an operation coming back refused.
+    /// They differ in the CODE the application receives, which is the report's business
     /// rather than this sentence's.
     /// </remarks>
     [Fact]
@@ -212,7 +212,7 @@ public sealed class ProofNarrationKeysTests
     /// </summary>
     /// <remarks>
     /// Written, withheld and then committed is the fault. Written and never withheld is
-    /// the fault not biting; written, withheld and still missing after a flush is a
+    /// the fault not biting. Written, withheld and still missing after a flush is a
     /// device that swallows data - the 2026-08-17 probe, not the catalogue's fault. Each
     /// of the three is a mutation target for the other two: a factory asking only about
     /// the first read passes the third case, one asking only about the second passes the

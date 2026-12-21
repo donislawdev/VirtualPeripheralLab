@@ -32,7 +32,7 @@ public sealed class ProbeSafetyTests
 {
     /// <summary>How long the raced call may take before it counts as a hang.</summary>
     /// <remarks>
-    /// Not a performance budget. The correct code answers in well under a second; this
+    /// Not a performance budget. The correct code answers in well under a second. This
     /// is the line between slow and never.
     /// </remarks>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);

@@ -5,7 +5,7 @@ namespace Vpl.Core.Runs;
 /// </summary>
 /// <remarks>
 /// 🔴 NEVER PART OF A SCENARIO, and that is the entire point of the type existing
-/// separately. A scenario is portable and arrives from strangers; this is local and
+/// separately. A scenario is portable and arrives from strangers. This is local and
 /// never travels (D18). A scenario downloaded from the internet cannot start anything
 /// because there is nowhere in it to put this.
 ///

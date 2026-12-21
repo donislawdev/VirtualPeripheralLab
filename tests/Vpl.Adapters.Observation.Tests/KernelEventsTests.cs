@@ -10,7 +10,7 @@ namespace Vpl.Adapters.Observation.Tests;
 /// kind of event the way the decoder was measured on.
 /// </summary>
 /// <remarks>
-/// The bytes are written here in the layout sonda A2 read on the test machine. What these tests
+/// The bytes are written here in the layout probe A2 read on the test machine. What these tests
 /// cannot show is that Windows still sends that layout - the session's check against TDH says that
 /// on every run, and its refusal is tested here as a pure comparison.
 /// </remarks>

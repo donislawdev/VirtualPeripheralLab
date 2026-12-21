@@ -99,7 +99,7 @@ public static class RunReportWriter
         output.WriteLine($"  \"faultDelayedOperations\": {hold.DelayedOperations},");
 
         // 🔴 THE EVIDENCE A FREQUENCY MODIFIER LEAVES, AND IT IS A PAIR BECAUSE NEITHER
-        // HALF CAN BE READ ALONE. "Twelve refused" says a fault fired; "twelve of the
+        // HALF CAN BE READ ALONE. "Twelve refused" says a fault fired. "Twelve of the
         // sixty one writes it judged" says it fired as often as the scenario asked, which
         // is the entire claim `oneIn` makes. A run whose strikes are far off a fifth of
         // its candidates did something other than what its file says.
@@ -116,14 +116,14 @@ public static class RunReportWriter
         // unflushed bytes beside flushed ones is an application that flushed everything,
         // no flush requests beside unflushed bytes is an application that never asked -
         // and measured 2026-09-22, during a run only the application asks. Read one line
-        // before the release, which drops the cache; the port's definition is what makes
+        // before the release, which drops the cache. The port's definition is what makes
         // that the right line.
         output.WriteLine($"  \"faultUnflushedBytes\": {hold.UnflushedBytes},");
         output.WriteLine($"  \"faultFlushedBytes\": {hold.FlushedBytes},");
         output.WriteLine($"  \"faultFlushRequests\": {hold.FlushRequests},");
 
         // 🔴 THREE FIELDS A SCHEDULED TIMELINE NEEDS, AND NONE OF THEM WORKS ALONE. The
-        // byte count says how far the application got; the pair of switch counts says how
+        // byte count says how far the application got. The pair of switch counts says how
         // much of the scenario that was enough for. A run reporting one switch fired out of
         // three did a third of the experiment, which is a finding - and without these
         // numbers it is indistinguishable from a run that did all of it.
@@ -132,7 +132,7 @@ public static class RunReportWriter
         output.WriteLine($"  \"faultFiredSwitches\": {hold.FiredSwitches},");
 
         // 🔴 WHERE EACH SWITCH LANDED, WHICH THE PAIR ABOVE CANNOT SAY - ADR-51. The
-        // counts say how much of the scenario ran; this says how far the writing had got
+        // counts say how much of the scenario ran. This says how far the writing had got
         // when each step took hold, and the gap to the threshold in the file is the
         // reader's only measure of it. For write-protect under a trigger that gap also
         // carries the cost of a system call made off the serving path.
@@ -193,7 +193,7 @@ public static class RunReportWriter
     /// 🔴 EVERY RULE, INCLUDING THE ONES WITH NOTHING TO SAY. A report listing only the
     /// interesting rules lets the reader assume the rest passed, and ADR-14 requires the
     /// summary to name every category of incomplete success even when the exit code
-    /// carries one. The counters above are the same information collapsed; this is where
+    /// carries one. The counters above are the same information collapsed. This is where
     /// it can be acted on.
     ///
     /// The reason travels as a KEY as well as a sentence. A pipeline filtering on

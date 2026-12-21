@@ -10,7 +10,7 @@ namespace Vpl.Adapters.Storage.Tests;
 /// 🔴 THE ASYMMETRY IS THE POINT, AND IT IS LOAD BEARING IN BOTH DIRECTIONS. The two
 /// loaders share every protection that is about the FILE and differ by exactly one
 /// step: a scenario is refused for carrying execution fields, a profile is made of
-/// them. Applying the guard to a profile makes profiles impossible; skipping it for a
+/// them. Applying the guard to a profile makes profiles impossible. Skipping it for a
 /// scenario opens the hole the guard exists to close.
 ///
 /// ⚠️ THE FIRST DIRECTION WAS FOUND BY RUNNING IT, NOT BY READING IT. The first version

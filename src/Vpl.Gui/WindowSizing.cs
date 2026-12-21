@@ -22,8 +22,8 @@ namespace Vpl.Gui;
 /// right at the first change of font, scaling or translation. So the window still
 /// computes its own size from what is in it. It simply stops insisting on it afterwards.
 ///
-/// HOW IT BEHAVES, IN ORDER: the window measures its content and sizes to it; the
-/// dictionary's maximum keeps that below the screen's working area; this releases the
+/// HOW IT BEHAVES, IN ORDER: the window measures its content and sizes to it. The
+/// dictionary's maximum keeps that below the screen's working area. This releases the
 /// constraint once the first layout is done, so the size becomes an ordinary window size
 /// that can be dragged, maximised and restored. While it grows, the window is moved into the
 /// work area of the monitor it stands on, and at the release it is shrunk into it if it must
@@ -206,7 +206,7 @@ public static class WindowSizing
     /// Measured 2026-09-12, and the measurement is what caught it rather than review:
     /// with this missing, the three screens came up at 2880x1537 pixels EACH - the same
     /// size for three different contents, where they had been 958x1725, 1067x1317 and
-    /// 1067x1499. Identical numbers across different screens are the tell; one wrong
+    /// 1067x1499. Identical numbers across different screens are the tell. One wrong
     /// number would have looked like a layout opinion.
     ///
     /// 🔴 AND IT IS THE MOMENT THE WINDOW IS SHRUNK INTO THE WORK AREA - OBS-109. Until now it was

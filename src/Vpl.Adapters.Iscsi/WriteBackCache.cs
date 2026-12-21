@@ -15,7 +15,7 @@ namespace Vpl.Adapters.Iscsi;
 ///
 /// 🔴 A LOCK, ON A PATH THAT OTHERWISE HAS NONE, and the reason is measured rather
 /// than cautious. A commit copies dirty sectors from the shadow to the medium while the
-/// library's threads may still be handing writes in; a write landing in the shadow
+/// library's threads may still be handing writes in. A write landing in the shadow
 /// between "sector copied" and "bit cleared" would be a byte the device acknowledged,
 /// then reported flushed, and then never wrote - the device lying about the one request
 /// this fault exists to honour. The lock is taken only under this fault, so a device

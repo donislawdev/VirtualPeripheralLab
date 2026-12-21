@@ -147,7 +147,7 @@ public static class CreationReportWriter
         // 🔴 NO faultFrequencyCandidates HERE, AND THE ABSENCE IS THE DECISION RATHER
         // THAN AN OVERSIGHT - which has to be written down, because this project already
         // paid for a field that lived on one report and not the other. The run report
-        // carries that pair; this command does not, because it REFUSES a step carrying a
+        // carries that pair. This command does not, because it REFUSES a step carrying a
         // frequency before arming anything. The counters could therefore only ever print
         // zero here, and a field that can only print zero is OBS-62 in a new place: a
         // number that looks like a measurement and is a structural constant.
@@ -162,7 +162,7 @@ public static class CreationReportWriter
         output.WriteLine($"  \"deviceBytesWritten\": {report.MediumBytesWritten},");
 
         // 🔴 WHERE EACH SWITCH LANDED - ADR-51, and on both reports in the same edit. The
-        // number beside it says how far the writing got in total; this says how far it had
+        // number beside it says how far the writing got in total. This says how far it had
         // got when each step took hold, which is the only place the cost of a switch armed
         // off the serving path can be seen.
         output.WriteLine($"  \"faultFiredAtBytes\": {FiredAt(report.FiredAtBytes)},");

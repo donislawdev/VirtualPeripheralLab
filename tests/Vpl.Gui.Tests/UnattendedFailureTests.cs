@@ -128,7 +128,7 @@ public sealed class UnattendedFailureTests
     /// <remarks>
     /// Between the executor answering and the continuation on the interface thread there
     /// used to be a moment with a device attached and no last resort. The custody tests
-    /// prove Hold registers it; this pins that the window calls Hold inside the work.
+    /// prove Hold registers it. This pins that the window calls Hold inside the work.
     /// </remarks>
     [Fact]
     public void TheCreateScreenHoldsTheDeviceOnTheThreadThatMadeIt()

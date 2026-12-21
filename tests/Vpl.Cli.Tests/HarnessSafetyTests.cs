@@ -8,7 +8,7 @@ namespace Vpl.Cli.Tests;
 /// </summary>
 /// <remarks>
 /// 🔴 THIS GUARDS THE TESTS RATHER THAN THE PRODUCT, WHICH IS WHY IT WAS MISSING.
-/// The external audit of 2026-09-02 read src/ and said so plainly; nobody had looked
+/// The external audit of 2026-09-02 read src/ and said so plainly. Nobody had looked
 /// for the same defect classes in tests/. The most expensive incident this project
 /// has had came from exactly there - dotnet test created eight real iSCSI devices on
 /// the owner's machine - and the repair at the time went into the product, as ADR-33,
@@ -162,7 +162,7 @@ public sealed class HarnessSafetyTests : IDisposable
     /// <remarks>
     /// The harness read one stream to its end and then the other, which is the deadlock
     /// the external audit called S-01 and which W1 repaired in the product's own tool
-    /// runner. The audit read src/ and said so; nobody looked here. The probe in the
+    /// runner. The audit read src/ and said so. Nobody looked here. The probe in the
     /// parity suite even carried a comment about draining both channels to avoid a hang,
     /// written above the order that causes one.
     ///

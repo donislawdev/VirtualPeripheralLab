@@ -20,13 +20,13 @@ internal enum SideState
     Present,
 
     /// <summary>
-    /// A debt - in the glossary, "brak zawiniony". The function lives on one surface
+    /// A debt, and nobody's decision. The function lives on one surface
     /// only because the other has not been built. The list of these may only shrink.
     /// </summary>
     Owed,
 
     /// <summary>
-    /// A written decision - in the glossary, "brak z projektu". Never a debt, and it
+    /// A written decision. Never a debt, and it
     /// carries its reason so that a later session cannot mistake it for one.
     /// </summary>
     ByDesign,

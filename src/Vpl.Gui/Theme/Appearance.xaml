@@ -797,7 +797,7 @@
          needed to, never one that cannot be used.
          ================================================================ -->
     <!-- 🔴 WHAT MAKES THE OVERFLOW REACHABLE RATHER THAN MERELY SMALLER. The maximum
-         above stops a window growing past the screen; it does nothing about the content
+         above stops a window growing past the screen. It does nothing about the content
          that then does not fit. Without this, clamping the window would TRADE one fault
          for a worse one - content silently cut off instead of a window hanging off the
          edge. Every window puts its content inside one of these.

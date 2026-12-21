@@ -45,7 +45,7 @@ public interface IDeviceExecutor
     /// <remarks>
     /// 🔴 NOT A NEW ABSTRACTION. Architecture 2a has named this role since the port was
     /// designed - serve a range, reading and writing - and only half of it was ever
-    /// implemented. Writing arrived first because creating a device requires it; reading
+    /// implemented. Writing arrived first because creating a device requires it. Reading
     /// arrives now because silent-corruption is the first fault whose evidence is
     /// CONTENT rather than an error code.
     ///
@@ -99,7 +99,7 @@ public interface IDeviceExecutor
     ///
     /// 🔴 THE PARAMETERS TRAVEL BESIDE THE KIND RATHER THAN INSIDE IT, and the split is
     /// the point. The kind says what the device starts doing and comes from a closed
-    /// enum; the parameters say how much, and come from the scenario. Folding the amount
+    /// enum. The parameters say how much, and come from the scenario. Folding the amount
     /// into the enum would need a member per value, and reading it from the file here
     /// would put a scenario reader behind the port - the executor carries out and never
     /// decides, which is the sentence two paragraphs up.
@@ -108,8 +108,8 @@ public interface IDeviceExecutor
     /// in this version do - latency and no-space are the two that take one.
     ///
     /// 🔴 A SCHEDULE RATHER THAN ONE FAULT SINCE 2026-09-07 - ADR-48. The executor is
-    /// handed every switch it will ever make, as data, before the device serves anything;
-    /// it compares a byte counter against the next threshold and moves to the next
+    /// handed every switch it will ever make, as data, before the device serves anything.
+    /// It compares a byte counter against the next threshold and moves to the next
     /// prepared state. It still decides nothing - the choosing happened in the core, and
     /// by the time a schedule reaches here there is no name, no trigger and no scenario
     /// left in it.
@@ -169,7 +169,7 @@ public interface IDeviceExecutor
     /// <remarks>
     /// 🔴 A FAILURE WITH NOBODY LEFT TO RETURN IT TO, which is the only reason it is a
     /// property instead of part of an outcome. Arming answers before the application is
-    /// even launched; a switch keyed to a threshold succeeds or fails in the middle of
+    /// even launched. A switch keyed to a threshold succeeds or fails in the middle of
     /// somebody else's run, long after that answer was given. Inviolable rule 1 does not
     /// stop applying because the moment is inconvenient, so the failure waits here and is
     /// read back with the counters.
@@ -279,7 +279,7 @@ public interface IDeviceExecutor
     /// <remarks>
     /// 🔴 A PAIR, AND NEITHER HALF IS READABLE ALONE. A run under `frequency: { oneIn: 5 }`
     /// has to be able to say "the fault struck twelve of the sixty one writes it judged".
-    /// The strike count on its own says a fault fired; only the two together say it fired
+    /// The strike count on its own says a fault fired. Only the two together say it fired
     /// AS OFTEN AS IT WAS ASKED TO, which is the entire claim a frequency makes.
     ///
     /// ⚠️ BOTH ARE ZERO WHEN NO STEP ASKED FOR A FREQUENCY, and that is an answer rather
@@ -305,7 +305,7 @@ public interface IDeviceExecutor
     /// NOTHING AND DELAYS NOTHING - the fifth counter of its own on this port, and the
     /// pattern is no longer a pattern but the rule: evidence is per fault, never shared.
     /// unflushed-write-cache answers every write with success and puts the bytes in a
-    /// cache the medium never sees until a flush request; every counter above stays
+    /// cache the medium never sees until a flush request. Every counter above stays
     /// exactly where an untouched device leaves it.
     ///
     /// 🔴 HELD NOW PLUS DISCARDED SO FAR, AND THAT SUM IS WHAT MAKES IT READABLE BEFORE
@@ -313,7 +313,7 @@ public interface IDeviceExecutor
     /// switch or at teardown - and a run reads its counters before it releases, so a
     /// gauge of "bytes in the cache right now" would show zero for every step that
     /// ended before the application did. Read at the end of a run this number is
-    /// exactly what the medium will lack; read in the middle, what is not yet durable.
+    /// exactly what the medium will lack, and in the middle, what is not yet durable.
     /// Both readings are true, which is what a name has to promise.
     ///
     /// Counted by DIRTY SECTORS rather than by bytes accepted: a sector written twice is
