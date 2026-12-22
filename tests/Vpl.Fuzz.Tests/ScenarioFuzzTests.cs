@@ -66,7 +66,7 @@ public sealed class ScenarioFuzzTests : IDisposable
     [Fact]
     public void ALaunchProfileIsReadOrRefusedAndNeverHalfUnderstood() =>
         Inputs.Damaged(["executable: 'C:\\tools\\app.exe'\narguments:\n  - --out\n  - 'E:\\file.bin'\nworkingDirectory: 'C:\\tools'\nmountPath: 'C:\\mount'\n"])
-            .Holds(2_000, ProfileIsWhole, Inputs.Show);
+            .Holds(2_000, profile => ProfileIsWhole(profile), Inputs.Show);
 
     [Fact]
     public void AFieldThatNamesAProgramIsRefusedWhereverItStands() =>

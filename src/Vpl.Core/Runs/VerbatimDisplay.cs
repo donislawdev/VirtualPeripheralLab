@@ -152,9 +152,9 @@ public static class VerbatimDisplay
 
     /// <summary>Spelled out rather than named. A name like ESC would need a table that is itself a second copy of the character set.</summary>
     private static string RevealedForm(string text) =>
-        string.Concat(Pieces(text).Select(piece => !piece.Hides ? piece.Text
-            : piece.Code > char.MaxValue ? $"\\U{piece.Code:X8}"
-            : $"\\u{piece.Code:X4}"));
+        string.Concat(Pieces(text).Select(piece => piece.Hides ? EscapeOf(piece.Code) : piece.Text));
+
+    private static string EscapeOf(int code) => code > char.MaxValue ? $"\\U{code:X8}" : $"\\u{code:X4}";
 
     private static string ByteForm(string text)
     {

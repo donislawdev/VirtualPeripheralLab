@@ -38,7 +38,7 @@ public sealed class MonitorFuzzTests
     /// <summary>Every byte written is somebody's: the application's or somebody else's, and never both.</summary>
     [Fact]
     public void WrittenBytesAreCountedOnceWhateverTheOrderOfEvents() =>
-        Step.Array[0, 40].Holds(3_000, CountedOnce, steps => string.Join(", ", steps));
+        Step.Array[0, 40].Holds(3_000, steps => CountedOnce(steps), steps => string.Join(", ", steps));
 
     private static void CountedOnce(MonitorStep[] steps)
     {
