@@ -59,7 +59,10 @@ public enum IoRoute
 /// That is enough for the numbers the report keeps about the application's work outside the device.
 /// </remarks>
 /// <param name="At">When the operation was issued, on the run's clock.</param>
-/// <param name="ProcessId">The process it was issued in. For paging that says nothing about who asked for the bytes.</param>
+/// <param name="ProcessId">
+/// The process it was made for. That is the one it was issued in, or the one that opened the file when
+/// the system copies it on that process's behalf. For paging it says nothing about who asked for the bytes.
+/// </param>
 /// <param name="Operation">What it did.</param>
 /// <param name="DevicePath">
 /// Where on our volume, from its root and with the leading separator (`\logs\out.bin`, the root

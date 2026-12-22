@@ -50,6 +50,12 @@ the scenario format raises `scenarioSchema`.
 
 ### Fixed
 
+- **Files your application copies are now counted as written by it.** Since Windows 11 22H2 a copy made
+  with `robocopy`, `Copy-Item`, File Explorer, `copy` or `File.Copy` in .NET is written by Windows on
+  the program's behalf. The report counted those bytes as somebody else's, said that the application
+  had saved nothing, and could call a copied file that was never flushed clean. Now they belong to
+  the program that asked for the copy.
+
 - **A badly broken scenario or launch profile is now refused, instead of ending the program with an
   internal error.** Some mistakes, such as a bracket opened and never closed, made the program print
   a stack trace and end with code 1, as if it were at fault. Now it says that the file is not valid

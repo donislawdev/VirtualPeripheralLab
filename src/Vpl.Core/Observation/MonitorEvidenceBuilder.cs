@@ -98,6 +98,9 @@ public sealed class MonitorEvidenceBuilder
         }
     }
 
+    /// <summary>Whether what this process does may turn out to be the application's.</summary>
+    public bool Follows(int processId) => followedById.ContainsKey(processId);
+
     /// <summary>A file operation ended somewhere on the machine.</summary>
     /// <remarks>
     /// Requests are counted for whoever asked. Paging is counted for nobody - the same bytes were

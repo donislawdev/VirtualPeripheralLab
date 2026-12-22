@@ -26,6 +26,14 @@ namespace Vpl.Adapters.Observation;
 /// 🔴 A READ OR WRITE SAYS HOW IT REACHES THE VOLUME BY ITS FLAGS - M1 compared the paging bit with
 /// the System process on every write, and probe a4b2 (2026-12-09) counted every cached write twice
 /// until the route was taken from them. Paging is the system moving pages, never a request.
+///
+/// 🔴 A REQUEST THE SYSTEM MAKES BELONGS TO WHOEVER OPENED THE FILE. Since Windows 11 22H2 CopyFile
+/// hands the copying to the kernel (NtCopyFileChunk,
+/// https://learn.microsoft.com/windows-hardware/drivers/ifs/km-file-copy), which writes from the System
+/// process to the file object the copying program opened. robocopy, Copy-Item, Explorer and .NET all
+/// copy that way, and by the process alone the report said they had written nothing (measured
+/// 2026-12-22). Only the System process is read so: any other one that writes to a file it was handed
+/// is the writer.
 /// </remarks>
 internal sealed class KernelFileJoin
 {
@@ -39,6 +47,15 @@ internal sealed class KernelFileJoin
 
     /// <summary>Files on our volume, by file key, from the name's creation to its deletion.</summary>
     private readonly Dictionary<ulong, string> namesByKey = [];
+
+    /// <summary>
+    /// Which of the processes being followed opened each file object, on any volume, from its create to
+    /// its close. No name is kept here, only two numbers.
+    /// </summary>
+    private readonly Dictionary<ulong, int> openers = [];
+
+    /// <summary>The process the kernel does its own work in. Its id is always this one.</summary>
+    private const int SystemProcess = 4;
 
     /// <summary>IRP_NOCACHE: the request goes past the system's cache.</summary>
     private const uint NoCache = 0x1;
@@ -104,6 +121,7 @@ internal sealed class KernelFileJoin
             {
                 string? path = OnOurVolume(record.Name);
                 Remember(namesByObject, record.FileObject, path);
+                RememberOpener(record);
                 Wait(record.Irp, new Pending(
                     at, record.IssuerProcessId, IoOperation.Open, path, Folder: (record.CreateOptions & DirectoryFile) != 0));
                 break;
@@ -111,7 +129,7 @@ internal sealed class KernelFileJoin
 
             case KernelEventKind.Read:
             case KernelEventKind.Write:
-                Wait(record.Irp, new Pending(at, record.IssuerProcessId, OperationOf(record.Kind), NameOf(record), RouteOf(record.IoFlags)));
+                Wait(record.Irp, new Pending(at, AskedBy(record), OperationOf(record.Kind), NameOf(record), RouteOf(record.IoFlags)));
                 break;
 
             case KernelEventKind.Flush:
@@ -129,6 +147,7 @@ internal sealed class KernelFileJoin
             case KernelEventKind.Close:
                 Wait(record.Irp, Pending.Reservation);
                 namesByObject.Remove(record.FileObject);
+                openers.Remove(record.FileObject);
                 break;
 
             case KernelEventKind.OperationEnd:
@@ -199,6 +218,25 @@ internal sealed class KernelFileJoin
             }
         }
     }
+
+    /// <summary>Keeps who opened a file object, or forgets the address when nobody we follow did.</summary>
+    private void RememberOpener(scoped in KernelRecord record)
+    {
+        if (builder.Follows(record.IssuerProcessId))
+        {
+            openers[record.FileObject] = record.IssuerProcessId;
+        }
+        else
+        {
+            openers.Remove(record.FileObject);
+        }
+    }
+
+    /// <summary>The process a read or write was made for: the one it was issued in, or the opener when that is the system.</summary>
+    private int AskedBy(scoped in KernelRecord record) =>
+        record.IssuerProcessId == SystemProcess
+            ? openers.GetValueOrDefault(record.FileObject, SystemProcess)
+            : record.IssuerProcessId;
 
     /// <summary>The name of the file an operation touches, if it is on our volume and was seen.</summary>
     /// <remarks>
@@ -297,7 +335,7 @@ internal sealed class KernelFileJoin
 
     /// <summary>A request waiting for its end.</summary>
     /// <param name="At">When it was issued.</param>
-    /// <param name="ProcessId">The process it was issued in.</param>
+    /// <param name="ProcessId">The process it was made for.</param>
     /// <param name="Operation">What it does.</param>
     /// <param name="Path">Its file on our volume, or null.</param>
     /// <param name="Route">How it reaches the volume.</param>
