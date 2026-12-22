@@ -27,6 +27,15 @@ public sealed class OutputChannelGuards
         ["src/Vpl.Cli/Program.cs"] = 1,
     };
 
+    /// <summary>The one file that sets the console up before the first word is written to it.</summary>
+    private const string SetsTheConsoleUp = "src/Vpl.Cli/Terminal/ConsoleLetters.cs";
+
+    /// <summary>All that file does with the console. None of it writes a word.</summary>
+    private static readonly string[] SettingUp =
+    [
+        "IsErrorRedirected", "IsOutputRedirected", "OpenStandardError", "OpenStandardOutput", "OutputEncoding", "SetError", "SetOut",
+    ];
+
     [Fact]
     public void OnlyTheCommandLineIsBuiltAgainstTheConsole()
     {
@@ -46,7 +55,7 @@ public sealed class OutputChannelGuards
         (string File, string[] Problems, int Results)[] read =
         [
             .. Sources.Shipped().Select(path => (Name: CodeShape.NameOf(path), Root: CodeShape.TreeOf(path).GetRoot(TestContext.Current.CancellationToken)))
-                .Select(file => (file.Name, Misuses(file.Root).Select(use => $"  {file.Name}: {use}").ToArray(), Results(file.Root))),
+                .Select(file => (file.Name, (file.Name == SetsTheConsoleUp ? [] : Misuses(file.Root)).Select(use => $"  {file.Name}: {use}").ToArray(), Results(file.Root))),
         ];
         string[] problems = [.. read.SelectMany(file => file.Problems)];
 
@@ -57,6 +66,16 @@ public sealed class OutputChannelGuards
         Assert.Equal(
             ResultsWrittenBy.OrderBy(entry => entry.Key, StringComparer.Ordinal),
             read.Where(file => file.Results > 0).ToDictionary(file => file.File, file => file.Results, StringComparer.Ordinal).OrderBy(entry => entry.Key, StringComparer.Ordinal));
+    }
+
+    /// <summary>That file is left out of the check above, so what it does is written down here exactly.</summary>
+    [Fact]
+    public void SettingTheConsoleUpWritesNothing()
+    {
+        string path = Assert.Single(Sources.Shipped(), path => CodeShape.NameOf(path) == SetsTheConsoleUp);
+        Microsoft.CodeAnalysis.SyntaxNode root = CodeShape.TreeOf(path).GetRoot(TestContext.Current.CancellationToken);
+
+        Assert.Equal(SettingUp, SourceHabits.ConsoleUses(root).Select(use => use.Name.Identifier.ValueText).Distinct().Order(StringComparer.Ordinal));
     }
 
     [Theory]

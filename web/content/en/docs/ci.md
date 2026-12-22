@@ -33,3 +33,5 @@ While one run holds a device, a second one on the same machine creates nothing a
 ## Keep the report
 
 The JSON report goes to standard output, so `vpl run ... > report.json` keeps it as a file to attach to the build, next to `results.xml`. Both say the same run, and the JSON one has every number.
+
+If the step runs in **Windows PowerShell 5.1**, write `vpl run ... | Out-File report.json -Encoding ascii` instead. There `>` saves the file as UTF-16, and many JSON readers, `jq` among them, refuse it. The report holds only ASCII characters, so nothing is lost. `cmd`, PowerShell 7 and Git Bash save it right with `>`.

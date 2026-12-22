@@ -5,7 +5,7 @@ slug: ci
 seoTitle: Testy awarii nośnika w CI na agencie z Windows
 description: "Uruchamiaj scenariusz z psującym się pendrive'em albo dyskiem przy każdej kompilacji na agencie z Windows: zgoda z góry, JUnit XML i kody wyjścia."
 lead: "Ten sam scenariusz, na którym Twój program padł na Twoim biurku, może go wywrócić przy każdej kompilacji. W potoku przebieg potrzebuje trzech rzeczy: zgody z góry, raportu zrozumiałego dla CI i kodu wyjścia, na który da się zareagować."
-translatedFrom: "9bfaf22b30ab"
+translatedFrom: "d8a03053f894"
 ---
 
 ## Polecenie
@@ -35,3 +35,5 @@ Gdy jeden przebieg trzyma urządzenie, drugi na tej samej maszynie niczego nie t
 ## Zachowaj raport
 
 Raport JSON idzie na standardowe wyjście, więc `vpl run ... > report.json` zapisuje go jako plik, który dołączysz do kompilacji obok `results.xml`. Oba opisują ten sam przebieg, a JSON ma każdą liczbę.
+
+Jeśli krok działa w **Windows PowerShell 5.1**, napisz zamiast tego `vpl run ... | Out-File report.json -Encoding ascii`. Znak `>` zapisuje tam plik w UTF-16, a wiele programów czytających JSON, w tym `jq`, takiego pliku nie przyjmuje. Raport ma wyłącznie znaki ASCII, więc nic nie ginie. `cmd`, PowerShell 7 i Git Bash zapisują go poprawnie znakiem `>`.

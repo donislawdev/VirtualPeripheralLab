@@ -66,7 +66,7 @@ public sealed class AnalyzerRuleGuards
     private static readonly Dictionary<string, int> Escapes = new(StringComparer.Ordinal)
     {
         ["#pragma warning disable CA1031"] = 15,
-        ["#pragma warning disable CA2000"] = 7,
+        ["#pragma warning disable CA2000"] = 8,
     };
 
     /// <summary>

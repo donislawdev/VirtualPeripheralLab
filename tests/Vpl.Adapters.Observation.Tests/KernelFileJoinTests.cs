@@ -18,6 +18,10 @@ public sealed class KernelFileJoinTests
     private const int Host = 900;
     private const int Application = 1000;
     private const int SystemProcess = 4;
+    private const int Stranger = 2000;
+
+    /// <summary>IRP_NOCACHE, a request that goes past the cache.</summary>
+    private const uint NoCache = 0x1;
 
     /// <summary>IRP_PAGING_IO with IRP_NOCACHE, as the system's paging writes carry them.</summary>
     private const uint PagingNoCache = 0x3;
@@ -269,12 +273,87 @@ public sealed class KernelFileJoinTests
         Assert.Equal(("mapped.db", 8192L, UnflushedWriter.Unknown), (left.Path, left.Bytes, left.Writer));
     }
 
+    /// <summary>
+    /// robocopy, Copy-Item, Explorer and .NET all copy through CopyFile, and since Windows 11 22H2 the
+    /// kernel does the writing for it. The write then comes from the System process, on the file the
+    /// application opened. The application copied the file, so the report has to say so.
+    /// </summary>
+    [Theory]
+    [InlineData(0x0)]
+    [InlineData(NoCache)]
+    public void AFileTheSystemCopiesForTheApplicationIsWrittenByTheApplication(uint flags)
+    {
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\copy.bin");
+        End(irp: 1);
+        Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA, process: SystemProcess, flags: flags);
+        End(irp: 2, bytes: 5000);
+
+        MonitorEvidence evidence = Conclude();
+
+        MonitoredFile file = Assert.Single(evidence.Files);
+        Assert.Equal((5000L, 0L), (file.BytesWrittenByApplication, file.BytesWrittenByOthers));
+        Assert.Equal(5000, evidence.OnDevice.BytesWritten);
+        UnflushedFile left = Assert.Single(evidence.Flushing.Unflushed);
+        Assert.Equal(("copy.bin", 5000L), (left.Path, left.Bytes));
+    }
+
+    [Fact]
+    public void AFileTheSystemCopiesForSomebodyElseStaysSomebodyElses()
+    {
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\theirs.bin", process: Stranger);
+        End(irp: 1);
+        Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA, process: SystemProcess);
+        End(irp: 2, bytes: 5000);
+
+        // The same address, now of a file the stranger opened after the application had closed its own.
+        Create(irp: 3, fileObject: 0xB, @"\Device\HarddiskVolume7\ours.bin");
+        End(irp: 3);
+        Operation(KernelEventKind.Close, irp: 4, fileObject: 0xB);
+        End(irp: 4);
+        Create(irp: 5, fileObject: 0xB, @"\Device\HarddiskVolume7\theirs.bin", process: Stranger);
+        End(irp: 5);
+        Operation(KernelEventKind.Write, irp: 6, fileObject: 0xB, process: SystemProcess);
+        End(irp: 6, bytes: 700);
+
+        MonitoredFile theirs = Assert.Single(Conclude().Files, file => file.Path == "theirs.bin");
+
+        Assert.Equal((0L, 5700L), (theirs.BytesWrittenByApplication, theirs.BytesWrittenByOthers));
+    }
+
+    /// <summary>A program that writes to a file it did not open itself, through a handle it was given, is still the writer.</summary>
+    [Fact]
+    public void OnlyTheSystemWorksForWhoeverOpenedTheFile()
+    {
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\shared.bin");
+        End(irp: 1);
+        Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA, process: Stranger);
+        End(irp: 2, bytes: 5000);
+
+        MonitoredFile file = Assert.Single(Conclude().Files);
+
+        Assert.Equal((0L, 5000L), (file.BytesWrittenByApplication, file.BytesWrittenByOthers));
+    }
+
+    [Fact]
+    public void ACopyMadeOutsideTheDeviceIsCountedAsTheApplicationsWorkThere()
+    {
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume3\backup.bin");
+        End(irp: 1);
+        Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA, process: SystemProcess);
+        End(irp: 2, bytes: 5000);
+
+        MonitorEvidence evidence = Conclude();
+
+        Assert.Empty(evidence.Files);
+        Assert.Equal(5000, evidence.OutsideDevice.BytesWritten);
+    }
+
     private MonitorEvidence Conclude() => builder.Conclude(Listened, Ran);
 
-    private void Create(ulong irp, ulong fileObject, string name, uint options = 0) => Take(new KernelRecord
+    private void Create(ulong irp, ulong fileObject, string name, uint options = 0, int process = Application) => Take(new KernelRecord
     {
         Kind = KernelEventKind.Create,
-        IssuerProcessId = Application,
+        IssuerProcessId = process,
         Irp = irp,
         FileObject = fileObject,
         CreateOptions = options,
