@@ -1,5 +1,4 @@
 using System.Management;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Vpl.Adapters.Iscsi;
@@ -26,8 +25,7 @@ internal static class StorageRescan
     {
         try
         {
-            var scope = new ManagementScope(@"\\.\root\Microsoft\Windows\Storage");
-            scope.Connect();
+            ManagementScope scope = StorageObjects.Connect();
 
             using var searcher = new ManagementObjectSearcher(
                 scope, new ObjectQuery("SELECT * FROM meta_class WHERE __CLASS = 'MSFT_StorageSetting'"));
@@ -38,7 +36,7 @@ internal static class StorageRescan
 
             return result?["ReturnValue"] is uint code && code == 0;
         }
-        catch (Exception refused) when (refused is ManagementException or UnauthorizedAccessException or COMException)
+        catch (Exception refused) when (StorageObjects.IsManagementFailure(refused))
         {
             // The disk stays, so the logout after this is refused again and the release says that the
             // device is still attached.

@@ -366,7 +366,7 @@ public static class RunScreenModel
     /// without an application listed eight such rules, each under the same sentence ("no fault
     /// feeding this rule was injected"), and the one line that mattered - the blocked rule - was
     /// lost among them. The status word says it already, and the run log leaves these rules out for
-    /// the same reason (ScenarioRun.BlockedRules). The report keeps every reason.
+    /// the same reason (OutcomeNarration.BlockedRules). The report keeps every reason.
     /// </remarks>
     private static bool ShowsAReason(Verdict verdict) =>
         verdict.Status != VerdictStatus.NotApplicable && !string.IsNullOrEmpty(verdict.ReasonKey);

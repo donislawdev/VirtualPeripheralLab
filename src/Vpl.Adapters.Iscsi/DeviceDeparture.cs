@@ -47,8 +47,8 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
     [SupportedOSPlatform("windows")]
     public void LogOut(int driveNumber, Action putTheVolumeDown) =>
         Logout = new SessionLogout(
-            find: () => WindowsStorage.FindSession(targetName),
-            logOut: session => WindowsStorage.Run("iscsicli.exe", "LogoutTarget", session),
+            find: () => Initiator.FindSession(targetName),
+            logOut: session => Initiator.LogOut(session),
             putTheVolumeDown,
             takeTheDeviceOut: () => PullOut(driveNumber),
             pause: Thread.Sleep).Run(LogoutPatience);
@@ -110,7 +110,7 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
         }
 
         Stopwatch elapsed = Stopwatch.StartNew();
-        while (elapsed.Elapsed < DisappearTimeout && WindowsStorage.FindDriveBySerial(serial, driveNumber) >= 0)
+        while (elapsed.Elapsed < DisappearTimeout && PhysicalDrive.FindBySerial(serial, driveNumber) >= 0)
         {
             Thread.Sleep(DisappearPollStep);
         }

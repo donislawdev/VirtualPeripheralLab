@@ -575,6 +575,20 @@ internal sealed class VplScsiTarget : SCSITarget
         // step - ADR-58. The reasons are on the field.
         ArmedFault armed = Volatile.Read(ref _armed);
 
+        HoldBackASlowOperation(operation, armed);
+
+        // Each of these answers the command or says it is not its own, and the first answer wins.
+        // The order is part of the behaviour: a fault speaks before the healthy device does.
+        return RefuseTheWrite(operation, armed, out response)
+            ?? AnswerModeSense(commandBytes, lun, data, armed, out response)
+            ?? HonourDurability(commandBytes, lun, data, armed, out response)
+            ?? AnswerIdentity(commandBytes, out response)
+            ?? ServeAndCount(commandBytes, lun, data, out response);
+    }
+
+    /// <summary>Waits before a data operation is served, while the device is slow.</summary>
+    private void HoldBackASlowOperation(byte operation, ArmedFault armed)
+    {
         // 🔴 BEFORE THE WORK, BECAUSE THAT IS WHAT A SLOW MEDIUM IS. The medium is not
         // slow at deciding what to do, it is slow at answering, and an operation held
         // back here is one the initiator is waiting on - which is the whole evidence
@@ -611,7 +625,11 @@ internal sealed class VplScsiTarget : SCSITarget
                 Interlocked.Increment(ref _delayedOperations);
             }
         }
+    }
 
+    /// <summary>Refuses a write while the active fault refuses writes, or null when it does not.</summary>
+    private SCSIStatusCodeName? RefuseTheWrite(byte operation, ArmedFault armed, out byte[] response)
+    {
         // FIRST AMONG THE FAULTS THAT CHANGE THE ANSWER, and the order is about cost
         // rather than precedence. On a device with
         // no fault this is one comparison against a field already in cache, which is
@@ -667,6 +685,16 @@ internal sealed class VplScsiTarget : SCSITarget
             return SCSIStatusCodeName.CheckCondition;
         }
 
+        response = [];
+        return null;
+    }
+
+    /// <summary>Answers MODE SENSE when this device has something of its own to say in it, or null when it does not.</summary>
+    private SCSIStatusCodeName? AnswerModeSense(
+        byte[] commandBytes, LUNStructure lun, byte[] data, ArmedFault armed, out byte[] response)
+    {
+        byte operation = commandBytes[0];
+
         // 🔴 THE MEDIUM ANSWERING FOR ITSELF, which is a different job from refusing
         // above. Measured on 2026-09-06: this bit alone stops nothing - twenty nine
         // writes reached the medium across two runs while it was set - but it is what
@@ -714,6 +742,16 @@ internal sealed class VplScsiTarget : SCSITarget
             return answered;
         }
 
+        response = [];
+        return null;
+    }
+
+    /// <summary>Makes withheld writes durable when the initiator asks for it, or null when it did not ask.</summary>
+    private SCSIStatusCodeName? HonourDurability(
+        byte[] commandBytes, LUNStructure lun, byte[] data, ArmedFault armed, out byte[] response)
+    {
+        byte operation = commandBytes[0];
+
         // 🔴 THE MEDIUM HONOURING A REQUEST, which no other branch on this path does. A
         // flush request while writes are being withheld commits the cache to the medium
         // and is counted as the application's - measured 2026-09-22, Windows sends one
@@ -750,6 +788,15 @@ internal sealed class VplScsiTarget : SCSITarget
                 return written;
             }
         }
+
+        response = [];
+        return null;
+    }
+
+    /// <summary>Answers who this device is and how large it is, or null when the command asks something else.</summary>
+    private SCSIStatusCodeName? AnswerIdentity(byte[] commandBytes, out byte[] response)
+    {
+        byte operation = commandBytes[0];
 
         // Each branch below states the length IT needs rather than one check up front
         // covering the longest of them. A single check would refuse a short command that
@@ -799,9 +846,16 @@ internal sealed class VplScsiTarget : SCSITarget
             return SCSIStatusCodeName.Good;
         }
 
+        response = [];
+        return null;
+    }
+
+    /// <summary>Serves everything else through the library, and counts the write when it was one.</summary>
+    private SCSIStatusCodeName ServeAndCount(byte[] commandBytes, LUNStructure lun, byte[] data, out byte[] response)
+    {
         SCSIStatusCodeName served = InnerOrRefusal(commandBytes, lun, data, out response);
 
-        CountAcceptedWrite(operation, served, data);
+        CountAcceptedWrite(commandBytes[0], served, data);
         return served;
     }
 

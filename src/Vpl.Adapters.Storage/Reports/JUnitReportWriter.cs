@@ -290,47 +290,65 @@ public static class JUnitReportWriter
 
             if (char.IsHighSurrogate(character) && index + 1 < value.Length && char.IsLowSurrogate(value[index + 1]))
             {
-                int codePoint = char.ConvertToUtf32(character, value[index + 1]);
-                builder.Append("&#x").Append(codePoint.ToString("X", CultureInfo.InvariantCulture)).Append(';');
+                AppendReference(builder, char.ConvertToUtf32(character, value[index + 1]));
                 index++;
-                continue;
-            }
-
-            switch (character)
-            {
-                case '&': builder.Append("&amp;"); continue;
-                case '<': builder.Append("&lt;"); continue;
-                case '>': builder.Append("&gt;"); continue;
-                case '"': builder.Append("&quot;"); continue;
-                case '\t' or '\n' or '\r' when inAttribute:
-                    builder.Append("&#x").Append(((int)character).ToString("X", CultureInfo.InvariantCulture)).Append(';');
-                    continue;
-                case '\t' or '\n':
-                    builder.Append(character);
-                    continue;
-                case '\r':
-                    // A bare carriage return in text is turned into a line feed by every parser, so it
-                    // travels as a reference to arrive as itself.
-                    builder.Append("&#xD;");
-                    continue;
-            }
-
-            if (character < (char)0x20 || char.IsSurrogate(character) || character == (char)0xFFFE || character == (char)0xFFFF)
-            {
-                builder.Append('\\').Append('u').Append(((int)character).ToString("X4", CultureInfo.InvariantCulture));
-            }
-            else if (character > (char)0x7E)
-            {
-                builder.Append("&#x").Append(((int)character).ToString("X", CultureInfo.InvariantCulture)).Append(';');
             }
             else
             {
-                builder.Append(character);
+                AppendEscaped(builder, character, inAttribute);
             }
         }
 
         return builder.ToString();
     }
+
+    /// <summary>One character that is not half of a pair, in the form its place needs.</summary>
+    private static void AppendEscaped(StringBuilder builder, char character, bool inAttribute)
+    {
+        switch (character)
+        {
+            case '&':
+                builder.Append("&amp;");
+                break;
+
+            case '<':
+                builder.Append("&lt;");
+                break;
+
+            case '>':
+                builder.Append("&gt;");
+                break;
+
+            case '"':
+                builder.Append("&quot;");
+                break;
+
+            case '\t' or '\n' when !inAttribute:
+                builder.Append(character);
+                break;
+
+            // A bare carriage return in text is turned into a line feed by every parser, so it
+            // travels as a reference to arrive as itself.
+            case '\t' or '\n' or '\r':
+                AppendReference(builder, character);
+                break;
+
+            case < (char)0x20 or (>= (char)0xD800 and <= (char)0xDFFF) or (char)0xFFFE or (char)0xFFFF:
+                builder.Append('\\').Append('u').Append(((int)character).ToString("X4", CultureInfo.InvariantCulture));
+                break;
+
+            case > (char)0x7E:
+                AppendReference(builder, character);
+                break;
+
+            default:
+                builder.Append(character);
+                break;
+        }
+    }
+
+    private static void AppendReference(StringBuilder builder, int codePoint) =>
+        builder.Append("&#x").Append(codePoint.ToString("X", CultureInfo.InvariantCulture)).Append(';');
 
     private enum Outcome
     {

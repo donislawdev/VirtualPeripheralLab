@@ -83,17 +83,7 @@ public static class ConsentScreenModel
             parts.Add(Part(Text(UiStrings.ConsentMountPath), profile.MountPath));
         }
 
-        // The working directory counts only when it is shown, as on the command line: a warning
-        // about a value nobody can see would send the reader looking for it.
-        string?[] values =
-        [
-            profile.Executable,
-            .. profile.Arguments,
-            profile.NamesAWorkingDirectory ? profile.WorkingDirectory : null,
-            profile.NamesAMountPath ? profile.MountPath : null,
-        ];
-
-        return new ConsentScreenContent(parts, notes, values.Any(VerbatimDisplay.LooksHostile));
+        return new ConsentScreenContent(parts, notes, profile.LooksHostile);
 
         CommandPartRow Part(string heading, string? value)
         {

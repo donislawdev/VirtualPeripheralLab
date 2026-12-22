@@ -124,24 +124,22 @@ public sealed class UnattendedFailureTests
             + $"dispose at {dispose}).");
     }
 
-    /// <summary>The device is held on the thread that made it, not after the window hears about it.</summary>
+    /// <summary>The window waits for the creation on another thread, and asks nobody else for a device.</summary>
     /// <remarks>
-    /// Between the executor answering and the continuation on the interface thread there
-    /// used to be a moment with a device attached and no last resort. The custody tests
-    /// prove Hold registers it. This pins that the window calls Hold inside the work.
+    /// That the device is held before the creation answers is proved in DeviceCustodyTests, by calling
+    /// it. This pins that the window goes through it rather than asking the executor itself.
     /// </remarks>
     [Fact]
-    public void TheCreateScreenHoldsTheDeviceOnTheThreadThatMadeIt()
+    public void TheCreateScreenMakesItsDeviceThroughTheCreationThatHoldsIt()
     {
         string window = CreateWindowSource();
-        int work = window.IndexOf("await Task.Run(() =>", StringComparison.Ordinal);
+        int work = window.IndexOf("await Task.Run(", StringComparison.Ordinal);
         Assert.True(work >= 0, "The create screen no longer runs creating as a block of work.");
 
-        int end = window.IndexOf("});", work, StringComparison.Ordinal);
-        string block = window[work..end];
+        string block = window[work..window.IndexOf("ConfigureAwait", work, StringComparison.Ordinal)];
 
-        Assert.Contains("executor.Create(device)", block, StringComparison.Ordinal);
-        Assert.Contains("custody.Hold(", block, StringComparison.Ordinal);
+        Assert.Contains("DeviceCreation.Make(", block, StringComparison.Ordinal);
+        Assert.DoesNotContain("executor.Create(", window, StringComparison.Ordinal);
     }
 
     private static string CreateWindowSource() =>

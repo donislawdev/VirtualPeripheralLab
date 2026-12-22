@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Management;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Vpl.Adapters.Iscsi;
@@ -69,7 +68,7 @@ internal static class RemovalBlocker
 
             return NamedIn(entries);
         }
-        catch (Exception refused) when (refused is ManagementException or UnauthorizedAccessException or COMException)
+        catch (Exception refused) when (StorageObjects.IsManagementFailure(refused))
         {
             // Nobody is named, and the release says the same thing without a name.
             return null;

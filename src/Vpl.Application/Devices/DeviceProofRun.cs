@@ -36,9 +36,8 @@ public sealed class DeviceProofRun
 {
     private readonly INarrator narrator;
     private readonly RunInterruption interruption;
-    private readonly Func<ExecutorHandle> executors;
+    private readonly DeviceLifetime lifetime;
     private readonly FaultProofInstruments instruments;
-    private readonly IRunLock runLock;
 
     public DeviceProofRun(
         INarrator narrator, RunInterruption interruption, Func<ExecutorHandle> executors, IRunLock runLock)
@@ -50,8 +49,7 @@ public sealed class DeviceProofRun
 
         this.narrator = narrator;
         this.interruption = interruption;
-        this.executors = executors;
-        this.runLock = runLock;
+        this.lifetime = new DeviceLifetime(narrator, interruption, executors, runLock);
         this.instruments = new FaultProofInstruments(narrator);
     }
 
@@ -70,110 +68,31 @@ public sealed class DeviceProofRun
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(publishReport);
 
-        // Refused before anything is started, and it names every missing property at
-        // once rather than one per run.
-        if (device.MissingForCreation.Count > 0)
+        if (CreationNarration.PropertiesMissing(device, narrator))
         {
-            narrator.Say(NarratorLine.Of(
-                DeviceRefusalKeys.PropertiesMissingForCreation,
-                string.Join(", ", device.MissingForCreation)));
             return ExitCode.Data;
         }
 
-        // 🔴 REFUSED ONCE A REQUEST TO END HAS ARRIVED - ADR-57. The handler decided there
-        // was nothing to undo and is ending the process, so starting to create something
-        // now would race it with a device half made.
-        if (!interruption.TryEnter(RunPhase.CreatingDevice))
-        {
-            return interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted);
-        }
+        ExitCode ending = lifetime.Hold(
+            device,
+            use: held => ProveAndRelease(held, device, document, meta, publishReport),
+            stopped: static stop => stop);
 
-        // 🔴 THE RUN LOCK, BEFORE ANYTHING IS BUILT - ADR-67 point 4, the same as a scenario run.
-        // Declared before the executor's lifetime, so it is let go of last - after the release.
-        RunLockTaking taking = runLock.TryTake();
-
-        if (taking.Hold is not { } lockHeld)
-        {
-            RunLockRefusal.Say(narrator, taking);
-            return ExitCodePrecedence.WithInterruption(ExitCode.Runtime, interruption.ExitCode);
-        }
-
-        using IDisposable runLockHeld = lockHeld;
-
-        var runId = new RunId(Guid.NewGuid());
-        ExecutorHandle handle = executors();
-        using IDisposable lifetime = handle.Lifetime;
-
-        // 🔴 THE RELEASE IS REGISTERED INSIDE THE CREATION, the moment the executor answers -
-        // OBS-108, the same as a scenario run.
-        CreateOutcome created;
-        GuardedDeviceExecutor? guarded = null;
-        SingleRelease? release = null;
-
-        using (LastResort.CreationUnderWay(() => interruption.Request(InterruptionSource.System)))
-        {
-            created = handle.Executor.Create(device);
-
-            if (created.Succeeded)
-            {
-                // The claim is minted HERE, from what the system reported, and the guard is
-                // built around it. Everything below this line is checked against it.
-                var claim = new DeviceClaim(runId, created.Device);
-                guarded = new GuardedDeviceExecutor(handle.Executor, runId, [claim]);
-
-                // 🔴 FROM HERE THE DEVICE EXISTS, AND IT IS RELEASED ON EVERY WAY OUT - W11. The
-                // ordinary path releases inside ProveAndRelease. An exception releases in the
-                // `finally` before the entry point reports it. A failure on another thread releases
-                // through the last resort. All three go through one SingleRelease, so whichever
-                // comes second waits for the first and nothing is torn down twice.
-                GuardedDeviceExecutor holding = guarded;
-                release = new SingleRelease(() => holding.Release(created.Device));
-                SingleRelease single = release;
-                LastResort.Register(() => DeviceRelease.SentencesAbout(single, narrator));
-            }
-        }
-
-        CreationNarration.Leftovers(created, handle.Readings, narrator);
-
-        if (guarded is null || release is null)
-        {
-            narrator.Say(NarratorLine.Of(
-                created.MessageKey ?? string.Empty,
-                string.Join(", ", device.MissingForCreation)));
-
-            CreationNarration.EvidenceOfAFailedCreation(handle.Readings, narrator);
-            return ExitCodePrecedence.WithInterruption(created.ExitCode, interruption.ExitCode);
-        }
-
-        try
-        {
-            ExitCode ending = ProveAndRelease(
-                handle.Readings, guarded, created, device, document, meta, release, publishReport);
-            return ExitCodePrecedence.WithInterruption(ending, interruption.ExitCode);
-        }
-        finally
-        {
-            DeviceRelease.ReleaseIfStillHeld(release, interruption, narrator);
-        }
+        return ExitCodePrecedence.WithInterruption(ending, interruption.ExitCode);
     }
 
     /// <summary>
     /// Proves a fault reaches the device this command made, then releases it.
     /// </summary>
-    /// <remarks>
-    /// Split off so that the lifetime around it - the single release and the `finally` -
-    /// reads as one screen rather than wrapping two hundred lines in a block.
-    /// </remarks>
     private ExitCode ProveAndRelease(
-        IDeviceReadings readings,
-        GuardedDeviceExecutor guarded,
-        CreateOutcome created,
+        HeldDevice held,
         DeviceProperties device,
         DocumentNode? document,
         ScenarioMeta? meta,
-        SingleRelease release,
         Action<CreationReport> publishReport)
     {
+        (CreateOutcome created, GuardedDeviceExecutor guarded, IDeviceReadings readings, SingleRelease release) = held;
+
         // ⚠️ ENTERED EVEN WHEN A REQUEST ARRIVED DURING CREATION, and deliberately. This
         // command has no application to end and holds the device for a few seconds of its
         // own writes, so the proof is allowed to finish and the report shows a whole proof

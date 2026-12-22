@@ -39,22 +39,24 @@ public sealed class InterruptionWiringTests
     /// <summary>The run screen, the interface's composition of the run use case.</summary>
     private static readonly string[] RunScreen = ["src", "Vpl.Gui", "Views", "RunScenarioWindow.xaml.cs"];
 
-    /// <summary>What every use case that creates a device has to wrap its lifetime in.</summary>
-    /// <remarks>
-    /// One of each per use case. A use case is recognised by asking its factory for an
-    /// executor - the only way to get one in this layer.
-    /// </remarks>
+    /// <summary>What the lifetime of a created device has to be wrapped in, once each.</summary>
     private static readonly string[] LifetimeWrapping =
     [
         "new SingleRelease(",
         "LastResort.Register(",
-        "DeviceRelease.ReleaseIfStillHeld(release, interruption, narrator);",
+        "DeviceRelease.ReleaseIfStillHeld(held.Release, interruption, narrator);",
         "interruption.TryEnter(RunPhase.CreatingDevice)",
         "using IDisposable lifetime = handle.Lifetime;",
     ];
 
-    /// <summary>How a use case asks for an executor.</summary>
+    /// <summary>How an executor is asked for - the only way to get one in this layer.</summary>
     private const string AsksForAnExecutor = "executors()";
+
+    /// <summary>The one file that asks for an executor, and holds the wrapping.</summary>
+    private const string Lifetime = "DeviceLifetime.cs";
+
+    /// <summary>How a use case creates a device: through the lifetime, never by asking for an executor itself.</summary>
+    private const string GoesThroughTheLifetime = "lifetime.Hold";
 
     /// <summary>The use cases that create a device today, named rather than counted.</summary>
     private static readonly string[] UseCasesThatCreateADevice = ["ScenarioRun.cs", "DeviceProofRun.cs"];
@@ -76,6 +78,13 @@ public sealed class InterruptionWiringTests
                         && !file.Contains($"{System.IO.Path.DirectorySeparatorChar}bin{System.IO.Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .ToArray();
 
+    private static string[] ApplicationFilesContaining(string needle) =>
+        SourcesUnder(ApplicationSources)
+            .Where(file => Code(file).Contains(needle, StringComparison.Ordinal))
+            .Select(file => System.IO.Path.GetFileName(file)!)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+
     private static int Count(string code, string needle) =>
         Regex.Matches(code, Regex.Escape(needle), RegexOptions.None, RegexLimit.Time).Count;
 
@@ -90,15 +99,11 @@ public sealed class InterruptionWiringTests
         Assert.True(entry.Length > 3_000, $"Only {entry.Length} characters were read from the entry point.");
         Assert.Contains("private static int Main(", entry, StringComparison.Ordinal);
 
-        string[] found = SourcesUnder(ApplicationSources)
-            .Where(file => Code(file).Contains(AsksForAnExecutor, StringComparison.Ordinal))
-            .Select(file => System.IO.Path.GetFileName(file)!)
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-
         // Named, not counted: a third use case that creates a device has to be added here on
         // purpose, and one that disappears cannot be replaced by another without anybody noticing.
-        Assert.Equal(UseCasesThatCreateADevice.OrderBy(name => name, StringComparer.Ordinal), found);
+        Assert.Equal(
+            UseCasesThatCreateADevice.OrderBy(name => name, StringComparer.Ordinal),
+            ApplicationFilesContaining(GoesThroughTheLifetime));
     }
 
     /// <summary>All four signals are answered: two from a person, two from the system.</summary>
@@ -132,43 +137,29 @@ public sealed class InterruptionWiringTests
     }
 
     /// <summary>
-    /// 🔴 Every use case that creates a device holds it through one release, a registered last
-    /// resort, a `finally` and a disposed executor.
+    /// 🔴 A device is created in one place, and that place holds it through one release, a registered
+    /// last resort, a `finally` and a disposed executor.
     /// </summary>
     /// <remarks>
-    /// Checked per use case rather than counted across them, so the message names the one that
-    /// lost its wrapping - until A4a this counted two occurrences in one file and could not say
-    /// which command was missing one.
+    /// Both halves are needed. The wrapping in one file says nothing about a use case that asks for an
+    /// executor itself, and one file asking says nothing about what it wraps the device in.
     /// </remarks>
     [Fact]
-    public void EachUseCaseThatCreatesADeviceWrapsItsLifetime()
+    public void TheOnePlaceThatCreatesADeviceWrapsItsLifetime()
     {
-        var offences = new List<string>();
+        Assert.Equal([Lifetime], ApplicationFilesContaining(AsksForAnExecutor));
 
-        foreach (string file in SourcesUnder(ApplicationSources))
-        {
-            string code = Code(file);
+        string code = Code(InTheRepository([.. ApplicationSources, "Devices", Lifetime]));
 
-            if (!code.Contains(AsksForAnExecutor, StringComparison.Ordinal))
-            {
-                continue;
-            }
+        string[] offences = LifetimeWrapping
+            .Where(wrapping => Count(code, wrapping) != 1)
+            .Select(wrapping =>
+                $"{Lifetime}: '{wrapping}' appears {Count(code, wrapping)} times and has to appear once. "
+                + "Without it a device that an exception, Ctrl+C or a failure on another thread meets is "
+                + "left attached.")
+            .ToArray();
 
-            foreach (string wrapping in LifetimeWrapping)
-            {
-                int count = Count(code, wrapping);
-
-                if (count != 1)
-                {
-                    offences.Add(
-                        $"{System.IO.Path.GetFileName(file)}: '{wrapping}' appears {count} times and has "
-                        + "to appear once. Without it a device that an exception, Ctrl+C or a failure "
-                        + "on another thread meets is left attached.");
-                }
-            }
-        }
-
-        Assert.True(offences.Count == 0, string.Join(Environment.NewLine, offences));
+        Assert.True(offences.Length == 0, string.Join(Environment.NewLine, offences));
     }
 
     /// <summary>The command line makes a device executor in exactly one place.</summary>

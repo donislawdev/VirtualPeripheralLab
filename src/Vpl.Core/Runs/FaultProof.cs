@@ -106,6 +106,28 @@ public readonly record struct FaultProof(
     public static FaultProof AskedAndFailed(string? faultName) =>
         new(faultName, true, false, false, 0, 0, ReadPath.NotNeeded, 0, 0, 0);
 
+    /// <summary>The proof rests on a read of the medium, and that read never happened.</summary>
+    /// <remarks>
+    /// The route is Missing, which earns not evaluable: the device was never asked the question
+    /// this proof rests on, so nothing is known about the fault either way.
+    /// </remarks>
+    /// <param name="armed">Whether the device was already carrying the fault when the read failed.</param>
+    /// <param name="deliveredErrorCode">The code the system gave for the read.</param>
+    public static FaultProof NotEvaluable(
+        string? faultName, bool armed, int deliveredErrorCode, long offset, long length, ProofEvidence evidence) =>
+        new(
+            faultName,
+            AnyFaultRequested: true,
+            Armed: armed,
+            Provoked: false,
+            RefusedOperations: 0,
+            deliveredErrorCode,
+            ReadPath.Missing,
+            DifferingBytes: 0,
+            offset,
+            length,
+            evidence);
+
     /// <summary>The proof of a fault whose evidence is a write the device turned away.</summary>
     /// <remarks>
     /// 🔴 A FAILED WRITE IS NOT ENOUGH, IT HAS TO BE OUR FAULT THAT FAILED IT - B06, ADR-59. Until

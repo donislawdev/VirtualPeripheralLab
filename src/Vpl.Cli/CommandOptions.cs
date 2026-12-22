@@ -95,89 +95,70 @@ internal sealed record CommandOptions
         ArgumentNullException.ThrowIfNull(remaining);
         ArgumentNullException.ThrowIfNull(acceptedOptions);
 
+        var words = new Queue<string>(remaining);
         var arguments = new List<string>(remaining.Length);
-        string? profilePath = null;
-        string? junitPath = null;
-        bool allowed = false;
-        string? malformed = null;
-        string? malformedArgument = null;
+        var options = new CommandOptions { Arguments = [], LaunchProfilePath = null, LaunchAllowed = false };
 
-        for (int index = 0; index < remaining.Length; index++)
+        while (options.MalformedOptionMessageKey is null && words.TryDequeue(out string? word))
         {
-            string word = remaining[index];
-
             if (!LooksLikeAnOption(word))
             {
                 arguments.Add(word);
                 continue;
             }
 
-            if (!acceptedOptions.Contains(word, StringComparer.Ordinal))
-            {
-                malformed = Messages.UsageUnknownOption;
-                malformedArgument = VerbatimDisplay.Of(word).Source;
-                break;
-            }
-
-            if (string.Equals(word, AllowLaunchFlag, StringComparison.Ordinal))
-            {
-                allowed = true;
-                continue;
-            }
-
-            bool forJUnit = string.Equals(word, JUnitFlag, StringComparison.Ordinal);
-
-            if (index + 1 >= remaining.Length || LooksLikeAnOption(remaining[index + 1]))
-            {
-                // Named the flag and then named no path, either by stopping or by writing
-                // another option. Reported rather than ignored: a run that quietly forgot
-                // the profile would print "nothing to launch" and look like a run nobody
-                // asked to launch anything, and one that forgot the JUnit path would leave a
-                // pipeline publishing whatever file an earlier build left there.
-                malformed = forJUnit ? Messages.JUnitPathMissing : Messages.LaunchProfilePathMissing;
-                break;
-            }
-
-            // 🔴 A VALUE GIVEN TWICE IS REFUSED, NOT RESOLVED BY POSITION. Until 2026-11-30 the
-            // second profile path quietly replaced the first, so a line naming two profiles ran
-            // with one of them and said nothing about the other. Which one a person meant is not
-            // something this parser can know.
-            if ((forJUnit ? junitPath : profilePath) is not null)
-            {
-                malformed = Messages.UsageRepeatedOption;
-                malformedArgument = word;
-                break;
-            }
-
-            if (forJUnit)
-            {
-                junitPath = remaining[++index];
-            }
-            else
-            {
-                profilePath = remaining[++index];
-            }
+            options = acceptedOptions.Contains(word, StringComparer.Ordinal)
+                ? options.WithOption(word, words)
+                : options.Malformed(Messages.UsageUnknownOption, VerbatimDisplay.Of(word).Source);
         }
 
-        if (malformed is null && arguments.Count > maximumArguments)
+        if (options.MalformedOptionMessageKey is null && arguments.Count > maximumArguments)
         {
             // Extra words that are not options are not silently dropped either. Picking
             // the first and ignoring the rest is how a line that says one thing gets a run
             // that does another.
-            malformed = Messages.UsageTooManyArguments;
-            malformedArgument = maximumArguments.ToString(CultureInfo.InvariantCulture);
+            options = options.Malformed(
+                Messages.UsageTooManyArguments, maximumArguments.ToString(CultureInfo.InvariantCulture));
         }
 
-        return new CommandOptions
-        {
-            Arguments = [.. arguments],
-            LaunchProfilePath = profilePath,
-            JUnitPath = junitPath,
-            LaunchAllowed = allowed,
-            MalformedOptionMessageKey = malformed,
-            MalformedOptionArgument = malformedArgument,
-        };
+        return options with { Arguments = [.. arguments] };
     }
+
+    /// <summary>These options with one more read, taking its value from the words that follow it.</summary>
+    private CommandOptions WithOption(string flag, Queue<string> following)
+    {
+        if (string.Equals(flag, AllowLaunchFlag, StringComparison.Ordinal))
+        {
+            return this with { LaunchAllowed = true };
+        }
+
+        bool forJUnit = string.Equals(flag, JUnitFlag, StringComparison.Ordinal);
+
+        if (!following.TryPeek(out string? value) || LooksLikeAnOption(value))
+        {
+            // Named the flag and then named no path, either by stopping or by writing
+            // another option. Reported rather than ignored: a run that quietly forgot
+            // the profile would print "nothing to launch" and look like a run nobody
+            // asked to launch anything, and one that forgot the JUnit path would leave a
+            // pipeline publishing whatever file an earlier build left there.
+            return Malformed(forJUnit ? Messages.JUnitPathMissing : Messages.LaunchProfilePathMissing, null);
+        }
+
+        // 🔴 A VALUE GIVEN TWICE IS REFUSED, NOT RESOLVED BY POSITION. Until 2026-11-30 the
+        // second profile path quietly replaced the first, so a line naming two profiles ran
+        // with one of them and said nothing about the other. Which one a person meant is not
+        // something this parser can know.
+        if ((forJUnit ? JUnitPath : LaunchProfilePath) is not null)
+        {
+            return Malformed(Messages.UsageRepeatedOption, flag);
+        }
+
+        _ = following.Dequeue();
+        return forJUnit ? this with { JUnitPath = value } : this with { LaunchProfilePath = value };
+    }
+
+    private CommandOptions Malformed(string messageKey, string? argument) =>
+        this with { MalformedOptionMessageKey = messageKey, MalformedOptionArgument = argument };
 
     /// <summary>Whether a word is meant as an option rather than as a value.</summary>
     /// <remarks>

@@ -39,68 +39,20 @@ public static class RequestedFaults
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        if (document is not DocumentMap map)
-        {
-            return Walk(document);
-        }
+        DocumentNode? steps = (document as DocumentMap)?.Find(Timeline.TimelineField) as DocumentSequence;
 
-        int found = 0;
-        bool timelineSkipped = false;
-
-        foreach (DocumentField field in map.Fields)
-        {
-            if (!timelineSkipped
-                && string.Equals(field.Name, Timeline.TimelineField, StringComparison.Ordinal)
-                && field.Value is DocumentSequence)
-            {
-                timelineSkipped = true;
-                continue;
-            }
-
-            if (string.Equals(field.Name, Timeline.ApplyField, StringComparison.Ordinal))
-            {
-                found++;
-            }
-
-            found += Walk(field.Value);
-        }
-
-        return found;
+        return Walk(document, steps);
     }
 
-    private static int Walk(DocumentNode node)
+    /// <summary>The "apply" fields in a node and under it, leaving out the list the timeline reader read.</summary>
+    private static int Walk(DocumentNode node, DocumentNode? steps) => node switch
     {
-        switch (node)
-        {
-            case DocumentMap map:
-            {
-                int found = 0;
-                foreach (DocumentField field in map.Fields)
-                {
-                    if (string.Equals(field.Name, Timeline.ApplyField, StringComparison.Ordinal))
-                    {
-                        found++;
-                    }
+        _ when ReferenceEquals(node, steps) => 0,
+        DocumentMap map => map.Fields.Sum(field => (IsApply(field) ? 1 : 0) + Walk(field.Value, steps)),
+        DocumentSequence sequence => sequence.Items.Sum(item => Walk(item, steps)),
+        _ => 0,
+    };
 
-                    found += Walk(field.Value);
-                }
-
-                return found;
-            }
-
-            case DocumentSequence sequence:
-            {
-                int found = 0;
-                foreach (DocumentNode item in sequence.Items)
-                {
-                    found += Walk(item);
-                }
-
-                return found;
-            }
-
-            default:
-                return 0;
-        }
-    }
+    private static bool IsApply(DocumentField field) =>
+        string.Equals(field.Name, Timeline.ApplyField, StringComparison.Ordinal);
 }

@@ -83,18 +83,7 @@ internal sealed class ConsoleConsentPrompt : IConsentPrompt
             ShowInThreeForms(profile.MountPath);
         }
 
-        // The working directory counts only when it is shown. A blank one made of tabs is
-        // not named, and a warning about a value nobody can see would send the reader
-        // looking for it.
-        string?[] parts =
-        [
-            profile.Executable,
-            .. profile.Arguments,
-            profile.NamesAWorkingDirectory ? profile.WorkingDirectory : null,
-            profile.NamesAMountPath ? profile.MountPath : null,
-        ];
-
-        if (parts.Any(VerbatimDisplay.LooksHostile))
+        if (profile.LooksHostile)
         {
             // Said out loud rather than left for the reader to notice by comparing three
             // lines. Somebody scanning output is exactly who this is aimed at.

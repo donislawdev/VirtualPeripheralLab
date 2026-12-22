@@ -28,4 +28,11 @@
     <Compile Include="..\RegexLimit.cs" Link="RegexLimit.cs" />
   </ItemGroup>
 
+  <!-- The executor and the run lock that stand in for the real ones, written once for both test projects. -->
+  <ItemGroup>
+    <Compile Include="..\Vpl.Application.Tests\Fakes\EventLog.cs" Link="Fakes\EventLog.cs" />
+    <Compile Include="..\Vpl.Application.Tests\Fakes\FakeExecutor.cs" Link="Fakes\FakeExecutor.cs" />
+    <Compile Include="..\Vpl.Application.Tests\Fakes\ScriptedRunLock.cs" Link="Fakes\ScriptedRunLock.cs" />
+  </ItemGroup>
+
 </Project>

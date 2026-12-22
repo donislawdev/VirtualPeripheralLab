@@ -8,7 +8,7 @@ namespace Vpl.Adapters.Iscsi;
 /// this adapter already makes. Everything here is text in, text out - no handle, no
 /// service, no socket - so it carries no platform attribute and can be tested without
 /// a device, without administrator rights and without Windows agreeing to co-operate.
-/// The half that talks to the machine stays in <see cref="WindowsStorage"/>.
+/// The half that talks to the machine stays in <see cref="Initiator"/>.
 ///
 /// 🔴 IT MATCHES ON VALUES AND NEVER ON LABELS, AND THAT IS A MEASUREMENT RATHER THAN
 /// A PREFERENCE. Until 2026-09-03 the session was found by comparing the text to the

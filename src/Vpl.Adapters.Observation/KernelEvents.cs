@@ -332,24 +332,19 @@ internal static class KernelEvents
 
         ReadOnlySpan<byte> data = copied[HeaderLength..];
 
+        if (data.Length < ShortestDataOf(layout.Shape))
+        {
+            return false;
+        }
+
         switch (layout.Shape)
         {
             case KernelEventShape.Name:
-                if (data.Length < 8)
-                {
-                    return false;
-                }
-
                 record.FileKey = U64(data, 0);
                 record.Name = Text(data, 8);
                 return true;
 
             case KernelEventShape.Create:
-                if (data.Length < 32)
-                {
-                    return false;
-                }
-
                 record.Irp = U64(data, 0);
                 record.FileObject = U64(data, 8);
                 record.Name = Text(data, 32);
@@ -357,84 +352,30 @@ internal static class KernelEvents
 
             case KernelEventShape.Handle:
             case KernelEventShape.DirectoryEnumeration:
-                if (data.Length < 28)
-                {
-                    return false;
-                }
-
-                record.Irp = U64(data, 0);
-                record.FileObject = U64(data, 8);
-                record.FileKey = U64(data, 16);
+            case KernelEventShape.Information:
+                ReadOperation(data, ref record);
                 return true;
 
             case KernelEventShape.ReadWrite:
-                if (data.Length < 48)
-                {
-                    return false;
-                }
-
-                record.Irp = U64(data, 8);
-                record.FileObject = U64(data, 16);
-                record.FileKey = U64(data, 24);
+                ReadOperation(data[8..], ref record);
                 record.IoFlags = BinaryPrimitives.ReadUInt32LittleEndian(data[40..]);
                 return true;
 
-            case KernelEventShape.Information:
             case KernelEventShape.Path:
-                if (data.Length < 40)
-                {
-                    return false;
-                }
-
-                record.Irp = U64(data, 0);
-                record.FileObject = U64(data, 8);
-                record.FileKey = U64(data, 16);
-
-                if (layout.Shape == KernelEventShape.Path)
-                {
-                    record.Name = Text(data, 40);
-                }
-
+                ReadOperation(data, ref record);
+                record.Name = Text(data, 40);
                 return true;
 
             case KernelEventShape.OperationEnd:
-                if (data.Length < 20)
-                {
-                    return false;
-                }
-
                 record.Irp = U64(data, 0);
                 record.ExtraInformation = U64(data, 8);
                 record.Status = BinaryPrimitives.ReadUInt32LittleEndian(data[16..]);
                 return true;
 
             case KernelEventShape.ProcessStart:
-                // The label is a SID: a revision, a count, six bytes of authority and four per sub-authority.
-                if (data.Length < 56)
-                {
-                    return false;
-                }
-
-                int imageAt = 48 + 8 + (4 * data[49]);
-
-                if (data.Length < imageAt)
-                {
-                    return false;
-                }
-
-                record.ProcessId = BinaryPrimitives.ReadInt32LittleEndian(data);
-                record.SequenceNumber = BinaryPrimitives.ReadInt64LittleEndian(data[4..]);
-                record.ParentProcessId = BinaryPrimitives.ReadInt32LittleEndian(data[20..]);
-                record.ParentSequenceNumber = BinaryPrimitives.ReadInt64LittleEndian(data[24..]);
-                record.Name = Text(data, imageAt);
-                return true;
+                return TryReadProcessStart(data, ref record);
 
             case KernelEventShape.ProcessEnd:
-                if (data.Length < 32)
-                {
-                    return false;
-                }
-
                 record.ProcessId = BinaryPrimitives.ReadInt32LittleEndian(data);
                 record.SequenceNumber = BinaryPrimitives.ReadInt64LittleEndian(data[4..]);
                 record.ExitCode = BinaryPrimitives.ReadInt32LittleEndian(data[28..]);
@@ -443,6 +384,46 @@ internal static class KernelEvents
             default:
                 return false;
         }
+    }
+
+    /// <summary>The fewest bytes an event of this shape has. Anything shorter is a layout nobody measured.</summary>
+    private static int ShortestDataOf(KernelEventShape shape) => shape switch
+    {
+        KernelEventShape.Name => 8,
+        KernelEventShape.Create => 32,
+        KernelEventShape.Handle or KernelEventShape.DirectoryEnumeration => 28,
+        KernelEventShape.ReadWrite => 48,
+        KernelEventShape.Information or KernelEventShape.Path => 40,
+        KernelEventShape.OperationEnd => 20,
+        KernelEventShape.ProcessStart => 56,
+        KernelEventShape.ProcessEnd => 32,
+        _ => int.MaxValue,
+    };
+
+    /// <summary>The three fields every operation on an open file carries side by side.</summary>
+    private static void ReadOperation(ReadOnlySpan<byte> data, ref KernelRecord record)
+    {
+        record.Irp = U64(data, 0);
+        record.FileObject = U64(data, 8);
+        record.FileKey = U64(data, 16);
+    }
+
+    private static bool TryReadProcessStart(ReadOnlySpan<byte> data, ref KernelRecord record)
+    {
+        // The label is a SID: a revision, a count, six bytes of authority and four per sub-authority.
+        int imageAt = 48 + 8 + (4 * data[49]);
+
+        if (data.Length < imageAt)
+        {
+            return false;
+        }
+
+        record.ProcessId = BinaryPrimitives.ReadInt32LittleEndian(data);
+        record.SequenceNumber = BinaryPrimitives.ReadInt64LittleEndian(data[4..]);
+        record.ParentProcessId = BinaryPrimitives.ReadInt32LittleEndian(data[20..]);
+        record.ParentSequenceNumber = BinaryPrimitives.ReadInt64LittleEndian(data[24..]);
+        record.Name = Text(data, imageAt);
+        return true;
     }
 
     private static ulong U64(ReadOnlySpan<byte> data, int at) => BinaryPrimitives.ReadUInt64LittleEndian(data[at..]);

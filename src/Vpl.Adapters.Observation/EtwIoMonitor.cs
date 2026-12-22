@@ -1,8 +1,5 @@
-using System.Buffers;
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Vpl.Core.Observation;
@@ -56,9 +53,8 @@ public sealed class EtwIoMonitor : IIoMonitor
 /// <summary>One kernel trace session, from its start to the evidence it hands over.</summary>
 /// <remarks>
 /// Three threads touch it. The system calls back on the thread that runs ProcessTrace, and the
-/// callback only copies the event into a queue, so that losses measure the reading rather than the
-/// decoding (A2). One decoding thread takes the queue in order and feeds the pure join and builder.
-/// The run's thread starts and stops it, and the last resort may dispose it from yet another.
+/// callback only hands the event to <see cref="KernelEventReading"/>, which decodes it on a thread of
+/// its own. The run's thread starts and stops it, and the last resort may dispose it from yet another.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
@@ -71,13 +67,6 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
 
     /// <summary>Seconds between the session's own flushes. A stop waits one of them and half a second more (A2).</summary>
     private const uint FlushSeconds = 1;
-
-    /// <summary>The most events waiting to be decoded. Beyond it an event is dropped and counted as lost.</summary>
-    /// <remarks>
-    /// Bounds the memory a run can take when the decoder falls behind a machine writing flat out, at
-    /// roughly the size of the events waiting. A dropped event is counted, never silent.
-    /// </remarks>
-    private const int QueueCapacity = 1 << 18;
 
     /// <summary>Characters reserved for each name the system writes after the properties block.</summary>
     private const int NameRoom = 1024;
@@ -94,17 +83,10 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     private readonly Lock gate = new();
     private readonly string name;
     private readonly MonitorEvidenceBuilder builder;
-    private readonly KernelFileJoin join;
-    private readonly BlockingCollection<CopiedEvent> queue = new(QueueCapacity);
-    private readonly ManualResetEventSlim firstEvent = new(false);
-    /// <summary>What the run's thread found wrong. The decoder keeps its own findings, merged once it has stopped.</summary>
-    private readonly SortedSet<MonitorCoverageReason> reasons = [];
+    private readonly KernelEventReading reading;
 
-    // Touched by the decoding thread only, until it has stopped.
-    private readonly SortedSet<MonitorCoverageReason> decoderReasons = [];
-    private readonly Dictionary<(Guid Provider, ushort Id), bool> readableKinds = [];
-    private readonly SortedSet<string> unreadKinds = new(StringComparer.Ordinal);
-    private string decoderProblem = string.Empty;
+    /// <summary>What the run's thread found wrong. The reading keeps its own findings, merged once it has stopped.</summary>
+    private readonly SortedSet<MonitorCoverageReason> reasons = [];
 
     private EVENT_TRACE_PROPERTIES* properties;
     private int propertiesSize;
@@ -114,12 +96,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     private ulong trace = InvalidTrace;
     private bool sessionRunning;
     private Thread? reader;
-    private Thread? decoder;
     private volatile bool readerReturned;
-    private volatile bool decodingAbandoned;
-    private long dropped;
-    private long undecoded;
-    private long lastTimestamp = long.MinValue;
     private RunInstant? startedAt;
     private RunInstant? stoppedAt;
     private string problem = string.Empty;
@@ -130,7 +107,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     {
         this.name = name;
         builder = new MonitorEvidenceBuilder(target.HostProcessId);
-        join = new KernelFileJoin(target.VolumeDeviceName, builder);
+        reading = new KernelEventReading(new KernelFileJoin(target.VolumeDeviceName, builder), StopPatience, DescribedAsMeasured);
     }
 
     /// <summary>Starts a session. Never throws: what went wrong is kept for the evidence.</summary>
@@ -165,13 +142,13 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
             }
 
             (long eventsLost, long buffersLost) = sessionRunning ? StopTheSession(flushFirst: true) : (0, 0);
-            FinishDecoding();
-            reasons.UnionWith(decoderReasons);
+            reading.Finish();
+            reasons.UnionWith(reading.Reasons);
 
             var facts = new MonitorSessionFacts(
-                startedAt, stoppedAt, eventsLost + Interlocked.Read(ref dropped) + undecoded, buffersLost, reasons)
+                startedAt, stoppedAt, eventsLost + reading.NotRead, buffersLost, reasons)
             {
-                Problem = ProblemText(),
+                Problem = MonitorProblem.Join(problem, reading.Problem),
             };
 
             concluded = builder.Conclude(facts, conclusion);
@@ -197,8 +174,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
                 reasons.Add(MonitorCoverageReason.SessionEndedEarly);
             }
 
-            decodingAbandoned = true;
-            queue.CompleteAdding();
+            reading.Abandon();
             Release();
         }
     }
@@ -211,6 +187,45 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
             return;
         }
 
+        if (StartTheSession() is { } refused)
+        {
+            NotStarted(refused == ErrorAccessDenied ? MonitorCoverageReason.AccessDenied : MonitorCoverageReason.SessionNotStarted, SystemWords(refused));
+            return;
+        }
+
+        if (EnableTheProviders() is { } notEnabled)
+        {
+            GiveUp(notEnabled);
+            return;
+        }
+
+        // Listening from here: the kernel logs into the session's buffers from the moment both
+        // providers are on, and the reader below takes them over.
+        startedAt = new RunInstant(Stopwatch.GetTimestamp());
+        reading.Start();
+
+        if (OpenTheTrace() is { } notOpened)
+        {
+            GiveUp(notOpened);
+            return;
+        }
+
+        // 🔴 THE SESSION'S CLOCK MUST BE THE RUN'S - architecture 5e. Equal in all six arms of A2, and
+        // read here every time, because instants on another clock would put the application's files
+        // before its own start.
+        if (logfile->LogfileHeader.PerfFreq != Stopwatch.Frequency)
+        {
+            reasons.Add(MonitorCoverageReason.ClockMismatch);
+        }
+
+        StartTheReader();
+        WaitForTheFirstEvent();
+    }
+
+    /// <summary>Starts the kernel session, stopping one left behind by a run that was killed.</summary>
+    /// <returns>The system's error, or null when the session runs.</returns>
+    private uint? StartTheSession()
+    {
         // Room for the session's name and a file name after the block, as A2 measured it: the system
         // writes the names back into the block on every query and stop.
         propertiesSize = sizeof(EVENT_TRACE_PROPERTIES) + (2 * NameRoom * sizeof(char));
@@ -228,35 +243,26 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
             status = StartTraceW(out session, name, properties);
         }
 
-        if (status != 0)
-        {
-            NotStarted(
-                status == ErrorAccessDenied ? MonitorCoverageReason.AccessDenied : MonitorCoverageReason.SessionNotStarted,
-                SystemWords(status));
-            return;
-        }
+        sessionRunning = status == 0;
+        return sessionRunning ? null : status;
+    }
 
-        sessionRunning = true;
-
+    /// <summary>Asks for the events of files and of processes.</summary>
+    /// <returns>The system's error, or null when both are on.</returns>
+    private uint? EnableTheProviders()
+    {
         Guid file = KernelEvents.KernelFile;
         Guid process = KernelEvents.KernelProcess;
         uint fileEnabled = EnableTraceEx2(session, &file, EnableProvider, KernelEvents.Level, KernelEvents.KernelFileKeywords, 0, 0, IntPtr.Zero);
         uint processEnabled = EnableTraceEx2(session, &process, EnableProvider, KernelEvents.Level, KernelEvents.KernelProcessKeywords, 0, 0, IntPtr.Zero);
 
-        if (fileEnabled != 0 || processEnabled != 0)
-        {
-            _ = StopTheSession(flushFirst: false);
-            NotStarted(MonitorCoverageReason.SessionNotStarted, SystemWords(fileEnabled != 0 ? fileEnabled : processEnabled));
-            return;
-        }
+        return fileEnabled != 0 ? fileEnabled : processEnabled != 0 ? processEnabled : null;
+    }
 
-        // Listening from here: the kernel logs into the session's buffers from the moment both
-        // providers are on, and the reader below takes them over.
-        startedAt = new RunInstant(Stopwatch.GetTimestamp());
-
-        decoder = new Thread(Decode) { IsBackground = true, Name = "vpl-monitor-decoder" };
-        decoder.Start();
-
+    /// <summary>Opens the session for reading.</summary>
+    /// <returns>The system's error, or null when it is open.</returns>
+    private uint? OpenTheTrace()
+    {
         self = GCHandle.Alloc(this);
         logfile = (EVENT_TRACE_LOGFILEW*)NativeMemory.AllocZeroed((nuint)sizeof(EVENT_TRACE_LOGFILEW));
         logfile->LoggerName = Marshal.StringToHGlobalUni(name);
@@ -266,22 +272,11 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
 
         trace = OpenTraceW(logfile);
 
-        if (trace == InvalidTrace)
-        {
-            int error = Marshal.GetLastWin32Error();
-            _ = StopTheSession(flushFirst: false);
-            NotStarted(MonitorCoverageReason.SessionNotStarted, SystemWords((uint)error));
-            return;
-        }
+        return trace == InvalidTrace ? (uint)Marshal.GetLastWin32Error() : null;
+    }
 
-        // 🔴 THE SESSION'S CLOCK MUST BE THE RUN'S - architecture 5e. Equal in all six arms of A2, and
-        // read here every time, because instants on another clock would put the application's files
-        // before its own start.
-        if (logfile->LogfileHeader.PerfFreq != Stopwatch.Frequency)
-        {
-            reasons.Add(MonitorCoverageReason.ClockMismatch);
-        }
-
+    private void StartTheReader()
+    {
         ulong handle = trace;
         reader = new Thread(() =>
         {
@@ -294,7 +289,10 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
             Name = "vpl-monitor-reader",
         };
         reader.Start();
+    }
 
+    private void WaitForTheFirstEvent()
+    {
         // The machine raises file events all the time, but on its own the session hands a buffer over
         // only once per FlushTimer, so the first event reached this reader about 1.1 s after the start
         // (measured 2026-12-15, ETW trace of a run, tools/sondy/czas-tworzenia). A flush hands the
@@ -309,7 +307,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
             Reset();
             _ = ControlTraceW(session, null, properties, ControlFlush);
         }
-        while (!firstEvent.Wait(FirstEventFlushStep) && waited.Elapsed < FirstEventPatience);
+        while (!reading.HeardSomethingWithin(FirstEventFlushStep) && waited.Elapsed < FirstEventPatience);
     }
 
     /// <summary>Flushes, waits for the last events, reads the statistics and stops the session.</summary>
@@ -349,7 +347,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
 
         if (reader is not null && !reader.Join(StopPatience))
         {
-            problem = Join(problem, "The system did not stop delivering events within 15 seconds.");
+            problem = MonitorProblem.Join(problem, "The system did not stop delivering events within 15 seconds.");
         }
 
         if (trace != InvalidTrace)
@@ -364,100 +362,6 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         }
 
         return (eventsLost, buffersLost);
-    }
-
-    /// <summary>Lets the decoder take every event still queued, then hands the builder to the run's thread.</summary>
-    private void FinishDecoding()
-    {
-        queue.CompleteAdding();
-
-        if (decoder is not null && !decoder.Join(StopPatience))
-        {
-            // The builder belongs to the decoder until it stops, so it is told to stop, and whatever it
-            // did not reach is counted as lost rather than read twice from two threads.
-            decodingAbandoned = true;
-            _ = decoder.Join(StopPatience);
-        }
-    }
-
-    private void Decode()
-    {
-        foreach (CopiedEvent copied in queue.GetConsumingEnumerable())
-        {
-            try
-            {
-                if (decodingAbandoned)
-                {
-                    undecoded++;
-                    continue;
-                }
-
-                DecodeOne(copied.Buffer, copied.Length);
-            }
-#pragma warning disable CA1031 // everything: the monitor never ends a run, and what went wrong is kept for the evidence
-            catch (Exception unexpected)
-#pragma warning restore CA1031
-            {
-                // A decoder that threw read nothing it can vouch for, which is what this reason says.
-                decoderReasons.Add(MonitorCoverageReason.UnknownEventLayout);
-                decoderProblem = Join(decoderProblem, unexpected.Message);
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(copied.Buffer);
-            }
-        }
-    }
-
-    private void DecodeOne(byte[] buffer, int length)
-    {
-        ReadOnlySpan<byte> copied = buffer.AsSpan(0, length);
-        long timestamp = KernelEvents.TimestampOf(copied);
-
-        // 🔴 READ IN EVERY RUN, NOT ASSUMED - architecture 5e. Delivery was in time order on 1 005 433
-        // events of one machine (probe A2), and the tree is built as events arrive.
-        if (timestamp < lastTimestamp)
-        {
-            decoderReasons.Add(MonitorCoverageReason.OutOfOrder);
-        }
-        else
-        {
-            lastTimestamp = timestamp;
-        }
-
-        KernelLayout? layout = KernelEvents.LayoutOf(copied, out Guid provider, out ushort id, out byte version, out bool sixtyFourBit);
-
-        if (layout is null)
-        {
-            return;
-        }
-
-        if (version != layout.Version || !sixtyFourBit)
-        {
-            Unread(provider, id, version);
-            return;
-        }
-
-        if (!readableKinds.TryGetValue((provider, id), out bool readable))
-        {
-            readable = DescribedAsMeasured(buffer, length, layout);
-            readableKinds[(provider, id)] = readable;
-        }
-
-        if (!readable || !KernelEvents.TryDecode(layout, copied, out KernelRecord record))
-        {
-            Unread(provider, id, version);
-            return;
-        }
-
-        join.Take(record);
-    }
-
-    private void Unread(Guid provider, ushort id, byte version)
-    {
-        decoderReasons.Add(MonitorCoverageReason.UnknownEventLayout);
-        string source = provider == KernelEvents.KernelFile ? "Kernel-File" : "Kernel-Process";
-        _ = unreadKinds.Add(string.Create(CultureInfo.InvariantCulture, $"{source} {id} version {version}"));
     }
 
     /// <summary>Whether TDH describes this kind of event with the fields the decoder was measured on.</summary>
@@ -523,59 +427,29 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         {
             if (GCHandle.FromIntPtr(record->UserContext).Target is EtwIoMonitorSession owner)
             {
-                owner.Copy(record);
+                owner.reading.Take(
+                    record->EventHeader, new ReadOnlySpan<byte>((void*)record->UserData, record->UserDataLength));
             }
         }
 #pragma warning disable CA1031 // everything: called by the system, and a throw would end the process with the device attached
         catch (Exception)
 #pragma warning restore CA1031
         {
-            // Only a handle that no longer leads to its session gets here. Copy counts its own failures.
+            // Only a handle that no longer leads to its session gets here. Take counts its own failures.
         }
     }
 
-    private void Copy(EVENT_RECORD* record)
+    /// <summary>Stops a session that started and cannot be listened to.</summary>
+    private void GiveUp(uint error)
     {
-        int dataLength = record->UserDataLength;
-        int length = KernelEvents.HeaderLength + dataLength;
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(length);
-        bool queued = false;
-
-        try
-        {
-            KernelEvents.CopyInto(
-                record->EventHeader,
-                new ReadOnlySpan<byte>((void*)record->UserData, dataLength),
-                buffer.AsSpan(0, length));
-
-            queued = queue.TryAdd(new CopiedEvent(buffer, length));
-        }
-        catch (InvalidOperationException)
-        {
-            // The queue was closed by a stop that gave up waiting for the reader. Nothing reads it now.
-        }
-        catch (ArgumentException)
-        {
-            // A pooled array shorter than asked for. The copy refused rather than write past it.
-        }
-
-        if (!queued)
-        {
-            // 🔴 COUNTED, because the session's statistics never see an event this side dropped.
-            ArrayPool<byte>.Shared.Return(buffer);
-            _ = Interlocked.Increment(ref dropped);
-        }
-
-        if (!firstEvent.IsSet)
-        {
-            firstEvent.Set();
-        }
+        _ = StopTheSession(flushFirst: false);
+        NotStarted(MonitorCoverageReason.SessionNotStarted, SystemWords(error));
     }
 
     private void NotStarted(MonitorCoverageReason reason, string words)
     {
         reasons.Add(reason);
-        problem = Join(problem, words);
+        problem = MonitorProblem.Join(problem, words);
         startedAt = null;
     }
 
@@ -612,7 +486,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
             properties = null;
         }
 
-        firstEvent.Dispose();
+        reading.Dispose();
     }
 
     /// <summary>Clears the properties block and fills in what every control call needs.</summary>
@@ -630,17 +504,6 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         properties->LoggerNameOffset = (uint)sizeof(EVENT_TRACE_PROPERTIES);
     }
 
-    private string ProblemText()
-    {
-        string all = Join(problem, decoderProblem);
-        return unreadKinds.Count == 0 ? all : Join(all, "Events not read: " + string.Join(", ", unreadKinds) + ".");
-    }
-
-    private static string Join(string first, string second) =>
-        first.Length == 0 ? second : second.Length == 0 ? first : first + " " + second;
-
     private static string SystemWords(uint status) => new Win32Exception((int)status).Message;
 
-    /// <summary>One event as the callback copied it: the header, then the data.</summary>
-    private readonly record struct CopiedEvent(byte[] Buffer, int Length);
 }

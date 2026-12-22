@@ -51,7 +51,7 @@ public static class SchemaVersion
             return SchemaVersionResult.Missing(formerSpellingPresent: false);
         }
 
-        DocumentNode? declared = Find(root, Field);
+        DocumentNode? declared = root.Find(Field);
 
         if (declared is not DocumentScalar { Value: { } text })
         {
@@ -59,7 +59,7 @@ public static class SchemaVersion
             // not there at all: neither carries a version. Told apart from a missing
             // field by nothing, deliberately - the repair is the same sentence.
             return SchemaVersionResult.Missing(
-                formerSpellingPresent: Find(root, FormerField) is not null);
+                formerSpellingPresent: root.Find(FormerField) is not null);
         }
 
         if (!int.TryParse(text, CultureInfo.InvariantCulture, out int version))
@@ -78,19 +78,6 @@ public static class SchemaVersion
         return version > Understood
             ? SchemaVersionResult.TooNew(version)
             : SchemaVersionResult.Understood(version);
-    }
-
-    private static DocumentNode? Find(DocumentMap map, string name)
-    {
-        foreach (DocumentField field in map.Fields)
-        {
-            if (string.Equals(field.Name, name, StringComparison.Ordinal))
-            {
-                return field.Value;
-            }
-        }
-
-        return null;
     }
 }
 

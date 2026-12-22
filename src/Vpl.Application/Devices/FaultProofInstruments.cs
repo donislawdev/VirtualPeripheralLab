@@ -204,11 +204,9 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         (long Offset, long Length) range,
         TimelineStep carriable)
     {
-        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
-        if (!injected.Armed)
+        if (RefusalToArm(guarded, target, carriable) is { } notArmed)
         {
-            narrator.Say(NarratorLine.Of(injected.MessageKey ?? string.Empty));
-            return FaultProof.AskedAndFailed(carriable.FaultName);
+            return notArmed;
         }
 
         // 🔴 A DIFFERENCE, NOT A TOTAL. Everything before this point already drove the
@@ -233,18 +231,31 @@ internal sealed class FaultProofInstruments(INarrator narrator)
             carriable.FaultName, guarded.DelayedOperations - before);
     }
 
-    /// <summary>Arms one fault, before anything is written, as a schedule of one entry.</summary>
+    /// <summary>
+    /// Arms one fault, before anything is written, as a schedule of one entry. Null when it is armed,
+    /// otherwise the proof this run ends with.
+    /// </summary>
     /// <remarks>
     /// 🔴 THE SIMPLEST SCHEDULE THERE IS, AND THE ONLY ONE THIS COMMAND BUILDS. Everything
     /// this command proves it proves with its own writes, so a step waiting for a
     /// threshold is turned away above rather than reaching here - which is why a threshold
     /// of zero is the only value that can appear.
     /// </remarks>
-    private static InjectOutcome ArmAtStart(
-        IDeviceExecutor guarded, DeviceId target, TimelineStep carriable) =>
-        guarded.ArmSchedule(
+    private FaultProof? RefusalToArm(IDeviceExecutor guarded, DeviceId target, TimelineStep carriable)
+    {
+        InjectOutcome injected = guarded.ArmSchedule(
             target,
             FaultSchedule.Of([new FaultScheduleEntry(0, carriable.Kind, carriable.Parameters)]));
+
+        return injected.Armed ? null : NotProven(carriable, injected.MessageKey);
+    }
+
+    /// <summary>Says why the fault cannot be proven and answers with it asked for and not proven.</summary>
+    private FaultProof NotProven(TimelineStep carriable, string? reasonKey)
+    {
+        narrator.Say(NarratorLine.Of(reasonKey ?? string.Empty));
+        return FaultProof.AskedAndFailed(carriable.FaultName);
+    }
 
     /// <summary>Proves a fault whose evidence is the free space left on the volume.</summary>
     /// <remarks>
@@ -255,11 +266,9 @@ internal sealed class FaultProofInstruments(INarrator narrator)
     /// </remarks>
     private FaultProof ProveByFreeSpace(IDeviceExecutor guarded, DeviceId target, TimelineStep carriable)
     {
-        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
-        if (!injected.Armed)
+        if (RefusalToArm(guarded, target, carriable) is { } notArmed)
         {
-            narrator.Say(NarratorLine.Of(injected.MessageKey ?? string.Empty));
-            return FaultProof.AskedAndFailed(carriable.FaultName);
+            return notArmed;
         }
 
         return FaultProof.FromFreeSpace(carriable.FaultName, guarded.FaultFreeBytes);
@@ -272,11 +281,9 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         (long Offset, long Length) range,
         TimelineStep carriable)
     {
-        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
-        if (!injected.Armed)
+        if (RefusalToArm(guarded, target, carriable) is { } notArmed)
         {
-            narrator.Say(NarratorLine.Of(injected.MessageKey ?? string.Empty));
-            return FaultProof.AskedAndFailed(carriable.FaultName);
+            return notArmed;
         }
 
         // The count is read on both sides of the one write, so the proof can ask whether THIS
@@ -335,8 +342,7 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         WriteOutcome placed = guarded.Write(target, where.Offset, pattern);
         if (!placed.Succeeded)
         {
-            narrator.Say(NarratorLine.Of(placed.MessageKey ?? string.Empty));
-            return FaultProof.AskedAndFailed(carriable.FaultName);
+            return NotProven(carriable, placed.MessageKey);
         }
 
         // 🔴 POSITIVE CONTROL, BEFORE ANYTHING IS ARMED. A disagreement here is our
@@ -348,25 +354,13 @@ internal sealed class FaultProofInstruments(INarrator narrator)
             narrator.Say(NarratorLine.Of(
                 ApplicationMessageKeys.FaultControlReadDisagrees, carriable.FaultName ?? "-"));
 
-            return new FaultProof(
-                carriable.FaultName,
-                AnyFaultRequested: true,
-                Armed: false,
-                Provoked: false,
-                RefusedOperations: 0,
-                control.DeliveredErrorCode,
-                ReadPath.Missing,
-                DifferingBytes: 0,
-                where.Offset,
-                where.Length,
-                ProofEvidence.Content);
+            return FaultProof.NotEvaluable(
+                carriable.FaultName, armed: false, control.DeliveredErrorCode, where.Offset, where.Length, ProofEvidence.Content);
         }
 
-        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
-        if (!injected.Armed)
+        if (RefusalToArm(guarded, target, carriable) is { } notArmed)
         {
-            narrator.Say(NarratorLine.Of(injected.MessageKey ?? string.Empty));
-            return FaultProof.AskedAndFailed(carriable.FaultName);
+            return notArmed;
         }
 
         ReadOutcome after = guarded.Read(target, where.Offset, pattern.Length);
@@ -376,18 +370,8 @@ internal sealed class FaultProofInstruments(INarrator narrator)
             // device was never asked the question this proof rests on.
             narrator.Say(NarratorLine.Of(after.MessageKey ?? string.Empty));
 
-            return new FaultProof(
-                carriable.FaultName,
-                AnyFaultRequested: true,
-                Armed: true,
-                Provoked: false,
-                RefusedOperations: 0,
-                after.DeliveredErrorCode,
-                ReadPath.Missing,
-                DifferingBytes: 0,
-                where.Offset,
-                where.Length,
-                ProofEvidence.Content);
+            return FaultProof.NotEvaluable(
+                carriable.FaultName, armed: true, after.DeliveredErrorCode, where.Offset, where.Length, ProofEvidence.Content);
         }
 
         return FaultProof.FromContentComparison(
@@ -419,11 +403,9 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         (long Offset, long Length) range,
         TimelineStep carriable)
     {
-        InjectOutcome injected = ArmAtStart(guarded, target, carriable);
-        if (!injected.Armed)
+        if (RefusalToArm(guarded, target, carriable) is { } notArmed)
         {
-            narrator.Say(NarratorLine.Of(injected.MessageKey ?? string.Empty));
-            return FaultProof.AskedAndFailed(carriable.FaultName);
+            return notArmed;
         }
 
         int length = (int)Math.Min(BytesWrittenToProveWithholding, range.Length);
@@ -435,15 +417,15 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         {
             // This fault refuses nothing, so a failed write is something else going
             // wrong and the run has learned nothing about the fault. Under claiming.
-            narrator.Say(NarratorLine.Of(placed.MessageKey ?? string.Empty));
-            return FaultProof.AskedAndFailed(carriable.FaultName);
+            return NotProven(carriable, placed.MessageKey);
         }
 
         ReadOutcome held = guarded.Read(target, range.Offset, length);
         if (!held.Succeeded)
         {
             narrator.Say(NarratorLine.Of(held.MessageKey ?? string.Empty));
-            return NotEvaluableLossProof(carriable.FaultName, held.DeliveredErrorCode, range.Offset, length);
+            return FaultProof.NotEvaluable(
+                carriable.FaultName, armed: true, held.DeliveredErrorCode, range.Offset, length, ProofEvidence.Loss);
         }
 
         FlushOutcome flushed = guarded.Flush(target);
@@ -460,7 +442,8 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         if (!committed.Succeeded)
         {
             narrator.Say(NarratorLine.Of(committed.MessageKey ?? string.Empty));
-            return NotEvaluableLossProof(carriable.FaultName, committed.DeliveredErrorCode, range.Offset, length);
+            return FaultProof.NotEvaluable(
+                carriable.FaultName, armed: true, committed.DeliveredErrorCode, range.Offset, length, ProofEvidence.Loss);
         }
 
         return FaultProof.FromWithheldWrite(
@@ -474,19 +457,4 @@ internal sealed class FaultProofInstruments(INarrator narrator)
             guarded.FlushedBytes,
             guarded.FlushRequests);
     }
-
-    /// <summary>A loss proof whose verifying read never happened: armed, not evaluable.</summary>
-    private static FaultProof NotEvaluableLossProof(string? faultName, int errorCode, long offset, long length) =>
-        new(
-            faultName,
-            AnyFaultRequested: true,
-            Armed: true,
-            Provoked: false,
-            RefusedOperations: 0,
-            errorCode,
-            ReadPath.Missing,
-            DifferingBytes: 0,
-            offset,
-            length,
-            ProofEvidence.Loss);
 }

@@ -16,12 +16,12 @@ namespace Vpl.Structure.Tests;
 public sealed class OutboundSourceGuards
 {
     /// <summary>
-    /// Floors under what the product scan finds, well below the counts of 2026-12-21 (seven tool
-    /// starts, five scopes, three questions, nine local paths). They catch a scan that stopped
-    /// finding its shape, not a product that changed.
+    /// Floors under what the product scan finds. They catch a scan that stopped finding its shape,
+    /// not a product that changed. Since 2026-12-22 each tool and each scope is asked for in one
+    /// place, so there are three tool starts and two scopes, and those two floors are the counts.
     /// </summary>
-    private const int FewestToolStartsSeen = 4;
-    private const int FewestScopesSeen = 3;
+    private const int FewestToolStartsSeen = 3;
+    private const int FewestScopesSeen = 2;
     private const int FewestLocalPathsSeen = 3;
 
     private const string ProcessDoorExempt = "src/Vpl.Adapters.Launch/";
@@ -58,8 +58,8 @@ public sealed class OutboundSourceGuards
 
         Assert.True(
             outside.Length == 0,
-            "These name Process or ProcessStartInfo outside WindowsStorage.Run, which is the one place the list of " +
-            "programs is checked. Go through WindowsStorage.Run instead:" + Environment.NewLine + string.Join(Environment.NewLine, outside));
+            "These name Process or ProcessStartInfo outside SystemTool.Run, which is the one place the list of " +
+            "programs is checked. Go through SystemTool.Run instead:" + Environment.NewLine + string.Join(Environment.NewLine, outside));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public sealed class OutboundSourceGuards
     {
         var root = Parse(
             """
-            static class WindowsStorage
+            static class SystemTool
             {
                 public static (int, string) Run(string tool, params string[] words) => Run(System.TimeSpan.Zero, tool, words);
                 static (int, string) Run(System.TimeSpan limit, string tool, params string[] words) => (0, "");
@@ -109,8 +109,8 @@ public sealed class OutboundSourceGuards
             {
                 static void Go(Command command)
                 {
-                    WindowsStorage.Run("iscsicli.exe", "SessionList");
-                    WindowsStorage.Run("curl.exe");
+                    SystemTool.Run("iscsicli.exe", "SessionList");
+                    SystemTool.Run("curl.exe");
                     System.Threading.Tasks.Task.Run(() => { });
                     command.Run(1);
                 }
@@ -121,7 +121,7 @@ public sealed class OutboundSourceGuards
 
         Assert.Equal(5, starts.Length);
         Assert.Equal(["sc.exe", "iscsicli.exe"], starts.Select(OutboundSource.ListedTool).OfType<string>());
-        Assert.Equal(["Run(tool)", "Run(\"powershell.exe\")", "WindowsStorage.Run(\"curl.exe\")"], starts.Where(call => OutboundSource.ListedTool(call) is null).Select(call => call.ToString()));
+        Assert.Equal(["Run(tool)", "Run(\"powershell.exe\")", "SystemTool.Run(\"curl.exe\")"], starts.Where(call => OutboundSource.ListedTool(call) is null).Select(call => call.ToString()));
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public sealed class OutboundSourceGuards
     {
         var root = Parse(
             """
-            static class WindowsStorage
+            static class SystemTool
             {
                 static void Run(string tool) { var info = new ProcessStartInfo(tool); Process.Start(info); }
                 static void Sideways() { Process.Start("curl.exe"); }
