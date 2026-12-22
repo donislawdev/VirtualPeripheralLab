@@ -13,7 +13,7 @@ namespace Vpl.Adapters.Launch;
 internal sealed class LentHandle : IDisposable
 {
     // Not read only: the marshaller is a struct that remembers whether it has to give the handle back.
-    private SafeHandleMarshaller<SafeHandle>.ManagedToUnmanagedIn lent;
+    private SafeHandleMarshaller<SafeHandle>.ManagedToUnmanagedIn lent = new();
     private bool givenBack;
 
     /// <summary>Takes the handle on loan. It is not closed before this is disposed, whoever asks.</summary>
