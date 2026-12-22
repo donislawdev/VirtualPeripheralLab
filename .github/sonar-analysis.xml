@@ -17,6 +17,12 @@
        says, and build.yml already fails on that. -->
   <Property Name="sonar.cs.roslyn.ignoreIssues">true</Property>
 
+  <!-- Two tables of sentences, one entry for each key, in English and in Polish. The search for
+       copies reads every sentence as the same word, so to it any two parts of such a table are a
+       copy of each other, and no way of splitting them changes that. Only that search leaves them
+       out: every other rule still reads both files. -->
+  <Property Name="sonar.cpd.exclusions">src/Vpl.Cli/Messages.cs,src/Vpl.Gui/UiStrings.cs</Property>
+
   <!-- Each name in this list has its rule and its place below. -->
   <Property Name="sonar.issue.ignore.multicriteria">root,arguments</Property>
 

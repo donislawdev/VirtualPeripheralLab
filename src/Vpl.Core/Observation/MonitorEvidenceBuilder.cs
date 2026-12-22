@@ -148,7 +148,7 @@ public sealed class MonitorEvidenceBuilder
     /// Records what an operation that succeeded did to the file, in the order it came - the order is what says
     /// which bytes a later flush covered.
     /// </summary>
-    private void KeepTheOrder(FileRecord file, FollowedProcess? member, in IoEvent operation)
+    private static void KeepTheOrder(FileRecord file, FollowedProcess? member, in IoEvent operation)
     {
         switch (operation.Operation)
         {
