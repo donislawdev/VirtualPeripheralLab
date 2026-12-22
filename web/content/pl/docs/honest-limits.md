@@ -2,7 +2,7 @@
 title: Uczciwe ograniczenia
 slug: ograniczenia
 seoTitle: Uczciwe ograniczenia - czego narzędzie jeszcze nie umie
-description: "Czego jeszcze nie zbudowano, co jest ograniczone z założenia i co Windows robi sam: osiem z dziewięciu reguł jeszcze nie ocenia, dwie awarie w planach, tylko pamięć masowa."
+description: "Czego jeszcze nie zbudowano, co ograniczono z założenia i co Windows robi sam: osiem z dziewięciu reguł nie ocenia, dwie awarie w planach, tylko nośniki danych."
 lead: "Narzędzie, które po cichu czegoś nie obejmuje, jest gorsze od takiego, które mówi, czego nie umie. Oto lista."
 translatedFrom: "e05104d55d75"
 ---
