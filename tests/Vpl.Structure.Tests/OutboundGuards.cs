@@ -114,6 +114,33 @@ public sealed class OutboundGuards
         }
     }
 
+    [Fact]
+    public void AReleaseBuildIsNotTakenForTheOrdinaryOneHoweverNewItIs()
+    {
+        string output = Directory.CreateTempSubdirectory("vpl-built-into-").FullName;
+
+        try
+        {
+            var written = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            string[] builds = [.. ((string[])["Debug/vpl.dll", "Release/vpl.dll", "Release/win-x64/vpl.dll"]).Select(file => Path.GetFullPath(file, output))];
+
+            foreach (string build in builds)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(build)!);
+                File.WriteAllBytes(build, []);
+                File.SetLastWriteTimeUtc(build, written);
+                written = written.AddHours(1);
+            }
+
+            Assert.Equal(builds[1], ProjectGraph.NewestOrdinary(builds));
+            Assert.Equal(builds[2], ProjectGraph.NewestOrdinary(builds[2..]));
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
     /// <summary>
     /// 🔴 THE CANARY. A reader that reads nothing finds nothing, in the same green as a clean build.
     /// </summary>
