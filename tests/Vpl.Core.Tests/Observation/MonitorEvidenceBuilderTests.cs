@@ -444,6 +444,8 @@ public sealed class MonitorEvidenceBuilderTests
     [InlineData(IoOperation.Open, 0xC000003Au, 0)] // no such folder on the way
     [InlineData(IoOperation.Open, 0xC0000022u, 1)] // access denied
     [InlineData(IoOperation.Read, 0xC0000034u, 1)] // the same answer to anything but an open
+    [InlineData(IoOperation.Read, 0xC0000011u, 0)] // the end of the file - how every program learns it has read it all
+    [InlineData(IoOperation.Write, 0xC0000011u, 1)] // the same answer to a write
     [InlineData(IoOperation.Write, 0x80000016u, 1)] // verify required, Win32 1110
     [InlineData(IoOperation.Write, 0x8000001Cu, 1)] // media changed
     [InlineData(IoOperation.Read, 0x8000000Fu, 1)] // device powered off, Win32 21
