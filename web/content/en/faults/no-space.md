@@ -33,7 +33,7 @@ The fault lives in the file system, so the device needs one: a step on a device 
 ## Good to know
 
 - **Zero free does not mean every write fails.** NTFS keeps files of a few hundred bytes inside its own index and accepts them on a full volume.
-- **Expect up to about one more megabyte on exFAT.** A file that is open and growing has clusters reserved past its end, and exFAT hands them back when the file is closed. An application writing at that moment can use them before it meets error 112. A volume filled at one instant by any other program behaves the same way.
+- **Expect up to about two more megabytes on exFAT.** A file that is open and growing has clusters reserved past its end, and exFAT hands them back when the file is closed. An application writing at that moment can use them before it meets error 112. A volume filled at one instant by any other program behaves the same way.
 - **You may see how the space is taken.** The tool puts a hidden system file named `vpl-no-space.ballast` in the root of the volume and holds it open for the rest of the run. It takes space without writing anything into it, and it is deleted when the run ends. An application that lists the root with hidden files included will see it.
 
 ## What to check in your application

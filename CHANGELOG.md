@@ -50,6 +50,13 @@ the scenario format raises `scenarioSchema`.
 
 ### Fixed
 
+- **A program your application leaves running no longer keeps the device attached.** When the tested
+  application ended but something it had started was still running, the run went on until that
+  program ended too. It said nothing about it, and in CI it could wait for ever. Now the run ends
+  with the application, as it always said it would: it gives such programs two seconds to end, then
+  releases the device and names the ones still running, with their PIDs. If one of them is the
+  program you meant to test, name it in the launch profile instead.
+
 - **A program that keeps the virtual device open no longer makes a run fail.** Windows refuses to
   remove a disk while any program holds it open, and an open Task Manager is enough. Until now such
   a run ended with code 1, said that the device was still attached and left its iSCSI session

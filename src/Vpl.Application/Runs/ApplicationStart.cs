@@ -1,3 +1,4 @@
+using System.Globalization;
 using Vpl.Application.Narration;
 using Vpl.Core;
 using Vpl.Core.Runs;
@@ -17,6 +18,9 @@ namespace Vpl.Application.Runs;
 /// </remarks>
 internal sealed class ApplicationStart(INarrator narrator, IApplicationLauncher launcher, RunInterruption interruption)
 {
+    /// <summary>How many programs left running are named. The rest are counted.</summary>
+    private const int NamedAtMost = 5;
+
     public LaunchStep Start(LaunchProfile profile)
     {
         narrator.Say(NarratorLine.Of(ApplicationMessageKeys.LaunchStarting));
@@ -66,8 +70,35 @@ internal sealed class ApplicationStart(INarrator narrator, IApplicationLauncher 
         }
 
         narrator.Say(NarratorLine.Of(ApplicationMessageKeys.LaunchApplicationEnded, applicationCode));
+        ProgramsLeftRunning(outcome);
         OutputNotRelayed(outcome);
         return LaunchStep.Ran(applicationCode) with { Process = outcome.Process };
+    }
+
+    /// <summary>Says what goes on running after the application, before the device is taken from it.</summary>
+    private void ProgramsLeftRunning(LaunchOutcome outcome)
+    {
+        if (outcome.LeftRunning.Count > 0)
+        {
+            narrator.Say(NarratorLine.Of(RunMessageKeys.ProgramsLeftRunning, Listed(outcome.LeftRunning)));
+        }
+        else if (outcome.OutputStillHeld)
+        {
+            narrator.Say(NarratorLine.Of(RunMessageKeys.OutputStillHeld));
+        }
+    }
+
+    /// <summary>The programs in the form Task Manager finds them by, the same in every language.</summary>
+    private static string Listed(IReadOnlyList<ProgramLeftRunning> programs)
+    {
+        IEnumerable<string> named = programs
+            .Take(NamedAtMost)
+            .Select(program => string.Create(CultureInfo.InvariantCulture, $"{program.Name} (PID {program.ProcessId})").Trim());
+        string more = programs.Count > NamedAtMost
+            ? string.Create(CultureInfo.InvariantCulture, $", ... (+{programs.Count - NamedAtMost})")
+            : string.Empty;
+
+        return string.Join(", ", named) + more;
     }
 
     /// <summary>Says that some of the application's output never reached the person.</summary>

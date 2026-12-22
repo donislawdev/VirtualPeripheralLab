@@ -109,6 +109,27 @@ public sealed record LaunchOutcome
     /// </remarks>
     public string TreeNotEnded { get; }
 
+    /// <summary>
+    /// The programs the application started that were still running when the launch stopped waiting.
+    /// Filled only when the application ended by itself.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 A RUN ENDS WITH THE APPLICATION, NOT WITH EVERYTHING IT STARTED - ADR-72, OBS-133. A program
+    /// left in the background would otherwise keep the device attached, and a pipeline waiting, for
+    /// as long as it lives. The device is released, so these programs lose it, and the run names
+    /// them: one of them may be the program the person meant to test.
+    /// </remarks>
+    public IReadOnlyList<ProgramLeftRunning> LeftRunning { get; init; } = [];
+
+    /// <summary>
+    /// Whether something still held the application's output after the application had ended by itself.
+    /// </summary>
+    /// <remarks>
+    /// Worth a word of its own only when <see cref="LeftRunning"/> is empty: then something is
+    /// running and nobody can say what.
+    /// </remarks>
+    public bool OutputStillHeld { get; init; }
+
     private readonly ExitCode exitCode;
 
     /// <summary>Whether the program was actually started.</summary>
@@ -197,10 +218,15 @@ public sealed record LaunchOutcome
 /// <remarks>
 /// ⚠️ THE START IS READ BEFORE THE PROCESS IS ASKED FOR, NOT WHEN IT BEGAN. The system starts it
 /// somewhere inside the call, so the process's own start lies between StartRequestedAt and EndedAt,
-/// which is the window the monitor chooses the root of the tree by. The end is read once the wait
-/// returns, after the application's last output has been relayed.
+/// which is the window the monitor chooses the root of the tree by. The end is the application's
+/// own: what it left running and what was still in its output come after it.
 /// </remarks>
 /// <param name="ProcessId">The id the system gave the started process.</param>
 /// <param name="StartRequestedAt">The instant just before the process was asked for.</param>
 /// <param name="EndedAt">The instant the wait for it returned.</param>
 public sealed record LaunchedProcess(int ProcessId, RunInstant StartRequestedAt, RunInstant EndedAt);
+
+/// <summary>A program the application started and left running when it ended.</summary>
+/// <param name="Name">What Windows calls the program, or empty when it would not say.</param>
+/// <param name="ProcessId">Its process id, as Task Manager shows it.</param>
+public sealed record ProgramLeftRunning(string Name, int ProcessId);

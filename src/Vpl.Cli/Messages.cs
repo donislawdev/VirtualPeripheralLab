@@ -644,6 +644,16 @@ internal static class Messages
             + "how it behaves. The profile itself was understood - what failed was "
             + "carrying it out, so the program is missing, unreachable, or not something "
             + "this machine can run.",
+        [RunMessageKeys.ProgramsLeftRunning] =
+            "Programs the application started are still running: {0}. The run ends with the "
+            + "application and does not wait for them, so the device is released under them now, "
+            + "and what they print from here on is not shown. If one of them is the program you "
+            + "meant to test, name that program in the launch profile instead.",
+        [RunMessageKeys.OutputStillHeld] =
+            "The application ended, but something it started is still running and holds its "
+            + "output. Windows did not say which program it is, so look for it in Task Manager. "
+            + "The run ends with the application and does not wait for it, so the device is "
+            + "released under it now, and what it prints from here on is not shown.",
         [RunMessageKeys.OutputNotRelayed] =
             "Some of the application's output could not be passed on, because writing it "
             + "failed: {0}",

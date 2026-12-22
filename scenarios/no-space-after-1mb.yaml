@@ -5,7 +5,7 @@
 # ERROR_DISK_FULL 112 from the file system - the real code, the one a full pendrive
 # gives, measured on NTFS, exFAT and FAT32. It stays full until the run ends.
 #
-# ⚠️ EXPECT UP TO ABOUT ONE MORE MEGABYTE ON exFAT. A file that is open and growing has
+# ⚠️ EXPECT UP TO ABOUT TWO MORE MEGABYTES ON exFAT. A file that is open and growing has
 # clusters reserved past its end, and exFAT hands them back when the file is closed -
 # after the volume was filled. An application writing at that moment can use them before
 # it meets error 112: measured 1.75 MiB with a writer that appends 64 KiB at a time. A

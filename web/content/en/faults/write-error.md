@@ -14,6 +14,8 @@ messages:
 
 A write the device refuses reaches your application as `ERROR_IO_DEVICE` 1117. Windows builds that code out of the device's failure on its way up, so whatever the device says, the application gets this one.
 
+Now and then Windows answers one of the failed writes with `ERROR_FILE_INVALID` 1006 instead, "The volume for a file has been externally altered so that the opened file is no longer valid", and the next one with 1117 again. Measured on a test machine with a removable exFAT device that refuses every write: 4 runs in 24. An application that recognises only 1117 misses that one, so treat any failed write as a save that did not happen.
+
 In .NET it arrives as an `IOException` whose `HResult` is `0x8007045D` and whose message is the one Windows gives, with the path.
 
 ## In a scenario

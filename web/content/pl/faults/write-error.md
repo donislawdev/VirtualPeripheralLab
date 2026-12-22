@@ -5,7 +5,7 @@ seoTitle: "Błąd urządzenia We/Wy: symulacja nieudanego zapisu (1117)"
 description: "Wirtualny pendrive odrzuca zapisy, a Ty widzisz, co aplikacja zrobi z błędem urządzenia We/Wy 1117 - każdy zapis albo jeden na N, od startu albo po progu."
 lead: "Urządzenie odrzuca zapisy: każdy albo jeden na N. To pendrive na wykończeniu, który część tego, co dostaje, jeszcze przyjmuje."
 effect: "zapisy są odrzucane"
-translatedFrom: "44746431a52b"
+translatedFrom: "58982a1055e6"
 messages:
   - from: "ERROR_IO_DEVICE · 1117 · 0x8007045D"
     text: "Nie można wykonać żądania z powodu błędu urządzenia We/Wy."
@@ -14,6 +14,8 @@ messages:
 ## Co widzi Twoja aplikacja
 
 Zapis odrzucony przez urządzenie dociera do Twojej aplikacji jako `ERROR_IO_DEVICE` 1117. Windows składa ten kod z awarii urządzenia po drodze w górę, więc cokolwiek powie urządzenie, aplikacja dostaje właśnie ten.
+
+Czasem Windows odpowiada na jeden z nieudanych zapisów kodem `ERROR_FILE_INVALID` 1006, na angielskim Windows „The volume for a file has been externally altered so that the opened file is no longer valid”, a na następny znowu 1117. Zmierzone na maszynie testowej, na wymiennym urządzeniu z exFAT, które odrzuca każdy zapis: 4 przebiegi z 24. Aplikacja, która rozpoznaje tylko 1117, przegapi ten jeden, więc traktuj każdy nieudany zapis jako zapis, którego nie było.
 
 W .NET przychodzi jako `IOException`, którego `HResult` to `0x8007045D`, a komunikat to ten, który podaje Windows, ze ścieżką. Na angielskim Windows brzmi on „The request could not be performed because of an I/O device error.”
 

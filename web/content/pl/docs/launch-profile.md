@@ -4,7 +4,7 @@ slug: profil-uruchomienia
 seoTitle: Profil uruchomienia - jak narzędzie uruchamia Twój program
 description: "Profil uruchomienia to Twój własny mały plik YAML, który wskazuje testowany program, jego argumenty, katalog roboczy i folder dla urządzenia."
 lead: "Profil uruchomienia to Twój własny mały plik, który mówi, jak uruchomić testowany program. Zostaje na Twojej maszynie, a narzędzie nigdy samo go nie szuka - za każdym razem go wskazujesz."
-translatedFrom: "057b1e4e4d8d"
+translatedFrom: "b41ac6214da4"
 ---
 
 ## Plik
@@ -27,6 +27,12 @@ Nowa litera dysku jest wygodna do testów, ale większość programów nigdy na 
 Urządzenie pojawia się wtedy także w tym folderze, więc to, co Twój program tam zapisze, trafia na psujące się urządzenie. Folder, którego nie ma, jest tworzony i potem usuwany. Jeśli Windows nie zamontuje tam urządzenia, przebieg się zatrzymuje, zamiast pozwolić programowi pisać do folderu na Twoim własnym dysku.
 
 Gdy przebieg kończy się bez niczego, co dotarło do urządzenia, wynik mówi, że aplikacja najpewniej zapisała gdzie indziej.
+
+## Gdy Twój program uruchamia inny
+
+Przebieg kończy się, gdy kończy się wskazany program. Program, który on uruchomił i zostawił włączony - pomocnik w tle albo właściwa aplikacja za małym programem startowym - nie zatrzymuje urządzenia. Przebieg daje mu dwie sekundy na zakończenie, potem zwalnia urządzenie, a dziennik wymienia każdy program, który nadal działa, razem z jego numerem PID.
+
+Jeśli to właśnie ten program chcesz testować, wskaż go w `executable`. Przebieg będzie wtedy trwał tak długo jak on.
 
 ## Zgoda, zanim Twój program wystartuje
 

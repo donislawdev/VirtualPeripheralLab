@@ -965,6 +965,16 @@ public static class UiStrings
             + "cannot say which files on the device the application read or wrote. The device's own "
             + "numbers are unaffected.",
 
+        [RunMessageKeys.ProgramsLeftRunning] =
+            "Programs the application started are still running: {0}. The run ends with the application "
+            + "and does not wait for them, so the device is released under them now, and what they print "
+            + "from here on is not shown. If one of them is the program you meant to test, choose that "
+            + "program in this window instead.",
+        [RunMessageKeys.OutputStillHeld] =
+            "The application ended, but something it started is still running and holds its output. "
+            + "Windows did not say which program it is, so look for it in Task Manager. The run ends "
+            + "with the application and does not wait for it, so the device is released under it now, "
+            + "and what it prints from here on is not shown.",
         [RunMessageKeys.OutputNotRelayed] =
             "Some of the application's output could not be passed on, because writing it failed: {0}",
         [RunMessageKeys.InterruptedBeforeDevice] =
@@ -1813,6 +1823,16 @@ public static class UiStrings
             + "powie, które pliki na urządzeniu aplikacja odczytała albo zapisała. Liczby samego "
             + "urządzenia są nienaruszone.",
 
+        [RunMessageKeys.ProgramsLeftRunning] =
+            "Programy uruchomione przez aplikację nadal działają: {0}. Przebieg kończy się razem "
+            + "z aplikacją i na nie nie czeka, więc urządzenie zostaje teraz zwolnione, choć mogą z niego "
+            + "korzystać, a tego, co od tej chwili wypiszą, już tu nie zobaczysz. Jeśli to właśnie jeden "
+            + "z nich chcesz testować, wskaż w tym oknie ten program.",
+        [RunMessageKeys.OutputStillHeld] =
+            "Aplikacja się zakończyła, ale coś, co uruchomiła, nadal działa i trzyma jej wyjście. "
+            + "Windows nie podał, który to program, więc poszukaj go w Menedżerze zadań. Przebieg kończy "
+            + "się razem z aplikacją i na niego nie czeka, więc urządzenie zostaje teraz zwolnione, "
+            + "a tego, co ten program od tej chwili wypisze, już tu nie zobaczysz.",
         [RunMessageKeys.OutputNotRelayed] =
             "Części wyjścia aplikacji nie dało się przekazać, bo zapis się nie powiódł: {0}",
         [RunMessageKeys.InterruptedBeforeDevice] =

@@ -47,6 +47,14 @@ public static class RunMessageKeys
     public const string ApplicationTreeNotEnded = "run.applicationTreeNotEnded";
 
     /// <summary>
+    /// The application ended by itself and left programs running. Takes the programs - ADR-72.
+    /// </summary>
+    public const string ProgramsLeftRunning = "run.programsLeftRunning";
+
+    /// <summary>The same when something still holds the application's output and nothing says what.</summary>
+    public const string OutputStillHeld = "run.outputStillHeld";
+
+    /// <summary>
     /// The application ended on its own while a request to stop was arriving, so its code may be the request's.
     /// </summary>
     public const string ApplicationEndedAroundInterruption = "run.applicationEndedAroundInterruption";
