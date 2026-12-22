@@ -1,6 +1,5 @@
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
-using Vpl.Core.Scenarios;
 
 namespace Vpl.Application.Runs;
 
@@ -38,7 +37,7 @@ internal sealed record HeldDeviceEvidence(
     ///
     /// The counters here are the whole run's. Each step carries its own period's.
     /// </remarks>
-    public DeviceHold ToHold(DeviceId device, IReadOnlyList<TimelineStep> timeline, FaultSchedule schedule)
+    public DeviceHold ToHold(DeviceId device, FaultSchedule schedule)
     {
         FaultCounters counters = Closed.Counters;
 
@@ -65,54 +64,12 @@ internal sealed record HeldDeviceEvidence(
             FiredAtBytes: Closed.FiredAtBytes,
             Steps,
             DriveLetter,
-            Released: false,
-
-            // ⚠️ ASKED, NOT FIRED. A scenario naming a fault the device never reached still ASKED for
-            // one, and a verdict engine told otherwise would judge the run as though the file had been
-            // empty.
-            ProofOf(anyFaultRequested: timeline.Any(step => step.IsCarriable)))
+            Released: false)
         {
             MountPath = MountPath,
             FaultFreeBytes = Closed.FaultFreeBytes,
             ApplicationPeriod = Period,
             EvidenceClosedAt = ClosedAt,
         };
-    }
-
-    /// <summary>What this run can show about the fault, in the shape judging reads.</summary>
-    /// <remarks>
-    /// 🔴 THE ROUTE IS Missing, AND THAT IS THE HONEST ANSWER RATHER THAN A PLACEHOLDER. A run arms a
-    /// fault, hands the device to somebody else's application and reads counters afterwards - it never
-    /// reads the medium back. data-integrity therefore reports blocked with "no verifying read", which
-    /// is exactly what happened. NotNeeded would claim no read was owed, and for a rule that judges
-    /// whatever the medium holds one always is.
-    ///
-    /// ⚠️ THE LAST STEP'S OWN PERIOD, NOT THE WHOLE RUN. A step of the same kind as an earlier one would
-    /// otherwise inherit its refusals (ADR-59).
-    /// </remarks>
-    private FaultProof ProofOf(bool anyFaultRequested)
-    {
-        FaultStepEvidence? last = LastFired;
-        FaultCounters period = last?.Counters ?? default;
-
-        return new FaultProof(
-            last?.FaultName,
-            anyFaultRequested,
-            Armed: Fired > 0,
-            last?.TookEffect ?? false,
-            period.RefusedOperations,
-            DeliveredErrorCode: 0,
-            ReadPath.Missing,
-            DifferingBytes: 0,
-            ProofOffset: 0,
-            ProofLength: 0,
-
-            // The shape of the evidence follows from the fault, because this path never chose an
-            // instrument of its own.
-            last is { } shape ? FaultProof.EvidenceFor(shape.Kind) : ProofEvidence.None,
-            period.DelayedOperations,
-            period.UnflushedBytes,
-            period.FlushedBytes,
-            period.FlushRequests);
     }
 }

@@ -22,7 +22,12 @@ namespace Vpl.Adapters.Iscsi.Tests;
 public sealed class FaultSwitchboardTests
 {
     /// <summary>How long a blocked arming is allowed to wait before the test calls it stuck.</summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(4);
+    /// <remarks>
+    /// Every wait of this length ends on a signal, so a green run never spends it. Measured
+    /// 2026-12-22: on a machine busy with other work a task from the pool took more than four
+    /// seconds to start, and the test called a healthy switch stuck.
+    /// </remarks>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     /// <summary>How long a thread that should be waiting is watched for not finishing.</summary>
     /// <remarks>

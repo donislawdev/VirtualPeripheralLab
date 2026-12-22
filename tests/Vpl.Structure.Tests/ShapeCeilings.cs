@@ -34,11 +34,11 @@ internal static class ShapeCeilings
     internal const double NearShare = 0.7;
 
     /// <summary>
-    /// 63 lines of code, MonitorEvidenceBuilder.Conclude. SystemTool.Run is next at 62, whole on
-    /// purpose: it is the one place a tool of Windows is started. Down from 155 on 2026-12-22, when
-    /// the long methods were split and the counts beside every ceiling were taken again.
+    /// 62 lines of code, SystemTool.Run, whole on purpose: it is the one place a tool of Windows is
+    /// started. KernelFileJoin.Take is next at 59. Down from 155 on 2026-12-22, when the long methods
+    /// were split and the counts beside every ceiling were taken again.
     /// </summary>
-    internal const int LongestMethod = 63;
+    internal const int LongestMethod = 62;
 
     /// <summary>Eighteen at 45 lines of code or more.</summary>
     internal const int MethodsNearLongest = 18;
@@ -49,8 +49,8 @@ internal static class ShapeCeilings
     /// </summary>
     internal const int MostComplexMethod = 19;
 
-    /// <summary>Ten at 14 forks or more.</summary>
-    internal const int MethodsNearMostComplex = 10;
+    /// <summary>Nine at 14 forks or more.</summary>
+    internal const int MethodsNearMostComplex = 9;
 
     /// <summary>
     /// 5 levels, ScenarioIntakeReader.Measure - a walk over parser events, counted by their kind.
@@ -92,11 +92,11 @@ internal static class ShapeCeilings
     internal const int TypesNearMostMethods = 3;
 
     /// <summary>
-    /// 30 fields, DeviceHold - what one run reports about its device. The native structures of
+    /// 29 fields, DeviceHold - what one run reports about its device. The native structures of
     /// EtwNative count here too, field by field, because their layout is
     /// Windows' and the measure does not know that.
     /// </summary>
-    internal const int MostStateInType = 30;
+    internal const int MostStateInType = 29;
 
     /// <summary>One at 21 fields or more: DeviceHold.</summary>
     internal const int TypesNearMostState = 1;

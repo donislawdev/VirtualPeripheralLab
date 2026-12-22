@@ -216,6 +216,8 @@ public static class UiStrings
     public const string RunAssertionFailedExplanation = "gui.run.assertionFailed.explanation";
     public const string RunNotEvaluableHeadline = "gui.run.notEvaluable.headline";
     public const string RunNotEvaluableExplanation = "gui.run.notEvaluable.explanation";
+    public const string RunRuleBrokenHeadline = "gui.run.ruleBroken.headline";
+    public const string RunRuleBrokenExplanation = "gui.run.ruleBroken.explanation";
     public const string RunFaultNotInjectedHeadline = "gui.run.faultNotInjected.headline";
     public const string RunFaultNotInjectedExplanation = "gui.run.faultNotInjected.explanation";
     public const string RunInterruptedHeadline = "gui.run.interrupted.headline";
@@ -578,9 +580,10 @@ public static class UiStrings
 
         [RunHeading] = "Run a scenario",
         [RunExplanation] =
-            "Choose a scenario, point at the application you want to test, and run. You get a "
-            + "verdict on how the application coped with the faults. Nothing on your own disks "
-            + "is touched: the faults go to a virtual device this tool creates.",
+            "Choose a scenario, point at the application you want to test, and run. You see what "
+            + "the faults did, what the application did on the device, and a verdict where this "
+            + "version can give one. Nothing on your own disks is touched: the faults go to a "
+            + "virtual device this tool creates.",
         [RunScenarioSection] = "Scenario",
         [RunApplicationSection] = "Application to test",
         [ApplicationFileLabel] = "Program (.exe) or launch profile (.yaml)",
@@ -593,7 +596,7 @@ public static class UiStrings
         [FactMountFolder] = "Folder",
         [ApplicationHint] =
             "With an application, the run creates a virtual device, asks you before it starts "
-            + "the program, injects the faults while the program works, and judges how it "
+            + "the program, injects the faults while the program works, and shows how it "
             + "coped. Leave this empty to only read the scenario: nothing is created then.",
         [ActionRun] = "Run",
         [ActionStop] = "Stop",
@@ -657,8 +660,14 @@ public static class UiStrings
             + "The list below says which one and why. This is a finding about your application.",
         [RunNotEvaluableHeadline] = "Not judged - a rule had nothing to judge with",
         [RunNotEvaluableExplanation] =
-            "The run finished, but at least one rule could not be judged on this machine. The "
-            + "list below names what was missing. This says nothing about your application yet.",
+            "The run finished, but at least one rule could not be judged. The list below names "
+            + "what was missing. This says nothing about your application yet.",
+        [RunRuleBrokenHeadline] = "Warning - the application broke a rule",
+        [RunRuleBrokenExplanation] =
+            "The rule at the top of the list below was broken while the faults were active. This "
+            + "is a finding about your application. Other rules could not be judged, so the run "
+            + "still ends with code 11. To have a broken rule fail the run, add it to "
+            + "'assertions' in the scenario.",
         [RunFaultNotInjectedHeadline] = "Nothing proven - a fault did not take effect",
         [RunFaultNotInjectedExplanation] =
             "At least one step of the scenario did not reach the device when it was meant to, so "
@@ -831,6 +840,9 @@ public static class UiStrings
             "Entry {0} under 'assertions' is not a rule name. Write each rule as one name after a "
             + "dash, one per line.",
         [ApplicationMessageKeys.RuleCouldNotBeJudged] = "Rule '{0}' could not be judged: {1}",
+        [ApplicationMessageKeys.RuleBroken] = "Rule '{0}' was broken: {1}",
+        [ApplicationMessageKeys.RuleKept] = "Rule '{0}' was kept: {1}",
+        [ApplicationMessageKeys.RuleHadNothingToJudge] = "Rule '{0}' had nothing to judge: {1}",
         [ApplicationMessageKeys.TimelineStepsRefused] =
             "{0} of {1} timeline steps cannot run as written, each for a named reason:",
         [ApplicationMessageKeys.LaunchProfileNotUsable] =
@@ -910,9 +922,8 @@ public static class UiStrings
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "A fault took effect on the device: it refused, delayed, altered or withheld operations "
             + "it served, or reported the medium read only, as a step asked. Those operations come "
-            + "from every program that used the device - the application under test, the file "
-            + "system and the system itself - and this version cannot yet tell which were the "
-            + "application's. No rule is judged yet, so this run carries evidence rather than a verdict.",
+            + "from every program that used the device: the application under test, the file "
+            + "system and Windows itself.",
         [ApplicationMessageKeys.LaunchStarting] =
             "Starting the application now. Everything it prints appears under Application output.",
         [ApplicationMessageKeys.LaunchApplicationEnded] =
@@ -1114,7 +1125,7 @@ public static class UiStrings
         [TimelineRefusalKeys.StepIsNotAMapping] =
             "Step {0}: is not a mapping, so it carries neither a trigger nor an action.",
 
-        // Reasons are written to follow "could not be judged:" in the log, so they start in
+        // Reasons are written to follow "could not be judged:" or "was broken:" in the log, so they start in
         // lower case. The result card shows them on their own and raises the first letter there.
         [VerdictReasons.NoFeedingFault] = "no fault feeding this rule was injected.",
         [VerdictReasons.ThresholdNotMeasured] =
@@ -1124,9 +1135,32 @@ public static class UiStrings
         [VerdictReasons.NoInterfaceObservation] =
             "this version cannot watch the windows of the application under test, so it cannot "
             + "tell whether anything was shown to a person.",
-        [VerdictReasons.NoInputOutputMonitor] =
-            "this version watches sectors rather than files, so it cannot attribute what it sees to "
-            + "a file or to a process.",
+        [VerdictReasons.ApplicationDidNotFinish] =
+            "the application was stopped or ended with an error code, so it did not say its work was "
+            + "saved.",
+        [VerdictReasons.ApplicationWroteNothing] =
+            "the application left no file on the device that it wrote while the fault was on.",
+        [VerdictReasons.MonitorMissedEvents] =
+            "the monitor did not see everything the application did, so a flush could be missing "
+            + "only from its record. The report says why, under 'monitor'.",
+        [VerdictReasons.CompletedWithoutFlush] =
+            "the application ended normally without asking for everything it wrote to be flushed to "
+            + "the device. A device pulled out right after such a save can lose that data. Not "
+            + "flushed - files: {0}, bytes: {1}, largest first: {2}.",
+        [VerdictReasons.EverythingFlushed] =
+            "the application flushed everything it wrote to the device while the fault was on.",
+        [VerdictReasons.FlushedWithoutBeingAsked] =
+            "the application left data it had not flushed, but Windows flushed the device on its own, "
+            + "so the data may be safe. Flushes the device received: {0}, asked for by the "
+            + "application: {1}. This is usual with NTFS, and with a fixed device that Windows is "
+            + "encrypting. To have this rule judged, use 'fileSystem: exFAT' or FAT32 and "
+            + "'removable: true' in the scenario.",
+        [VerdictReasons.ApplicationStillRunning] =
+            "a program started by the application was still running when the run ended, and it could "
+            + "still flush the data it had left.",
+        [VerdictReasons.WriterUnknown] =
+            "the unflushed data came from a file mapped into memory, and Windows does not say which "
+            + "program wrote it.",
         [VerdictReasons.NoVerifyingRead] =
             "nothing read the medium back, so there is nothing to compare against.",
         [VerdictReasons.ReadMayHaveBeenCached] =
@@ -1398,9 +1432,10 @@ public static class UiStrings
 
         [RunHeading] = "Uruchom scenariusz",
         [RunExplanation] =
-            "Wybierz scenariusz, wskaż aplikację, którą chcesz przetestować, i uruchom. Dostaniesz "
-            + "werdykt, jak aplikacja poradziła sobie z awariami. Twoich dysków nic nie dotyka: "
-            + "awarie trafiają na urządzenie wirtualne, które tworzy to narzędzie.",
+            "Wybierz scenariusz, wskaż aplikację, którą chcesz przetestować, i uruchom. Zobaczysz, "
+            + "co zrobiły awarie, co aplikacja zrobiła na urządzeniu, i werdykt tam, gdzie ta "
+            + "wersja umie go wydać. Twoich dysków nic nie dotyka: awarie trafiają na urządzenie "
+            + "wirtualne, które tworzy to narzędzie.",
         [RunScenarioSection] = "Scenariusz",
         [RunApplicationSection] = "Aplikacja do przetestowania",
         [ApplicationFileLabel] = "Program (.exe) albo profil uruchomienia (.yaml)",
@@ -1413,7 +1448,7 @@ public static class UiStrings
         [FactMountFolder] = "Folder",
         [ApplicationHint] =
             "Z aplikacją przebieg utworzy urządzenie wirtualne, zapyta Cię, zanim uruchomi "
-            + "program, wstrzyknie awarie w trakcie jego pracy i oceni, jak sobie poradził. "
+            + "program, wstrzyknie awarie w trakcie jego pracy i pokaże, jak sobie poradził. "
             + "Zostaw puste, żeby tylko odczytać scenariusz: wtedy nic nie powstaje.",
         [ActionRun] = "Uruchom",
         [ActionStop] = "Zatrzymaj",
@@ -1477,8 +1512,14 @@ public static class UiStrings
             + "awarii. Lista poniżej mówi, która i dlaczego. To jest ustalenie o Twojej aplikacji.",
         [RunNotEvaluableHeadline] = "Bez oceny - reguła nie miała czym oceniać",
         [RunNotEvaluableExplanation] =
-            "Przebieg się zakończył, ale co najmniej jednej reguły nie dało się ocenić na tej "
-            + "maszynie. Lista poniżej mówi, czego zabrakło. O Twojej aplikacji to jeszcze nic nie mówi.",
+            "Przebieg się zakończył, ale co najmniej jednej reguły nie dało się ocenić. Lista "
+            + "poniżej mówi, czego zabrakło. O Twojej aplikacji to jeszcze nic nie mówi.",
+        [RunRuleBrokenHeadline] = "Ostrzeżenie - aplikacja złamała regułę",
+        [RunRuleBrokenExplanation] =
+            "Reguła na początku listy poniżej została złamana w trakcie działania awarii. To jest "
+            + "ustalenie o Twojej aplikacji. Innych reguł nie dało się ocenić, więc przebieg i tak "
+            + "kończy się kodem 11. Żeby złamana reguła oznaczała niezaliczony przebieg, dopisz ją "
+            + "do 'assertions' w scenariuszu.",
         [RunFaultNotInjectedHeadline] = "Nic nie dowiedzione - awaria nie zadziałała",
         [RunFaultNotInjectedExplanation] =
             "Co najmniej jeden krok scenariusza nie dotarł do urządzenia wtedy, kiedy miał, więc "
@@ -1652,6 +1693,9 @@ public static class UiStrings
             "Wpis {0} w sekcji 'assertions' nie jest nazwą reguły. Zapisz każdą regułę jako jedną "
             + "nazwę po myślniku, jedną w wierszu.",
         [ApplicationMessageKeys.RuleCouldNotBeJudged] = "Reguły '{0}' nie dało się ocenić: {1}",
+        [ApplicationMessageKeys.RuleBroken] = "Reguła '{0}' złamana: {1}",
+        [ApplicationMessageKeys.RuleKept] = "Reguła '{0}' dotrzymana: {1}",
+        [ApplicationMessageKeys.RuleHadNothingToJudge] = "Reguła '{0}' nie miała czego oceniać: {1}",
         [ApplicationMessageKeys.TimelineStepsRefused] =
             "Kroki osi czasu, których nie da się wykonać tak, jak je zapisano: {0} z {1}. Powód "
             + "każdego stoi niżej:",
@@ -1727,10 +1771,8 @@ public static class UiStrings
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "Awaria zadziałała na urządzeniu: odmawiało, opóźniało, przekłamywało albo wstrzymywało "
             + "obsługiwane operacje albo zgłaszało nośnik tylko do odczytu, tak jak kazał krok. Te "
-            + "operacje pochodzą od każdego programu, który korzystał z urządzenia - testowanej "
-            + "aplikacji, systemu plików i samego systemu - a ta wersja nie umie jeszcze odróżnić, "
-            + "które były aplikacji. Żadna reguła nie jest jeszcze oceniana, więc ten przebieg "
-            + "niesie dowód, a nie werdykt.",
+            + "operacje pochodzą od każdego programu, który korzystał z urządzenia: testowanej "
+            + "aplikacji, systemu plików i samego Windows.",
         [ApplicationMessageKeys.LaunchStarting] =
             "Uruchamiam aplikację. Wszystko, co wypisze, pojawi się w sekcji Wyjście aplikacji.",
         [ApplicationMessageKeys.LaunchApplicationEnded] =
@@ -1942,9 +1984,32 @@ public static class UiStrings
         [VerdictReasons.NoInterfaceObservation] =
             "ta wersja nie umie obserwować okien testowanej aplikacji, więc nie wie, czy cokolwiek "
             + "zostało pokazane człowiekowi.",
-        [VerdictReasons.NoInputOutputMonitor] =
-            "ta wersja obserwuje sektory, a nie pliki, więc nie umie przypisać tego, co widzi, do "
-            + "pliku ani do procesu.",
+        [VerdictReasons.ApplicationDidNotFinish] =
+            "aplikacja została zatrzymana albo skończyła się kodem błędu, więc nie powiedziała, że "
+            + "jej praca jest zapisana.",
+        [VerdictReasons.ApplicationWroteNothing] =
+            "na urządzeniu nie ma pliku, który aplikacja zapisałaby w czasie działania awarii.",
+        [VerdictReasons.MonitorMissedEvents] =
+            "monitor nie widział wszystkiego, co robiła aplikacja, więc żądania zrzutu może brakować "
+            + "tylko w jego zapisie. Powód jest w raporcie, pod 'monitor'.",
+        [VerdictReasons.CompletedWithoutFlush] =
+            "aplikacja skończyła się normalnie, ale nie poprosiła o zrzucenie na urządzenie "
+            + "wszystkiego, co zapisała. Wyjęcie urządzenia zaraz po takim zapisie może skasować te "
+            + "dane. Niezrzucone pliki: {0}, bajty: {1}, od największego: {2}.",
+        [VerdictReasons.EverythingFlushed] =
+            "aplikacja zrzuciła na urządzenie wszystko, co zapisała w czasie działania awarii.",
+        [VerdictReasons.FlushedWithoutBeingAsked] =
+            "aplikacja zostawiła dane, których nie zrzuciła, ale Windows sam zrzucił dane na "
+            + "urządzenie, więc mogą być bezpieczne. Żądania zrzutu odebrane przez urządzenie: {0}, "
+            + "wysłane przez aplikację: {1}. Tak zwykle jest z NTFS i z dyskiem stałym, który Windows "
+            + "właśnie szyfruje. Żeby tę regułę dało się ocenić, użyj w scenariuszu "
+            + "'fileSystem: exFAT' albo FAT32 oraz 'removable: true'.",
+        [VerdictReasons.ApplicationStillRunning] =
+            "program uruchomiony przez aplikację działał jeszcze na końcu przebiegu i mógł zrzucić "
+            + "dane, które zostawił.",
+        [VerdictReasons.WriterUnknown] =
+            "niezrzucone dane pochodzą z pliku zmapowanego w pamięci, a Windows nie podaje, który "
+            + "program je zapisał.",
         [VerdictReasons.NoVerifyingRead] =
             "nic nie odczytało nośnika z powrotem, więc nie ma z czym porównać.",
         [VerdictReasons.ReadMayHaveBeenCached] =

@@ -22,8 +22,37 @@ public static class VerdictReasons
     /// <summary>This version cannot watch the application's windows. ADR-3 and ADR-8.</summary>
     public const string NoInterfaceObservation = "verdict.reason.noInterfaceObservation";
 
-    /// <summary>This version has no input output monitor, so it sees sectors and not files.</summary>
-    public const string NoInputOutputMonitor = "verdict.reason.noInputOutputMonitor";
+    /// <summary>The application did not end by itself with code 0, so it never claimed its work was done.</summary>
+    public const string ApplicationDidNotFinish = "verdict.reason.applicationDidNotFinish";
+
+    /// <summary>The application wrote nothing to the device while the fault that feeds the rule was in force.</summary>
+    public const string ApplicationWroteNothing = "verdict.reason.applicationWroteNothing";
+
+    /// <summary>The input-output monitor did not see the whole run, so what is missing could change the answer.</summary>
+    public const string MonitorMissedEvents = "verdict.reason.monitorMissedEvents";
+
+    /// <summary>The application left data nobody had asked to keep, and called its work finished.</summary>
+    public const string CompletedWithoutFlush = "verdict.reason.completedWithoutFlush";
+
+    /// <summary>Everything the application wrote was followed by a flush it asked for.</summary>
+    public const string EverythingFlushed = "verdict.reason.everythingFlushed";
+
+    /// <summary>
+    /// The application left data unflushed, and Windows flushed the device without being asked.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 MEASURED 2026-12-22: a removable NTFS device got one flush request more than the
+    /// application asked for, in every run, and a removable exFAT one none more. A fixed device got
+    /// between 3 and 206 while Windows was encrypting it, and none otherwise. The data may well be
+    /// safe, so calling the application wrong would be a guess (ADR-71).
+    /// </remarks>
+    public const string FlushedWithoutBeingAsked = "verdict.reason.flushedWithoutBeingAsked";
+
+    /// <summary>What left the data is still running, so it could still flush it.</summary>
+    public const string ApplicationStillRunning = "verdict.reason.applicationStillRunning";
+
+    /// <summary>The data came from a file mapped into memory, and Windows does not say who mapped it.</summary>
+    public const string WriterUnknown = "verdict.reason.writerUnknown";
 
     /// <summary>Nothing read the medium back, so there is nothing to compare against.</summary>
     public const string NoVerifyingRead = "verdict.reason.noVerifyingRead";

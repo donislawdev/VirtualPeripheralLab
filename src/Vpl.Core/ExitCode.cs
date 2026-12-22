@@ -43,7 +43,7 @@ public enum ExitCode
     /// <summary>A rule raised to an assertion was broken. This is the domain code.</summary>
     AssertionFailed = 10,
 
-    /// <summary>Nothing could be judged: missing rights, or an observation surface out of reach.</summary>
+    /// <summary>At least one rule a fault reached could not be judged, whatever the reason.</summary>
     NotEvaluable = 11,
 
     /// <summary>The fault could not be injected, so the run proved nothing.</summary>

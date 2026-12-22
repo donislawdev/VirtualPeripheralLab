@@ -22,7 +22,7 @@ internal static class OutcomeNarration
         }
 
         narrator.Say(NarratorLine.Of(ClosingSentence(report.Outcome)));
-        BlockedRules(narrator, report.Verdicts);
+        Rules(narrator, report.Verdicts);
     }
 
     /// <summary>The one sentence that says what the scenario's faults came to.</summary>
@@ -97,30 +97,36 @@ internal static class OutcomeNarration
         }
     }
 
-    /// <summary>
-    /// Says which rules could not be judged, one line each, with the reason.
-    /// </summary>
+    /// <summary>Says what each rule came to, one line each, with the reason.</summary>
     /// <remarks>
     /// 🔴 ON THE DIAGNOSTIC CHANNEL AND BY NAME. The exit code carries one category and
     /// ADR-14 requires the summary to name the rest, or a run with one broken assertion
     /// and six unjudgeable rules reads as fully examined. The machine report carries the
     /// same finding in a form a pipeline can filter.
     ///
-    /// Rules with nothing to judge are NOT listed. They are the ordinary case on every
+    /// Rules no injected fault feeds are NOT listed. They are the ordinary case on every
     /// run - most of the catalogue has nothing to say about one injected fault - and
-    /// saying them would bury the ones that matter.
+    /// saying them would bury the ones that matter. A rule whose fault was injected and that
+    /// still had nothing to judge is another matter: the person asked about it, and the reason
+    /// is what to change.
     /// </remarks>
-    private static void BlockedRules(INarrator narrator, IReadOnlyList<Verdict> verdicts)
+    private static void Rules(INarrator narrator, IReadOnlyList<Verdict> verdicts)
     {
-        foreach (Verdict verdict in verdicts)
+        foreach (Verdict verdict in verdicts.Where(each => each.ReasonKey != VerdictReasons.NoFeedingFault))
         {
-            if (verdict.Status == VerdictStatus.Blocked)
-            {
-                narrator.Say(NarratorLine.Of(
-                    ApplicationMessageKeys.RuleCouldNotBeJudged,
-                    verdict.RuleName,
-                    NarratorLine.Of(verdict.ReasonKey)));
-            }
+            narrator.Say(NarratorLine.Of(SentenceFor(verdict.Status), verdict.RuleName, ReasonOf(verdict)));
         }
     }
+
+    /// <summary>The reason of a verdict, filled with what was measured, in the order the evidence lists it.</summary>
+    public static NarratorLine ReasonOf(Verdict verdict) =>
+        NarratorLine.Of(verdict.ReasonKey, [.. verdict.Evidence.Select(fact => fact.Value)]);
+
+    private static string SentenceFor(VerdictStatus status) => status switch
+    {
+        VerdictStatus.Failed => ApplicationMessageKeys.RuleBroken,
+        VerdictStatus.Passed => ApplicationMessageKeys.RuleKept,
+        VerdictStatus.NotApplicable => ApplicationMessageKeys.RuleHadNothingToJudge,
+        _ => ApplicationMessageKeys.RuleCouldNotBeJudged,
+    };
 }

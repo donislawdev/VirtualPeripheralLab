@@ -146,8 +146,8 @@ workflow is what turns red.
 
 > **Early release.** Devices, faults, the launch of your application, the report and both
 > interfaces work end to end. What is not there yet is under [Honest limits](#honest-limits), and
-> the biggest piece is the verdict: today a run carries the evidence, and judging it - *did the
-> application cope?* - is the next step.
+> the biggest piece is the verdict on *did the application cope?*: one rule of nine judges your
+> application today, and for the other eight a run carries the evidence.
 
 **One promise to hold it to:** a run never claims more than it did. A fault that never fired, a
 rule that could not judge, a device that stayed attached - each one is named on the screen and in
@@ -398,13 +398,14 @@ A tool that quietly fails to cover something is worse than one that says what it
 
 **Not built yet:**
 
-- **No verdicts yet.** The report has nine rules - an error ignored, a retry storm, a partial file
-  left behind, a leaked handle, no message to the user, temporary files left over, a save reported
-  before it was flushed, data read without checking, and data that changed on the medium. In a run
-  with your application none of them passes or fails yet. Each rule the faults reach says it could
-  not judge, and why: most need a threshold nobody has measured yet, and guessing one would produce
-  false alarms. So such a run ends with exit code `11` and carries the evidence - what the faults
-  did and what your application did - rather than a pass or fail.
+- **One rule of nine judges your application.** `unflushed-completion` says whether your application
+  flushed what it saved, in a run with the fault `unflushed-write-cache`. The other eight - an error
+  ignored, a retry storm, a partial file left behind, a leaked handle, no message to the user,
+  temporary files left over, data read without checking, and data that changed on the medium - neither
+  pass nor fail yet. Each one the faults reach says it could not judge, and why: most need a
+  threshold nobody has measured yet, and guessing one would produce false alarms. Every fault reaches
+  at least one of them, so a run with faults ends with exit code `11` even when the first rule was
+  judged, unless the scenario raises that rule to an assertion and your application breaks it.
 - **No pulled-out device and no slow motion yet.** `abrupt-disconnect` - the stick yanked out in the
   middle of a write - and `slow-motion` - every operation stretched, so you can watch the progress
   bar and the Cancel button your application otherwise shows for a split second - are planned.
@@ -435,6 +436,11 @@ A tool that quietly fails to cover something is worse than one that says what it
 
 **Things Windows does that this tool reports as they are:**
 
+- **On NTFS, Windows flushes for your application.** On a removable device with NTFS, Windows sent a
+  flush of its own in every run we measured, so the data your application left unflushed may be safe
+  anyway. `unflushed-completion` then says so instead of judging. The same happens on a fixed device
+  (`removable: false`) while Windows encrypts it. `pulled-out-too-early` is a removable exFAT device,
+  where neither happens.
 - **Windows writes on a new device by itself** - indexing, file system housekeeping and, on a
   Windows that encrypts drives, encryption. That is why the report counts the device's operations
   and your application's own files separately.
@@ -544,7 +550,7 @@ A launch profile has four fields:
 | `5` | IO | Writing a report failed, or the tool lacks access to its own files |
 | `6` | SCHEMA_TOO_NEW | The file comes from a newer schema version than this binary understands |
 | `10` | ASSERTION_FAILED | A rule raised to an assertion was broken |
-| `11` | NOT_EVALUABLE | Nothing could be judged: missing rights, or an observation surface out of reach |
+| `11` | NOT_EVALUABLE | At least one rule could not be judged. The report says why for each of them |
 | `12` | FAULT_NOT_INJECTED | The fault could not be injected, so the run proved nothing |
 | `20` | UNSAFE_TARGET | The chosen target is not a virtual device created by this tool |
 | `21` | LAUNCH_REFUSED | A program would start, the session is non-interactive and no consent was given |
@@ -618,7 +624,7 @@ what your application's own processes did, the JSON and JUnit XML reports, exit 
 time on a machine, the window in English and Polish and the command line, and eight scenarios in the
 library.
 
-**Not there yet:** everything under [Honest limits](#honest-limits), above all the verdicts.
+**Not there yet:** everything under [Honest limits](#honest-limits), above all the other eight verdicts.
 
 Found a problem, or a failure your application meets in the field that the tool cannot reproduce?
 The [issue tracker](https://github.com/donislawdev/VirtualPeripheralLab/issues) is open, and the

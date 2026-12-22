@@ -26,17 +26,6 @@ namespace Vpl.Core.Observation;
 /// </remarks>
 public sealed class MonitorEvidenceBuilder
 {
-    /// <summary>
-    /// The status a filter returns when it turns down the fast route for a read or a write, after
-    /// which the system asks again the ordinary way.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 NOT A FAILURE. Measured in the reconnaissance of 2026-09-23 (M1): one write of the
-    /// application can arrive as two operations, the first ending with this status and the second
-    /// doing the work. Counting it would report a failure on every such file.
-    /// </remarks>
-    private const uint FastIoDisallowed = 0xC01C0004;
-
     private readonly int hostProcessId;
 
     /// <summary>The host's descendants, by sequence number.</summary>
@@ -50,6 +39,13 @@ public sealed class MonitorEvidenceBuilder
 
     /// <summary>Files on our volume. The system ignores case in names, and so does this.</summary>
     private readonly Dictionary<string, FileRecord> files = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The flushes of the whole volume, which cover every file on it.</summary>
+    /// <remarks>
+    /// Seen as a flush of the root: the volume's own handle and a handle to the root folder both
+    /// arrive under that path. Measured 2026-12-22 for the volume's handle (ADR-71).
+    /// </remarks>
+    private readonly FlushLog volumeFlushes = new();
 
     /// <summary>When each child of the host ended, in time order.</summary>
     /// <remarks>
@@ -111,7 +107,7 @@ public sealed class MonitorEvidenceBuilder
     /// </remarks>
     public void Observed(in IoEvent operation)
     {
-        bool succeeded = Succeeded(operation.Status);
+        bool succeeded = OperationStatus.Succeeded(operation.Status);
         bool paging = operation.Route == IoRoute.Paging;
         FollowedProcess? member = paging ? null : followedById.GetValueOrDefault(operation.ProcessId);
 
@@ -130,7 +126,7 @@ public sealed class MonitorEvidenceBuilder
 
         if (member is not null)
         {
-            file.Of(member.Start.SequenceNumber).Add(operation, succeeded, Failed(operation.Status));
+            file.Of(member.Start.SequenceNumber).Add(operation, succeeded, OperationStatus.Failed(operation));
         }
         else if (wrote && !paging)
         {
@@ -142,10 +138,42 @@ public sealed class MonitorEvidenceBuilder
             file.Wrote(ChildEndsBefore(operation.At), Bytes(operation));
         }
 
-        // A path that opens is there, whatever happened to it before.
-        if (succeeded && operation.Operation == IoOperation.Open)
+        if (succeeded)
         {
-            file.Deleted = false;
+            KeepTheOrder(file, member, operation);
+        }
+    }
+
+    /// <summary>
+    /// Records what an operation that succeeded did to the file, in the order it came - the order is what says
+    /// which bytes a later flush covered.
+    /// </summary>
+    private void KeepTheOrder(FileRecord file, FollowedProcess? member, in IoEvent operation)
+    {
+        switch (operation.Operation)
+        {
+            // A path that opens is there, whatever happened to it before.
+            case IoOperation.Open:
+                file.Deleted = false;
+                file.Folder |= operation.Folder;
+                break;
+
+            case IoOperation.Flush when member is not null:
+                member.FlushedAt.Add(operation.At);
+                file.Flushed(member.Start.SequenceNumber);
+                break;
+
+            case IoOperation.Write when operation.Route == IoRoute.Paging:
+                file.Coverage.Paged(Bytes(operation), operation.At);
+                break;
+
+            case IoOperation.Write when member is not null:
+                file.Coverage.Wrote(member.Start.SequenceNumber, Bytes(operation), operation.At);
+                break;
+
+            case IoOperation.Write:
+                file.Coverage.SomebodyAskedToWrite();
+                break;
         }
     }
 
@@ -154,6 +182,7 @@ public sealed class MonitorEvidenceBuilder
     {
         FileRecord file = FileAt(devicePath);
         file.Deleted = true;
+        file.ForgetContent();
         Touched(file, processId);
     }
 
@@ -161,7 +190,8 @@ public sealed class MonitorEvidenceBuilder
     /// <remarks>
     /// The history follows the file to its new name, so a program that writes to a temporary file
     /// and renames it over the real one is reported under the name a person will look for. A rename
-    /// onto an existing file adds the two histories together, since the old file is gone.
+    /// onto an existing file adds the two histories together, since the old file is gone - all but
+    /// what was left unflushed, because the bytes of the old file are gone with it.
     /// </remarks>
     public void Renamed(int processId, string? fromDevicePath, string toDevicePath)
     {
@@ -185,6 +215,7 @@ public sealed class MonitorEvidenceBuilder
         else
         {
             target = FileAt(to);
+            target.ForgetContent();
         }
 
         target.Deleted = false;
@@ -200,6 +231,55 @@ public sealed class MonitorEvidenceBuilder
         bool started = session.StartedAt is not null;
         FollowedProcess? root = started ? RootOf(run.Launched) : null;
 
+        SortedSet<MonitorCoverageReason> reasons = ReasonsFor(session, run, root);
+
+        MonitorCoverage coverage = !started ? MonitorCoverage.NotStarted
+            : reasons.Count > 0 ? MonitorCoverage.Incomplete
+            : MonitorCoverage.Complete;
+
+        IReadOnlyList<FollowedProcess> members = root is null ? [] : TreeOf(root);
+        var memberNumbers = members.Select(process => process.Start.SequenceNumber).ToHashSet();
+
+        MonitoredProcess[] processes = members
+            .OrderBy(process => process.Start.At.Ticks)
+            .ThenBy(process => process.Start.ProcessId)
+            .Select(process => Describe(process, process == root, run))
+            .ToArray();
+
+        // Counted from the root's end, never from the instant the launcher saw it: the launcher reads
+        // its instant after the last output has been passed on, which is later.
+        int? endedBefore = root?.End is { } rootEnd ? ChildEndsAtOrBefore(rootEnd.At) : null;
+
+        MonitoredFile[] listed = Listed(memberNumbers, endedBefore);
+
+        var outside = new OutsideDeviceActivity(
+            members.Sum(process => process.FilesOpened),
+            members.Sum(process => process.BytesWritten),
+            members.Sum(process => process.BytesRead));
+
+        return new MonitorEvidence(
+            coverage,
+            reasons.ToArray(),
+            session.EventsLost,
+            session.BuffersLost,
+            session.StartedAt,
+            started ? session.StoppedAt : null,
+            processes,
+            listed.Take(MonitorEvidence.FileLimit).ToArray(),
+            Math.Max(0, listed.Length - MonitorEvidence.FileLimit),
+            outside)
+        {
+            Problem = session.Problem,
+            OnDevice = OnDevice(listed, memberNumbers),
+            Flushing = Flushing(members, memberNumbers, run.EvidenceClosedAt),
+        };
+    }
+
+    /// <summary>Why the view of the run is not whole, or nothing when it is.</summary>
+    private static SortedSet<MonitorCoverageReason> ReasonsFor(
+        MonitorSessionFacts session, MonitorConclusion run, FollowedProcess? root)
+    {
+        bool started = session.StartedAt is not null;
         var reasons = new SortedSet<MonitorCoverageReason>(session.Reasons);
 
         // 🔴 A SESSION THAT NEVER STARTED ALWAYS SAYS WHY. An adapter that forgot the reason must not
@@ -225,24 +305,12 @@ public sealed class MonitorEvidenceBuilder
             reasons.Add(MonitorCoverageReason.RootNotSeen);
         }
 
-        MonitorCoverage coverage = !started ? MonitorCoverage.NotStarted
-            : reasons.Count > 0 ? MonitorCoverage.Incomplete
-            : MonitorCoverage.Complete;
+        return reasons;
+    }
 
-        IReadOnlyList<FollowedProcess> members = root is null ? [] : TreeOf(root);
-        var memberNumbers = members.Select(process => process.Start.SequenceNumber).ToHashSet();
-
-        MonitoredProcess[] processes = members
-            .OrderBy(process => process.Start.At.Ticks)
-            .ThenBy(process => process.Start.ProcessId)
-            .Select(process => Describe(process, process == root, run))
-            .ToArray();
-
-        // Counted from the root's end, never from the instant the launcher saw it: the launcher reads
-        // its instant after the last output has been passed on, which is later.
-        int? endedBefore = root?.End is { } rootEnd ? ChildEndsAtOrBefore(rootEnd.At) : null;
-
-        MonitoredFile[] listed = files.Values
+    /// <summary>The files the report lists, the application's busiest first.</summary>
+    private MonitoredFile[] Listed(HashSet<long> memberNumbers, int? endedBefore) =>
+        files.Values
             .Select(file => file.Summarise(memberNumbers, endedBefore))
             .Where(file => file is not null)
             .Select(file => file!)
@@ -251,31 +319,42 @@ public sealed class MonitorEvidenceBuilder
             .ThenBy(file => file.Path, StringComparer.Ordinal)
             .ToArray();
 
-        var outside = new OutsideDeviceActivity(
-            members.Sum(process => process.FilesOpened),
-            members.Sum(process => process.BytesWritten),
-            members.Sum(process => process.BytesRead));
+    /// <summary>What the application's tree did on our device, over every file seen.</summary>
+    private ApplicationOnDevice OnDevice(MonitoredFile[] listed, HashSet<long> memberNumbers) => new(
+        listed.Sum(file => file.BytesWrittenByApplication),
+        listed.Sum(file => file.BytesReadByApplication),
+        listed.Count(file => file.BytesWrittenByApplication > 0),
+        listed.Sum(file => (long)file.FailedOperationsOfApplication),
+        files.Values.Count(file => file.TouchedBy(memberNumbers)));
 
-        return new MonitorEvidence(
-            coverage,
-            reasons.ToArray(),
-            session.EventsLost,
-            session.BuffersLost,
-            session.StartedAt,
-            started ? session.StoppedAt : null,
-            processes,
-            listed.Take(MonitorEvidence.FileLimit).ToArray(),
-            Math.Max(0, listed.Length - MonitorEvidence.FileLimit),
-            outside)
+    /// <summary>What the application's tree wrote to our device and what of it no flush covered.</summary>
+    private FlushEvidence Flushing(IReadOnlyList<FollowedProcess> members, HashSet<long> memberNumbers, RunInstant closedAt)
+    {
+        var alive = members
+            .Where(process => AliveAt(process, closedAt))
+            .Select(process => process.Start.SequenceNumber)
+            .ToHashSet();
+
+        WrittenFile[] written = files.Values
+            .Select(file => file.WrittenBy(memberNumbers, alive))
+            .OfType<WrittenFile>()
+            .ToArray();
+
+        if (written.Length == 0)
         {
-            Problem = session.Problem,
-            OnDevice = new ApplicationOnDevice(
-                listed.Sum(file => file.BytesWrittenByApplication),
-                listed.Sum(file => file.BytesReadByApplication),
-                listed.Count(file => file.BytesWrittenByApplication > 0),
-                listed.Sum(file => (long)file.FailedOperationsOfApplication),
-                files.Values.Count(file => file.TouchedBy(memberNumbers))),
-        };
+            return FlushEvidence.Nothing;
+        }
+
+        return new FlushEvidence(
+            written.Select(file => file.From).MinBy(at => at.Ticks),
+            written.Select(file => file.To).MaxBy(at => at.Ticks),
+            members.SelectMany(process => process.FlushedAt).OrderBy(at => at.Ticks).ToArray(),
+            written
+                .Select(file => file.Unflushed)
+                .OfType<UnflushedFile>()
+                .OrderByDescending(file => file.Bytes)
+                .ThenBy(file => file.Path, StringComparer.Ordinal)
+                .ToArray());
     }
 
     /// <summary>The child of the host the run started, or null when the monitor never saw it start.</summary>
@@ -346,7 +425,7 @@ public sealed class MonitorEvidenceBuilder
 
         if (!files.TryGetValue(path, out FileRecord? file))
         {
-            file = new FileRecord(path);
+            file = new FileRecord(path, volumeFlushes);
             files[path] = file;
         }
 
@@ -398,13 +477,7 @@ public sealed class MonitorEvidenceBuilder
         return found + 1;
     }
 
-    /// <summary>Whether the operation did what it was asked - success and information, not warnings.</summary>
-    private static bool Succeeded(uint status) => (status & 0x80000000) == 0;
-
-    /// <summary>Whether the operation failed - the error severity, except a refused fast route.</summary>
-    private static bool Failed(uint status) => (status & 0xC0000000) == 0xC0000000 && status != FastIoDisallowed;
-
-    private static long Bytes(in IoEvent operation) => Math.Max(0, operation.Bytes);
+    internal static long Bytes(in IoEvent operation) => Math.Max(0, operation.Bytes);
 
     /// <summary>A descendant of the host, its end once seen, and its work outside our device.</summary>
     private sealed class FollowedProcess(ProcessStart start, bool child)
@@ -415,6 +488,9 @@ public sealed class MonitorEvidenceBuilder
         public bool Child { get; } = child;
 
         public ProcessEnd? End { get; set; }
+
+        /// <summary>When it asked for something on our device to be flushed, and it was.</summary>
+        public List<RunInstant> FlushedAt { get; } = [];
 
         public long FilesOpened { get; private set; }
 
@@ -437,173 +513,6 @@ public sealed class MonitorEvidenceBuilder
                     BytesRead += MonitorEvidenceBuilder.Bytes(operation);
                     break;
             }
-        }
-    }
-
-    /// <summary>What one followed process did to one file.</summary>
-    private sealed class ProcessTally
-    {
-        public long Written { get; private set; }
-
-        public long Read { get; private set; }
-
-        public int Failed { get; private set; }
-
-        public long? FirstFailureAt { get; private set; }
-
-        public uint FirstFailureStatus { get; private set; }
-
-        public int Flushes { get; private set; }
-
-        public void Add(in IoEvent operation, bool succeeded, bool failed)
-        {
-            if (succeeded)
-            {
-                switch (operation.Operation)
-                {
-                    case IoOperation.Write:
-                        Written += MonitorEvidenceBuilder.Bytes(operation);
-                        break;
-                    case IoOperation.Read:
-                        Read += MonitorEvidenceBuilder.Bytes(operation);
-                        break;
-                    case IoOperation.Flush:
-                        Flushes++;
-                        break;
-                }
-
-                return;
-            }
-
-            if (!failed)
-            {
-                return;
-            }
-
-            Failed++;
-
-            // The first by when it was asked, not by when it arrived: operations arrive as they end.
-            if (FirstFailureAt is not { } first || operation.At.Ticks < first)
-            {
-                FirstFailureAt = operation.At.Ticks;
-                FirstFailureStatus = operation.Status;
-            }
-        }
-
-        public void Absorb(ProcessTally other)
-        {
-            Written += other.Written;
-            Read += other.Read;
-            Flushes += other.Flushes;
-            Failed += other.Failed;
-
-            if (other.FirstFailureAt is { } theirs && (FirstFailureAt is not { } ours || theirs < ours))
-            {
-                FirstFailureAt = theirs;
-                FirstFailureStatus = other.FirstFailureStatus;
-            }
-        }
-    }
-
-    /// <summary>Everything seen about one file on our volume.</summary>
-    private sealed class FileRecord(string path)
-    {
-        private readonly Dictionary<long, ProcessTally> byProcess = [];
-
-        /// <summary>Bytes that reached the volume, from anybody, filed by how many children of the host had ended before.</summary>
-        private readonly List<long> writtenAfterChildEnds = [];
-
-        public string Path { get; set; } = path;
-
-        public long WrittenByOthers { get; set; }
-
-        public bool Deleted { get; set; }
-
-        public ProcessTally Of(long sequenceNumber)
-        {
-            if (!byProcess.TryGetValue(sequenceNumber, out ProcessTally? tally))
-            {
-                tally = new ProcessTally();
-                byProcess[sequenceNumber] = tally;
-            }
-
-            return tally;
-        }
-
-        /// <summary>Whether any of these processes did anything to the file, an open included.</summary>
-        public bool TouchedBy(HashSet<long> members) => byProcess.Keys.Any(members.Contains);
-
-        public void Wrote(int childEndsBefore, long bytes)
-        {
-            while (writtenAfterChildEnds.Count <= childEndsBefore)
-            {
-                writtenAfterChildEnds.Add(0);
-            }
-
-            writtenAfterChildEnds[childEndsBefore] += bytes;
-        }
-
-        public void Absorb(FileRecord other)
-        {
-            foreach ((long number, ProcessTally tally) in other.byProcess)
-            {
-                Of(number).Absorb(tally);
-            }
-
-            for (int index = 0; index < other.writtenAfterChildEnds.Count; index++)
-            {
-                Wrote(index, other.writtenAfterChildEnds[index]);
-            }
-
-            WrittenByOthers += other.WrittenByOthers;
-        }
-
-        /// <summary>The file as the report lists it, or null when it does not belong in the list.</summary>
-        /// <remarks>
-        /// Listed when the application did anything to it - a failed open included, which is how a
-        /// write-protected device first shows - when anybody wrote to it, the system's paging
-        /// included, or when it was deleted. A file the indexer or an antivirus only opened and read
-        /// stays out.
-        /// </remarks>
-        public MonitoredFile? Summarise(HashSet<long> members, int? childEndsBeforeApplicationEnded)
-        {
-            var application = new ProcessTally();
-            bool touched = false;
-            long others = WrittenByOthers;
-
-            foreach ((long number, ProcessTally tally) in byProcess)
-            {
-                if (members.Contains(number))
-                {
-                    application.Absorb(tally);
-                    touched = true;
-                }
-                else
-                {
-                    // A process the host started for itself writes as anybody else does.
-                    others += tally.Written;
-                }
-            }
-
-            if (!touched && application.Written + others == 0 && writtenAfterChildEnds.Sum() == 0 && !Deleted)
-            {
-                return null;
-            }
-
-            long? afterEnded = childEndsBeforeApplicationEnded is { } from
-                ? writtenAfterChildEnds.Skip(from).Sum()
-                : null;
-
-            return new MonitoredFile(
-                Path,
-                application.Written,
-                application.Read,
-                application.Failed,
-                application.FirstFailureAt is null ? null : application.FirstFailureStatus,
-                application.Flushes,
-                others,
-                afterEnded,
-                Deleted);
         }
     }
 }

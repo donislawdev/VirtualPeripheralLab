@@ -290,7 +290,9 @@ public static class RunScreenModel
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(culture);
 
-        (string headline, string explanation) = HeadlineKeysOf(result.Code, launchRequested);
+        (string headline, string explanation) = BrokeARule(result)
+            ? (UiStrings.RunRuleBrokenHeadline, UiStrings.RunRuleBrokenExplanation)
+            : HeadlineKeysOf(result.Code, launchRequested);
 
         var facts = new List<RunFactRow>
         {
@@ -330,19 +332,33 @@ public static class RunScreenModel
                 facts.Add(new RunFactRow(Text(UiStrings.FactMountFolder), mountedIn));
             }
 
-            verdicts =
-            [
-                .. Sorted(report.Verdicts).Select(verdict => new VerdictRow(
-                    verdict.Status,
-                    verdict.RuleName,
-                    ShowsAReason(verdict) ? StandingAlone(Text(verdict.ReasonKey)) : string.Empty)),
-            ];
+            verdicts = VerdictRows(report.Verdicts, culture);
         }
 
         return new RunResultModel(
             ToneOf(result.Code), Text(headline), Text(explanation), facts, verdicts, CanSave: result.Report is not null);
 
         string Text(string key) => UiStrings.Render(key, culture);
+    }
+
+    /// <summary>Whether the run found a broken rule and still ended as one that could not judge everything.</summary>
+    /// <remarks>
+    /// Code 11 wins over a warning, and its own headline says that nothing is known about the application.
+    /// Beside a broken rule that is untrue, so the finding gets the headline and the code keeps its amber:
+    /// a rule nobody raised to an assertion warns, and does not fail the run (D5).
+    /// </remarks>
+    private static bool BrokeARule(RunResult result) =>
+        result is { Code: ExitCode.NotEvaluable, Report: { } report }
+        && report.Verdicts.Any(verdict => verdict.Status == VerdictStatus.Failed);
+
+    /// <summary>One row per rule, with its reason filled from what was measured, in the order the evidence lists it.</summary>
+    private static VerdictRow[] VerdictRows(IReadOnlyList<Verdict> verdicts, string culture)
+    {
+        return [.. Sorted(verdicts).Select(verdict => new VerdictRow(verdict.Status, verdict.RuleName, ReasonOf(verdict)))];
+
+        string ReasonOf(Verdict verdict) => ShowsAReason(verdict)
+            ? StandingAlone(UiStrings.Render(verdict.ReasonKey, culture, [.. verdict.Evidence.Select(fact => fact.Value)]))
+            : string.Empty;
     }
 
     /// <summary>The verdicts in the order a person should read them: failed, blocked, passed, not applicable.</summary>
@@ -362,14 +378,15 @@ public static class RunScreenModel
 
     /// <summary>Whether a rule's line on the card carries its reason.</summary>
     /// <remarks>
-    /// 🔴 NOT FOR A RULE WITH NOTHING TO JUDGE. Measured on the test guest 2026-11-25: a run
+    /// 🔴 NOT FOR A RULE NO INJECTED FAULT FEEDS. Measured on the test guest 2026-11-25: a run
     /// without an application listed eight such rules, each under the same sentence ("no fault
     /// feeding this rule was injected"), and the one line that mattered - the blocked rule - was
     /// lost among them. The status word says it already, and the run log leaves these rules out for
-    /// the same reason (OutcomeNarration.BlockedRules). The report keeps every reason.
+    /// the same reason (OutcomeNarration.Rules). The report keeps every reason. A rule that was fed
+    /// and still had nothing to judge does carry its reason, because it says what to change.
     /// </remarks>
     private static bool ShowsAReason(Verdict verdict) =>
-        verdict.Status != VerdictStatus.NotApplicable && !string.IsNullOrEmpty(verdict.ReasonKey);
+        verdict.ReasonKey != VerdictReasons.NoFeedingFault && !string.IsNullOrEmpty(verdict.ReasonKey);
 
     /// <summary>A reason written to follow "could not be judged:", raised to stand as a sentence of its own.</summary>
     /// <remarks>

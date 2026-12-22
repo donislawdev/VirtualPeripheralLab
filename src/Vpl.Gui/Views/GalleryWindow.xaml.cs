@@ -5,6 +5,7 @@ using Vpl.Core.Devices;
 using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
+using Vpl.Core.Verdicts;
 
 namespace Vpl.Gui.Views;
 
@@ -210,20 +211,27 @@ public partial class GalleryWindow : Window
                     RunScreenModel.ApplicationFilesFact(sampleMonitor, LaunchStep.Ran(0), culture)!),
                 new RunFactRow(Text(UiStrings.FactDevice), UiStrings.Render(UiStrings.FactDeviceValue, culture, "VPL7C1E0A9B33D2", "E")),
             ],
-            [
-                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Failed, "ignored-error", string.Empty),
-                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Blocked, "data-integrity", Text(UiStrings.SampleVerdictReason)),
-                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Blocked, "handle-leak", string.Empty),
-                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Passed, "partial-file-left", string.Empty),
-                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.Passed, "temp-litter", string.Empty),
-                new VerdictRow(Vpl.Core.Verdicts.VerdictStatus.NotApplicable, "unverified-read", string.Empty),
-            ],
+            SampleVerdicts(),
             CanSave: true));
 
         // The sentence a save leaves under its button, with a sample path - the path is a value
         // and is the same in every language, the sentence around it is not.
         ResultSample.ShowSaveOutcome(UiStrings.Render(UiStrings.ReportSaved, culture, Text(UiStrings.SampleReportPath)));
     }
+
+    /// <summary>Every status a rule can have, the two that carry the longest reasons with one.</summary>
+    private VerdictRow[] SampleVerdicts() =>
+    [
+        new VerdictRow(VerdictStatus.Failed, "unflushed-completion", RunScreenModel.StandingAlone(
+            UiStrings.Render(VerdictReasons.CompletedWithoutFlush, culture, 3, 1052672, "data.bin, index.db, log.txt"))),
+        new VerdictRow(VerdictStatus.Blocked, "data-integrity", Text(UiStrings.SampleVerdictReason)),
+        new VerdictRow(VerdictStatus.Blocked, "handle-leak", string.Empty),
+        new VerdictRow(VerdictStatus.Passed, "partial-file-left", string.Empty),
+        new VerdictRow(VerdictStatus.Passed, "temp-litter", string.Empty),
+        new VerdictRow(VerdictStatus.NotApplicable, "ignored-error", RunScreenModel.StandingAlone(
+            UiStrings.Render(VerdictReasons.ApplicationWroteNothing, culture))),
+        new VerdictRow(VerdictStatus.NotApplicable, "unverified-read", string.Empty),
+    ];
 
     private void ShowLogAndCopyButton()
     {

@@ -119,6 +119,9 @@ internal ref struct KernelRecord
     /// <summary>For a read or a write, the request's flags (IRP_NOCACHE 0x1, IRP_PAGING_IO 0x2). Zero elsewhere.</summary>
     public uint IoFlags;
 
+    /// <summary>For an open, what it asked for - NtCreateFile's options, with the disposition above them. Zero elsewhere.</summary>
+    public uint CreateOptions;
+
     public uint Status;
 
     /// <summary>The file's name or path, or the program's image for a process start.</summary>
@@ -347,6 +350,7 @@ internal static class KernelEvents
             case KernelEventShape.Create:
                 record.Irp = U64(data, 0);
                 record.FileObject = U64(data, 8);
+                record.CreateOptions = BinaryPrimitives.ReadUInt32LittleEndian(data[20..]);
                 record.Name = Text(data, 32);
                 return true;
 

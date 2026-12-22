@@ -216,6 +216,35 @@ public sealed class RunScreenModelTests
         Assert.Equal(string.Empty, model.Verdicts[1].Reason);
     }
 
+    /// <summary>
+    /// A rule whose fault was injected and that still had nothing to judge does say why, because the
+    /// reason is what to change - and a reason with numbers shows them, never a placeholder.
+    /// </summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("pl")]
+    public void AReasonOnTheCardIsFilledWithWhatWasMeasured(string culture)
+    {
+        RunReport report = ReportWith(
+        [
+            VerdictOf("unflushed-completion", VerdictStatus.Failed, VerdictReasons.CompletedWithoutFlush) with
+            {
+                Evidence = [new("filesLeftUnflushed", "2"), new("bytesLeftUnflushed", "8192"), new("largestFiles", "a.db, b.db")],
+            },
+            VerdictOf("ignored-error", VerdictStatus.NotApplicable, VerdictReasons.FlushedWithoutBeingAsked) with
+            {
+                Evidence = [new("deviceFlushRequests", "3"), new("flushesByApplication", "1")],
+            },
+        ]);
+
+        RunResultModel model = RunScreenModel.From(new RunResult(report.Code, report), true, culture);
+
+        Assert.Contains("8192", model.Verdicts[0].Reason, StringComparison.Ordinal);
+        Assert.Contains("a.db, b.db", model.Verdicts[0].Reason, StringComparison.Ordinal);
+        Assert.Contains("3", model.Verdicts[1].Reason, StringComparison.Ordinal);
+        Assert.All(model.Verdicts, row => Assert.DoesNotContain("{", row.Reason, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TheFactsNameTheFaultsTheApplicationAndTheDevice()
     {
@@ -450,6 +479,28 @@ public sealed class RunScreenModelTests
 
         Assert.Contains(new RunFactRow(En(UiStrings.FactApplication), En(UiStrings.FactApplicationStopped)), model.Facts);
         Assert.Equal(En(UiStrings.RunInterruptedHeadline), model.Headline);
+    }
+
+    /// <summary>
+    /// 🔴 A BROKEN RULE IS NOT "NOTHING IS KNOWN ABOUT YOUR APPLICATION". Code 11 wins over a warning, so
+    /// without a headline of its own the finding would stand under a sentence that denies it.
+    /// </summary>
+    [Theory]
+    [InlineData(VerdictStatus.Failed, UiStrings.RunRuleBrokenHeadline, UiStrings.RunRuleBrokenExplanation)]
+    [InlineData(VerdictStatus.Passed, UiStrings.RunNotEvaluableHeadline, UiStrings.RunNotEvaluableExplanation)]
+    public void ABrokenRuleGetsTheHeadlineEvenWhenOthersCouldNotBeJudged(VerdictStatus status, string headline, string explanation)
+    {
+        RunReport report = ReportWith(
+        [
+            VerdictOf("partial-file-left", VerdictStatus.Blocked, VerdictReasons.ThresholdNotMeasured),
+            VerdictOf("unflushed-completion", status, VerdictReasons.EverythingFlushed),
+        ]);
+
+        RunResultModel model = RunScreenModel.From(new RunResult(ExitCode.NotEvaluable, report), true, "en");
+
+        Assert.Equal(En(headline), model.Headline);
+        Assert.Equal(En(explanation), model.Explanation);
+        Assert.Equal(VerdictStatus.Blocked, model.Tone);
     }
 
     /// <summary>

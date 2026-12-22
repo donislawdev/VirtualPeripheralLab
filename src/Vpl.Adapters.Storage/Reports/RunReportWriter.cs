@@ -390,6 +390,7 @@ public static class RunReportWriter
             output.WriteLine($"        \"failedOperationsOfApplication\": {file.FailedOperationsOfApplication},");
             output.WriteLine($"        \"firstFailureStatus\": {Quoted(status)},");
             output.WriteLine($"        \"flushesByApplication\": {file.FlushesByApplication},");
+            output.WriteLine($"        \"bytesWrittenAfterLastFlush\": {file.BytesWrittenAfterLastFlush},");
             output.WriteLine($"        \"bytesWrittenByOthers\": {file.BytesWrittenByOthers},");
             output.WriteLine(
                 $"        \"bytesWrittenAfterApplicationEnded\": {Number(file.BytesWrittenAfterApplicationEnded)},");

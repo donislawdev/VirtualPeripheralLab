@@ -68,6 +68,7 @@ public enum IoRoute
 /// <param name="Bytes">How many bytes it moved, as the system said when it ended. Zero when it moves none.</param>
 /// <param name="Status">The status the operation ended with, as the kernel gives it.</param>
 /// <param name="Route">How it reaches the volume. Only reads and writes have a route other than a cached request.</param>
+/// <param name="Folder">For an open, whether it asked for a folder. False for everything else.</param>
 public readonly record struct IoEvent(
     RunInstant At,
     int ProcessId,
@@ -75,7 +76,8 @@ public readonly record struct IoEvent(
     string? DevicePath,
     long Bytes,
     uint Status,
-    IoRoute Route = IoRoute.Cached);
+    IoRoute Route = IoRoute.Cached,
+    bool Folder = false);
 
 /// <summary>A process that started while the monitor was listening.</summary>
 /// <param name="At">When it started, on the run's clock.</param>

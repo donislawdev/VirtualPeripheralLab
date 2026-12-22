@@ -46,6 +46,9 @@ internal sealed class KernelFileJoin
     /// <summary>IRP_PAGING_IO: the system moving pages - measured against the System process in M1.</summary>
     private const uint PagingIo = 0x2;
 
+    /// <summary>FILE_DIRECTORY_FILE: the open asked for a folder, which is how every folder is made and listed.</summary>
+    private const uint DirectoryFile = 0x1;
+
     /// <summary>Requests waiting for their end, by address. A request the monitor does not count waits with no operation.</summary>
     private readonly Dictionary<ulong, Pending> pending = [];
 
@@ -101,7 +104,8 @@ internal sealed class KernelFileJoin
             {
                 string? path = OnOurVolume(record.Name);
                 Remember(namesByObject, record.FileObject, path);
-                Wait(record.Irp, new Pending(at, record.IssuerProcessId, IoOperation.Open, path));
+                Wait(record.Irp, new Pending(
+                    at, record.IssuerProcessId, IoOperation.Open, path, Folder: (record.CreateOptions & DirectoryFile) != 0));
                 break;
             }
 
@@ -164,7 +168,7 @@ internal sealed class KernelFileJoin
             ? (long)Math.Min(record.ExtraInformation, long.MaxValue)
             : 0;
 
-        builder.Observed(new IoEvent(waiting.At, waiting.ProcessId, waiting.Operation, waiting.Path, bytes, record.Status, waiting.Route));
+        builder.Observed(new IoEvent(waiting.At, waiting.ProcessId, waiting.Operation, waiting.Path, bytes, record.Status, waiting.Route, waiting.Folder));
     }
 
     /// <summary>The new path of a renamed file, its history carried over when the old one was ours.</summary>
@@ -297,9 +301,11 @@ internal sealed class KernelFileJoin
     /// <param name="Operation">What it does.</param>
     /// <param name="Path">Its file on our volume, or null.</param>
     /// <param name="Route">How it reaches the volume.</param>
+    /// <param name="Folder">For an open, whether it asked for a folder.</param>
     /// <param name="Counted">False for a request only held so that its end is not taken for another's.</param>
     private readonly record struct Pending(
-        RunInstant At, int ProcessId, IoOperation Operation, string? Path, IoRoute Route = IoRoute.Cached, bool Counted = true)
+        RunInstant At, int ProcessId, IoOperation Operation, string? Path, IoRoute Route = IoRoute.Cached,
+        bool Folder = false, bool Counted = true)
     {
         public static Pending Reservation => new(default, 0, IoOperation.Other, null, Counted: false);
     }

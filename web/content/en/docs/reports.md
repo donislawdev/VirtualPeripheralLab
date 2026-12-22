@@ -26,7 +26,9 @@ So the run also follows the files your program's own processes opened on the dev
 
 The report has nine rules: an error ignored, a retry storm, a partial file left behind, a leaked handle, no message to the user, temporary files left over, a save reported before it was flushed, data read without checking, and data that changed on the medium.
 
-In a run with your application none of them passes or fails yet. Each rule the faults reach says it could not judge, and why - most need a threshold nobody has measured yet, and guessing one would produce false alarms. Such a run ends with exit code `11` and carries the evidence rather than a verdict. [Honest limits](/docs/honest-limits/) says what is missing.
+One of them judges your application today: `unflushed-completion`, in a run with [`unflushed-write-cache`](/faults/unflushed-write-cache/). It is broken when your program ended normally and left files it had written and not flushed, and it names them. The other eight say they could not judge, and why - most need a threshold nobody has measured yet, and guessing one would produce false alarms.
+
+A broken rule is a warning: the run still ends with exit code `11`, because the other rules could not be judged. To make it fail the run with exit code `10`, name the rule under `assertions` in the scenario. [Honest limits](/docs/honest-limits/) says what is missing.
 
 ## The JSON report
 

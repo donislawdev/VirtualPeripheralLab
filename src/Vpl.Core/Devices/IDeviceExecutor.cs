@@ -337,10 +337,11 @@ public interface IDeviceExecutor
 
     /// <summary>How many flush requests the device received while an armed fault held writes.</summary>
     /// <remarks>
-    /// Zero is a finding: measured 2026-09-22, Windows sends SYNCHRONIZE CACHE to a device
-    /// that advertises a cache only when an application asks for a flush - not at close,
-    /// not in the background - so during a run this count is the application's. Dismount
-    /// and logout add one each, after the run has read its counters.
+    /// Zero is a finding: nobody asked the device to keep anything. A number above zero is not
+    /// the application's alone. Measured 2026-12-22 (ADR-71): with exFAT Windows sends
+    /// SYNCHRONIZE CACHE only when an application asks for a flush, and with NTFS it sends at
+    /// least one more on its own. Dismount and logout add one each, after the run has read its
+    /// counters.
     /// </remarks>
     long FlushRequests { get; }
 

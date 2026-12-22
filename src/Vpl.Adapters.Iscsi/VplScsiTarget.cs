@@ -754,9 +754,9 @@ internal sealed class VplScsiTarget : SCSITarget
 
         // 🔴 THE MEDIUM HONOURING A REQUEST, which no other branch on this path does. A
         // flush request while writes are being withheld commits the cache to the medium
-        // and is counted as the application's - measured 2026-09-22, Windows sends one
-        // exactly when an application asks for a flush and never on its own during a
-        // run. The library would answer Good without doing anything, which is the
+        // and is counted. With exFAT Windows sends one exactly when an application asks for
+        // a flush, with NTFS at least one more on its own - measured 2026-12-22, ADR-71.
+        // The library would answer Good without doing anything, which is the
         // "swallow" of the 2026-08-17 probe and precisely not this fault.
         //
         // A write carrying the force unit access bit is the per write form of the same
