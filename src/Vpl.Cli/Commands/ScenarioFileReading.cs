@@ -40,11 +40,6 @@ internal readonly record struct DeviceReadOutcome(
 internal static class ScenarioFileReading
 {
     /// <summary>Loads a scenario and turns whatever stopped it into a sentence.</summary>
-    /// <remarks>
-    /// The switch below is exhaustive by throwing rather than by a default sentence. A
-    /// refusal added later and given no words would otherwise reach a person as a blank
-    /// line, which is the quietest way for this tool to break its first rule.
-    /// </remarks>
     public static ScenarioReadOutcome ReadScenario(string path, INarrator narrator)
     {
         ScenarioLoadResult result = ScenarioFile.Load(path);
@@ -54,110 +49,103 @@ internal static class ScenarioFileReading
             return new ScenarioReadOutcome(document, ExitCode.Ok, result.Meta);
         }
 
-        // 🔴 THE ONE REFUSAL THAT IS A LIST RATHER THAN A SENTENCE, and it is handled
-        // ahead of the switch because of that shape rather than for convenience. Format
-        // section 12 asks for every validation error at once: the three meta fields are
-        // independent, so reporting them one run at a time would make somebody run the
-        // tool three times to learn three things it already knew.
-        if (result.Failure == ScenarioLoadFailure.MetaRefused)
+        foreach (NarratorLine line in LinesFor(path, result))
         {
-            foreach (string refusal in result.MetaRefusals)
-            {
-                narrator.Say(NarratorLine.Of(refusal));
-            }
-
-            return new ScenarioReadOutcome(null, result.ExitCode, null);
-        }
-
-        // The same shape for the same reason - ADR-60 names every section of the wrong node
-        // kind at once, and each one is a line of its own.
-        if (result.Failure == ScenarioLoadFailure.SectionsRefused)
-        {
-            foreach (string refusal in result.SectionRefusals)
-            {
-                narrator.Say(NarratorLine.Of(refusal));
-            }
-
-            return new ScenarioReadOutcome(null, result.ExitCode, null);
-        }
-
-        NarratorLine? sentence = result.Failure switch
-        {
-            ScenarioLoadFailure.NotFound =>
-                NarratorLine.Of(Messages.ScenarioFileNotFound, path),
-
-            // Reading failed on the file itself. The operating system already said why
-            // on its own channel, and repeating a guess here would be inventing detail.
-            ScenarioLoadFailure.Unreadable => null,
-
-            ScenarioLoadFailure.Refused => result.Intake switch
-            {
-                IntakeVerdict.TooLarge => NarratorLine.Of(
-                    Messages.ScenarioTooLarge, path, result.SizeBytes, ScenarioIntake.MaxSizeBytes),
-                IntakeVerdict.TooDeep => NarratorLine.Of(
-                    Messages.ScenarioTooDeep, path, ScenarioIntake.MaxDepth),
-                IntakeVerdict.UsesAnchor => NarratorLine.Of(Messages.ScenarioUsesAnchor, path),
-                IntakeVerdict.UsesAlias => NarratorLine.Of(Messages.ScenarioUsesAlias, path),
-                IntakeVerdict.UsesTypeTag => NarratorLine.Of(Messages.ScenarioUsesTypeTag, path),
-                _ => throw new InvalidOperationException(
-                    $"No message for intake verdict {result.Intake}."),
-            },
-
-            ScenarioLoadFailure.NotParseable => NarratorLine.Of(
-                result.Problem!.Kind switch
-                {
-                    ScenarioReadProblemKind.UnsupportedKey => Messages.ScenarioKeyNotSupported,
-                    ScenarioReadProblemKind.MultipleDocuments => Messages.ScenarioHasSeveralDocuments,
-                    ScenarioReadProblemKind.Malformed => Messages.ScenarioNotParseable,
-                    _ => throw new InvalidOperationException(
-                        $"No message for read problem {result.Problem.Kind}."),
-                },
-                path,
-                result.Problem.Line,
-                result.Problem.Column),
-
-            // Through the safe form for the same reason as the device refusal:
-            // the field name is text from a stranger's file on its way to a terminal.
-            ScenarioLoadFailure.ForbiddenField => NarratorLine.Of(
-                Messages.CommandFieldNotAllowed,
-                VerbatimDisplay.Of(result.OffendingField).Source),
-
-            // 🔴 FIVE SENTENCES FOR FIVE FINDINGS, AND ONE OF THEM IS NOT A COMPLAINT
-            // ABOUT THE FILE. A version newer than this tool means the file is right and
-            // the tool is old, which is the opposite repair - ADR-52.
-            //
-            // The declared text goes through the safe form for the same reason the field
-            // name above does: it is characters from a stranger's file on their way to a
-            // terminal.
-            ScenarioLoadFailure.SchemaRefused => NarratorLine.Of(
-                result.Schema!.Verdict switch
-                {
-                    SchemaVersionVerdict.Missing => result.Schema.FormerSpellingPresent
-                        ? Messages.SchemaMissingButFormerSpellingPresent
-                        : Messages.SchemaMissing,
-                    SchemaVersionVerdict.NotAWholeNumber => Messages.SchemaNotAWholeNumber,
-                    SchemaVersionVerdict.NotPositive => Messages.SchemaNotPositive,
-                    SchemaVersionVerdict.TooNew => Messages.SchemaTooNew,
-                    _ => throw new InvalidOperationException(
-                        $"No message for schema verdict {result.Schema.Verdict}."),
-                },
-                path,
-                SchemaVersion.Field,
-                SchemaVersion.Understood,
-                result.Schema.Verdict == SchemaVersionVerdict.TooNew
-                    ? result.Schema.Version.ToString(null as IFormatProvider)
-                    : VerbatimDisplay.Of(result.Schema.DeclaredText ?? SchemaVersion.FormerField).Source),
-
-            _ => throw new InvalidOperationException($"No message for failure {result.Failure}."),
-        };
-
-        if (sentence is { } said)
-        {
-            narrator.Say(said);
+            narrator.Say(line);
         }
 
         return new ScenarioReadOutcome(null, result.ExitCode, null);
     }
+
+    /// <summary>What is said about a scenario that was not read, one line per finding.</summary>
+    /// <remarks>
+    /// The switches below are exhaustive by throwing rather than by a default sentence. A
+    /// refusal added later and given no words would otherwise reach a person as a blank
+    /// line, which is the quietest way for this tool to break its first rule.
+    /// </remarks>
+    private static IEnumerable<NarratorLine> LinesFor(string path, ScenarioLoadResult result) => result.Failure switch
+    {
+        ScenarioLoadFailure.NotFound => [NarratorLine.Of(Messages.ScenarioFileNotFound, path)],
+
+        // Reading failed on the file itself. The operating system already said why
+        // on its own channel, and repeating a guess here would be inventing detail.
+        ScenarioLoadFailure.Unreadable => [],
+
+        ScenarioLoadFailure.Refused => [IntakeRefusal(path, result)],
+
+        ScenarioLoadFailure.NotParseable => [ReadProblem(path, result.Problem!)],
+
+        // Through the safe form for the same reason as the device refusal:
+        // the field name is text from a stranger's file on its way to a terminal.
+        ScenarioLoadFailure.ForbiddenField =>
+            [NarratorLine.Of(Messages.CommandFieldNotAllowed, VerbatimDisplay.Of(result.OffendingField).Source)],
+
+        ScenarioLoadFailure.SchemaRefused => [SchemaRefusal(path, result.Schema!)],
+
+        // 🔴 A REFUSAL THAT IS A LIST RATHER THAN A SENTENCE. Format section 12 asks for
+        // every validation error at once: the three meta fields are independent, so
+        // reporting them one run at a time would make somebody run the tool three times
+        // to learn three things it already knew.
+        ScenarioLoadFailure.MetaRefused => result.MetaRefusals.Select(refusal => NarratorLine.Of(refusal)),
+
+        // The same shape for the same reason - ADR-60 names every section of the wrong node
+        // kind at once, and each one is a line of its own.
+        ScenarioLoadFailure.SectionsRefused => result.SectionRefusals.Select(refusal => NarratorLine.Of(refusal)),
+
+        _ => throw new InvalidOperationException($"No message for failure {result.Failure}."),
+    };
+
+    private static NarratorLine IntakeRefusal(string path, ScenarioLoadResult result) => result.Intake switch
+    {
+        IntakeVerdict.TooLarge => NarratorLine.Of(
+            Messages.ScenarioTooLarge, path, result.SizeBytes, ScenarioIntake.MaxSizeBytes),
+        IntakeVerdict.TooDeep => NarratorLine.Of(
+            Messages.ScenarioTooDeep, path, ScenarioIntake.MaxDepth),
+        IntakeVerdict.UsesAnchor => NarratorLine.Of(Messages.ScenarioUsesAnchor, path),
+        IntakeVerdict.UsesAlias => NarratorLine.Of(Messages.ScenarioUsesAlias, path),
+        IntakeVerdict.UsesTypeTag => NarratorLine.Of(Messages.ScenarioUsesTypeTag, path),
+        _ => throw new InvalidOperationException($"No message for intake verdict {result.Intake}."),
+    };
+
+    private static NarratorLine ReadProblem(string path, ScenarioReadProblem problem) => NarratorLine.Of(
+        problem.Kind switch
+        {
+            ScenarioReadProblemKind.UnsupportedKey => Messages.ScenarioKeyNotSupported,
+            ScenarioReadProblemKind.MultipleDocuments => Messages.ScenarioHasSeveralDocuments,
+            ScenarioReadProblemKind.Malformed => Messages.ScenarioNotParseable,
+            _ => throw new InvalidOperationException($"No message for read problem {problem.Kind}."),
+        },
+        path,
+        problem.Line,
+        problem.Column);
+
+    /// <summary>What is said about the version of the format a scenario declares.</summary>
+    /// <remarks>
+    /// 🔴 FIVE SENTENCES FOR FIVE FINDINGS, AND ONE OF THEM IS NOT A COMPLAINT
+    /// ABOUT THE FILE. A version newer than this tool means the file is right and
+    /// the tool is old, which is the opposite repair - ADR-52.
+    ///
+    /// The declared text goes through the safe form for the same reason the name of a
+    /// forbidden field does: it is characters from a stranger's file on their way to a
+    /// terminal.
+    /// </remarks>
+    private static NarratorLine SchemaRefusal(string path, SchemaVersionResult schema) => NarratorLine.Of(
+        schema.Verdict switch
+        {
+            SchemaVersionVerdict.Missing => schema.FormerSpellingPresent
+                ? Messages.SchemaMissingButFormerSpellingPresent
+                : Messages.SchemaMissing,
+            SchemaVersionVerdict.NotAWholeNumber => Messages.SchemaNotAWholeNumber,
+            SchemaVersionVerdict.NotPositive => Messages.SchemaNotPositive,
+            SchemaVersionVerdict.TooNew => Messages.SchemaTooNew,
+            _ => throw new InvalidOperationException($"No message for schema verdict {schema.Verdict}."),
+        },
+        path,
+        SchemaVersion.Field,
+        SchemaVersion.Understood,
+        schema.Verdict == SchemaVersionVerdict.TooNew
+            ? schema.Version.ToString(null as IFormatProvider)
+            : VerbatimDisplay.Of(schema.DeclaredText ?? SchemaVersion.FormerField).Source);
 
     /// <summary>
     /// Reads a scenario file down to its device properties, or says why it could not.

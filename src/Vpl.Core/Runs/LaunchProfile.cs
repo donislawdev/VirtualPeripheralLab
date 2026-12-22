@@ -74,6 +74,18 @@ public sealed record LaunchProfile
     /// </remarks>
     public bool NamesAWorkingDirectory => !string.IsNullOrWhiteSpace(WorkingDirectory);
 
+    /// <summary>Whether any part shown before the question could rewrite what a screen shows.</summary>
+    /// <remarks>
+    /// One answer for the terminal and the window, so a profile one of them warns about is never one
+    /// the other lets through. A folder counts only when it is named: a blank one made of tabs is not
+    /// shown, and a warning about a value nobody can see would send the reader looking for it.
+    /// </remarks>
+    public bool LooksHostile =>
+        VerbatimDisplay.LooksHostile(Executable)
+        || Arguments.Any(VerbatimDisplay.LooksHostile)
+        || (NamesAWorkingDirectory && VerbatimDisplay.LooksHostile(WorkingDirectory))
+        || (NamesAMountPath && VerbatimDisplay.LooksHostile(MountPath));
+
     /// <summary>
     /// The fields Windows would interpret rather than use as written, in profile order.
     /// </summary>

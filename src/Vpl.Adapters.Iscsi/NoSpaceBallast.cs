@@ -50,7 +50,7 @@ internal sealed class NoSpaceBallast : IDisposable
 
     /// <summary>Fills the volume until only the wanted free space is left, and reads it back.</summary>
     /// <param name="volumeRoot">
-    /// The volume's own path with its trailing separator, as WindowsStorage.FindVolumePath gives
+    /// The volume's own path with its trailing separator, as WindowsVolume.FindPath gives
     /// it - found by this run's disk number and serial, never by a letter (inviolable rule 17).
     /// </param>
     /// <param name="wantedFreeBytes">How many bytes the scenario asked to stay free.</param>

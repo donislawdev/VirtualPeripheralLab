@@ -118,28 +118,17 @@ public static class ScenarioFile
         }
 
         long sizeBytes;
-        try
-        {
-            sizeBytes = new FileInfo(path).Length;
-        }
-        catch (IOException)
-        {
-            return ScenarioLoadResult.Unreadable();
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return ScenarioLoadResult.Unreadable();
-        }
-
-        IntakeVerdict bySize = ScenarioIntake.InspectSize(sizeBytes);
-        if (bySize != IntakeVerdict.Accepted)
-        {
-            return ScenarioLoadResult.Refused(bySize, sizeBytes);
-        }
-
         string text;
         try
         {
+            sizeBytes = new FileInfo(path).Length;
+
+            IntakeVerdict bySize = ScenarioIntake.InspectSize(sizeBytes);
+            if (bySize != IntakeVerdict.Accepted)
+            {
+                return ScenarioLoadResult.Refused(bySize, sizeBytes);
+            }
+
             // 🔴 THE LIMIT IS ENFORCED WHILE READING, NOT ONLY BEFORE IT. The size above
             // comes from the directory entry, which is the right thing to ask before
             // opening anything - and it is a promise about a moment that has passed by
@@ -158,11 +147,7 @@ public static class ScenarioFile
 
             text = contents;
         }
-        catch (IOException)
-        {
-            return ScenarioLoadResult.Unreadable();
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
         {
             return ScenarioLoadResult.Unreadable();
         }

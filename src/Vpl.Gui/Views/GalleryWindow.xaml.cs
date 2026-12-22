@@ -24,6 +24,8 @@ namespace Vpl.Gui.Views;
 /// </remarks>
 public partial class GalleryWindow : Window
 {
+    private readonly string culture;
+
     /// <summary>
     /// Dark chrome, asked for at the first moment the window manager can hear it.
     /// </summary>
@@ -46,7 +48,7 @@ public partial class GalleryWindow : Window
         // culture machinery is out of reach here. The switch exists because rule 13
         // section 3 wants the longest translation lookable at, and because a person
         // wanting the tool in another language is an ordinary case.
-        string culture = App.Language;
+        culture = App.Language;
 
         // The title names THIS screen. The screenshot tool prints it as proof of which
         // window it caught, and until 2026-09-05 all three answered the same thing.
@@ -54,6 +56,20 @@ public partial class GalleryWindow : Window
         Heading.Text = Text(UiStrings.GalleryHeading);
         Explanation.Text = Text(UiStrings.GalleryExplanation);
 
+        ShowButtons();
+        ShowTypography();
+        ShowVerdicts();
+        ShowInputs();
+        ShowStates();
+        ShowScenarioSummaries();
+        ShowResult();
+        ShowLogAndCopyButton();
+        ShowElevationOffer();
+        ShowActivityAndTheLongestText();
+    }
+
+    private void ShowButtons()
+    {
         ButtonsCaption.Text = Text(UiStrings.CaptionButtons);
         ButtonNormal.Content = Text(UiStrings.ActionPreview);
         ButtonDisabled.Content = Text(UiStrings.ActionClose);
@@ -63,14 +79,20 @@ public partial class GalleryWindow : Window
         ButtonPrimaryDisabled.Content = Text(UiStrings.ActionRun);
         ButtonDangerNormal.Content = Text(UiStrings.ActionStop);
         ButtonDangerDisabled.Content = Text(UiStrings.ActionStop);
+    }
 
+    private void ShowTypography()
+    {
         TypeCaption.Text = Text(UiStrings.CaptionType);
         TypeDisplaySample.Text = Text(UiStrings.SampleDisplay);
         TypeTitleSample.Text = Text(UiStrings.SampleTitle);
         TypeBodySample.Text = Text(UiStrings.SampleBody);
         TypeCaptionSample.Text = Text(UiStrings.SampleCaption);
         TypeDisabledSample.Text = Text(UiStrings.SampleDisabled);
+    }
 
+    private void ShowVerdicts()
+    {
         // The marks and status words come from the line itself now - the appearance
         // dictionary and the report writer. Only the rule names are set here, and they are
         // catalogue identifiers, so they are not translated either.
@@ -80,7 +102,10 @@ public partial class GalleryWindow : Window
         VerdictBlockedLine.RuleName = "data-integrity";
         VerdictBlockedLine.Reason = Text(UiStrings.SampleVerdictReason);
         VerdictNotApplicableLine.RuleName = "unverified-read";
+    }
 
+    private void ShowInputs()
+    {
         // THE STATES W6 ADDED, SHOWN WITH THE PRODUCT'S OWN SENTENCES rather than with
         // wording invented for display. Reusing the real keys is what stops this screen
         // from becoming a second copy: reword a message and the catalogue follows,
@@ -96,7 +121,10 @@ public partial class GalleryWindow : Window
         PathRowOverlong.FilePath = Text(UiStrings.SampleOverlongPath);
         PathRowApplication.FilePath = Text(UiStrings.SampleApplicationPath);
         PathRowFolder.FilePath = Text(UiStrings.SampleMountFolderPath);
+    }
 
+    private void ShowStates()
+    {
         StatesCaption.Text = Text(UiStrings.CaptionStates);
         StateReading.Text = Text(UiStrings.ReadingScenario);
         StateWorking.Text = Text(UiStrings.CreateWorking);
@@ -117,7 +145,10 @@ public partial class GalleryWindow : Window
         SectionCaption.Text = Text(UiStrings.CaptionSection);
         SectionSample.Header = Text(UiStrings.SampleSectionHeading);
         SectionSampleBody.Text = Text(UiStrings.SampleBody);
+    }
 
+    private void ShowScenarioSummaries()
+    {
         // Built by the screen's own model, so a change to how a description is cleaned, cut or
         // warned about shows here too. The scenario names are identifiers and stay as they are, the
         // description is a scenario's own words in the file's language.
@@ -135,7 +166,10 @@ public partial class GalleryWindow : Window
             new DeviceProperties { FileSystem = "exFAT" },
             folder: null,
             culture));
+    }
 
+    private void ShowResult()
+    {
         // A run that broke an assertion, because that is the one tone this screen paints
         // red, and every status appears in its list. The facts are formatted through the
         // same keys the screen will use. Only the numbers and the device name are samples.
@@ -189,7 +223,10 @@ public partial class GalleryWindow : Window
         // The sentence a save leaves under its button, with a sample path - the path is a value
         // and is the same in every language, the sentence around it is not.
         ResultSample.ShowSaveOutcome(UiStrings.Render(UiStrings.ReportSaved, culture, Text(UiStrings.SampleReportPath)));
+    }
 
+    private void ShowLogAndCopyButton()
+    {
         // Empty as a screen opens, then holding the product's own sentences - the ones a
         // run really says about what it could not tidy up - and the longest one there is.
         LogCaption.Text = Text(UiStrings.CaptionLog);
@@ -212,14 +249,20 @@ public partial class GalleryWindow : Window
 
         CopyDoneSample.Confirmation = CopyConfirmation.Copied;
         CopyRefusedSample.Confirmation = CopyConfirmation.NotCopied;
+    }
 
+    private void ShowElevationOffer()
+    {
         ElevationCaption.Text = Text(UiStrings.CaptionElevationOffer);
         ElevationDuringRunSample.CanRestart = false;
         ElevationDeclinedSample.AnswerText = RunScreenModel.ElevationAnswerText(
             new ElevatedRestartAnswer(ElevatedRestartOutcome.Declined, string.Empty), App.Language);
         ElevationFailedSample.AnswerText = RunScreenModel.ElevationAnswerText(
             new ElevatedRestartAnswer(ElevatedRestartOutcome.NotStarted, Text(UiStrings.SampleLongest)), App.Language);
+    }
 
+    private void ShowActivityAndTheLongestText()
+    {
         ActivityCaption.Text = Text(UiStrings.CaptionActivityBadge);
         ActivityStartingSample.Activity = RunActivity.Starting;
         ActivityWorkingSample.Activity = RunActivity.Working;
@@ -228,7 +271,7 @@ public partial class GalleryWindow : Window
 
         LongestCaption.Text = Text(UiStrings.CaptionLongest);
         LongestSample.Text = Text(UiStrings.SampleLongest);
-
-        string Text(string key) => UiStrings.Render(key, culture);
     }
+
+    private string Text(string key) => UiStrings.Render(key, culture);
 }

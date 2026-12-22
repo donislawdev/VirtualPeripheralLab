@@ -1,5 +1,6 @@
 using Vpl.Application.Narration;
 using Vpl.Core.Devices;
+using Vpl.Core.Scenarios;
 
 namespace Vpl.Application.Devices;
 
@@ -9,6 +10,22 @@ namespace Vpl.Application.Devices;
 /// </remarks>
 internal static class CreationNarration
 {
+    /// <summary>Refuses a device that cannot be created, naming every missing property at once.</summary>
+    /// <remarks>Asked before anything is started. At once rather than one per run.</remarks>
+    /// <returns>Whether anything was missing.</returns>
+    public static bool PropertiesMissing(DeviceProperties device, INarrator narrator)
+    {
+        if (device.MissingForCreation.Count == 0)
+        {
+            return false;
+        }
+
+        narrator.Say(NarratorLine.Of(
+            DeviceRefusalKeys.PropertiesMissingForCreation,
+            string.Join(", ", device.MissingForCreation)));
+        return true;
+    }
+
     /// <summary>Says what creating left behind or could not do.</summary>
     /// <remarks>
     /// On a success the removal status follows the notes, because the note about a letter that

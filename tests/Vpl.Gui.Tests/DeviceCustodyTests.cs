@@ -1,4 +1,5 @@
 using Vpl.Application.Narration;
+using Vpl.Application.Tests.Fakes;
 using Vpl.Core;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
@@ -313,6 +314,93 @@ public sealed class DeviceCustodyTests : IDisposable
         Assert.Equal(1, releases);
         Assert.True(report!.Succeeded);
         Assert.Equal([Bracket(NarratorLine.Of(UiStrings.ReleaseSucceeded))], sentences);
+    }
+
+    /// <summary>The device is held by the time the creation answers, on the thread that made it.</summary>
+    /// <remarks>
+    /// Between the executor answering and the continuation on the interface thread there used to be a
+    /// moment with a device attached and no last resort.
+    /// </remarks>
+    [Fact]
+    public void ACreatedDeviceIsHeldBeforeTheCreationAnswersAndTheRunLockGoesAfterItsRelease()
+    {
+        var log = new EventLog();
+        var custody = new DeviceCustody(Bracket);
+        custody.TryBeginCreating();
+        using var executor = new FakeExecutor(log);
+
+        DeviceCreationAnswer answer = DeviceCreation.Make(Complete, executor, new ScriptedRunLock(log), custody);
+
+        Assert.True(answer.Created.Succeeded);
+        Assert.Null(answer.LockRefused);
+        Assert.Equal(CustodyPhase.Holding, custody.Phase);
+        Assert.True(LastResort.IsHoldingSomething);
+        Assert.Equal(["runLock:take", "executor:create"], log.Events);
+
+        Assert.True(custody.Release()!.Succeeded);
+        Assert.Equal(["runLock:take", "executor:create", "executor:release", "runLock:letGo"], log.Events);
+    }
+
+    [Fact]
+    public void AReleaseThatThrowsStillLetsGoOfTheRunLock()
+    {
+        var log = new EventLog();
+        var custody = new DeviceCustody(Bracket);
+        custody.TryBeginCreating();
+        using var executor = new FakeExecutor(log) { ReleaseWith = () => throw new InvalidOperationException("no answer") };
+        _ = DeviceCreation.Make(Complete, executor, new ScriptedRunLock(log), custody);
+
+        Assert.False(custody.Release()!.Succeeded);
+        Assert.Equal(["runLock:take", "executor:create", "executor:release", "runLock:letGo"], log.Events);
+    }
+
+    [Fact]
+    public void ACreationThatFailedHoldsNothingAndLetsGoOfTheRunLock()
+    {
+        var log = new EventLog();
+        var custody = new DeviceCustody(Bracket);
+        custody.TryBeginCreating();
+        using var executor = new FakeExecutor(log) { CreateWith = () => CreateOutcome.Failed("device.someReason", ExitCode.Runtime) };
+
+        DeviceCreationAnswer answer = DeviceCreation.Make(Complete, executor, new ScriptedRunLock(log), custody);
+
+        Assert.Equal("device.someReason", answer.Created.MessageKey);
+        Assert.Null(answer.LockRefused);
+        Assert.Equal(["runLock:take", "executor:create", "runLock:letGo"], log.Events);
+        Assert.False(LastResort.IsHoldingSomething);
+    }
+
+    [Fact]
+    public void ACreationThatThrewHoldsNothingAndLetsGoOfTheRunLock()
+    {
+        var log = new EventLog();
+        var custody = new DeviceCustody(Bracket);
+        custody.TryBeginCreating();
+        using var executor = new FakeExecutor(log) { CreateWith = () => throw new InvalidOperationException("no answer") };
+
+        Assert.Throws<InvalidOperationException>(
+            () => DeviceCreation.Make(Complete, executor, new ScriptedRunLock(log), custody));
+
+        Assert.Equal(["runLock:take", "executor:create", "runLock:letGo"], log.Events);
+        Assert.False(LastResort.IsHoldingSomething);
+    }
+
+    [Theory]
+    [InlineData(RunLockAnswer.HeldByAnotherRun, ApplicationMessageKeys.RunLockHeldByAnotherRun)]
+    [InlineData(RunLockAnswer.CouldNotAsk, ApplicationMessageKeys.RunLockUnavailable)]
+    public void ARefusedRunLockNeverReachesTheExecutorAndSaysWhy(RunLockAnswer refusal, string expectedKey)
+    {
+        var log = new EventLog();
+        var custody = new DeviceCustody(Bracket);
+        using var executor = new FakeExecutor(log);
+
+        DeviceCreationAnswer answer = DeviceCreation.Make(Complete, executor, new ScriptedRunLock(log, refusal), custody);
+
+        Assert.False(answer.Created.Succeeded);
+        Assert.Equal(expectedKey, answer.Created.MessageKey);
+        Assert.Equal(refusal, answer.LockRefused!.Answer);
+        Assert.Equal(["runLock:take"], log.Events);
+        Assert.False(LastResort.IsHoldingSomething);
     }
 
     private static string Bracket(NarratorLine line) => $"<{line.Key}{string.Concat(line.Arguments.Select(argument => "|" + argument))}>";

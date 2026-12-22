@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
@@ -74,6 +75,7 @@ public readonly record struct MountFolderFacts(
 /// ⚠️ NEVER FOLLOWS A LINK. Every look at the folder opens the link itself rather than what it points
 /// to, so a junction to somebody's documents is reported as a junction and nothing behind it is read.
 /// </remarks>
+[SupportedOSPlatform("windows")]
 internal static class MountFolders
 {
     /// <summary>What the folder is, from the facts. The order of the questions is the order of the refusals.</summary>
@@ -274,7 +276,7 @@ internal static class MountFolders
 
         byte[] buffer = new byte[16 * 1024];
 
-        if (!DeviceIoControl(handle, GetReparsePoint, IntPtr.Zero, 0, buffer, buffer.Length, out int returned, IntPtr.Zero)
+        if (!DeviceHandle.Control(handle, GetReparsePoint, input: null, buffer, out int returned)
             || returned < 16)
         {
             return null;
@@ -311,12 +313,6 @@ internal static class MountFolders
     private static extern SafeFileHandle CreateFileW(
         string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes,
         uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool DeviceIoControl(
-        SafeFileHandle device, uint controlCode, IntPtr inBuffer, int inBufferSize,
-        byte[] outBuffer, int outBufferSize, out int bytesReturned, IntPtr overlapped);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr FindFirstVolumeW(StringBuilder volumeName, int bufferLength);

@@ -58,8 +58,7 @@ public static class DeviceSection
         // A device that is there and is not a block never reaches this line from a file:
         // the loader refuses it first (ScenarioSections, ADR-60). Handed a document some
         // other way, it is as absent as one that is not there - neither carries a field.
-        DocumentNode? section = Find(root, Field);
-        if (section is not DocumentMap device)
+        if (root.Find(Field) is not DocumentMap device)
         {
             return DeviceReadResult.Missing();
         }
@@ -76,91 +75,58 @@ public static class DeviceSection
 
         // Absent is absent. Only a value that IS there and cannot be understood is a
         // refusal - a missing field is the contract's silence, not the user's mistake.
-        long? sizeBytes = null;
-        string? sizeText = Scalar(device, SizeBytesField);
-        if (sizeText is not null)
+        var fields = new FieldValues(device);
+        var read = new DeviceProperties
         {
-            if (!long.TryParse(sizeText, CultureInfo.InvariantCulture, out long parsed) || parsed <= 0)
+            SizeBytes = fields.ReadValue(SizeBytesField, PositiveWholeNumber),
+            DeclaredSizeBytes = fields.ReadValue(DeclaredSizeBytesField, PositiveWholeNumber),
+            SectorSize = fields.ReadValue(SectorSizeField, SectorSizes.TryParse),
+            FileSystem = fields.ReadOneOf(FileSystemField, KnownFileSystems),
+            Removable = fields.ReadValue(RemovableField, Boolean),
+            VolumeLabel = device.Scalar(VolumeLabelField),
+            DriveLetter = fields.ReadValue(DriveLetterField, RequestedDriveLetter.TryParse),
+        };
+
+        return fields.Refusal
+            ?? RefuseAMountPath(device)
+            ?? RefuseASizeThatCannotBe(device, read)
+            ?? DeviceReadResult.Accepted(read with
             {
-                return DeviceReadResult.Rejected(SizeBytesField, sizeText);
-            }
+                // 🔴 THE ONE PROPERTY OF THE DEVICE THAT COMES FROM OUTSIDE ITS OWN BLOCK, and
+                // it is read here rather than at the call sites so that every surface shows
+                // the same plan. The preview, the run, the create command and the window all
+                // start from this record. A bit derived at three of the four would be a plan
+                // that differed by which command printed it, which is the parity defect this
+                // project keeps a guard against. The reason it is a property of the device at
+                // all is in the record: the system asks for it at login, before any schedule.
+                AdvertisesWriteCache = Timeline.AsksForAWriteBackCache(Timeline.Read(document)),
+            });
+    }
 
-            sizeBytes = parsed;
-        }
-
-        long? declared = null;
-        string? declaredText = Scalar(device, DeclaredSizeBytesField);
-        if (declaredText is not null)
-        {
-            if (!long.TryParse(declaredText, CultureInfo.InvariantCulture, out long parsed) || parsed <= 0)
-            {
-                return DeviceReadResult.Rejected(DeclaredSizeBytesField, declaredText);
-            }
-
-            declared = parsed;
-        }
-
-        SectorSizeKind? sector = null;
-        string? sectorText = Scalar(device, SectorSizeField);
-        if (sectorText is not null)
-        {
-            sector = SectorSizes.TryParse(sectorText);
-            if (sector is null)
-            {
-                return DeviceReadResult.Rejected(SectorSizeField, sectorText);
-            }
-        }
-
-        string? fileSystem = Scalar(device, FileSystemField);
-        if (fileSystem is not null && !KnownFileSystems.Contains(fileSystem, StringComparer.Ordinal))
-        {
-            return DeviceReadResult.Rejected(FileSystemField, fileSystem);
-        }
-
-        bool? removable = null;
-        string? removableText = Scalar(device, RemovableField);
-        if (removableText is not null)
-        {
-            if (!TryReadBoolean(removableText, out bool parsed))
-            {
-                return DeviceReadResult.Rejected(RemovableField, removableText);
-            }
-
-            removable = parsed;
-        }
-
-        RequestedDriveLetter? driveLetter = null;
-        string? driveLetterText = Scalar(device, DriveLetterField);
-        if (driveLetterText is not null)
-        {
-            driveLetter = RequestedDriveLetter.TryParse(driveLetterText);
-            if (driveLetter is null)
-            {
-                return DeviceReadResult.Rejected(DriveLetterField, driveLetterText);
-            }
-        }
-
-        // 🔴 REFUSED RATHER THAN IGNORED, and it is the sibling of the field above in the
+    private static DeviceReadResult? RefuseAMountPath(DocumentMap device)
+    {
+        // 🔴 REFUSED RATHER THAN IGNORED, and it is the sibling of driveLetter in the
         // format: a mount path is what you ask for INSTEAD of a letter. This version
         // delivers the letter and not the folder, so a scenario asking for a folder has
         // to be told - given a letter instead, or given nothing, it would be answered
         // with a device that is not the one it described.
-        string? mountPath = Scalar(device, MountPathField);
-        if (mountPath is not null)
-        {
-            return DeviceReadResult.NotDeliveredYet(
-                MountPathField, mountPath, DeviceRefusalKeys.MountPathNotDelivered);
-        }
+        return device.Scalar(MountPathField) is { } mountPath
+            ? DeviceReadResult.NotDeliveredYet(MountPathField, mountPath, DeviceRefusalKeys.MountPathNotDelivered)
+            : null;
+    }
 
+    /// <summary>Refuses a size that was understood and that no device of this version can have.</summary>
+    private static DeviceReadResult? RefuseASizeThatCannotBe(DocumentMap device, DeviceProperties read)
+    {
         // 🔴 ADR-35. Checked AFTER parsing rather than during it, because a number that
         // parses is a different complaint from a number that is too big, and the reader
         // deserves to be told which. Measured: without this, long.MaxValue passed through
         // the preview with exit code 0 and was printed as the plan for a device that could
         // never exist.
-        if (sizeBytes is { } requested && requested > DeviceLimits.LargestBackableDeviceBytes)
+        if (read.SizeBytes is { } requested && requested > DeviceLimits.LargestBackableDeviceBytes)
         {
             return DeviceReadResult.OutOfRange(
-                SizeBytesField, sizeText, DeviceRefusalKeys.SizeBeyondWhatCanBeBacked);
+                SizeBytesField, device.Scalar(SizeBytesField), DeviceRefusalKeys.SizeBeyondWhatCanBeBacked);
         }
 
         // 🔴 ADR-36 and ADR-37. THE ONLY RULE HERE THAT SPANS TWO FIELDS, which is why it
@@ -177,46 +143,27 @@ public static class DeviceSection
         // The LOGICAL size is the one compared against. On a 512e device the addressable
         // unit is 512 over a 4096 byte medium, so a size that is a multiple of 512 and not
         // of 4096 is correct and must stay allowed.
-        if (sector is { } kind)
+        if (read.SectorSize is not { } kind)
         {
-            int logical = kind.LogicalBytes();
-
-            if (sizeBytes is { } bytes && bytes % logical != 0)
-            {
-                return DeviceReadResult.OutOfRange(
-                    SizeBytesField, sizeText, DeviceRefusalKeys.SizeIsNotWholeSectors);
-            }
-
-            // ADR-37 asks for a lie of at least one sector as well. There is no separate
-            // check for it and there must not be one: a POSITIVE whole multiple of the
-            // sector size is already at least one sector, so the test would be unreachable
-            // and would read like a guard that guards nothing.
-            if (declared is { } lie && lie % logical != 0)
-            {
-                return DeviceReadResult.OutOfRange(
-                    DeclaredSizeBytesField, declaredText, DeviceRefusalKeys.SizeIsNotWholeSectors);
-            }
+            return null;
         }
 
-        return DeviceReadResult.Accepted(new DeviceProperties
-        {
-            SizeBytes = sizeBytes,
-            DeclaredSizeBytes = declared,
-            SectorSize = sector,
-            FileSystem = fileSystem,
-            Removable = removable,
-            VolumeLabel = Scalar(device, VolumeLabelField),
-            DriveLetter = driveLetter,
+        int logical = kind.LogicalBytes();
 
-            // 🔴 THE ONE PROPERTY OF THE DEVICE THAT COMES FROM OUTSIDE ITS OWN BLOCK, and
-            // it is read here rather than at the call sites so that every surface shows
-            // the same plan. The preview, the run, the create command and the window all
-            // start from this record. A bit derived at three of the four would be a plan
-            // that differed by which command printed it, which is the parity defect this
-            // project keeps a guard against. The reason it is a property of the device at
-            // all is in the record: the system asks for it at login, before any schedule.
-            AdvertisesWriteCache = Timeline.AsksForAWriteBackCache(Timeline.Read(document)),
-        });
+        if (read.SizeBytes is { } bytes && bytes % logical != 0)
+        {
+            return DeviceReadResult.OutOfRange(
+                SizeBytesField, device.Scalar(SizeBytesField), DeviceRefusalKeys.SizeIsNotWholeSectors);
+        }
+
+        // ADR-37 asks for a lie of at least one sector as well. There is no separate
+        // check for it and there must not be one: a POSITIVE whole multiple of the
+        // sector size is already at least one sector, so the test would be unreachable
+        // and would read like a guard that guards nothing.
+        return read.DeclaredSizeBytes is { } lie && lie % logical != 0
+            ? DeviceReadResult.OutOfRange(
+                DeclaredSizeBytesField, device.Scalar(DeclaredSizeBytesField), DeviceRefusalKeys.SizeIsNotWholeSectors)
+            : null;
     }
 
     /// <summary>The two facts about the device a timeline step can depend on.</summary>
@@ -233,17 +180,13 @@ public static class DeviceSection
     /// </remarks>
     internal static DeviceFactsForTimeline FactsForTimeline(DocumentNode document)
     {
-        if (document is not DocumentMap root || Find(root, Field) is not DocumentMap device)
+        if (document is not DocumentMap root || root.Find(Field) is not DocumentMap device)
         {
             return new DeviceFactsForTimeline(CarriesAFileSystem: false, SizeBytes: null);
         }
 
-        string? fileSystem = Scalar(device, FileSystemField);
-        long? size = long.TryParse(
-            Scalar(device, SizeBytesField),
-            System.Globalization.NumberStyles.Integer,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out long parsed) && parsed > 0 ? parsed : null;
+        string? fileSystem = device.Scalar(FileSystemField);
+        long? size = device.Scalar(SizeBytesField) is { } text ? PositiveWholeNumber(text) : null;
 
         // The same test DeviceProperties.WillCarryAFileSystem makes, asked of the text rather
         // than of a record this method deliberately does not build.
@@ -256,37 +199,15 @@ public static class DeviceSection
     /// Only the two spellings the format allows. Deliberately not a permissive parser:
     /// accepting yes, on or 1 here would quietly widen a public contract.
     /// </summary>
-    private static bool TryReadBoolean(string? text, out bool value)
+    private static bool? Boolean(string text) => text switch
     {
-        switch (text)
-        {
-            case "true":
-                value = true;
-                return true;
-            case "false":
-                value = false;
-                return true;
-            default:
-                value = false;
-                return false;
-        }
-    }
+        "true" => true,
+        "false" => false,
+        _ => null,
+    };
 
-    private static DocumentNode? Find(DocumentMap map, string name)
-    {
-        foreach (DocumentField field in map.Fields)
-        {
-            if (string.Equals(field.Name, name, StringComparison.Ordinal))
-            {
-                return field.Value;
-            }
-        }
-
-        return null;
-    }
-
-    private static string? Scalar(DocumentMap map, string name) =>
-        Find(map, name) is DocumentScalar scalar ? scalar.Value : null;
+    private static long? PositiveWholeNumber(string text) =>
+        long.TryParse(text, CultureInfo.InvariantCulture, out long parsed) && parsed > 0 ? parsed : null;
 
     /// <summary>The first field this reader reads that holds a list or a block.</summary>
     /// <remarks>
@@ -306,6 +227,53 @@ public static class DeviceSection
         }
 
         return null;
+    }
+
+    /// <summary>Reads the values of one device block, and keeps the first one that could not be understood.</summary>
+    /// <remarks>
+    /// The first in the order they are read, so that a person with two mistakes is sent to the same one
+    /// every time. Reading goes on after it, because reading has no effect beyond its answer.
+    /// </remarks>
+    private sealed class FieldValues(DocumentMap device)
+    {
+        /// <summary>The refusal of the first value nobody could understand, or null.</summary>
+        public DeviceReadResult? Refusal { get; private set; }
+
+        /// <summary>One value, or null when the field is absent or its value was refused.</summary>
+        public T? ReadValue<T>(string field, Func<string, T?> understand)
+            where T : struct
+        {
+            if (device.Scalar(field) is not { } text)
+            {
+                return null;
+            }
+
+            T? value = understand(text);
+
+            if (value is null)
+            {
+                Refusal ??= DeviceReadResult.Rejected(field, text);
+            }
+
+            return value;
+        }
+
+        /// <summary>A word from a closed list, or null when the field is absent or its word was refused.</summary>
+        public string? ReadOneOf(string field, string[] known)
+        {
+            if (device.Scalar(field) is not { } text)
+            {
+                return null;
+            }
+
+            if (known.Contains(text, StringComparer.Ordinal))
+            {
+                return text;
+            }
+
+            Refusal ??= DeviceReadResult.Rejected(field, text);
+            return null;
+        }
     }
 }
 

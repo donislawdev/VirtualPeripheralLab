@@ -34,71 +34,72 @@ internal static class ShapeCeilings
     internal const double NearShare = 0.7;
 
     /// <summary>
-    /// 155 lines of code, ScenarioRun.UseTheDevice - the run from a device that exists to the
-    /// device released. GalleryWindow..ctor is next at 140, IscsiDeviceExecutor.CreateOnAFreshAttempt
-    /// at 127.
+    /// 63 lines of code, MonitorEvidenceBuilder.Conclude. SystemTool.Run is next at 62, whole on
+    /// purpose: it is the one place a tool of Windows is started. Down from 155 on 2026-12-22, when
+    /// the long methods were split and the counts beside every ceiling were taken again.
     /// </summary>
-    internal const int LongestMethod = 155;
+    internal const int LongestMethod = 63;
 
-    /// <summary>Four at 112 lines of code or more.</summary>
-    internal const int MethodsNearLongest = 4;
+    /// <summary>Eighteen at 45 lines of code or more.</summary>
+    internal const int MethodsNearLongest = 18;
 
     /// <summary>
-    /// 29 forks, shared by IscsiDeviceExecutor.CreateOnAFreshAttempt and VplScsiTarget.ExecuteCommand
-    /// (one case per SCSI command), with ScenarioFileReading.ReadScenario and Timeline.ReadStep at 28.
+    /// 19 forks, KernelFileJoin.Take - one case per kind of kernel event. FormHandover.Parse and
+    /// RunScreenModel.HeadlineKeysOf are next at 18.
     /// </summary>
-    internal const int MostComplexMethod = 29;
+    internal const int MostComplexMethod = 19;
 
-    /// <summary>Nine at 21 forks or more.</summary>
-    internal const int MethodsNearMostComplex = 9;
+    /// <summary>Ten at 14 forks or more.</summary>
+    internal const int MethodsNearMostComplex = 10;
 
     /// <summary>
-    /// 6 levels, CreateDeviceWindow.OnCreate. ScenarioIntakeReader.Measure is next at 5.
+    /// 5 levels, ScenarioIntakeReader.Measure - a walk over parser events, counted by their kind.
     /// </summary>
-    internal const int DeepestMethod = 6;
+    internal const int DeepestMethod = 5;
 
     /// <summary>
-    /// A fixed band rather than a share, one level under the ceiling on the day. A share of a range
+    /// A fixed band rather than a share, the level right under the ceiling of 6 it was set beside,
+    /// and the ceiling itself since that came down to 5. A share of a range
     /// as short as 0 to 6 reshapes itself every time the ceiling moves by one, and a band that
     /// moves under the thing it is watching says nothing about that thing.
     /// </summary>
     internal const int DepthNear = 5;
 
-    /// <summary>Two at 5 levels or more.</summary>
-    internal const int MethodsNearDeepest = 2;
+    /// <summary>One at 5 levels.</summary>
+    internal const int MethodsNearDeepest = 1;
 
     /// <summary>
     /// 10 parameters, CreateProcessW declared for a native call - Windows decides its width, and it
     /// is the only documented way to start a process inside a job (ADR-70). Of the signatures this
-    /// project writes itself the widest have 9: ScenarioRun.UseTheDevice and the two FaultProof
-    /// factories for a refused and a withheld write.
+    /// project writes itself the widest have 9: the two FaultProof factories for a refused and a
+    /// withheld write.
     /// </summary>
     internal const int WidestSignature = 10;
 
     /// <summary>Fixed, for the reason written at <see cref="DepthNear"/>.</summary>
     internal const int WidthNear = 8;
 
-    /// <summary>Eleven at 8 parameters or more.</summary>
-    internal const int SignaturesNearWidest = 11;
+    /// <summary>Eight at 8 parameters or more.</summary>
+    internal const int SignaturesNearWidest = 8;
 
     /// <summary>
-    /// 51 methods, IscsiDeviceExecutor - creating, arming and releasing the device. WindowsStorage
-    /// is next at 44, VplScsiTarget at 33.
+    /// 39 methods, VplScsiTarget - every answer of the device, and the counters behind them.
+    /// IscsiDeviceExecutor and RunScenarioWindow are next at 35.
     /// </summary>
-    internal const int MostMethodsInType = 51;
+    internal const int MostMethodsInType = 39;
 
-    /// <summary>Two at 36 methods or more: IscsiDeviceExecutor and WindowsStorage.</summary>
-    internal const int TypesNearMostMethods = 2;
+    /// <summary>Three at 35 methods or more: VplScsiTarget, IscsiDeviceExecutor and RunScenarioWindow.</summary>
+    internal const int TypesNearMostMethods = 3;
 
     /// <summary>
-    /// 30 fields, IscsiDeviceExecutor, and so have EtwIoMonitorSession and DeviceHold. The
-    /// native structures of EtwNative count here too, field by field, because their layout is
+    /// 30 fields, DeviceHold - what one run reports about its device. The native structures of
+    /// EtwNative count here too, field by field, because their layout is
     /// Windows' and the measure does not know that.
     /// </summary>
     internal const int MostStateInType = 30;
 
-    /// <summary>Three at 23 fields or more: IscsiDeviceExecutor, EtwIoMonitorSession and DeviceHold.</summary>
-    internal const int TypesNearMostState = 3;
+    /// <summary>One at 21 fields or more: DeviceHold.</summary>
+    internal const int TypesNearMostState = 1;
 
     /// <summary>
     /// 64 lines of code, RunReportMonitorTests.EveryKeyCarriesWhatTheEvidenceSays - one test reading
@@ -162,7 +163,7 @@ internal static class ShapeCeilings
     internal static readonly ShapeExemption[] Exemptions =
     [
         new("src/Vpl.Gui/UiStrings.cs", SizeCeilings.ShippedFileLength,
-            "1762 lines of code on 2026-12-21, twice the next file. The one place a translation key becomes text on " +
+            "1762 lines of code on 2026-12-21, several times the next file. The one place a translation key becomes text on " +
             "screen, in both languages, so every sentence the window gains adds a line here in each - by design, and " +
             "held by the catalogue guards in Vpl.Gui.Tests rather than by length."),
         new("src/Vpl.Cli/Messages.cs", SizeCeilings.ShippedFileLength,

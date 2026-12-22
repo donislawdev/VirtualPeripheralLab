@@ -17,7 +17,7 @@ namespace Vpl.Structure.Tests;
 ///   1. Every program the storage adapter starts is named, at the call, by a literal from
 ///      <see cref="ToolsWeStart"/>. A name held in a variable could be anything, so it is refused
 ///      rather than traced.
-///   2. Outside the launch adapter a process starts only inside WindowsStorage.Run - no
+///   2. Outside the launch adapter a process starts only inside SystemTool.Run - no
 ///      ProcessStartInfo, Process.Start or new Process anywhere else, so rule 1 cannot be walked
 ///      around. Which assemblies may start a process at all is ExecutionBoundaryTests.
 ///   3. Every WMI scope is created from one literal path on this machine (\\.\), and every searcher,
@@ -49,7 +49,7 @@ internal static class OutboundSource
     /// <summary>The types that carry WMI to another machine: its credentials, and a path that can name it.</summary>
     internal static readonly HashSet<string> PointsWmiElsewhere = new(StringComparer.Ordinal) { "ConnectionOptions", "ManagementPath" };
 
-    private const string Starter = "WindowsStorage";
+    private const string Starter = "SystemTool";
     private const string StartMethod = "Run";
     private const string ScopeType = "ManagementScope";
     private const string ProcessType = "Process";
@@ -116,7 +116,7 @@ internal static class OutboundSource
         _ => false,
     };
 
-    /// <summary>Inside a method called Run of the type WindowsStorage - the door itself, and its forwarding overload.</summary>
+    /// <summary>Inside a method called Run of the type SystemTool - the door itself, and its forwarding overload.</summary>
     private static bool InsideTheDoor(SyntaxNode node) =>
         node.FirstAncestorOrSelf<MethodDeclarationSyntax>() is { Identifier.ValueText: StartMethod } && InsideType(node, Starter);
 

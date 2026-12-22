@@ -41,6 +41,13 @@ public abstract record DocumentNode;
 public sealed record DocumentMap(IReadOnlyList<DocumentField> Fields) : DocumentNode
 {
     public static DocumentMap Of(params DocumentField[] fields) => new(fields);
+
+    /// <summary>The value of the first field with this name, or null when there is none.</summary>
+    public DocumentNode? Find(string name) =>
+        Fields.FirstOrDefault(field => string.Equals(field.Name, name, StringComparison.Ordinal))?.Value;
+
+    /// <summary>The text of the first field with this name, or null when it is absent or holds a list or a block.</summary>
+    public string? Scalar(string name) => (Find(name) as DocumentScalar)?.Value;
 }
 
 /// <summary>A list of values.</summary>

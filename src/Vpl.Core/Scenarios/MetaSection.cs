@@ -39,7 +39,7 @@ public static class MetaSection
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        if (document is not DocumentMap root || Find(root, Field) is not DocumentMap meta)
+        if (document is not DocumentMap root || root.Find(Field) is not DocumentMap meta)
         {
             // A meta that is a scalar or a list never reaches here from a file: the loader
             // refuses it first, by name (ScenarioSections, ADR-60). Handed a document some
@@ -54,7 +54,7 @@ public static class MetaSection
         // three came back from Scalar as null, so `name: [x]` was told it had no name - a
         // sentence that sends somebody looking for a line they can see. The refusal stood
         // either way. It now says what is wrong.
-        string? name = Scalar(meta, NameField);
+        string? name = meta.Scalar(NameField);
         if (IsNotASingleValue(meta, NameField))
         {
             refusals.Add(MetaRefusalKeys.NameIsNotASingleValue);
@@ -64,7 +64,7 @@ public static class MetaSection
             refusals.Add(MetaRefusalKeys.NameMissing);
         }
 
-        string? description = Scalar(meta, DescriptionField);
+        string? description = meta.Scalar(DescriptionField);
         if (IsNotASingleValue(meta, DescriptionField))
         {
             refusals.Add(MetaRefusalKeys.DescriptionIsNotASingleValue);
@@ -75,7 +75,7 @@ public static class MetaSection
         }
 
         long seed = 0;
-        string? seedText = Scalar(meta, SeedField);
+        string? seedText = meta.Scalar(SeedField);
 
         if (IsNotASingleValue(meta, SeedField))
         {
@@ -100,24 +100,8 @@ public static class MetaSection
             : MetaReadResult.Accepted(new ScenarioMeta(name!, description!, seed));
     }
 
-    private static string? Scalar(DocumentMap map, string name) =>
-        Find(map, name) is DocumentScalar scalar ? scalar.Value : null;
-
     private static bool IsNotASingleValue(DocumentMap map, string name) =>
-        Find(map, name) is DocumentMap or DocumentSequence;
-
-    private static DocumentNode? Find(DocumentMap map, string name)
-    {
-        foreach (DocumentField field in map.Fields)
-        {
-            if (string.Equals(field.Name, name, StringComparison.Ordinal))
-            {
-                return field.Value;
-            }
-        }
-
-        return null;
-    }
+        map.Find(name) is DocumentMap or DocumentSequence;
 }
 
 /// <summary>Why a meta block was refused. Keys, never sentences.</summary>

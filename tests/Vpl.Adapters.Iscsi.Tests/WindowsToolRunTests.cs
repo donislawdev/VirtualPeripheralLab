@@ -19,7 +19,7 @@ namespace Vpl.Adapters.Iscsi.Tests;
 /// the bar every test in this repository has to clear.
 ///
 /// The platform attribute is on the class rather than suppressed, because that is what
-/// it means: WindowsStorage is Windows only and so is anything calling it.
+/// it means: SystemTool is Windows only and so is anything calling it.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 public sealed class WindowsToolRunTests
@@ -52,7 +52,7 @@ public sealed class WindowsToolRunTests
     public async Task AToolThatFillsTheErrorPipeDoesNotHangTheCaller()
     {
         Task<(int ExitCode, string Output)> call = Task.Run(
-            () => WindowsStorage.Run("cmd.exe", "/c", ErrorFloodCommand));
+            () => SystemTool.Run("cmd.exe", "/c", ErrorFloodCommand));
 
         Task finished = await Task.WhenAny(
             call,
@@ -84,7 +84,7 @@ public sealed class WindowsToolRunTests
     [Fact]
     public void BothStreamsComeBackInTheCombinedOutput()
     {
-        (int exitCode, string output) = WindowsStorage.Run(
+        (int exitCode, string output) = SystemTool.Run(
             "cmd.exe", "/c", "echo VPL_ON_OUTPUT & echo VPL_ON_ERROR 1>&2");
 
         Assert.Equal(0, exitCode);
@@ -103,7 +103,7 @@ public sealed class WindowsToolRunTests
     [Fact]
     public void AToolThatDoesNotExistIsAFailedResultRatherThanAThrow()
     {
-        (int exitCode, string output) = WindowsStorage.Run("vpl-no-such-tool-exists.exe");
+        (int exitCode, string output) = SystemTool.Run("vpl-no-such-tool-exists.exe");
 
         Assert.Equal(-1, exitCode);
         Assert.NotEqual(string.Empty, output);
@@ -120,11 +120,11 @@ public sealed class WindowsToolRunTests
     [Fact]
     public void AFileInTheSystemDirectoryThatCannotStartIsAFailedResultRatherThanAThrow()
     {
-        (int exitCode, string output) = WindowsStorage.Run(Path.Combine("drivers", "etc", "hosts"));
+        (int exitCode, string output) = SystemTool.Run(Path.Combine("drivers", "etc", "hosts"));
 
         Assert.Equal(-1, exitCode);
         Assert.NotEqual(string.Empty, output);
-        Assert.NotEqual(WindowsStorage.NotInSystemDirectoryMarker, output);
+        Assert.NotEqual(SystemTool.NotInSystemDirectoryMarker, output);
     }
 
     /// <summary>
@@ -148,11 +148,11 @@ public sealed class WindowsToolRunTests
 
         try
         {
-            (int exitCode, string output) = WindowsStorage.Run(PlantedName, "/c", "echo VPL_PLANTED_TOOL_RAN");
+            (int exitCode, string output) = SystemTool.Run(PlantedName, "/c", "echo VPL_PLANTED_TOOL_RAN");
 
             Assert.DoesNotContain("VPL_PLANTED_TOOL_RAN", output, StringComparison.Ordinal);
             Assert.Equal(-1, exitCode);
-            Assert.Equal(WindowsStorage.NotInSystemDirectoryMarker, output);
+            Assert.Equal(SystemTool.NotInSystemDirectoryMarker, output);
         }
         finally
         {
@@ -176,7 +176,7 @@ public sealed class WindowsToolRunTests
         TimeSpan patience = TimeSpan.FromSeconds(10);
 
         Task<(int ExitCode, string Output)> call = Task.Run(
-            () => WindowsStorage.Run(limit, "cmd.exe", "/c", "start /b ping -n 31 127.0.0.1"));
+            () => SystemTool.Run(limit, "cmd.exe", "/c", "start /b ping -n 31 127.0.0.1"));
 
         Task finished = await Task.WhenAny(
             call,
@@ -191,7 +191,7 @@ public sealed class WindowsToolRunTests
         (int exitCode, string output) = await call;
 
         Assert.Equal(-1, exitCode);
-        Assert.Equal(WindowsStorage.TimedOutMarker, output);
+        Assert.Equal(SystemTool.TimedOutMarker, output);
     }
 
     /// <summary>The exit code of the child is reported rather than flattened.</summary>
@@ -202,7 +202,7 @@ public sealed class WindowsToolRunTests
     [Fact]
     public void AToolThatRanAndFailedReportsItsOwnCode()
     {
-        (int exitCode, _) = WindowsStorage.Run("cmd.exe", "/c", "exit 3");
+        (int exitCode, _) = SystemTool.Run("cmd.exe", "/c", "exit 3");
 
         Assert.Equal(3, exitCode);
     }

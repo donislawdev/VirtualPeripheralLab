@@ -234,36 +234,8 @@ public partial class RunScenarioWindow : Window
         }
 
         RequestedLaunch? launch = ApplicationChoice.LaunchFor(ApplicationRow.FilePath, MountFolderRow.FilePath);
-#pragma warning disable CA2000 // the run owns the interruption, and it is disposed when the run is over
-        var active = new ActiveRun(new RunInterruption(), new ApplicationOutputBuffer(ApplicationOutputLines), launch is not null);
-#pragma warning restore CA2000
-
-        _active = active;
-        _lastReport = null;
-        _runStatusKey = UiStrings.RunIdle;
-        _closeWhenStopped = false;
-        _handoverNotice = null;
-
-        ClearEarlierRun();
-        LogSection.Visibility = Visibility.Visible;
-        OutputSection.Visibility = active.WithApplication ? Visibility.Visible : Visibility.Collapsed;
-        Refresh();
-        _pulse.Start();
-
-        // Captured rather than read from fields inside the worker, which runs while this thread
-        // moves on: by the time a field is read there it may describe another run.
-        Dispatcher dispatcher = Dispatcher;
-        NarrationLog log = RunLog;
-        var narrator = new ScreenNarrator(_culture, line => dispatcher.Post(() => log.Append(line)));
-        var run = new ScenarioRun(
-            narrator,
-            active.Interruption,
-            DeviceExecutors.Create,
-            new ProcessLauncher(active.Output),
-            new WindowConsentPrompt(this, _culture, active.Interruption.StopRequested),
-            new PerformanceCounterClock(),
-            new MachineRunLock(),
-            new EtwIoMonitor());
+        ActiveRun active = BeginRun(launch is not null);
+        ScenarioRun run = CompositionOf(active);
         DocumentNode document = scenario.Document!;
         ScenarioMeta? meta = scenario.Meta;
 
@@ -279,8 +251,7 @@ public partial class RunScenarioWindow : Window
 #pragma warning restore CA1031
         {
             threw = true;
-            RunLog.Append(Text(UiStrings.RunThrew));
-            RunLog.Append($"{failure.GetType().FullName}: {failure.Message}");
+            SayTheRunThrew(failure);
             result = new RunResult(ExitCode.Runtime, null);
         }
         finally
@@ -299,6 +270,58 @@ public partial class RunScenarioWindow : Window
             active.Interruption.Dispose();
         }
 
+        ShowOutcome(active, scenario, result, threw);
+    }
+
+    /// <summary>Clears the screen for a new run and starts looking at it.</summary>
+    private ActiveRun BeginRun(bool withApplication)
+    {
+#pragma warning disable CA2000 // the run owns the interruption, and it is disposed when the run is over
+        var active = new ActiveRun(new RunInterruption(), new ApplicationOutputBuffer(ApplicationOutputLines), withApplication);
+#pragma warning restore CA2000
+
+        _active = active;
+        _lastReport = null;
+        _runStatusKey = UiStrings.RunIdle;
+        _closeWhenStopped = false;
+        _handoverNotice = null;
+
+        ClearEarlierRun();
+        LogSection.Visibility = Visibility.Visible;
+        OutputSection.Visibility = active.WithApplication ? Visibility.Visible : Visibility.Collapsed;
+        Refresh();
+        _pulse.Start();
+        return active;
+    }
+
+    /// <summary>The use case behind this screen, wired to its log, its consent window and its Stop.</summary>
+    private ScenarioRun CompositionOf(ActiveRun active)
+    {
+        // Captured rather than read from fields inside the worker, which runs while this thread
+        // moves on: by the time a field is read there it may describe another run.
+        Dispatcher dispatcher = Dispatcher;
+        NarrationLog log = RunLog;
+        var narrator = new ScreenNarrator(_culture, line => dispatcher.Post(() => log.Append(line)));
+        return new ScenarioRun(
+            narrator,
+            active.Interruption,
+            DeviceExecutors.Create,
+            new ProcessLauncher(active.Output),
+            new WindowConsentPrompt(this, _culture, active.Interruption.StopRequested),
+            new PerformanceCounterClock(),
+            new MachineRunLock(),
+            new EtwIoMonitor());
+    }
+
+    private void SayTheRunThrew(Exception failure)
+    {
+        RunLog.Append(Text(UiStrings.RunThrew));
+        RunLog.Append($"{failure.GetType().FullName}: {failure.Message}");
+    }
+
+    /// <summary>Shows what the run proved, or closes the window that was only waiting for it to end.</summary>
+    private void ShowOutcome(ActiveRun active, RunScenarioOutcome scenario, RunResult result, bool threw)
+    {
         _lastReport = result.Report;
         _lastScenarioPath = scenario.Path ?? string.Empty;
         Result.Show(RunScreenModel.From(result, active.WithApplication, _culture));
@@ -441,6 +464,38 @@ public partial class RunScenarioWindow : Window
     {
         bool reading = _reading.IsReading;
         bool running = _active is not null;
+
+        RefreshScenario();
+
+        // Open during a read, which a pause in typing starts (FilePathRow) - SettledRead.
+        ScenarioRow.IsEnabled = !running;
+        ApplicationRow.IsEnabled = !running;
+
+        // A launch profile names its own folder (mountPath), so the row is for a program named
+        // directly - ApplicationChoice reads it only then, and the hint says so.
+        MountFolderRow.IsEnabled = !running && ApplicationChoice.NamesAProgram(ApplicationRow.FilePath);
+
+        // Run waits while the offer stands: pressed, it could only end in the refusal the offer
+        // is there to spare - so one filled, pressable button still says what can be done.
+        bool elevationOffered = RunScreenModel.OffersElevation(_hasCreationRights, ApplicationRow.FilePath);
+        RefreshElevation(elevationOffered, running);
+        RunButton.IsEnabled = !reading && !running && ScenarioToRun() is not null && !elevationOffered;
+
+        RefreshStop();
+
+        ActivityBadge.Activity = _active is { } active
+            ? RunScreenModel.ActivityOf(running: true, active.WithApplication, active.StopRequested, active.Interruption.Phase)
+            : RunActivity.None;
+        RunStatus.Text = StatusOfTheRun();
+
+        // No wait cursor during a run: the window stays usable for as long as the application
+        // works, and Stop is in reach the whole time.
+        Cursor = reading ? Cursors.Wait : null;
+    }
+
+    /// <summary>What was read from the scenario, or why nothing was.</summary>
+    private void RefreshScenario()
+    {
         bool stale = _scenario is { CanRun: true } && ScenarioToRun() is null;
 
         ScenarioStatus.Text = Text(_reading.StatusKey(
@@ -457,54 +512,40 @@ public partial class RunScenarioWindow : Window
             _summary = summary;
             Summary.Show(summary);
         }
+    }
 
-        // Open during a read, which a pause in typing starts (FilePathRow) - SettledRead.
-        ScenarioRow.IsEnabled = !running;
-        ApplicationRow.IsEnabled = !running;
-
-        // A launch profile names its own folder (mountPath), so the row is for a program named
-        // directly - ApplicationChoice reads it only then, and the hint says so.
-        MountFolderRow.IsEnabled = !running && ApplicationChoice.NamesAProgram(ApplicationRow.FilePath);
-
-        // Run waits while the offer stands: pressed, it could only end in the refusal the offer
-        // is there to spare - so one filled, pressable button still says what can be done.
-        bool elevationOffered = RunScreenModel.OffersElevation(_hasCreationRights, ApplicationRow.FilePath);
-        Elevation.Visibility = elevationOffered ? Visibility.Visible : Visibility.Collapsed;
-        Elevation.CanRestart = elevationOffered && !running;
+    private void RefreshElevation(bool offered, bool running)
+    {
+        Elevation.Visibility = offered ? Visibility.Visible : Visibility.Collapsed;
+        Elevation.CanRestart = offered && !running;
 
         // An answer about an offer that is gone would read as being about something else.
-        if (!elevationOffered)
+        if (!offered)
         {
             Elevation.AnswerText = null;
         }
+    }
 
-        RunButton.IsEnabled = !reading && !running && ScenarioToRun() is not null && !elevationOffered;
-
-        bool stopOffered = OffersStop(_active);
-        StopButton.IsEnabled = stopOffered;
+    private void RefreshStop()
+    {
+        bool offered = OffersStop(_active);
+        StopButton.IsEnabled = offered;
 
         // A question nobody can answer any more goes: the run moved into the release, or ended.
-        if (!stopOffered)
+        if (!offered)
         {
             HideStopConfirmation();
         }
-
-        ActivityBadge.Activity = _active is { } activeRun
-            ? RunScreenModel.ActivityOf(running: true, activeRun.WithApplication, activeRun.StopRequested, activeRun.Interruption.Phase)
-            : RunActivity.None;
-
-        RunStatus.Text = _active is null && _handoverNotice is { } notice ? notice : Text(_active switch
-        {
-            null => _runStatusKey,
-            { StopRequested: true } => _closeWhenStopped ? UiStrings.RunWillClose : UiStrings.RunStopping,
-            { WithApplication: false } when _closeWhenStopped => UiStrings.RunWillClose,
-            { } active => PhaseKey(active),
-        });
-
-        // No wait cursor during a run: the window stays usable for as long as the application
-        // works, and Stop is in reach the whole time.
-        Cursor = reading ? Cursors.Wait : null;
     }
+
+    /// <summary>The line under the buttons.</summary>
+    private string StatusOfTheRun() => _active is null && _handoverNotice is { } notice ? notice : Text(_active switch
+    {
+        null => _runStatusKey,
+        { StopRequested: true } => _closeWhenStopped ? UiStrings.RunWillClose : UiStrings.RunStopping,
+        { WithApplication: false } when _closeWhenStopped => UiStrings.RunWillClose,
+        { } active => PhaseKey(active),
+    });
 
     /// <summary>Starts this window again as administrator, carrying the form, and closes this one once it has.</summary>
     /// <remarks>

@@ -20,13 +20,13 @@ internal static class SizeCeilings
     internal const string TestFileLength = "test file length";
 
     /// <summary>
-    /// 859 lines of code, Iscsi/IscsiDeviceExecutor.cs. WindowsStorage.cs is next at about 700 and
-    /// Runs/ScenarioRun.cs at 528.
+    /// 443 lines of code, Views/RunScenarioWindow.xaml.cs. MonitorEvidenceBuilder.cs is next at 403.
+    /// Down from 859 on 2026-12-22, when the device's executor and the run were split.
     /// </summary>
-    internal const int LongestShippedFile = 859;
+    internal const int LongestShippedFile = 443;
 
-    /// <summary>Two at 616 lines of code or more: IscsiDeviceExecutor.cs and WindowsStorage.cs.</summary>
-    internal const int ShippedFilesNearLongest = 2;
+    /// <summary>Four at 330 lines of code or more.</summary>
+    internal const int ShippedFilesNearLongest = 4;
 
     /// <summary>
     /// 323 lines of markup, Gui/Theme/Appearance.xaml - every design value the window uses, in one

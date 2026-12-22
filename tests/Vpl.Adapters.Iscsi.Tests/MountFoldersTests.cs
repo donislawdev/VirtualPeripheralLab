@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace Vpl.Adapters.Iscsi.Tests;
@@ -14,6 +15,7 @@ namespace Vpl.Adapters.Iscsi.Tests;
 /// (tools/sondy/m1-mountpath and the live run). What tells them apart - the list of volumes present -
 /// is tested here on its pure part and on this machine's real list.
 /// </remarks>
+[SupportedOSPlatform("windows")]
 public sealed class MountFoldersTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "vpl-mount-" + Guid.NewGuid().ToString("N"));
