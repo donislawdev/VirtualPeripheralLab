@@ -5,7 +5,7 @@ slug: ci
 seoTitle: Testy awarii nośnika w CI na agencie z Windows
 description: "Uruchamiaj scenariusz z psującym się pendrive'em albo dyskiem przy każdej kompilacji na agencie z Windows: zgoda z góry, JUnit XML i kody wyjścia."
 lead: "Ten sam scenariusz, na którym Twój program padł na Twoim biurku, może go wywrócić przy każdej kompilacji. W potoku przebieg potrzebuje trzech rzeczy: zgody z góry, raportu zrozumiałego dla CI i kodu wyjścia, na który da się zareagować."
-translatedFrom: "9bfaf22b30ab"
+translatedFrom: "d8a03053f894"
 ---
 
 ## Polecenie
