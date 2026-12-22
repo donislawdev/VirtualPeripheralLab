@@ -20,10 +20,10 @@ internal static class SizeCeilings
     internal const string TestFileLength = "test file length";
 
     /// <summary>
-    /// 861 lines of code, Iscsi/IscsiDeviceExecutor.cs. WindowsStorage.cs is next at about 700 and
+    /// 859 lines of code, Iscsi/IscsiDeviceExecutor.cs. WindowsStorage.cs is next at about 700 and
     /// Runs/ScenarioRun.cs at 528.
     /// </summary>
-    internal const int LongestShippedFile = 861;
+    internal const int LongestShippedFile = 859;
 
     /// <summary>Two at 616 lines of code or more: IscsiDeviceExecutor.cs and WindowsStorage.cs.</summary>
     internal const int ShippedFilesNearLongest = 2;

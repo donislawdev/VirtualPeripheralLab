@@ -33,16 +33,10 @@ internal static class StorageRescan
                 scope, new ObjectQuery("SELECT * FROM meta_class WHERE __CLASS = 'MSFT_StorageSetting'"));
             using ManagementObjectCollection found = searcher.Get();
 
-            foreach (ManagementClass setting in found.OfType<ManagementClass>())
-            {
-                using (setting)
-                {
-                    using ManagementBaseObject? result = setting.InvokeMethod("UpdateHostStorageCache", null, null);
-                    return result?["ReturnValue"] is uint code && code == 0;
-                }
-            }
+            using ManagementClass? setting = found.OfType<ManagementClass>().FirstOrDefault();
+            using ManagementBaseObject? result = setting?.InvokeMethod("UpdateHostStorageCache", null, null);
 
-            return false;
+            return result?["ReturnValue"] is uint code && code == 0;
         }
         catch (Exception refused) when (refused is ManagementException or UnauthorizedAccessException or COMException)
         {

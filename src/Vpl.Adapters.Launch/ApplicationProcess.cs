@@ -55,7 +55,7 @@ internal sealed class ApplicationProcess : IDisposable
             application.CreateInside(tree, request);
             return application;
         }
-        catch (Exception refused) when (refused is Win32Exception or InvalidOperationException)
+        catch
         {
             application.Dispose();
             throw;
@@ -69,21 +69,22 @@ internal sealed class ApplicationProcess : IDisposable
         string? directory = request.WorkingDirectory.Length > 0 ? request.WorkingDirectory : null;
 
         using SafeFileHandle input = OurStandardInput();
-        IntPtr inputEnd = input.DangerousGetHandle();
-        IntPtr outputEnd = this.output.ClientSafePipeHandle.DangerousGetHandle();
-        IntPtr errorsEnd = this.errors.ClientSafePipeHandle.DangerousGetHandle();
+        using var inputEnd = new LentHandle(input);
+        using var outputEnd = new LentHandle(this.output.ClientSafePipeHandle);
+        using var errorsEnd = new LentHandle(this.errors.ClientSafePipeHandle);
+        using LentHandle? job = tree.Lend();
 
         using StartAttributes attributes = StartAttributes.For(
-            tree.Handle,
-            inputEnd == IntPtr.Zero ? [outputEnd, errorsEnd] : [inputEnd, outputEnd, errorsEnd]);
+            job?.Value ?? IntPtr.Zero,
+            input.IsInvalid ? [outputEnd.Value, errorsEnd.Value] : [inputEnd.Value, outputEnd.Value, errorsEnd.Value]);
 
         var startup = new StartupInfoEx
         {
             Size = Marshal.SizeOf<StartupInfoEx>(),
             Flags = UseStandardHandles,
-            StandardInput = inputEnd,
-            StandardOutput = outputEnd,
-            StandardError = errorsEnd,
+            StandardInput = inputEnd.Value,
+            StandardOutput = outputEnd.Value,
+            StandardError = errorsEnd.Value,
             Attributes = attributes.List,
         };
 
@@ -95,7 +96,8 @@ internal sealed class ApplicationProcess : IDisposable
         int refusal = Marshal.GetLastPInvokeError();
 
         // Our copies of the ends the application writes to. While one is open the pipe has a
-        // writer, and reading it to the end would never finish.
+        // writer, and reading it to the end would never finish. They close when the loans above
+        // end, which is before anything here reads.
         this.output.DisposeLocalCopyOfClientHandle();
         this.errors.DisposeLocalCopyOfClientHandle();
 
@@ -164,6 +166,11 @@ internal sealed class ApplicationProcess : IDisposable
     public void Dispose()
     {
         this.process.Dispose();
+
+        // Asked for by name, because a pipe whose other end was handed out does not close that end
+        // itself. After an ordinary start both are closed already and this does nothing.
+        this.output.DisposeLocalCopyOfClientHandle();
+        this.errors.DisposeLocalCopyOfClientHandle();
         this.output.Dispose();
         this.errors.Dispose();
     }

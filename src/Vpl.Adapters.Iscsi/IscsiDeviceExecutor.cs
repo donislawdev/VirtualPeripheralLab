@@ -61,7 +61,6 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     private VirtualDisk? _disk;
     private VplScsiTarget? _target;
     private string? _serial;
-    private string? _targetName;
     private int _driveNumber = -1;
 
     /// <summary>This run's serial for confirming the disk an operation acts through.</summary>
@@ -265,7 +264,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         }
 
         _serial = SerialPrefix + Guid.NewGuid().ToString("N")[..13].ToUpperInvariant();
-        _targetName = TargetNamePrefix + _serial.ToLowerInvariant();
+        string targetName = TargetNamePrefix + _serial.ToLowerInvariant();
 
         SectorSizeKind sectorSize = properties.SectorSize!.Value;
 
@@ -310,7 +309,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         _target = target;
 
         var pullable = new PullableTarget(target);
-        _departure = new DeviceDeparture(pullable, _targetName, _serial);
+        _departure = new DeviceDeparture(pullable, targetName, _serial);
 
         try
         {
@@ -322,7 +321,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             // straight away, so for almost the whole life of the device a session already
             // exists, and a comer who learned the target name from discovery is turned
             // away. Discovery DOES hand out that name - measured 2026-08-29.
-            var iscsiTarget = new ISCSITarget(_targetName, pullable);
+            var iscsiTarget = new ISCSITarget(targetName, pullable);
 
             // 🔴 THE HANDLERS HOLD THE ADMISSION ITSELF, NEVER A FIELD. A field would be
             // read AT THE MOMENT THE EVENT ARRIVES, and putting the device down would have
@@ -376,7 +375,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
         _loginAttempted = true;
         (int loginCode, string loginOutput) =
-            WindowsStorage.Run("iscsicli.exe", "QLoginTarget", _targetName);
+            WindowsStorage.Run("iscsicli.exe", "QLoginTarget", targetName);
 
         InitiatorTranscript =
             $"QAddTargetPortal -> {portalCode}: {Condense(portalOutput)}"
@@ -1684,7 +1683,6 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         }
 
         _serial = null;
-        _targetName = null;
         _serviceStarted = false;
         _portalAdded = false;
         _loginAttempted = false;

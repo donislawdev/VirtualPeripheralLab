@@ -102,24 +102,30 @@ internal sealed class SessionLogout(
                 return new SessionLogoutResult(session.Answered ? SessionEnd.StillThere : SessionEnd.Unknown, takenOut);
             }
 
-            if (takenOut)
-            {
-                pause(RetryPause);
-            }
-            else if (refusals < PoliteAttempts)
-            {
-                pause(RetryPause);
-                putTheVolumeDown();
-            }
-            else
-            {
-                takeTheDeviceOut();
-                takenOut = true;
-            }
-
+            takenOut = MakeWay(refusals, takenOut);
             session = session.Answered ? session : find();
         }
 
         return new SessionLogoutResult(SessionEnd.Gone, takenOut);
+    }
+
+    /// <summary>Gives the next request a better chance than the refused one had.</summary>
+    /// <returns>Whether the device has been pulled out by now.</returns>
+    private bool MakeWay(int refusals, bool takenOut)
+    {
+        if (!takenOut && refusals >= PoliteAttempts)
+        {
+            takeTheDeviceOut();
+            return true;
+        }
+
+        pause(RetryPause);
+
+        if (!takenOut)
+        {
+            putTheVolumeDown();
+        }
+
+        return takenOut;
     }
 }

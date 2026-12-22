@@ -29,6 +29,7 @@ internal sealed class VplScsiTarget : SCSITarget
 {
     private readonly VirtualSCSITarget _inner;
     private readonly VirtualDisk _disk;
+    private readonly DeviceProperties _properties;
     private bool _identityAttached;
     private readonly (long Offset, long Length)? _corruptionRange;
     private readonly byte[] _supportedPages;
@@ -43,6 +44,7 @@ internal sealed class VplScsiTarget : SCSITarget
 
         _inner = new VirtualSCSITarget([disk]);
         _disk = disk;
+        _properties = properties;
 
         SectorSizeKind sectorSize = properties.SectorSize
             ?? throw new ArgumentException("Sector size is required to create a device.", nameof(properties));
@@ -75,9 +77,6 @@ internal sealed class VplScsiTarget : SCSITarget
 
         Removable = properties.Removable
             ?? throw new ArgumentException("Removability is required to create a device.", nameof(properties));
-        Vendor = properties.Vendor;
-        Product = properties.Product;
-        Revision = properties.Revision;
         AdvertisesWriteCache = properties.AdvertisesWriteCache;
 
         _switchboard = new FaultSwitchboard(ArmUnderSwitchboard, () => MediumBytesWritten, ReadCounters);
@@ -110,12 +109,6 @@ internal sealed class VplScsiTarget : SCSITarget
     /// </remarks>
     private bool AdvertisesWriteCache { get; }
 
-    private string Vendor { get; }
-
-    private string Product { get; }
-
-    private string Revision { get; }
-
     /// <summary>
     /// Attaches the standard inquiry hook to the object that actually serves it.
     /// </summary>
@@ -143,9 +136,9 @@ internal sealed class VplScsiTarget : SCSITarget
         _inner.OnStandardInquiry += (_, e) =>
         {
             e.Data.RMB = Removable;
-            e.Data.VendorIdentification = Vendor;
-            e.Data.ProductIdentification = Product;
-            e.Data.ProductRevisionLevel = Revision;
+            e.Data.VendorIdentification = _properties.Vendor;
+            e.Data.ProductIdentification = _properties.Product;
+            e.Data.ProductRevisionLevel = _properties.Revision;
         };
     }
 

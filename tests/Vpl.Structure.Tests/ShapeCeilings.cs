@@ -91,11 +91,11 @@ internal static class ShapeCeilings
     internal const int TypesNearMostMethods = 2;
 
     /// <summary>
-    /// 31 fields, IscsiDeviceExecutor. EtwIoMonitorSession and DeviceHold are next at 30. The
+    /// 30 fields, IscsiDeviceExecutor, and so have EtwIoMonitorSession and DeviceHold. The
     /// native structures of EtwNative count here too, field by field, because their layout is
     /// Windows' and the measure does not know that.
     /// </summary>
-    internal const int MostStateInType = 31;
+    internal const int MostStateInType = 30;
 
     /// <summary>Three at 23 fields or more: IscsiDeviceExecutor, EtwIoMonitorSession and DeviceHold.</summary>
     internal const int TypesNearMostState = 3;

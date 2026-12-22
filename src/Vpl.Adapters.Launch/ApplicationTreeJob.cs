@@ -47,9 +47,8 @@ internal sealed class ApplicationTreeJob : IDisposable
     /// <summary>Why the tree is not held, in the system's own words, or empty when it is.</summary>
     public string NotHeld { get; }
 
-    /// <summary>The job for the start request, or zero when there is none.</summary>
-    /// <remarks>Valid while this object is alive, which has to be longer than the start.</remarks>
-    public IntPtr Handle => this.job?.DangerousGetHandle() ?? IntPtr.Zero;
+    /// <summary>Lends the job to a start request, or answers null when there is none.</summary>
+    public LentHandle? Lend() => this.job is { } held ? new LentHandle(held) : null;
 
     /// <summary>Makes an empty job for an application about to start.</summary>
     /// <remarks>
