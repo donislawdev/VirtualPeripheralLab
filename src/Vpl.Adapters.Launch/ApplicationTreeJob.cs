@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -22,8 +23,7 @@ namespace Vpl.Adapters.Launch;
 /// there is no moment in which the application runs and is not held.
 ///
 /// ⚠️ NO KILL-ON-CLOSE, deliberately. Only a stop ends the job. An application that ends by itself
-/// leaves whatever it left running exactly as before this type existed, because what a run should
-/// do with such leftovers is a different question from what a stop has to do.
+/// leaves what it left running alone: the run releases the device and names those programs - ADR-72.
 ///
 /// Nested jobs are supported from Windows 8, so this works when the tool itself already runs
 /// inside one - measured on the test machine inside the job of an ssh session.
@@ -35,6 +35,15 @@ internal sealed class ApplicationTreeJob : IDisposable
     /// Process.Kill leaves, so the report reads the same whichever of the two reached a process.
     /// </summary>
     private const uint EndedByStop = uint.MaxValue;
+
+    /// <summary>JobObjectBasicProcessIdList: which processes are in the job at this moment.</summary>
+    private const int ProcessIdList = 3;
+
+    /// <summary>The system's answer when the list is longer than the room given for it.</summary>
+    private const int MoreData = 234;
+
+    /// <summary>Two counts of four bytes come before the first id in the list.</summary>
+    private const int BeforeTheFirstId = 2 * sizeof(int);
 
     private readonly SafeJobHandle? job;
 
@@ -84,8 +93,46 @@ internal sealed class ApplicationTreeJob : IDisposable
         return TerminateJobObject(this.job, EndedByStop) ? string.Empty : LastError();
     }
 
+    /// <summary>The ids of the processes still running in the job.</summary>
+    /// <returns>Null when there is no job, or Windows would not say.</returns>
+    public IReadOnlyList<int>? Members()
+    {
+        if (this.job is null)
+        {
+            return null;
+        }
+
+        for (int room = 64; ; room *= 2)
+        {
+            byte[] answer = new byte[BeforeTheFirstId + (room * IntPtr.Size)];
+            if (QueryInformationJobObject(this.job, ProcessIdList, answer, answer.Length, out _))
+            {
+                return IdsIn(answer);
+            }
+
+            if (Marshal.GetLastPInvokeError() != MoreData)
+            {
+                return null;
+            }
+        }
+    }
+
     /// <inheritdoc/>
     public void Dispose() => this.job?.Dispose();
+
+    /// <summary>Reads JOBOBJECT_BASIC_PROCESS_ID_LIST: how many were assigned, how many are here, then the ids.</summary>
+    private static List<int> IdsIn(byte[] answer)
+    {
+        int count = BinaryPrimitives.ReadInt32LittleEndian(answer.AsSpan(sizeof(int)));
+        var ids = new List<int>(count);
+        for (int index = 0; index < count; index++)
+        {
+            // Each id takes the room of a pointer and is itself a four byte number.
+            ids.Add(BinaryPrimitives.ReadInt32LittleEndian(answer.AsSpan(BeforeTheFirstId + (index * IntPtr.Size))));
+        }
+
+        return ids;
+    }
 
     private static string LastError() => new Win32Exception(Marshal.GetLastPInvokeError()).Message;
 
@@ -95,6 +142,11 @@ internal sealed class ApplicationTreeJob : IDisposable
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool TerminateJobObject(SafeJobHandle job, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryInformationJobObject(
+        SafeJobHandle job, int kind, [Out] byte[] answer, int length, out int written);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

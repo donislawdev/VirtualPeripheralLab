@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
+using Vpl.Core.Runs;
 
 namespace Vpl.Adapters.Launch;
 
@@ -29,8 +29,11 @@ internal sealed class ApplicationProcess : IDisposable
     private const uint WaitForEver = 0xFFFFFFFF;
     private const uint WaitSucceeded = 0;
 
-    private readonly AnonymousPipeServerStream output = new(PipeDirection.In, HandleInheritability.Inheritable);
-    private readonly AnonymousPipeServerStream errors = new(PipeDirection.In, HandleInheritability.Inheritable);
+    /// <summary>How often a channel that is still open is asked again.</summary>
+    private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(20);
+
+    private readonly OutputChannel output = new();
+    private readonly OutputChannel errors = new();
     private SafeProcessHandle process = new();
 
     private ApplicationProcess()
@@ -70,8 +73,8 @@ internal sealed class ApplicationProcess : IDisposable
 
         using SafeFileHandle input = OurStandardInput();
         using var inputEnd = new LentHandle(input);
-        using var outputEnd = new LentHandle(this.output.ClientSafePipeHandle);
-        using var errorsEnd = new LentHandle(this.errors.ClientSafePipeHandle);
+        using var outputEnd = new LentHandle(this.output.ApplicationsEnd);
+        using var errorsEnd = new LentHandle(this.errors.ApplicationsEnd);
         using LentHandle? job = tree.Lend();
 
         using StartAttributes attributes = StartAttributes.For(
@@ -98,8 +101,8 @@ internal sealed class ApplicationProcess : IDisposable
         // Our copies of the ends the application writes to. While one is open the pipe has a
         // writer, and reading it to the end would never finish. They close when the loans above
         // end, which is before anything here reads.
-        this.output.DisposeLocalCopyOfClientHandle();
-        this.errors.DisposeLocalCopyOfClientHandle();
+        this.output.CloseOurCopyOfTheApplicationsEnd();
+        this.errors.CloseOurCopyOfTheApplicationsEnd();
 
         if (!created)
         {
@@ -115,27 +118,30 @@ internal sealed class ApplicationProcess : IDisposable
     }
 
     /// <summary>
-    /// Hands on both channels line by line, and waits until the process has ended and both channels
-    /// have closed.
+    /// Hands on both channels line by line, and waits until the process has ended and everything it
+    /// wrote has been handed on.
     /// </summary>
     /// <remarks>
     /// 🔴 BOTH CHANNELS AT ONCE, ON TWO THREADS. Read one after the other, a program that fills the
     /// second stops and waits for us while we wait for it.
     ///
-    /// 🔴 THE CHANNELS ARE PART OF THE WAIT. A process that ended can still have lines in its pipe,
-    /// and the last lines before a failure are the ones a person needs. A channel closes when
-    /// everything holding it has ended, which a stop makes sure of by ending the whole job.
+    /// 🔴 THE LAST LINES ARE PART OF THE WAIT, WHATEVER ELSE HOLDS THE CHANNEL IS NOT - ADR-72, OBS-133.
+    /// A process that ended can still have lines in its pipe, and the last lines before a failure are
+    /// the ones a person needs. But the pipe closes only when everything that inherited it has ended,
+    /// and waiting for that kept the device attached for as long as a program left behind lived. So a
+    /// channel still open after the settling time is left once it has handed on what was in it.
     /// </remarks>
     /// <param name="deliver">Takes one line. Called on two threads, and must not throw.</param>
     /// <param name="lost">Takes the system's reason when the rest of a channel cannot be read.</param>
-    /// <returns>The code the process ended with.</returns>
-    public int RelayUntilTheEnd(Action<string> deliver, Action<string> lost)
+    /// <param name="settlingTime">How long a channel may stay open after the process has ended.</param>
+    public ApplicationEnd RelayUntilTheEnd(Action<string> deliver, Action<string> lost, TimeSpan settlingTime)
     {
         ArgumentNullException.ThrowIfNull(deliver);
         ArgumentNullException.ThrowIfNull(lost);
 
         Encoding encoding = ConsoleEncoding();
-        Thread[] readers = [ReaderOf(this.output, encoding, deliver, lost), ReaderOf(this.errors, encoding, deliver, lost)];
+        this.output.StartReading(encoding, deliver, lost);
+        this.errors.StartReading(encoding, deliver, lost);
 
         if (WaitForSingleObject(this.process, WaitForEver) != WaitSucceeded
             || !GetExitCodeProcess(this.process, out uint exitCode))
@@ -143,12 +149,30 @@ internal sealed class ApplicationProcess : IDisposable
             throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
 
-        foreach (Thread reader in readers)
+        // Read here and not after the channels: with a program left running those can take longer.
+        long endedAt = Stopwatch.GetTimestamp();
+        long outputThen = this.output.HandedOn;
+        long errorsThen = this.errors.HandedOn;
+
+        bool outputHeld = StillOpenAfter(settlingTime, this.output, outputThen, endedAt);
+        bool errorsHeld = StillOpenAfter(settlingTime, this.errors, errorsThen, endedAt);
+
+        return new ApplicationEnd(unchecked((int)exitCode), new RunInstant(endedAt), outputHeld || errorsHeld);
+    }
+
+    private static bool StillOpenAfter(TimeSpan settlingTime, OutputChannel channel, long handedOnThen, long endedAt)
+    {
+        while (!channel.WaitUntilItCloses(BetweenLooks))
         {
-            reader.Join();
+            if (Stopwatch.GetElapsedTime(endedAt) >= settlingTime
+                && channel.HasHandedOnWhatWasThere(handedOnThen))
+            {
+                channel.Leave();
+                return true;
+            }
         }
 
-        return unchecked((int)exitCode);
+        return false;
     }
 
     /// <summary>Ends the process and what it started, found by walking the tree from the top.</summary>
@@ -166,43 +190,8 @@ internal sealed class ApplicationProcess : IDisposable
     public void Dispose()
     {
         this.process.Dispose();
-
-        // Asked for by name, because a pipe whose other end was handed out does not close that end
-        // itself. After an ordinary start both are closed already and this does nothing.
-        this.output.DisposeLocalCopyOfClientHandle();
-        this.errors.DisposeLocalCopyOfClientHandle();
         this.output.Dispose();
         this.errors.Dispose();
-    }
-
-    private static Thread ReaderOf(Stream channel, Encoding encoding, Action<string> deliver, Action<string> lost)
-    {
-        var reader = new Thread(() => ReadToTheEnd(channel, encoding, deliver, lost)) { IsBackground = true };
-        reader.Start();
-        return reader;
-    }
-
-    private static void ReadToTheEnd(Stream channel, Encoding encoding, Action<string> deliver, Action<string> lost)
-    {
-        var lines = new OutputLines(deliver);
-        using var text = new StreamReader(channel, encoding, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
-        char[] characters = new char[4096];
-
-        try
-        {
-            for (int read = text.Read(characters); read > 0; read = text.Read(characters))
-            {
-                lines.Add(characters.AsSpan(0, read));
-            }
-        }
-        catch (IOException broken)
-        {
-            // On this thread an exception ends the whole program with the device attached. The rest
-            // of the channel cannot be read any more, and the run says so.
-            lost(broken.Message);
-        }
-
-        lines.End();
     }
 
     /// <summary>The encoding a console program writes in here.</summary>
@@ -318,3 +307,9 @@ internal sealed class ApplicationProcess : IDisposable
         public int ThreadId;
     }
 }
+
+/// <summary>How the application's own process ended.</summary>
+/// <param name="ExitCode">The code it ended with.</param>
+/// <param name="At">When it ended, read the moment the wait for it returned.</param>
+/// <param name="OutputStillHeld">Whether something else still held one of its channels after that.</param>
+internal readonly record struct ApplicationEnd(int ExitCode, RunInstant At, bool OutputStillHeld);

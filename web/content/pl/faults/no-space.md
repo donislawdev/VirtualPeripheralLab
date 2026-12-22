@@ -5,7 +5,7 @@ seoTitle: "Za mało miejsca na dysku: symulacja błędu 112"
 description: "Zapełnij wirtualny pendrive w trakcie pracy aplikacji i zobacz, co zrobi z błędem 112, Za mało miejsca na dysku, na NTFS, exFAT albo FAT32."
 lead: "Wolumin się zapełnia. Od początku to pendrive, który był pełny, zanim pojawiła się Twoja aplikacja, a od progu to taki, któremu miejsce kończy się w połowie zapisywania."
 effect: "wolumin jest pełny"
-translatedFrom: "4979b35a4b70"
+translatedFrom: "e5f951f67c8e"
 messages:
   - from: "ERROR_DISK_FULL · 112 · 0x80070070"
     text: "Za mało miejsca na dysku."
@@ -34,7 +34,7 @@ Awaria żyje w systemie plików, więc urządzenie musi go mieć: krok na urząd
 ## Warto wiedzieć
 
 - **Zero wolnego nie znaczy, że każdy zapis się nie uda.** NTFS trzyma pliki o wielkości kilkuset bajtów w swoim własnym indeksie i przyjmuje je na pełnym woluminie.
-- **Na exFAT licz się z mniej więcej jednym megabajtem więcej.** Otwarty i rosnący plik ma klastry zarezerwowane za swoim końcem, a exFAT oddaje je przy zamknięciu pliku. Aplikacja, która zapisuje w tej chwili, może je zużyć, zanim trafi na błąd 112. Wolumin zapełniony w jednej chwili przez dowolny inny program zachowuje się tak samo.
+- **Na exFAT licz się z najwyżej około dwoma megabajtami więcej.** Otwarty i rosnący plik ma klastry zarezerwowane za swoim końcem, a exFAT oddaje je przy zamknięciu pliku. Aplikacja, która zapisuje w tej chwili, może je zużyć, zanim trafi na błąd 112. Wolumin zapełniony w jednej chwili przez dowolny inny program zachowuje się tak samo.
 - **Możesz zobaczyć, czym zajęto miejsce.** Narzędzie kładzie w katalogu głównym woluminu ukryty plik systemowy o nazwie `vpl-no-space.ballast` i trzyma go otwartego do końca przebiegu. Zajmuje miejsce, niczego do niego nie zapisując, i jest usuwany na końcu przebiegu. Aplikacja, która listuje katalog główny razem z plikami ukrytymi, go zobaczy.
 
 ## Co sprawdzić w aplikacji

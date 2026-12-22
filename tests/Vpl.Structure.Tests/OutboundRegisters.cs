@@ -124,7 +124,9 @@ internal static class OutboundRegisters
         // starts, so that Stop ends the whole tree (ADR-57), and the start itself, because only
         // CreateProcessW can create a process inside a job (ADR-70). The rest is what a start needs:
         // the list of what the new process gets, our own standard input for it, the wait for its end
-        // with its exit code, and the code page it prints in. All of it is about this machine.
+        // with its exit code, the code page it prints in, and the list of what is still in our own
+        // job, so that a run can name what the application left running (ADR-72). All of it is
+        // about this machine.
         ["Vpl.Adapters.Launch"] =
         [
             "kernel32.dll!CloseHandle",
@@ -138,6 +140,7 @@ internal static class OutboundRegisters
             "kernel32.dll!GetOEMCP",
             "kernel32.dll!GetStdHandle",
             "kernel32.dll!InitializeProcThreadAttributeList",
+            "kernel32.dll!QueryInformationJobObject",
             "kernel32.dll!TerminateJobObject",
             "kernel32.dll!UpdateProcThreadAttribute",
             "kernel32.dll!WaitForSingleObject",

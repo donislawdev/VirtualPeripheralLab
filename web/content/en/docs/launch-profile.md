@@ -26,6 +26,12 @@ The device then appears in that folder too, so what your program writes there la
 
 If a run ends with nothing reaching the device, the result says that the application most likely saved somewhere else.
 
+## When your program starts another one
+
+The run ends when the program you named ends. A program it started and left running - a helper in the background, or the real application behind a small launcher - does not keep the device. The run gives it two seconds to end, then releases the device, and the run log names every program that is still running, with its PID.
+
+If the program named there is the one you meant to test, point `executable` at it. The run then lasts as long as that program does.
+
 ## Consent before your program starts
 
 A run with a launch profile shows the exact command before it starts your program, every part on its own, and waits for a yes. In the window that is a screen with two buttons. In a terminal it is a question, and anything but yes refuses.

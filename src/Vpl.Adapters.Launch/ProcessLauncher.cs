@@ -28,8 +28,18 @@ namespace Vpl.Adapters.Launch;
 /// </remarks>
 public sealed class ProcessLauncher : IApplicationLauncher
 {
+    /// <summary>
+    /// How long after the application's own end the rest of its tree may take to end as well.
+    /// </summary>
+    /// <remarks>
+    /// Only a run whose application leaves something behind waits this long - ADR-72. Every other
+    /// one goes on at once, because its channels close and its job empties together with it.
+    /// </remarks>
+    private static readonly TimeSpan OrdinarySettlingTime = TimeSpan.FromSeconds(2);
+
     private readonly TextWriter applicationOutput;
     private readonly Func<ApplicationTreeJob> makeJob;
+    private readonly TimeSpan settlingTime;
     private readonly Lock forwarding = new();
 
     /// <summary>Why relaying stopped, or null while it works. Guarded by the lock above.</summary>
@@ -50,13 +60,15 @@ public sealed class ProcessLauncher : IApplicationLauncher
     {
     }
 
-    /// <summary>The same with the job handed in, so a test can take it away.</summary>
-    internal ProcessLauncher(TextWriter applicationOutput, Func<ApplicationTreeJob> makeJob)
+    /// <summary>The same with the job and the waiting handed in, so a test can take them away.</summary>
+    internal ProcessLauncher(
+        TextWriter applicationOutput, Func<ApplicationTreeJob> makeJob, TimeSpan? settlingTime = null)
     {
         ArgumentNullException.ThrowIfNull(applicationOutput);
         ArgumentNullException.ThrowIfNull(makeJob);
         this.applicationOutput = applicationOutput;
         this.makeJob = makeJob;
+        this.settlingTime = settlingTime ?? OrdinarySettlingTime;
     }
 
     /// <inheritdoc/>
@@ -91,18 +103,21 @@ public sealed class ProcessLauncher : IApplicationLauncher
             // joins, including what it starts through a program that then ends (OBS-113, OBS-128).
             using ApplicationTreeJob tree = this.makeJob();
             using ApplicationProcess started = ApplicationProcess.Start(request, tree);
-            int exitCode;
+            ApplicationEnd end;
+            IReadOnlyList<ProgramLeftRunning> leftRunning;
 
             // 🔴 REGISTERED AFTER THE START, AND A TOKEN CANCELLED IN BETWEEN STILL COUNTS:
             // registering on a cancelled token runs the callback at once, so the program is
-            // ended right after it started rather than left running under a stopped run.
+            // ended right after it started rather than left running under a stopped run. Kept
+            // until what the application left behind has been looked at, so a stop asked for in
+            // that moment still ends all of it.
             using (stop.Register(() => this.EndTheTree(started, tree)))
             {
-                exitCode = started.RelayUntilTheEnd(this.Relay, this.StopRelaying);
+                end = started.RelayUntilTheEnd(this.Relay, this.StopRelaying, this.settlingTime);
+                leftRunning = ProgramsLeftRunning.Find(tree, end.At, this.settlingTime);
             }
 
-            var launched = new LaunchedProcess(
-                started.Id, startRequestedAt, new RunInstant(Stopwatch.GetTimestamp()));
+            var launched = new LaunchedProcess(started.Id, startRequestedAt, end.At);
 
             string notRelayed;
             string notEnded;
@@ -113,8 +128,12 @@ public sealed class ProcessLauncher : IApplicationLauncher
             }
 
             LaunchOutcome outcome = stop.IsCancellationRequested
-                ? LaunchOutcome.Interrupted(started: true, exitCode, notRelayed, notEnded)
-                : LaunchOutcome.Ran(exitCode, notRelayed);
+                ? LaunchOutcome.Interrupted(started: true, end.ExitCode, notRelayed, notEnded)
+                : LaunchOutcome.Ran(end.ExitCode, notRelayed) with
+                {
+                    LeftRunning = leftRunning,
+                    OutputStillHeld = end.OutputStillHeld,
+                };
 
             return outcome with { Process = launched };
         }
