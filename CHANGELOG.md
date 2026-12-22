@@ -50,6 +50,12 @@ the scenario format raises `scenarioSchema`.
 
 ### Fixed
 
+- **A device filled by `no-space` now stays full.** On exFAT and FAT32 all its space came back as soon
+  as any other program looked at the drive, for example `Get-Volume` in PowerShell or a monitoring
+  tool. Your application then saved its files without an error, while the report still said that the
+  fault took effect and that 0 bytes were left. If you tested with `no-space` on such a device,
+  repeat the test with this version. NTFS was not affected.
+
 - **Files your application copies are now counted as written by it.** Since Windows 11 22H2 a copy made
   with `robocopy`, `Copy-Item`, File Explorer, `copy` or `File.Copy` in .NET is written by Windows on
   the program's behalf. The report counted those bytes as somebody else's, said that the application
