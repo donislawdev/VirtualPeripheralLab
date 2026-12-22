@@ -108,7 +108,7 @@ public partial class CreateDeviceWindow : Window
         InitializeComponent();
 
         string culture = _culture;
-        _custody = new DeviceCustody(key => UiStrings.Render(key, culture));
+        _custody = new DeviceCustody(line => ScreenNarrator.Render(line, culture));
 
         // The title names THIS screen - see UiStrings.WindowTitleFor for why that is a
         // repair rather than a nicety.
@@ -518,6 +518,11 @@ public partial class CreateDeviceWindow : Window
             report.ResidueKeys.Count > 0 ? report.ResidueKeys.Select(Text).ToList() : null;
 
         var lines = report.LineKeys.Select(Text).ToList();
+        if (report.PulledOut is { } pulled)
+        {
+            lines.Add(ScreenNarrator.Render(pulled, _culture));
+        }
+
         if (report.FailureDetail.Length > 0)
         {
             lines.Add(report.FailureDetail);

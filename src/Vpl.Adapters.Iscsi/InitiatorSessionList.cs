@@ -51,6 +51,42 @@ public static class InitiatorSessionList
             return null;
         }
 
+        foreach ((string session, string value) in ValuesBySession(listOutput))
+        {
+            if (value.Equals(targetName, StringComparison.OrdinalIgnoreCase))
+            {
+                return session;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The ids of every session whose target name begins with this prefix, each one once.</summary>
+    /// <remarks>
+    /// An empty prefix would match every session on the machine, somebody else's disks included, so it
+    /// matches none.
+    /// </remarks>
+    public static IReadOnlyList<string> SessionIdsUnder(string listOutput, string targetNamePrefix)
+    {
+        ArgumentNullException.ThrowIfNull(listOutput);
+        ArgumentNullException.ThrowIfNull(targetNamePrefix);
+
+        return targetNamePrefix.Length == 0
+            ? []
+            : [.. ValuesBySession(listOutput)
+                .Where(entry => entry.Value.StartsWith(targetNamePrefix, StringComparison.OrdinalIgnoreCase))
+                .Select(entry => entry.Session)
+                .Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Every printed value with the id of the session whose block it stands in.</summary>
+    /// <remarks>
+    /// The id opens its block, so it is remembered on the way past and belongs to everything after it
+    /// until the next one. What is printed before the first id belongs to no session.
+    /// </remarks>
+    private static IEnumerable<(string Session, string Value)> ValuesBySession(string listOutput)
+    {
         string? candidate = null;
 
         // Split on the line feed alone, so a list carrying either line ending reads the
@@ -67,20 +103,15 @@ public static class InitiatorSessionList
             // splitting on all of them would cut the value being looked for in half.
             string value = line[(separator + 1)..].Trim();
 
-            if (value.Equals(targetName, StringComparison.OrdinalIgnoreCase))
-            {
-                // The id belongs to the block that ENDS here, which is why it is
-                // remembered on the way past rather than returned when it is seen.
-                return candidate;
-            }
-
             if (LooksLikeSessionId(value))
             {
                 candidate = value;
             }
+            else if (candidate is not null)
+            {
+                yield return (candidate, value);
+            }
         }
-
-        return null;
     }
 
     /// <summary>Whether a value has the shape of an initiator session id.</summary>

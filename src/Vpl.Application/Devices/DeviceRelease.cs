@@ -5,7 +5,7 @@ using Vpl.Core.Runs;
 namespace Vpl.Application.Devices;
 
 /// <summary>The release on the way out, shared by both use cases that create a device.</summary>
-internal static class DeviceRelease
+public static class DeviceRelease
 {
     /// <summary>Releases the device if the use case is leaving without having done so.</summary>
     /// <remarks>
@@ -41,14 +41,9 @@ internal static class DeviceRelease
         ReleaseOutcome outcome = release.Release();
         var sentences = new List<string>();
 
-        foreach (string residue in outcome.ResidueMessageKeys)
+        foreach (NarratorLine line in LinesAbout(outcome, release.FailureDetail))
         {
-            sentences.Add(narrator.Render(NarratorLine.Of(residue)));
-        }
-
-        if (release.FailureDetail.Length > 0)
-        {
-            sentences.Add(release.FailureDetail);
+            sentences.Add(narrator.Render(line));
         }
 
         // A failed release already names itself in the residue, so only success needs a
@@ -60,5 +55,44 @@ internal static class DeviceRelease
         }
 
         return sentences;
+    }
+
+    /// <summary>What a person has to know about a release, whichever way it went, in order.</summary>
+    /// <remarks>
+    /// First that the device was pulled out, because it explains what Windows may say about the disk.
+    /// Then what stayed on the machine. The words of an exception come last: a release that threw
+    /// names itself among the leftovers, and only the exception knows the rest.
+    /// </remarks>
+    public static IReadOnlyList<NarratorLine> LinesAbout(ReleaseOutcome outcome, string failureDetail)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        ArgumentNullException.ThrowIfNull(failureDetail);
+
+        var lines = new List<NarratorLine>();
+
+        if (outcome.SurpriseRemoval is { } pulled)
+        {
+            lines.Add(LineAbout(pulled));
+        }
+
+        lines.AddRange(outcome.ResidueMessageKeys.Select(residue => NarratorLine.Of(residue)));
+
+        if (failureDetail.Length > 0)
+        {
+            lines.Add(NarratorLine.Verbatim(failureDetail));
+        }
+
+        return lines;
+    }
+
+    /// <summary>That the device was pulled out, and because of which program when that is known.</summary>
+    /// <remarks>The name is whatever somebody called their program, so it is shown the way every foreign text is - S03.</remarks>
+    public static NarratorLine LineAbout(SurpriseRemoval pulled)
+    {
+        ArgumentNullException.ThrowIfNull(pulled);
+
+        return pulled.HeldBy is { } program
+            ? NarratorLine.Of(RunMessageKeys.SurpriseRemoval, VerbatimDisplay.Of(program).Source)
+            : NarratorLine.Of(RunMessageKeys.SurpriseRemovalHolderUnknown);
     }
 }

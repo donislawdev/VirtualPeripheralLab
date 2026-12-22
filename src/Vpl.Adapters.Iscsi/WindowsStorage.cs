@@ -380,9 +380,8 @@ internal static class WindowsStorage
     /// matched.
     ///
     /// Parsed from a tool's printed output, which is fragile and is the honest cost of
-    /// staying on one tool rather than adding a dependency. A parse that finds nothing
-    /// returns null, and null means the caller reports the session as NOT cleaned up
-    /// rather than assuming it was.
+    /// staying on one tool rather than adding a dependency. A list that could not be read is
+    /// an answer of its own and never "there is no session" - OBS-130.
     ///
     /// 🔴 THE PARSE ITSELF LIVES IN <see cref="InitiatorSessionList"/> AND THAT MOVE HAS
     /// A REASON. Until 2026-09-03 it matched the printed LABELS, which are translated,
@@ -391,17 +390,21 @@ internal static class WindowsStorage
     /// the tool in another language is a defect nothing guards, so the part that can be
     /// wrong now sits where a test can reach it without a machine at all.
     /// </remarks>
-    public static string? FindSessionId(string targetName)
+    internal static SessionLookup FindSession(string targetName)
     {
         ArgumentNullException.ThrowIfNull(targetName);
 
         (int code, string output) = Run("iscsicli.exe", "SessionList");
-        if (code != 0)
-        {
-            return null;
-        }
+        return code == 0
+            ? new SessionLookup(Answered: true, InitiatorSessionList.SessionIdFor(output, targetName))
+            : SessionLookup.NotAnswered;
+    }
 
-        return InitiatorSessionList.SessionIdFor(output, targetName);
+    /// <summary>The ids of the sessions whose target name begins with this prefix, or null when the list could not be read.</summary>
+    internal static IReadOnlyList<string>? FindSessionsUnder(string targetNamePrefix)
+    {
+        (int code, string output) = Run("iscsicli.exe", "SessionList");
+        return code == 0 ? InitiatorSessionList.SessionIdsUnder(output, targetNamePrefix) : null;
     }
 
     /// <summary>

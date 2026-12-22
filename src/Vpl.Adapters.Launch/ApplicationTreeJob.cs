@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -18,10 +17,9 @@ namespace Vpl.Adapters.Launch;
 /// process the application starts joins its job unless it is created outside it, so ending the
 /// job ends the orphan too: 0.04 to 0.09 s on both machines.
 ///
-/// ⚠️ THE APPLICATION JOINS A MOMENT AFTER IT STARTS, NOT AT THE START. Process.Start cannot create
-/// a process inside a job, and the gap between the two calls is not measured. A process the
-/// application starts within that gap stays outside the job, which is why the launcher still ends
-/// the tree by walking it as well.
+/// 🔴 THE APPLICATION IS CREATED INSIDE THE JOB, NEVER PUT INTO IT LATER - ADR-70, OBS-128. The job
+/// comes first and <see cref="ApplicationProcess"/> hands it to Windows with the start request, so
+/// there is no moment in which the application runs and is not held.
 ///
 /// ⚠️ NO KILL-ON-CLOSE, deliberately. Only a stop ends the job. An application that ends by itself
 /// leaves whatever it left running exactly as before this type existed, because what a run should
@@ -49,32 +47,29 @@ internal sealed class ApplicationTreeJob : IDisposable
     /// <summary>Why the tree is not held, in the system's own words, or empty when it is.</summary>
     public string NotHeld { get; }
 
-    /// <summary>Puts a freshly started application into a job of its own.</summary>
+    /// <summary>Lends the job to a start request, or answers null when there is none.</summary>
+    public LentHandle? Lend() => this.job is { } held ? new LentHandle(held) : null;
+
+    /// <summary>Makes an empty job for an application about to start.</summary>
     /// <remarks>
-    /// Never throws. A job Windows refuses leaves the launcher with the tree walk it had before,
-    /// and the reason is kept for the moment a stop needs it.
+    /// Never throws. When Windows refuses the job the application still runs, a stop walks its tree
+    /// from the top instead, and the reason is kept for the moment a stop needs it.
     /// </remarks>
-    public static ApplicationTreeJob Hold(Process started)
+    public static ApplicationTreeJob Create()
     {
-        ArgumentNullException.ThrowIfNull(started);
-
         SafeJobHandle created = CreateJobObjectW(IntPtr.Zero, null);
-        if (created.IsInvalid)
+        if (!created.IsInvalid)
         {
-            string why = LastError();
-            created.Dispose();
-            return new ApplicationTreeJob(null, why);
+            return new ApplicationTreeJob(created, string.Empty);
         }
 
-        if (!AssignProcessToJobObject(created, started.SafeHandle))
-        {
-            string why = LastError();
-            created.Dispose();
-            return new ApplicationTreeJob(null, why);
-        }
-
-        return new ApplicationTreeJob(created, string.Empty);
+        string why = LastError();
+        created.Dispose();
+        return Refused(why);
     }
+
+    /// <summary>The answer when there is no job, with the reason.</summary>
+    internal static ApplicationTreeJob Refused(string why) => new(null, why);
 
     /// <summary>Ends every process in the job.</summary>
     /// <returns>The system's own words when it refused, otherwise empty.</returns>
@@ -96,10 +91,6 @@ internal sealed class ApplicationTreeJob : IDisposable
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeJobHandle CreateJobObjectW(IntPtr attributes, string? name);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(SafeJobHandle job, SafeProcessHandle process);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

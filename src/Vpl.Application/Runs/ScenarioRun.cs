@@ -767,16 +767,9 @@ public sealed class ScenarioRun
         // and a half (probe a4b2).
         MonitorEvidence? watched = monitoring.Stop(new MonitorConclusion(launch.Process, evidenceClosedAt, releasedAt));
 
-        foreach (string residue in released.ResidueMessageKeys)
+        foreach (NarratorLine line in DeviceRelease.LinesAbout(released, release.FailureDetail))
         {
-            narrator.Say(NarratorLine.Of(residue));
-        }
-
-        // Evidence after the sentence: a release that threw names itself in the residue
-        // above, and this is the part only the exception knows.
-        if (release.FailureDetail.Length > 0)
-        {
-            narrator.Say(NarratorLine.Verbatim(release.FailureDetail));
+            narrator.Say(line);
         }
 
         if (deferredProblem is not null)

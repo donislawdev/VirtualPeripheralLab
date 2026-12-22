@@ -34,11 +34,11 @@ internal static class ShapeCeilings
     internal const double NearShare = 0.7;
 
     /// <summary>
-    /// 159 lines of code, ScenarioRun.UseTheDevice - the run from a device that exists to the
+    /// 155 lines of code, ScenarioRun.UseTheDevice - the run from a device that exists to the
     /// device released. GalleryWindow..ctor is next at 140, IscsiDeviceExecutor.CreateOnAFreshAttempt
     /// at 127.
     /// </summary>
-    internal const int LongestMethod = 159;
+    internal const int LongestMethod = 155;
 
     /// <summary>Four at 112 lines of code or more.</summary>
     internal const int MethodsNearLongest = 4;
@@ -68,17 +68,18 @@ internal static class ShapeCeilings
     internal const int MethodsNearDeepest = 2;
 
     /// <summary>
-    /// 9 parameters, shared by ScenarioRun.UseTheDevice and the two FaultProof factories for a
-    /// refused and a withheld write. The 8s below them are mostly Windows functions declared for
-    /// a native call, whose width Windows decides.
+    /// 10 parameters, CreateProcessW declared for a native call - Windows decides its width, and it
+    /// is the only documented way to start a process inside a job (ADR-70). Of the signatures this
+    /// project writes itself the widest have 9: ScenarioRun.UseTheDevice and the two FaultProof
+    /// factories for a refused and a withheld write.
     /// </summary>
-    internal const int WidestSignature = 9;
+    internal const int WidestSignature = 10;
 
-    /// <summary>Fixed, one under the ceiling, for the reason written at <see cref="DepthNear"/>.</summary>
+    /// <summary>Fixed, for the reason written at <see cref="DepthNear"/>.</summary>
     internal const int WidthNear = 8;
 
-    /// <summary>Ten at 8 parameters or more.</summary>
-    internal const int SignaturesNearWidest = 10;
+    /// <summary>Eleven at 8 parameters or more.</summary>
+    internal const int SignaturesNearWidest = 11;
 
     /// <summary>
     /// 51 methods, IscsiDeviceExecutor - creating, arming and releasing the device. WindowsStorage
@@ -90,11 +91,11 @@ internal static class ShapeCeilings
     internal const int TypesNearMostMethods = 2;
 
     /// <summary>
-    /// 31 fields, IscsiDeviceExecutor. EtwIoMonitorSession and DeviceHold are next at 30. The
+    /// 30 fields, IscsiDeviceExecutor, and so have EtwIoMonitorSession and DeviceHold. The
     /// native structures of EtwNative count here too, field by field, because their layout is
     /// Windows' and the measure does not know that.
     /// </summary>
-    internal const int MostStateInType = 31;
+    internal const int MostStateInType = 30;
 
     /// <summary>Three at 23 fields or more: IscsiDeviceExecutor, EtwIoMonitorSession and DeviceHold.</summary>
     internal const int TypesNearMostState = 3;

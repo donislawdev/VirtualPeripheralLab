@@ -660,6 +660,30 @@ public sealed class ScenarioRunTests : IDisposable
         Assert.True(narrator.Said(ApplicationMessageKeys.DeviceNeverUsedByApplication));
     }
 
+    /// <summary>
+    /// ADR-68: a device that had to be pulled out changes neither the code nor the report, and the
+    /// person learns which program held it before anything else about the release.
+    /// </summary>
+    [Fact]
+    public void ADeviceThatWasPulledOutIsSaidAndChangesNothingElse()
+    {
+        RunResult ordinary = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+        Assert.False(narrator.Said(RunMessageKeys.SurpriseRemoval));
+
+        executor.ReleaseWith = () => ReleaseOutcome.Success(["residue.one"]) with { SurpriseRemoval = new SurpriseRemoval("Taskmgr.exe") };
+        RunResult pulled = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
+
+        Assert.Equal(ordinary.Code, pulled.Code);
+        Assert.True(pulled.Report!.Hold.Released);
+
+        NarratorLine said = Assert.Single(narrator.Lines, line => line.Key == RunMessageKeys.SurpriseRemoval);
+        Assert.Contains("Taskmgr.exe", (string)said.Arguments[0]!, StringComparison.Ordinal);
+        Assert.True(
+            narrator.Lines.ToList().FindIndex(line => line.Key == RunMessageKeys.SurpriseRemoval)
+                < narrator.Lines.ToList().FindIndex(line => line.Key == "residue.one"),
+            "What stayed on the machine was said before why the device had to be pulled out.");
+    }
+
     /// <summary>B04: a schedule that would not arm stops the run before the application, and the device still goes.</summary>
     [Fact]
     public void ArmingRefusedStartsNoApplicationAndStillReleases()

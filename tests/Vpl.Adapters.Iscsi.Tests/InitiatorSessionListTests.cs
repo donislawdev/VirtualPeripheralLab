@@ -207,6 +207,35 @@ public sealed class InitiatorSessionListTests
         Assert.Equal(FirstSession, InitiatorSessionList.SessionIdFor(carriageReturns, FirstTarget));
     }
 
+    /// <summary>🔴 Every session of ours, once, in either language, and nobody else's between them.</summary>
+    [Fact]
+    public void OurPrefixFindsEverySessionOfOursAndNoOther()
+    {
+        const string prefix = "iqn.2026-08.dev.vpl:";
+        const string somebodyElses = """
+            Session Id                 : ffff928b6828f010-4000013700000099
+            Initiator Node Name        : iqn.1991-05.com.microsoft:testhost
+            Target Node Name           : (null)
+            Target Name                : iqn.2001-05.com.example:storage.iqn.2026-08.dev.vpl:x
+            Number Connections         : 1
+
+            """;
+
+        Assert.Equal([FirstSession, SecondSession], InitiatorSessionList.SessionIdsUnder(PolishTwoSessions, prefix));
+        Assert.Equal([FirstSession, SecondSession], InitiatorSessionList.SessionIdsUnder(somebodyElses + EnglishTwoSessions, prefix));
+        Assert.Empty(InitiatorSessionList.SessionIdsUnder(somebodyElses, prefix));
+    }
+
+    /// <summary>An empty prefix would match every session on the machine, so it matches none.</summary>
+    [Theory]
+    [InlineData(PolishTwoSessions, "")]
+    [InlineData("", "iqn.2026-08.dev.vpl:")]
+    [InlineData("iqn.2026-08.dev.vpl:", "iqn.2026-08.dev.vpl:")]
+    public void NothingIsFoundWithoutAPrefixOrASession(string output, string prefix)
+    {
+        Assert.Empty(InitiatorSessionList.SessionIdsUnder(output, prefix));
+    }
+
     /// <summary>Output with nothing in it answers null instead of throwing.</summary>
     /// <remarks>
     /// The caller is sometimes the cleanup path, where an exception abandons the steps

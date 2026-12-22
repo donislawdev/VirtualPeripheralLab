@@ -351,6 +351,139 @@ public sealed class ProcessLauncherTests : IDisposable
         Assert.Contains(WriterThatFails.Reason, outcome.OutputNotRelayed, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Without a job a stop still ends the application and its children, and says what it may have missed.
+    /// </summary>
+    /// <remarks>
+    /// Windows can refuse a job and cannot be asked to, so the refusal is handed in. The time limit is
+    /// the assertion, as above: ping holds the error channel for a minute unless it is ended.
+    /// </remarks>
+    [Fact]
+    public async Task WithoutAJobTheTreeIsWalkedAndTheRunSaysSo()
+    {
+        const string reason = "The job was refused (simulated).";
+        using var output = new StringWriter();
+        TextWriter shared = TextWriter.Synchronized(output);
+        using var stop = new CancellationTokenSource();
+
+        var launcher = new ProcessLauncher(shared, () => ApplicationTreeJob.Refused(reason));
+        Task<LaunchOutcome> running = Task.Run(
+            () => launcher.StartAndWait(
+                new LaunchProfile
+                {
+                    Executable = CommandProcessor(),
+                    Arguments = ["/c", "echo started& ping -n 60 127.0.0.1 >nul"],
+                },
+                stop.Token),
+            TestContext.Current.CancellationToken);
+
+        string Seen()
+        {
+            lock (shared)
+            {
+                return output.ToString();
+            }
+        }
+
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!Seen().Contains("started", StringComparison.Ordinal))
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(20), "The application never said it started.");
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        await stop.CancelAsync();
+        Task first = await Task.WhenAny(
+            running, Task.Delay(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
+
+        Assert.True(first == running, "The launch was still waiting 20 s after the stop, so the tree was not walked.");
+        LaunchOutcome outcome = await running;
+        Assert.True(outcome.WasInterrupted);
+        Assert.Contains(reason, outcome.TreeNotEnded, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// 🔴 The application receives its own three channels and none of our other handles.
+    /// </summary>
+    /// <remarks>
+    /// A handle it received by accident stays open for as long as the application or anything it
+    /// started lives. The file here is opened so that nobody else may open it, closed by us while the
+    /// application is still running, and opened again - which only works when nobody else has it.
+    /// </remarks>
+    [Fact]
+    public async Task TheApplicationInheritsNothingButItsOwnChannels()
+    {
+        string path = Path.Combine(this.directory, "ours.bin");
+        using var stop = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<LaunchOutcome> running;
+
+        await using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Inheritable))
+        {
+            Assert.Throws<IOException>(() => OpenAndClose(path));
+
+            running = Task.Run(
+                () => new ProcessLauncher(new WriterThatSignals(started)).StartAndWait(
+                    new LaunchProfile
+                    {
+                        Executable = CommandProcessor(),
+                        Arguments = ["/c", "echo started& ping -n 60 127.0.0.1 >nul"],
+                    },
+                    stop.Token),
+                TestContext.Current.CancellationToken);
+
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        }
+
+        Assert.False(running.IsCompleted, "The application had already ended, so nothing could have been holding the file.");
+        OpenAndClose(path);
+
+        await stop.CancelAsync();
+        Assert.True((await running).WasInterrupted);
+    }
+
+    /// <summary>Letters outside ASCII survive the application's code page.</summary>
+    /// <remarks>
+    /// The letter is one every Western and Central European console code page has, at a place the
+    /// Windows code pages give to something else - so reading with the wrong one shows here.
+    /// </remarks>
+    [Fact]
+    public void ALetterOutsideAsciiArrivesAsItWasPrinted()
+    {
+        string letter = ((char)0x00E9).ToString();
+
+        LaunchOutcome outcome = this.Run("/c", "echo caf" + letter);
+
+        Assert.True(outcome.Started);
+        Assert.Contains("caf" + letter, this.relayed.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>An argument Windows would cut short starts nothing, and the reason is given.</summary>
+    [Fact]
+    public void AnArgumentWindowsWouldCutShortStartsNothing()
+    {
+        LaunchOutcome outcome = this.Run("/c", "echo ran\0 and more");
+
+        Assert.False(outcome.Started);
+        Assert.Equal(LaunchMessageKeys.CouldNotStart, outcome.MessageKey);
+        Assert.Contains("null character", outcome.Detail, StringComparison.Ordinal);
+        Assert.Empty(this.relayed.ToString());
+    }
+
+    /// <summary>Throws while anybody still holds the file.</summary>
+    private static void OpenAndClose(string path)
+    {
+        using FileStream opened = File.OpenRead(path);
+    }
+
+    /// <summary>Says when the application printed its first line.</summary>
+    private sealed class WriterThatSignals(TaskCompletionSource printed) : TextWriter
+    {
+        public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
+
+        public override void WriteLine(string? value) => printed.TrySetResult();
+    }
+
     /// <summary>A diagnostic channel that refuses every line, like a full disk under a redirect.</summary>
     private sealed class WriterThatFails : TextWriter
     {

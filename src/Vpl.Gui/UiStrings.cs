@@ -396,6 +396,15 @@ public static class UiStrings
         [RunMessageKeys.ReleaseThrew] =
             "The release stopped with an error partway through, so the device may still be "
             + "attached. The error follows.",
+        [RunMessageKeys.SurpriseRemoval] =
+            "Windows would not remove the device while {0} still had it open, so it was pulled out "
+            + "the way a cable is pulled. The device is gone. Windows may log the disk as removed by "
+            + "surprise, and that came from this release, not from the application you tested.",
+        [RunMessageKeys.SurpriseRemovalHolderUnknown] =
+            "Windows would not remove the device because some program still had it open, so it was "
+            + "pulled out the way a cable is pulled. The device is gone. Windows may log the disk as "
+            + "removed by surprise, and that came from this release, not from the application you "
+            + "tested.",
         [UnhandledFailureTitle] = "Virtual Peripheral Lab stopped unexpectedly",
         [UnhandledFailure] =
             "The interface stopped with a failure it could not handle. Because a device "
@@ -449,9 +458,14 @@ public static class UiStrings
         [AdapterMessageKeys.DeviceStillAttached] =
             "The device was asked to go away and is still attached: Windows most likely refused to "
             + "remove it because something still had its volume open. Its iSCSI session stays on this "
-            + "machine until it is logged out - restarting the iSCSI service does not remove it. To log "
-            + "it out, run \"iscsicli SessionList\" as administrator, find the session whose target name "
-            + "starts with iqn.2026-08.dev.vpl, and run \"iscsicli LogoutTarget\" with that session's id.",
+            + "machine until it is logged out - restarting the iSCSI service does not remove it. The "
+            + "next run logs it out before it creates a device. To do it now, run "
+            + "\"iscsicli SessionList\" as administrator, find the session whose target name starts "
+            + "with iqn.2026-08.dev.vpl, and run \"iscsicli LogoutTarget\" with that session's id.",
+        [AdapterMessageKeys.ReleaseNotConfirmed] =
+            "The disk is gone, but Windows did not answer whether its iSCSI session ended too, so it "
+            + "is not certain that the device was released. If a session was left behind, the next run "
+            + "ends it before it creates a device.",
         [AdapterMessageKeys.WriteFailed] = "Writing to the device failed.",
         [AdapterMessageKeys.FileSystemNotCreated] =
             "The file system could not be created on the new device.",
@@ -461,9 +475,12 @@ public static class UiStrings
             "The system did not adopt the partition layout written to this device.",
         [AdapterMessageKeys.DeviceTooLargeForThisMachine] =
             "This machine could not spare the memory for a device that size.",
+        [AdapterMessageKeys.EarlierDeviceRemoved] =
+            "An earlier run was interrupted and left its device on this machine. It was removed "
+            + "before this device was created.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
-            "A disk carrying this tool's serial prefix was already attached before this run "
-            + "started. It was left alone, not adopted.",
+            "An earlier run was interrupted and left its device on this machine, and it could not be "
+            + "confirmed that it is gone. That device is not used, a new one was created.",
         [AdapterMessageKeys.InitiatorServiceLeftRunning] =
             "The iSCSI initiator service was started for this run and is left running. "
             + "Stopping it would disconnect other storage attached through it.",
@@ -1205,6 +1222,16 @@ public static class UiStrings
         [RunMessageKeys.ReleaseThrew] =
             "Zwalnianie zatrzymało się w połowie na błędzie, więc urządzenie może być nadal "
             + "podpięte. Treść błędu stoi niżej.",
+        [RunMessageKeys.SurpriseRemoval] =
+            "Windows nie chciał usunąć urządzenia, bo miał je jeszcze otwarte program {0}, więc "
+            + "zostało wyciągnięte tak, jak wyciąga się kabel. Urządzenia już nie ma. Windows może "
+            + "zapisać w dzienniku zdarzeń, że dysk usunięto niespodziewanie - to skutek tego "
+            + "zwolnienia, a nie testowanej aplikacji.",
+        [RunMessageKeys.SurpriseRemovalHolderUnknown] =
+            "Windows nie chciał usunąć urządzenia, bo jakiś program miał je jeszcze otwarte, więc "
+            + "zostało wyciągnięte tak, jak wyciąga się kabel. Urządzenia już nie ma. Windows może "
+            + "zapisać w dzienniku zdarzeń, że dysk usunięto niespodziewanie - to skutek tego "
+            + "zwolnienia, a nie testowanej aplikacji.",
         [UnhandledFailureTitle] = "Virtual Peripheral Lab zatrzymał się nieoczekiwanie",
         [UnhandledFailure] =
             "Interfejs zatrzymał się na błędzie, którego nie umiał obsłużyć. Ponieważ mogło "
@@ -1254,10 +1281,15 @@ public static class UiStrings
         [AdapterMessageKeys.DeviceStillAttached] =
             "Urządzenie dostało polecenie odejścia i nadal jest podpięte: Windows najpewniej odmówił "
             + "jego usunięcia, bo coś miało jeszcze otwarty jego wolumin. Jego sesja iSCSI zostaje na "
-            + "tym komputerze, dopóki ktoś jej nie wyloguje - restart usługi iSCSI jej nie usuwa. Aby "
-            + "ją wylogować, uruchom jako administrator „iscsicli SessionList”, znajdź sesję, której "
-            + "nazwa celu zaczyna się od iqn.2026-08.dev.vpl, i uruchom „iscsicli LogoutTarget” "
+            + "tym komputerze, dopóki ktoś jej nie wyloguje - restart usługi iSCSI jej nie usuwa. "
+            + "Następny przebieg wyloguje ją przed utworzeniem urządzenia. Aby zrobić to od razu, "
+            + "uruchom jako administrator „iscsicli SessionList”, znajdź sesję, której nazwa celu "
+            + "zaczyna się od iqn.2026-08.dev.vpl, i uruchom „iscsicli LogoutTarget” "
             + "z identyfikatorem tej sesji.",
+        [AdapterMessageKeys.ReleaseNotConfirmed] =
+            "Dysku już nie ma, ale Windows nie odpowiedział, czy zakończyła się też jego sesja iSCSI, "
+            + "więc nie ma pewności, że urządzenie zostało zwolnione. Jeśli sesja została, następny "
+            + "przebieg zakończy ją przed utworzeniem urządzenia.",
         [AdapterMessageKeys.WriteFailed] = "Zapis na urządzenie nie powiódł się.",
         [AdapterMessageKeys.FileSystemNotCreated] =
             "Nie udało się utworzyć systemu plików na nowym urządzeniu.",
@@ -1267,9 +1299,13 @@ public static class UiStrings
             "System nie przyjął układu partycji zapisanego na tym urządzeniu.",
         [AdapterMessageKeys.DeviceTooLargeForThisMachine] =
             "Ta maszyna nie ma tyle wolnej pamięci, żeby zbudować urządzenie tej wielkości.",
+        [AdapterMessageKeys.EarlierDeviceRemoved] =
+            "Wcześniejszy przebieg został przerwany i zostawił na tym komputerze swoje urządzenie. "
+            + "Zostało usunięte przed utworzeniem tego urządzenia.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
-            "Dysk z przedrostkiem seryjnym tego narzędzia był podpięty już przed startem "
-            + "tego przebiegu. Został zostawiony w spokoju, nie przejęty.",
+            "Wcześniejszy przebieg został przerwany i zostawił na tym komputerze swoje urządzenie, "
+            + "a nie udało się potwierdzić, że już go nie ma. Tamto urządzenie nie jest używane, "
+            + "powstało nowe.",
         [AdapterMessageKeys.InitiatorServiceLeftRunning] =
             "Usługa inicjatora iSCSI została uruchomiona na potrzeby tego przebiegu i zostaje "
             + "uruchomiona. Zatrzymanie odcięłoby inny magazyn podpięty przez nią.",

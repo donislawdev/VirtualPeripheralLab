@@ -11,6 +11,15 @@ public static class RunMessageKeys
     /// <summary>The release itself threw, so what it managed to undo is unknown.</summary>
     public const string ReleaseThrew = "run.releaseThrew";
 
+    /// <summary>
+    /// Windows kept refusing the removal, so the device was pulled out - surpriseRemoval, ADR-68.
+    /// Argument: the file name of the program that held it.
+    /// </summary>
+    public const string SurpriseRemoval = "run.surpriseRemoval";
+
+    /// <summary>The same, when Windows did not say which program held it.</summary>
+    public const string SurpriseRemovalHolderUnknown = "run.surpriseRemovalHolderUnknown";
+
     /// <summary>Interrupted before any device existed. Nothing to release, no report.</summary>
     public const string InterruptedBeforeDevice = "run.interrupted.beforeDevice";
 

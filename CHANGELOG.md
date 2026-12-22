@@ -16,6 +16,31 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A program that keeps the virtual device open no longer makes a run fail.** Windows refuses to
+  remove a disk while any program holds it open, and an open Task Manager is enough. Until now such
+  a run ended with code 1, said that the device was still attached and left its iSCSI session
+  behind. Now the tool asks Windows twice to remove the device, and then takes it away the way a USB
+  drive is pulled out of its port. The run says so, and names the program that held the device when
+  Windows names it. That program gets an error the next time it touches the device. Files the tested
+  application had saved are written out before this happens.
+
+- **An interrupted run slows the next one down less, and no longer in silence.** When a run is killed
+  or the computer loses power, Windows keeps the iSCSI session of the device that is gone, and
+  creating the next device used to take about a minute because of it, without a word why. The tool
+  now removes what its own earlier runs left behind before it creates a device, and says that it
+  did. Right after an interrupted run this still takes about 15 seconds. It never touches a session
+  of another program.
+
+- **Stop now always ends everything the tested application started.** A program that the application
+  started in the first moment after its own start could survive Stop and Ctrl+C and keep the run
+  waiting.
+
+- **A run no longer reports the device as released when Windows did not answer.** If the list of
+  iSCSI sessions could not be read, the run used to take that for "no session left". It now says
+  that the release could not be confirmed and ends with code 1.
+
 ### Security
 
 - **Both programs now ignore the `DOTNET_STARTUP_HOOKS` variable.** It names code that .NET runs

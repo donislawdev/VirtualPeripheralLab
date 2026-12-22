@@ -409,6 +409,19 @@ public sealed record CreateOutcome
         new(false, new DeviceId(string.Empty), messageKey, exitCode, leftovers ?? []);
 }
 
+/// <summary>
+/// The device was pulled out like a cable, because Windows would not let it go - ADR-68.
+/// </summary>
+/// <param name="HeldBy">
+/// The file name of the program that held it, never its path or command line. Null when Windows did
+/// not say, which is the ordinary answer when a file on the device was open rather than the disk.
+/// </param>
+/// <remarks>
+/// NOT THE FAULT abrupt-disconnect: a fault happens to the application under test and belongs to its
+/// scenario, and this happens after that application has ended and belongs to the cleaning up.
+/// </remarks>
+public sealed record SurpriseRemoval(string? HeldBy);
+
 /// <summary>What a release attempt produced, including what it could NOT clean.</summary>
 /// <remarks>
 /// The residue list is a structural expression of inviolable rule 1 rather than a
@@ -440,6 +453,13 @@ public sealed record ReleaseOutcome
 
     /// <summary>Everything this release left behind, named. Empty only when nothing was.</summary>
     public IReadOnlyList<string> ResidueMessageKeys { get; }
+
+    /// <summary>Set when the device is gone because it was pulled out, null after an ordinary release.</summary>
+    /// <remarks>
+    /// Reported although the release succeeded: Windows may log the disk as removed by surprise, and
+    /// without a word about it a person would blame the application under test.
+    /// </remarks>
+    public SurpriseRemoval? SurpriseRemoval { get; init; }
 
     public static ReleaseOutcome Success(IReadOnlyList<string>? residue = null) =>
         new(true, null, ExitCode.Ok, residue ?? []);
