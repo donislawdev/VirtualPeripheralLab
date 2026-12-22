@@ -115,6 +115,24 @@ public sealed class ScenarioFileTests : IDisposable
         Assert.Equal(IntakeVerdict.TooDeep, result.Intake);
     }
 
+    /// <summary>A key that contains itself is refused before the YAML library builds it.</summary>
+    /// <remarks>
+    /// GHSA-r5w3-c3gf-w53h: building such a document in YamlDotNet before 18.1.2 ends the
+    /// process with a stack overflow, which nothing can catch. The library is fixed since, and
+    /// the refusal stays the reason a hostile file cannot reach that code at all.
+    /// </remarks>
+    [Theory]
+    [InlineData("? &a [*a]\n: x\n")]
+    [InlineData("? &a {k: *a}\n: x\n")]
+    public void AKeyThatContainsItselfNeverReachesTheLibrary(string content)
+    {
+        ScenarioLoadResult result = ScenarioFile.Load(this.Write("itself.yaml", Header + content));
+
+        Assert.Equal(ScenarioLoadFailure.Refused, result.Failure);
+        Assert.Equal(IntakeVerdict.UsesAlias, result.Intake);
+        Assert.Equal(ExitCode.InputRefused, result.ExitCode);
+    }
+
     /// <summary>The shape guard still speaks for a file nothing else refuses.</summary>
     /// <remarks>
     /// The other side of the two tests above. Without it, a load that refused

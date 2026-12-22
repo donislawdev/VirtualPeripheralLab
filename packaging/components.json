@@ -125,7 +125,7 @@
     },
     {
       "name": "YamlDotNet",
-      "version": "18.1.1",
+      "version": "18.1.2",
       "kind": "nuget",
       "license_declared": "MIT",
       "license_concluded": "MIT",
@@ -134,7 +134,7 @@
       "notice": "YamlDotNet.dll",
       "in": ["window", "cli"],
       "files": [
-        { "path": "YamlDotNet.dll", "sha256": "3316b41a0d2717b593774ff04fc0a42e538bef8e3dbd7b15d22c174a1037481b" }
+        { "path": "YamlDotNet.dll", "sha256": "e8540564580cf8cf319dcfe6273a871e27a1a829067180a2495b9688d5863c18" }
       ]
     },
     {

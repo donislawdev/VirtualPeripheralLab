@@ -23,6 +23,11 @@ the scenario format raises `scenarioSchema`.
   account that started it. Up to 0.4.0, anything able to set a variable for your account could
   have had its code run with administrator rights the next time you started the tool that way.
 
+- **The library that reads YAML files is updated to YamlDotNet 18.1.2**, which fixes a crash on a
+  specially crafted file (GHSA-r5w3-c3gf-w53h). Scenario files and launch profiles could not cause
+  that crash in earlier versions either: both programs refuse the YAML feature it needs before the
+  library builds anything from the file.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
