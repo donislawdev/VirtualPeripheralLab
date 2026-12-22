@@ -238,16 +238,7 @@ internal sealed class VirtualDisk : Disk
         // a setting for the whole process, so it stays at its default until a measurement
         // on a loaded machine shows a cost.
         var buffer = new byte[wanted];
-        long offset = sectorIndex * (long)BytesPerSector;
-
-        // Overflowing the multiplication above turns a huge address into a negative one,
-        // and a negative offset passes "before the end" and then throws inside the copy.
-        // Checked here rather than by arithmetic that traps, because a refusal is an
-        // answer and a trap is the end of the process.
-        if (offset < 0)
-        {
-            return buffer;
-        }
+        long offset = SectorAddress.OffsetOf(sectorIndex, BytesPerSector, _bytes.Length);
 
         // Past the real end reads as zeroes rather than throwing. A device that
         // reports more capacity than it has must answer for the sectors it claims.
@@ -297,12 +288,7 @@ internal sealed class VirtualDisk : Disk
             return;
         }
 
-        long offset = sectorIndex * (long)BytesPerSector;
-
-        if (offset < 0)
-        {
-            return;
-        }
+        long offset = SectorAddress.OffsetOf(sectorIndex, BytesPerSector, _bytes.Length);
 
         // Counted BEFORE the early return below, and that placement is deliberate. A
         // device lying about its capacity still SERVES the write - it accepts it and

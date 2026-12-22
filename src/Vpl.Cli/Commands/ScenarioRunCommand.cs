@@ -36,7 +36,7 @@ internal static class ScenarioRunCommand
         if (options.JUnitPath is { } asked && !IsDataChannel(asked)
             && (SameFile(asked, scenarioPath) || (options.LaunchProfilePath is { } profile && SameFile(asked, profile))))
         {
-            Console.Error.WriteLine(Messages.Render(Messages.JUnitPathIsAnInput, VerbatimDisplay.Of(asked).Source));
+            Console.Error.WriteLine(Messages.Render(Messages.JUnitPathIsAnInput, asked));
             return (int)ExitCode.Usage;
         }
 
@@ -58,12 +58,12 @@ internal static class ScenarioRunCommand
             try
             {
                 AtomicFile.WriteText(file, writer => WriteJUnit(writer, scenarioPath, written, described));
-                Console.Error.WriteLine(Messages.Render(Messages.JUnitWritten, VerbatimDisplay.Of(Path.GetFullPath(file)).Source));
+                Console.Error.WriteLine(Messages.Render(Messages.JUnitWritten, Path.GetFullPath(file)));
             }
             catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
             {
                 Console.Error.WriteLine(Messages.Render(
-                    Messages.JUnitNotWritten, VerbatimDisplay.Of(file).Source, refused.Message));
+                    Messages.JUnitNotWritten, file, refused.Message));
 
                 // The JSON report below carries the code the process ends with, so it says IO too.
                 code = ExitCodePrecedence.WithReportNotWritten(code);

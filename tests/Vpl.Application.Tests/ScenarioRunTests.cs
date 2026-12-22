@@ -292,8 +292,8 @@ public sealed class ScenarioRunTests : IDisposable
     }
 
     /// <summary>
-    /// A folder from the profile, alone and beside a letter. The folder came from a file, so it is
-    /// said in the form that cannot rewrite a terminal - the canary is a direction override in it.
+    /// A folder from the profile, alone and beside a letter, handed to the narrator as the profile
+    /// has it. Making it safe to show is the part of whoever writes the sentence out.
     /// </summary>
     [Theory]
     [InlineData('K', ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder)]
@@ -301,7 +301,7 @@ public sealed class ScenarioRunTests : IDisposable
     public void TheHeldDeviceSaysWhichFolderItStandsIn(char? letter, string expected)
     {
         executor.AssignedDriveLetter = letter;
-        string folder = "C:\\Tests\\App" + (char)0x202E + "Data";
+        const string folder = "C:\\Tests\\App Data";
         ScenarioLoadResult profile = ScenarioLoadResult.Loaded(new DocumentMap(
         [
             new DocumentField("executable", new DocumentScalar("C:\\Tools\\app.exe")),
@@ -313,7 +313,7 @@ public sealed class ScenarioRunTests : IDisposable
         log.RequireInOrder("say:" + ApplicationMessageKeys.DeviceHeldForApplication, "say:" + expected, "app:start");
 
         NarratorLine said = narrator.The(expected);
-        Assert.Equal("C:\\Tests\\App" + (char)0xFFFD + "Data", said.Arguments[^1]);
+        Assert.Equal(folder, said.Arguments[^1]);
 
         // A volume with a folder is found by it: nothing was owed before creation.
         Assert.False(narrator.Said(ApplicationMessageKeys.DeviceWithoutPath));

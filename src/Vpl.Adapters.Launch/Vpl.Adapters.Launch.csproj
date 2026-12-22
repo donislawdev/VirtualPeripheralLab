@@ -21,6 +21,7 @@
        changes what the tests see and nothing about what the product exposes. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Vpl.Adapters.Launch.Tests" />
+    <InternalsVisibleTo Include="Vpl.Fuzz.Tests" />
   </ItemGroup>
 
 </Project>

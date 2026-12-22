@@ -102,7 +102,7 @@ public sealed record ScenarioSummaryModel(ScenarioFact Name, ScenarioFact Descri
         }
 
         return UiStrings.Render(
-            UiStrings.ScenarioDescriptionShortened, culture, VerbatimDisplay.Of(flat[..cut].TrimEnd()).Source);
+            UiStrings.ScenarioDescriptionShortened, culture, flat[..cut].TrimEnd());
     }
 
     /// <summary>Folds every run of spaces, tabs and line breaks into one space, and trims both ends.</summary>

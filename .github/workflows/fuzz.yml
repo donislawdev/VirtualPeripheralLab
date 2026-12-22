@@ -1,0 +1,62 @@
+# Gives every property of tests/Vpl.Fuzz.Tests five minutes of random inputs, once a week.
+#
+# build.yml tries the same properties on every pull request, on a few hundred or thousand inputs
+# each, which takes seconds. What this adds is time: broken scenarios, launch profiles, kernel
+# events and device commands by the hundred thousand.
+#
+# A red run is either an input this program gets wrong, printed in the log and small enough to
+# paste into an ordinary test, or a search that did not take place. ci/fuzz.ps1 says which.
+#
+# No device is created. The properties call the readers and the virtual disk directly, and the one
+# that starts the program itself gives it no scenario that exists.
+name: fuzz
+
+on:
+  schedule:
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: How long to search each property, from 1 to 600 seconds
+        default: '300'
+  # A short search when the search itself changes, so a broken one is found before a Sunday.
+  pull_request:
+    paths:
+      - .github/workflows/fuzz.yml
+      - ci/fuzz.ps1
+      - tests/Vpl.Fuzz.Tests/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  search:
+    name: search every property
+    runs-on: windows-latest
+    # Every property there was on 2026-12-22, at the longest search a person may ask for, takes three
+    # and a half hours. A property added later has to fit in what is left, or this goes up.
+    timeout-minutes: 240
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      DOTNET_CLI_UI_LANGUAGE: en
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: build
+        run: dotnet build tests/Vpl.Fuzz.Tests -c Release
+
+      - name: search
+        env:
+          SECONDS_EACH: ${{ github.event_name == 'pull_request' && '5' || inputs.seconds || '300' }}
+        run: ./ci/fuzz.ps1 -Seconds $env:SECONDS_EACH

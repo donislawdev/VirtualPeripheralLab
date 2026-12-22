@@ -115,6 +115,18 @@ the one test that comes closest hands over a scenario whose device cannot be cre
 devices is for `vpl device create` and `vpl run --launch-profile`, run by you - preferably in a
 virtual machine, because each run attaches a real disk to Windows for as long as it lasts.
 
+**Some tests draw random inputs.** The ones in `tests/Vpl.Fuzz.Tests` hand damaged scenarios,
+launch profiles, device commands and kernel events to the code that reads them. When one fails, it
+prints the smallest input it failed on. Fix the code and put that input in an ordinary test beside
+it, because the next run draws other ones. It may fail on a pull request that has nothing to do
+with it, and that is a real find: say so in the pull request, or open an issue with the printed
+input. To search for longer than a test run does:
+
+```
+dotnet build tests/Vpl.Fuzz.Tests -c Release
+pwsh ci/fuzz.ps1 -Seconds 20
+```
+
 ### How a change gets in
 
 Every change to `main` goes through a pull request, the maintainer's own included. It can be merged

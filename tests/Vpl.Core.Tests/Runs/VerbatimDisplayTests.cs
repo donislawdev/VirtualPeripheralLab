@@ -73,6 +73,10 @@ public sealed class VerbatimDisplayTests
     [InlineData(0x202A)]
     [InlineData(0x2066)]
     [InlineData(0x2069)]
+    [InlineData(0x061C)]
+    [InlineData(0x200B)]
+    [InlineData(0x2028)]
+    [InlineData(0xFEFF)]
     public void AnInvisibleReorderingCharacterIsCaughtThoughItIsNotAControlCharacter(int codepoint)
     {
         var character = (char)codepoint;
@@ -85,6 +89,30 @@ public sealed class VerbatimDisplayTests
         Assert.True(
             VerbatimDisplay.LooksHostile("name" + character + "txt"),
             $"Codepoint 0x{codepoint:X4} passed as harmless.");
+    }
+
+    /// <summary>What no single char can say: a character above U+FFFF, and half of one.</summary>
+    [Theory]
+    [InlineData(new[] { 0xDB40, 0xDC41 }, "a\\U000E0041b")]
+    [InlineData(new[] { 0xD800 }, "a\\uD800b")]
+    public void ACharacterThatTakesTwoUnitsIsJudgedWhole(int[] units, string revealed)
+    {
+        string value = "a" + string.Concat(units.Select(unit => (char)unit)) + "b";
+
+        Assert.True(VerbatimDisplay.LooksHostile(value));
+        Assert.Equal("a" + Placeholder + "b", VerbatimDisplay.Of(value).Source);
+        Assert.Equal(revealed, VerbatimDisplay.Of(value).Revealed);
+    }
+
+    /// <summary>The other side of the rule: what is drawn is left alone, in any writing.</summary>
+    [Fact]
+    public void TextThatIsDrawnPassesThroughUnchanged()
+    {
+        string value = "plik " + (char)0x0142 + (char)0x4E2D + char.ConvertFromUtf32(0x1F600) + ".exe";
+
+        Assert.False(VerbatimDisplay.LooksHostile(value));
+        Assert.Equal(value, VerbatimDisplay.Of(value).Source);
+        Assert.Equal(value, VerbatimDisplay.Of(value).Revealed);
     }
 
     [Fact]
@@ -152,5 +180,14 @@ public sealed class VerbatimDisplayTests
         VerbatimDisplay.ThreeForms forms = VerbatimDisplay.Of(hostile);
 
         Assert.Equal(hostile.Length, forms.Source.Length);
+    }
+
+    /// <summary>What a sentence repeats is made safe, and what is not text is left as it is.</summary>
+    [Fact]
+    public void OnlyTheHiddenCharactersOfWhatASentenceRepeatsAreReplaced()
+    {
+        object[] shown = VerbatimDisplay.InASentence([3, "C:/plain name.yaml", "a" + RightToLeftOverride + "b"]);
+
+        Assert.Equal([3, "C:/plain name.yaml", "a" + (char)0xFFFD + "b"], shown);
     }
 }

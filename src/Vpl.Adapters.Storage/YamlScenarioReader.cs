@@ -1,4 +1,5 @@
 using Vpl.Core.Scenarios;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 namespace Vpl.Adapters.Storage;
@@ -31,24 +32,26 @@ public static class YamlScenarioReader
 
         problem = null;
         var stream = new YamlStream();
+        var scanner = new Scanner(new StringReader(text));
         try
         {
-            using var reader = new StringReader(text);
-            stream.Load(reader);
+            stream.Load(new Parser(scanner));
         }
-        catch (YamlDotNet.Core.YamlException failure)
+        catch (Exception refused) when (YamlRefusal.IsAboutTheText(refused))
         {
             // Malformed input is an answer, not a crash. The caller turns it into an
             // exit code, because a code chosen here would be a code chosen far from
             // where the caller knows what it was doing. What it does carry back is the
             // POSITION, which the parser has known all along and this reader used to
             // throw away - the format contract promised a message naming the line from
-            // the day it was written.
+            // the day it was written. An exception that carries none leaves the place the
+            // library had read to, which is on the broken line or just past it.
+            Mark where = (refused as YamlException)?.Start ?? scanner.CurrentPosition;
             problem = new ScenarioReadProblem
             {
                 Kind = ScenarioReadProblemKind.Malformed,
-                Line = failure.Start.Line,
-                Column = failure.Start.Column,
+                Line = where.Line,
+                Column = where.Column,
             };
         }
 

@@ -26,4 +26,10 @@
     <ProjectReference Include="..\Vpl.Adapters.Observation\Vpl.Adapters.Observation.csproj" />
   </ItemGroup>
 
+  <!-- The fuzzing tests read arguments without starting a process for each of them. A program has
+       no public surface for this to change. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vpl.Fuzz.Tests" />
+  </ItemGroup>
+
 </Project>

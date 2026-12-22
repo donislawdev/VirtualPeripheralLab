@@ -41,8 +41,6 @@ internal static class HeldDeviceNarration
     /// Nothing when nothing was asked: a device without a volume, or a volume without a letter or a
     /// folder, was named a moment ago, before the device existed. A letter or a folder that was asked
     /// for and is not there is said, because it is a surprise.
-    ///
-    /// The folder came from a file, so it travels in the form that cannot rewrite a terminal.
     /// </remarks>
     public static NarratorLine? WhereTheDeviceStands(DeviceProperties device, IDeviceReadings readings)
     {
@@ -52,9 +50,9 @@ internal static class HeldDeviceNarration
         return (letter, folder) switch
         {
             ({ } drive, { } path) => NarratorLine.Of(
-                ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder, drive, VerbatimDisplay.Of(path).Source),
+                ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder, drive, path),
             ({ } drive, null) => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundAtLetter, drive),
-            (null, { } path) => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundInFolder, VerbatimDisplay.Of(path).Source),
+            (null, { } path) => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundInFolder, path),
             _ when device.VolumeReach == VolumeReach.ByPath => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundNowhere),
             _ => null,
         };

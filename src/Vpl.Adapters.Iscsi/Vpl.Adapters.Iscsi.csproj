@@ -63,6 +63,7 @@
          This changes what the TESTS can see and nothing about what the product
          exposes. The public surface of this assembly is unchanged. -->
     <InternalsVisibleTo Include="Vpl.Adapters.Iscsi.Tests" />
+    <InternalsVisibleTo Include="Vpl.Fuzz.Tests" />
   </ItemGroup>
 
 </Project>

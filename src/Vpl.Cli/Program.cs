@@ -112,7 +112,8 @@ internal static class Program
             return (int)CommandOptions.MalformedCode;
         }
 
-        if (options.Arguments.Length == 0)
+        // A name that is there and says nothing is what a pipeline sends when its variable is not set.
+        if (options.Arguments.Length == 0 || string.IsNullOrWhiteSpace(options.Arguments[0]))
         {
             // The command was recognised and its argument is missing, which is a
             // different mistake from typing a command that does not exist. Saying so

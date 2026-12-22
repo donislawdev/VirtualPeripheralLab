@@ -46,9 +46,12 @@ public static class ScenarioFile
     /// guard to a profile makes profiles impossible, and skipping it for a scenario
     /// opens the hole the guard exists to close. Both directions have a test.
     /// </remarks>
-    public static ScenarioLoadResult Load(string path)
+    public static ScenarioLoadResult Load(string path) => AsScenario(ReadDocument(path));
+
+    /// <summary>What was read, judged as a scenario. A refusal comes back as it was.</summary>
+    internal static ScenarioLoadResult AsScenario(ScenarioLoadResult read)
     {
-        ScenarioLoadResult read = ReadDocument(path);
+        ArgumentNullException.ThrowIfNull(read);
 
         if (read.Document is not { } parsed)
         {
@@ -152,6 +155,14 @@ public static class ScenarioFile
             return ScenarioLoadResult.Unreadable();
         }
 
+        return DocumentIn(text, sizeBytes);
+    }
+
+    /// <summary>The document in a text already read, or what stopped it.</summary>
+    /// <param name="text">The whole text of the file.</param>
+    /// <param name="sizeBytes">The size of that file, for a refusal to name.</param>
+    internal static ScenarioLoadResult DocumentIn(string text, long sizeBytes)
+    {
         IntakeVerdict intake = ScenarioIntake.Inspect(ScenarioIntakeReader.Measure(text));
         if (intake != IntakeVerdict.Accepted)
         {

@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Globalization;
 using System.Text;
 
 namespace Vpl.Core.Runs;
@@ -74,6 +76,18 @@ public static class VerbatimDisplay
         return new ThreeForms(SourceForm(text), RevealedForm(text), ByteForm(text));
     }
 
+    /// <summary>The values a sentence repeats, with every text among them in its source form.</summary>
+    /// <remarks>
+    /// Each surface asks this in the one place that fills its sentences in, so no sentence has to
+    /// remember that the path, the name or the system's own message it repeats came from outside.
+    /// </remarks>
+    public static object[] InASentence(object[] values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+
+        return [.. values.Select(value => value is string text && LooksHostile(text) ? SourceForm(text) : value)];
+    }
+
     /// <summary>Whether a value carries anything that could rewrite what a terminal shows.</summary>
     /// <remarks>
     /// Offered so a caller can say "this value is not what it looks like" out loud,
@@ -91,70 +105,56 @@ public static class VerbatimDisplay
             return false;
         }
 
-        foreach (char character in value)
-        {
-            if (IsHostile(character))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return Pieces(value).Any(piece => piece.Hides);
     }
 
     /// <summary>
-    /// Control characters, and the invisible formatting ones that reorder text.
+    /// One character of the value, whole, and whether it is one a reader would not see for what it is.
     /// </summary>
     /// <remarks>
-    /// The second half is the part a naive check misses. A right-to-left override is not
-    /// a control character in the C0 sense - it is a perfectly ordinary formatting
-    /// codepoint - and it is the one that scrambled an editor in the measured case.
+    /// Four categories hide: control characters, the invisible formatting ones, and the two
+    /// separators that break a line without being a line ending. The formatting ones are the half
+    /// a naive check misses. A right-to-left override is not a control character - it is a
+    /// perfectly ordinary formatting codepoint - and it is the one that scrambled an editor in the
+    /// measured case. The same category holds a space of no width, which makes one program's path
+    /// look exactly like another's, and the tag characters above U+E0000, which spell out whole
+    /// sentences nobody sees.
     ///
-    /// The ranges, named rather than left as numbers: U+200E and U+200F are the two
-    /// directional marks, U+202A to U+202E are the embedding and override set, and
-    /// U+2066 to U+2069 are the isolates that replaced them.
+    /// Half of a surrogate pair hides too. Windows allows one in a file name and draws the same
+    /// box for every one of them, so two different names look alike.
+    ///
+    /// THE PRICE is a visible stand in inside an emoji made of several, which is held together by
+    /// a joiner of no width. WHAT IT DOES NOT SEE: a letter that is drawn as nothing, such as the
+    /// Hangul filler, and two letters that merely look the same. The byte form shows both.
     /// </remarks>
-    private static bool IsHostile(char character)
+    private readonly record struct Piece(string Text, int Code, bool Hides);
+
+    private static IEnumerable<Piece> Pieces(string text)
     {
-        int code = character;
+        int at = 0;
 
-        return char.IsControl(character)
-               || code is 0x200E or 0x200F
-               || code is >= 0x202A and <= 0x202E
-               || code is >= 0x2066 and <= 0x2069;
-    }
-
-    private static string SourceForm(string text)
-    {
-        var builder = new StringBuilder(text.Length);
-
-        foreach (char character in text)
+        while (at < text.Length)
         {
-            builder.Append(IsHostile(character) ? Placeholder : character);
-        }
+            bool whole = Rune.DecodeFromUtf16(text.AsSpan(at), out Rune rune, out int length) == OperationStatus.Done;
 
-        return builder.ToString();
+            yield return new Piece(
+                text.Substring(at, length), whole ? rune.Value : text[at], !whole || IsHiddenCategory(Rune.GetUnicodeCategory(rune)));
+            at += length;
+        }
     }
 
-    private static string RevealedForm(string text)
-    {
-        var builder = new StringBuilder(text.Length);
+    private static bool IsHiddenCategory(UnicodeCategory category) =>
+        category is UnicodeCategory.Control or UnicodeCategory.Format
+            or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
-        foreach (char character in text)
-        {
-            if (IsHostile(character))
-            {
-                // Spelled out rather than named. A name like ESC would need a table that
-                // is itself a second copy of the character set.
-                builder.Append("\\u").Append(((int)character).ToString("X4"));
-                continue;
-            }
+    private static string SourceForm(string text) =>
+        string.Concat(Pieces(text).Select(piece => piece.Hides ? Placeholder.ToString() : piece.Text));
 
-            builder.Append(character);
-        }
-
-        return builder.ToString();
-    }
+    /// <summary>Spelled out rather than named. A name like ESC would need a table that is itself a second copy of the character set.</summary>
+    private static string RevealedForm(string text) =>
+        string.Concat(Pieces(text).Select(piece => !piece.Hides ? piece.Text
+            : piece.Code > char.MaxValue ? $"\\U{piece.Code:X8}"
+            : $"\\u{piece.Code:X4}"));
 
     private static string ByteForm(string text)
     {

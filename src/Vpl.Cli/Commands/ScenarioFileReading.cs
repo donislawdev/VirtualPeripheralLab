@@ -2,7 +2,6 @@ using Vpl.Adapters.Storage;
 using Vpl.Application.Narration;
 using Vpl.Core;
 using Vpl.Core.Devices;
-using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 
 namespace Vpl.Cli.Commands;
@@ -75,10 +74,8 @@ internal static class ScenarioFileReading
 
         ScenarioLoadFailure.NotParseable => [ReadProblem(path, result.Problem!)],
 
-        // Through the safe form for the same reason as the device refusal:
-        // the field name is text from a stranger's file on its way to a terminal.
         ScenarioLoadFailure.ForbiddenField =>
-            [NarratorLine.Of(Messages.CommandFieldNotAllowed, VerbatimDisplay.Of(result.OffendingField).Source)],
+            [NarratorLine.Of(Messages.CommandFieldNotAllowed, result.OffendingField)],
 
         ScenarioLoadFailure.SchemaRefused => [SchemaRefusal(path, result.Schema!)],
 
@@ -124,10 +121,6 @@ internal static class ScenarioFileReading
     /// 🔴 FIVE SENTENCES FOR FIVE FINDINGS, AND ONE OF THEM IS NOT A COMPLAINT
     /// ABOUT THE FILE. A version newer than this tool means the file is right and
     /// the tool is old, which is the opposite repair - ADR-52.
-    ///
-    /// The declared text goes through the safe form for the same reason the name of a
-    /// forbidden field does: it is characters from a stranger's file on their way to a
-    /// terminal.
     /// </remarks>
     private static NarratorLine SchemaRefusal(string path, SchemaVersionResult schema) => NarratorLine.Of(
         schema.Verdict switch
@@ -145,7 +138,7 @@ internal static class ScenarioFileReading
         SchemaVersion.Understood,
         schema.Verdict == SchemaVersionVerdict.TooNew
             ? schema.Version.ToString(null as IFormatProvider)
-            : VerbatimDisplay.Of(schema.DeclaredText ?? SchemaVersion.FormerField).Source);
+            : schema.DeclaredText ?? SchemaVersion.FormerField);
 
     /// <summary>
     /// Reads a scenario file down to its device properties, or says why it could not.

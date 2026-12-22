@@ -29,6 +29,7 @@
          something any other layer may call. Their tests are the only outside reader, and the
          public surface of this assembly is unchanged. -->
     <InternalsVisibleTo Include="Vpl.Adapters.Observation.Tests" />
+    <InternalsVisibleTo Include="Vpl.Fuzz.Tests" />
   </ItemGroup>
 
 </Project>

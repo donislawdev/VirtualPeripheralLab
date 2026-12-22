@@ -94,8 +94,8 @@ internal sealed class LaunchPreparation(INarrator narrator, IConsentPrompt conse
 
     /// <summary>Names every profile field that ADR-61 refuses, with the value it holds.</summary>
     /// <remarks>
-    /// The value is quoted from a file, so it goes out in its safe form, and a value carrying
-    /// hidden characters is spelled out on a line of its own - the S03 treatment.
+    /// The value is quoted from a file, so one carrying hidden characters is also spelled out on a
+    /// line of its own - the S03 treatment.
     ///
     /// The switch throws rather than falling through: a field added to the check and given
     /// no sentence here would otherwise be refused without saying why.
@@ -115,7 +115,7 @@ internal sealed class LaunchPreparation(INarrator narrator, IConsentPrompt conse
                     "A launch profile field was refused with no sentence to explain it: " + field),
             };
 
-            narrator.Say(NarratorLine.Of(key, location, VerbatimDisplay.Of(value).Source));
+            narrator.Say(NarratorLine.Of(key, location, value));
 
             if (VerbatimDisplay.LooksHostile(value))
             {
