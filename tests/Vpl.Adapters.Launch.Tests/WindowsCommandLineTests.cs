@@ -1,6 +1,6 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Vpl.Core.Runs;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Adapters.Launch.Tests;
@@ -38,7 +38,7 @@ public sealed class WindowsCommandLineTests
     {
         string line = WindowsCommandLine.For(RequestFor(arguments));
 
-        Assert.Equal([Program, .. arguments], ReadBack(line));
+        Assert.Equal([Program, .. arguments], WindowsArguments.Of(line));
     }
 
     /// <summary>The check above can fail: quotes alone are not enough, and Windows says so.</summary>
@@ -47,7 +47,7 @@ public sealed class WindowsCommandLineTests
     {
         const string careless = "\"app.exe\" \"C:\\folder with space\\\" next";
 
-        Assert.Equal(["app.exe", "C:\\folder with space\" next"], ReadBack(careless));
+        Assert.Equal(["app.exe", "C:\\folder with space\" next"], WindowsArguments.Of(careless));
     }
 
     [Theory]
@@ -72,26 +72,4 @@ public sealed class WindowsCommandLineTests
 
     private static ProcessStartInfo RequestFor(string[] arguments) =>
         LaunchRequest.For(new LaunchProfile { Executable = Program, Arguments = arguments });
-
-    private static string[] ReadBack(string line)
-    {
-        IntPtr items = CommandLineToArgvW(line, out int count);
-        Assert.NotEqual(IntPtr.Zero, items);
-
-        try
-        {
-            return [.. Enumerable.Range(0, count).Select(
-                index => Marshal.PtrToStringUni(Marshal.ReadIntPtr(items, index * IntPtr.Size))!)];
-        }
-        finally
-        {
-            Assert.Equal(IntPtr.Zero, LocalFree(items));
-        }
-    }
-
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CommandLineToArgvW(string line, out int count);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr LocalFree(IntPtr memory);
 }

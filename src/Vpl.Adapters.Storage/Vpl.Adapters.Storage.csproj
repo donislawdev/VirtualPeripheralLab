@@ -13,4 +13,10 @@
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>
 
+  <!-- The fuzzing tests hand over text without a file around it, a thousand times faster than
+       through a disk. The public surface of this assembly is unchanged. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vpl.Fuzz.Tests" />
+  </ItemGroup>
+
 </Project>

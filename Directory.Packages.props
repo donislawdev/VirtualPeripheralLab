@@ -69,6 +69,10 @@
          the parser excludes its analyzers, so what reaches the build is a rule settings
          file for analyzers that never run (read from project.assets.json, 2026-12-21). -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+
+    <!-- Random inputs for the fuzzing tests, and the search for the smallest one that fails.
+         Test-only, Apache-2.0, no dependencies of its own. -->
+    <PackageVersion Include="CsCheck" Version="5.0.2" />
   </ItemGroup>
 
 </Project>

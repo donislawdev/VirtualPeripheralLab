@@ -255,6 +255,18 @@ internal static class ReferenceMatrix
         },
         new()
         {
+            Name = "Vpl.Fuzz.Tests",
+            Location = "tests/Vpl.Fuzz.Tests",
+            MayReference =
+                ["Vpl.Core", "Vpl.Adapters.Iscsi", "Vpl.Adapters.Launch", "Vpl.Adapters.Observation", "Vpl.Adapters.Storage", "Vpl.Cli", "Vpl.Gui"],
+            Takes = ["xunit.v3", "CsCheck"],
+            Reason = "Random inputs for everything that reads what this program did not write, and "
+                   + "those readers live in every layer. One project rather than a few properties in "
+                   + "each suite, so the package that draws the inputs is taken once and the weekly "
+                   + "search has one program to run. Nothing references it back.",
+        },
+        new()
+        {
             Name = "Vpl.Gui.Tests",
             Location = "tests/Vpl.Gui.Tests",
             MayReference = ["Vpl.Gui"],

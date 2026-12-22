@@ -1,0 +1,262 @@
+using System.Text;
+using CsCheck;
+using SCSI;
+using Vpl.Adapters.Iscsi;
+using Vpl.Core.Devices;
+using Xunit;
+
+namespace Vpl.Fuzz.Tests;
+
+/// <summary>The virtual device, whose commands arrive over a local connection from whoever opens one.</summary>
+[Trait(Fuzzing.Trait, Fuzzing.Property)]
+public sealed class DeviceFuzzTests
+{
+    private const int Sector = 512;
+
+    private const int Sectors = 256;
+
+    /// <summary>The operations the device answers itself or counts. Any other byte is drawn too.</summary>
+    private static readonly byte[] KnownOperations =
+        [0x00, 0x03, 0x08, 0x0A, 0x12, 0x1A, 0x1B, 0x25, 0x28, 0x2A, 0x35, 0x5A, 0x88, 0x8A, 0x91, 0x9E, 0xA0, 0xA8, 0xAA];
+
+    [Fact]
+    public void AnyCommandIsAnsweredAndTheDeviceStillWorksAfterIt() =>
+        Gen.Select(Gen.OneOf(Gen.OneOf(KnownOperations), Gen.Byte), Gen.Byte.Array[15], Gen.Byte.Array[0, 2 * Sector], Gen.Int[0, 3])
+            .Holds(
+                500,
+                drawn =>
+                {
+                    VplScsiTarget target = NewTarget();
+                    byte[] command = [drawn.Item1, .. drawn.Item2];
+
+                    target.ExecuteCommand(command, new LUNStructure((ushort)drawn.Item4), drawn.Item3, out byte[] answer);
+                    Assert.NotNull(answer);
+
+                    byte[] written = [.. Enumerable.Repeat((byte)0xA5, Sector)];
+                    Assert.Equal(SCSIStatusCodeName.Good, target.ExecuteCommand(Block(0x2A, 7), new LUNStructure(0), written, out _));
+                    Assert.Equal(SCSIStatusCodeName.Good, target.ExecuteCommand(Block(0x28, 7), new LUNStructure(0), [], out byte[] read));
+                    Assert.Equal(written, read);
+                },
+                drawn => $"command {drawn.Item1:X2}{Inputs.Show(drawn.Item2)} with {drawn.Item3.Length} bytes to unit {drawn.Item4}");
+
+    /// <summary>The device against the simplest thing it could be: an array, and a list of what was held back.</summary>
+    [Fact]
+    public void TheDiskHoldsExactlyWhatWasWrittenToIt() =>
+        DiskStep.Array[1, 30].Holds(1_000, steps => new DiskAndModel().Follow(steps), steps => string.Join(", ", steps));
+
+    /// <summary>Which bytes a read returns wrong does not depend on how the read was split.</summary>
+    [Fact]
+    public void CorruptionTouchesTheSameBytesHoweverTheReadIsSplit() =>
+        Gen.Select(Gen.Long[0, 100_000], Gen.Int[1, 400], Gen.Int[1, 60], Gen.Long[0, 101_000], Gen.Long[0, 101_000])
+            .Holds(
+                2_000,
+                drawn =>
+                {
+                    (long at, int length, int piece, long offset, long reach) = drawn;
+                    var whole = new byte[length];
+                    long altered = SectorCorruption.Apply(whole, at, offset, reach);
+
+                    var joined = new List<byte>();
+                    long alteredInPieces = 0;
+
+                    foreach (byte[] part in new byte[length].Chunk(piece))
+                    {
+                        alteredInPieces += SectorCorruption.Apply(part, at + joined.Count, offset, reach);
+                        joined.AddRange(part);
+                    }
+
+                    Assert.Equal(whole, joined);
+                    Assert.Equal(altered, alteredInPieces);
+                    Assert.Equal(Enumerable.Range(0, length).Count(index => at + index >= offset && at + index - offset < reach), altered);
+                },
+                drawn => $"{drawn.Item2} bytes at {drawn.Item1} in pieces of {drawn.Item3}, corrupted from {drawn.Item4} for {drawn.Item5}");
+
+    [Fact]
+    public void MarkingAnAnswerChangesOneBitOrNothing() =>
+        Gen.Select(Gen.Byte.Array[0, 64], Gen.OneOf(ScsiAnswers.ModeSense6Opcode, ScsiAnswers.ModeSense10Opcode))
+            .Holds(
+                5_000,
+                drawn =>
+                {
+                    foreach (Action<byte[]> mark in (Action<byte[]>[])
+                        [answer => ScsiAnswers.MarkWriteProtected(answer, drawn.Item2), answer => ScsiAnswers.MarkWriteCacheEnabled(answer, drawn.Item2)])
+                    {
+                        byte[] marked = [.. drawn.Item1];
+                        mark(marked);
+                        Assert.True(drawn.Item1.Zip(marked, (before, after) => int.PopCount(before ^ after)).Sum() <= 1);
+                    }
+                },
+                drawn => $"{Inputs.Show(drawn.Item1)} to {drawn.Item2:X2}");
+
+    /// <summary>Which disk is ours is read out of an answer Windows fills in, so any answer has to be safe to read.</summary>
+    [Fact]
+    public void TheSerialNumberIsReadFromWhereverTheAnswerPutsIt() =>
+        Gen.Select(Gen.Byte.Array[0, 120], Gen.Int[-10, 200], Gen.Int[28, 100], Gen.Char['0', 'Z'].Array[1, 16])
+            .Holds(
+                5_000,
+                drawn =>
+                {
+                    (byte[] noise, int length, int at, char[] serial) = drawn;
+                    _ = DriveIdentity.SerialFrom(noise, length);
+
+                    var answer = new byte[at + serial.Length + 1];
+                    BitConverter.TryWriteBytes(answer.AsSpan(24), at);
+                    Encoding.ASCII.GetBytes(serial, 0, serial.Length, answer, at);
+                    Assert.Equal(new string(serial), DriveIdentity.SerialFrom(answer, answer.Length));
+                },
+                drawn => $"{Inputs.Show(drawn.Item1)} of {drawn.Item2}, {new string(drawn.Item4)} at {drawn.Item3}");
+
+    /// <summary>Logging out goes by this answer, so a session of somebody else's target must never be in it.</summary>
+    [Fact]
+    public void OnlySessionsOfOurTargetsAreEverNamed() =>
+        Gen.Select(Gen.Bool, Gen.UInt, Gen.Int[0, 3]).Array[0, 6].Holds(
+            3_000,
+            sessions =>
+            {
+                const string Ours = "iqn.2026-08.dev.vpl:";
+                var listing = new StringBuilder("Microsoft iSCSI Initiator\r\n\r\n");
+                var expected = new List<string>();
+
+                for (int index = 0; index < sessions.Length; index++)
+                {
+                    (bool ours, uint number, int otherLines) = sessions[index];
+                    string session = $"ffff{number:x12}-{index:x16}";
+                    listing.Append("Session Id : ").Append(session).Append("\r\n");
+                    listing.Insert(listing.Length, "Something else : 40 00 01 37\r\n", otherLines);
+                    listing.Append("Target Name : ").Append(ours ? Ours : "iqn.1991-05.com.example:").Append("disk").Append(index).Append("\r\n\r\n");
+
+                    if (ours)
+                    {
+                        expected.Add(session);
+                        Assert.Equal(session, InitiatorSessionList.SessionIdFor(listing.ToString(), $"{Ours}disk{index}"));
+                    }
+                }
+
+                Assert.Equal(expected, InitiatorSessionList.SessionIdsUnder(listing.ToString(), Ours));
+            },
+            sessions => string.Join(", ", sessions));
+
+    private static VplScsiTarget NewTarget() => new(
+        new VirtualDisk(Sectors * Sector, Sector),
+        new DeviceProperties { SizeBytes = Sectors * Sector, SectorSize = SectorSizeKind.Native512, Removable = true },
+        "VPLFUZZSERIAL01");
+
+    private static byte[] Block(byte operation, byte sector) => [operation, 0, 0, 0, 0, sector, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+
+    private static readonly Gen<DiskAction> DiskStep = Gen.Select(
+        Gen.Int[0, 5],
+        Gen.Frequency((8, Gen.Long[0, Sectors + 2]), (1, Gen.Long[-3, -1]), (2, Gen.Long[long.MaxValue / 1024, long.MaxValue]), (1, Gen.Int[52, 62].Select(power => 1L << power))),
+        Gen.Int[1, 5],
+        Gen.Byte,
+        (kind, sector, count, value) => new DiskAction(kind, sector, count, value));
+
+    private readonly record struct DiskAction(int Kind, long At, int Count, byte Value)
+    {
+        public override string ToString() => this.Kind switch
+        {
+            0 or 1 => $"write {this.Count} x {this.Value:X2} at {this.At}",
+            2 => $"read {this.Count} at {this.At}",
+            3 => this.Count % 2 == 0 ? "hold back" : "stop holding back",
+            4 => "commit",
+            _ => "drop",
+        };
+    }
+
+    private sealed class DiskAndModel
+    {
+        private readonly VirtualDisk disk = new(Sectors * Sector, Sector);
+        private readonly byte[] medium = new byte[Sectors * Sector];
+        private readonly Dictionary<long, byte> heldBack = [];
+        private bool holding;
+
+        public void Follow(DiskAction[] steps)
+        {
+            Assert.True(this.disk.TryPrepareWriteBackCache());
+
+            foreach (DiskAction step in steps)
+            {
+                this.Take(step);
+            }
+
+            Assert.Equal(this.medium, this.disk.ReadSectors(0, Sectors));
+            Assert.Equal(this.heldBack.Count > 0, this.disk.CommitWriteBackCache() > 0);
+        }
+
+        private void Take(DiskAction step)
+        {
+            switch (step.Kind)
+            {
+                case 0 or 1:
+                    this.disk.WriteSectors(step.At, [.. Enumerable.Repeat(step.Value, step.Count * Sector)]);
+                    this.Wrote(step);
+                    break;
+                case 2:
+                    Assert.Equal(this.Expected(step), this.disk.ReadSectors(step.At, step.Count));
+                    break;
+                case 3:
+                    this.holding = step.Count % 2 == 0;
+                    this.disk.SetWithholding(this.holding);
+                    break;
+                case 4:
+                    this.disk.CommitWriteBackCache();
+                    this.Committed();
+                    break;
+                default:
+                    this.disk.DropWriteBackCache();
+                    this.heldBack.Clear();
+                    break;
+            }
+        }
+
+        private void Wrote(DiskAction step)
+        {
+            for (long sector = 0; sector < step.Count; sector++)
+            {
+                if (step.At < 0 || step.At >= Sectors - sector)
+                {
+                    continue;
+                }
+
+                if (this.holding)
+                {
+                    this.heldBack[step.At + sector] = step.Value;
+                }
+                else
+                {
+                    Array.Fill(this.medium, step.Value, (int)(step.At + sector) * Sector, Sector);
+                }
+            }
+        }
+
+        private void Committed()
+        {
+            foreach ((long sector, byte value) in this.heldBack)
+            {
+                Array.Fill(this.medium, value, (int)sector * Sector, Sector);
+            }
+
+            this.heldBack.Clear();
+        }
+
+        /// <summary>Nothing for a sector below zero, and zeros past the end, which is what the device answers.</summary>
+        private byte[] Expected(DiskAction step)
+        {
+            if (step.At < 0)
+            {
+                return [];
+            }
+
+            var expected = new byte[step.Count * Sector];
+
+            for (int index = 0; index < expected.Length; index++)
+            {
+                if (step.At < Sectors && (step.At * Sector) + index < this.medium.Length)
+                {
+                    expected[index] = this.medium[(step.At * Sector) + index];
+                }
+            }
+
+            return expected;
+        }
+    }
+}

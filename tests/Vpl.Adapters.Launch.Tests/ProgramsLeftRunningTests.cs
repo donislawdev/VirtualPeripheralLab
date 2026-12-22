@@ -37,13 +37,26 @@ public sealed class ProgramsLeftRunningTests : IDisposable
 
         this.output.Dispose();
 
+        // The folder is the working directory of what ran here, and Windows keeps it until the last
+        // of those programs is gone, a moment after it was told to end.
+        bool gone = SpinWait.SpinUntil(this.FolderIsGone, TimeSpan.FromSeconds(5));
+        Assert.True(gone, "Something this test started still holds " + this.directory);
+    }
+
+    private bool FolderIsGone()
+    {
         try
         {
-            Directory.Delete(this.directory, recursive: true);
+            if (Directory.Exists(this.directory))
+            {
+                Directory.Delete(this.directory, recursive: true);
+            }
+
+            return true;
         }
-        catch (IOException)
+        catch (Exception held) when (held is IOException or UnauthorizedAccessException)
         {
-            // A leftover temporary directory is not worth failing a run over.
+            return false;
         }
     }
 
@@ -87,16 +100,24 @@ public sealed class ProgramsLeftRunningTests : IDisposable
     }
 
     /// <summary>A program that prints without a pause does not keep the run either.</summary>
-    /// <remarks>Its channel is never empty, so waiting for the pipe to run dry would never end.</remarks>
+    /// <remarks>
+    /// Its channel is never empty, so waiting for the pipe to run dry would never end. The
+    /// application ends only once that program has printed something, because on a busy machine it
+    /// may not have started yet when the settling time is over (seen 2026-12-22).
+    /// </remarks>
     [Fact]
     public async Task AProgramThatPrintsWithoutAPauseDoesNotKeepTheRun()
     {
-        await File.WriteAllTextAsync(
+        await File.WriteAllLinesAsync(
             Path.Combine(this.directory, "flood.cmd"),
-            "@for /l %%i in (0,0,1) do @echo " + new string('~', 200),
+            ["@echo ~~~", "@type nul > flowing", "@for /l %%i in (0,0,1) do @echo " + new string('~', 200)],
+            TestContext.Current.CancellationToken);
+        await File.WriteAllLinesAsync(
+            Path.Combine(this.directory, "wait.cmd"),
+            [":again", "@if not exist flowing ping -n 2 127.0.0.1 >nul", "@if not exist flowing goto again"],
             TestContext.Current.CancellationToken);
 
-        LaunchOutcome outcome = await this.Launch(@"start /b cmd /c .\flood.cmd & echo last words");
+        LaunchOutcome outcome = await this.Launch(@"start /b cmd /c .\flood.cmd & .\wait.cmd & echo last words");
 
         Assert.True(outcome.OutputStillHeld);
         Assert.Equal("cmd", Assert.Single(outcome.LeftRunning).Name, ignoreCase: true);

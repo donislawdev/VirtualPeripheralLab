@@ -21,4 +21,9 @@
     <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>
 
+  <!-- Windows as the judge of a command line, written once for both test projects that ask it. -->
+  <ItemGroup>
+    <Compile Include="..\WindowsArguments.cs" Link="WindowsArguments.cs" />
+  </ItemGroup>
+
 </Project>
