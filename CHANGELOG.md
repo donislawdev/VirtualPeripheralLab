@@ -16,6 +16,8 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-23
+
 ### Added
 
 - **The first verdict about your application.** In a run with the fault `unflushed-write-cache` the
@@ -195,6 +197,7 @@ The first public release.
 - **An installer and two archives.** Each comes with a bill of materials, a signed attestation of
   it and SHA-256 sums, and both programs and the installer carry an Authenticode signature.
 
-[Unreleased]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.4.0...v0.4.5
 [0.4.0]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/donislawdev/VirtualPeripheralLab/releases/tag/v0.3.0
