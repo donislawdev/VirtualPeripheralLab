@@ -88,7 +88,7 @@ public static class ScenarioIntakeReader
                 }
             }
         }
-        catch (YamlException)
+        catch (Exception refused) when (YamlRefusal.IsAboutTheText(refused))
         {
             // Not an answer here. The text is unparseable, the reader says so a moment
             // later with a line and a column, and this walk has no better sentence to

@@ -7,6 +7,23 @@ namespace Vpl.Gui.Tests;
 public sealed class ReportSaveDialogTests
 {
     /// <summary>
+    /// A character that turns the writing direction round could make the sentence under the button
+    /// name another file than the one written, so it is shown as a visible stand in.
+    /// </summary>
+    [Fact]
+    public void TheSentenceAboutASavedReportCannotBeRearrangedByThePath()
+    {
+        string path = "C:/reports/a" + (char)0x202E + "nosj.txt";
+
+        foreach (string culture in (string[])["en", "pl"])
+        {
+            string shown = UiStrings.Render(UiStrings.ReportSaved, culture, path);
+
+            Assert.Contains("C:/reports/a" + (char)0xFFFD + "nosj.txt", shown, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// OBS-110, measured on the test machine: with no folder of its own the dialog opened in the
     /// process's working directory - C:\Windows\System32 for a program started by the task
     /// scheduler - and a run with administrator rights saved its report there without a word.

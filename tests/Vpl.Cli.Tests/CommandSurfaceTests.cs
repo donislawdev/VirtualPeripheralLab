@@ -931,6 +931,27 @@ public sealed class CommandSurfaceTests
         Assert.Equal((int)ExitCode.Usage, result.ExitCode);
     }
 
+    /// <summary>A path that is there and says nothing is what a pipeline sends when its variable is not set.</summary>
+    /// <remarks>
+    /// Found by the fuzzing tests, 2026-12-22: each of these ended with code 1 and a stack trace, and
+    /// an empty --junit only once the whole run was over. The control is the test below this one.
+    /// </remarks>
+    [Theory]
+    [InlineData("run", "")]
+    [InlineData("run", " ")]
+    [InlineData("device", "preview", "")]
+    [InlineData("device", "create", "")]
+    [InlineData("run", LibraryScenario, "--launch-profile", "")]
+    [InlineData("run", LibraryScenario, "--junit", " ")]
+    public void AnEmptyPathIsAUsageErrorBeforeAnythingIsRead(params string[] words)
+    {
+        CommandResult result = CommandRunner.Run(words);
+
+        Assert.Equal((int)ExitCode.Usage, result.ExitCode);
+        Assert.Contains("empty", result.StandardError, StringComparison.Ordinal);
+        Assert.Empty(result.StandardOutput);
+    }
+
     [Fact]
     public void AScenarioPathIsStillAcceptedWhenItIsTheOnlyWord()
     {

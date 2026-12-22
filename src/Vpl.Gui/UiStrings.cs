@@ -2070,6 +2070,9 @@ public static class UiStrings
     /// A sentence whose braces are not a placeholder throws rather than formatting, and
     /// the raw text is the right answer there - it is what the catalogue says, and a
     /// crash over punctuation would be worse than the literal brace.
+    ///
+    /// What a sentence repeats came from outside - a path, a name, a message from Windows - so
+    /// a character that hides or reorders the text around it is shown as a visible stand in.
     /// </remarks>
     public static string Render(string key, string culture = "en", params object[] arguments)
     {
@@ -2086,7 +2089,7 @@ public static class UiStrings
             // Null provider on purpose. The whole solution builds with invariant
             // globalization, so asking for a culture here would throw - the same reason
             // the language is a plain string rather than a CultureInfo.
-            return string.Format(null, text, arguments);
+            return string.Format(null, text, VerbatimDisplay.InASentence(arguments));
         }
         catch (FormatException)
         {

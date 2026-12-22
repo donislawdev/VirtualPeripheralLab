@@ -239,6 +239,7 @@ public sealed class DeviceSurfaceTests
     [Theory]
     [InlineData(long.MaxValue)]
     [InlineData(-1L)]
+    [InlineData(1L << 55)] // times 512 is exactly zero, the first sector
     public void WritingAtAnImpossibleAddressIsIgnored(long sectorIndex)
     {
         VirtualDisk disk = NewDisk();

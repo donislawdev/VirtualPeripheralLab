@@ -465,14 +465,14 @@ internal static class Messages
             + "confirmed afterwards. This run proved nothing about the application.",
         [LaunchProfilePathMissing] =
             "The option '--launch-profile' needs a path after it, and the next word was "
-            + "another option or there was no next word at all. Nothing was read, and the "
+            + "empty, was another option, or was not there at all. Nothing was read, and the "
             + "run did not quietly carry on as though no profile had been asked for. If "
             + "your path really does begin with two dashes, give it with a directory in "
             + "front of it.",
         [JUnitPathMissing] =
             "The option '--junit' needs a path after it, or '-' to write the JUnit report "
-            + "to standard output in place of the JSON report. The next word was another "
-            + "option or there was no next word at all. Nothing was run.",
+            + "to standard output in place of the JSON report. The next word was empty, was "
+            + "another option, or was not there at all. Nothing was run.",
         [JUnitPathIsAnInput] =
             "The JUnit report would be written to {0}, which is a file this run reads. "
             + "Nothing was run, and the file is unchanged. Give the report a path of its own.",
@@ -678,7 +678,7 @@ internal static class Messages
             "Unknown command. Known commands: {0}. Run 'vpl --help' for the full list "
             + "and the exit codes.",
         [UsageMissingArgument] =
-            "Missing argument. Usage: {0}",
+            "Missing or empty argument. Usage: {0}",
         [ScenarioFileNotFound] =
             "Scenario file not found: {0}",
         [ScenarioNotParseable] =
@@ -1225,6 +1225,9 @@ internal static class Messages
     /// sake of a sentence. The reader then sees the placeholder, which is the same thing
     /// the old shortcut showed - but now only when something really is inconsistent.
     ///
+    /// What a sentence repeats is a path from a command line, a name from somebody's file or a
+    /// message from Windows, and the sentence goes to a terminal, so all of it is made safe here.
+    ///
     /// An unknown key comes back in brackets on purpose, so a missing sentence shows
     /// itself instead of coming back blank. That behaviour is not a guard, and the one
     /// that measures it is MessageCatalogueTests.
@@ -1238,7 +1241,7 @@ internal static class Messages
 
         try
         {
-            return string.Format(null, text, arguments);
+            return string.Format(null, text, VerbatimDisplay.InASentence(arguments));
         }
         catch (FormatException)
         {

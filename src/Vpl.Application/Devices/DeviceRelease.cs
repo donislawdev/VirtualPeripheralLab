@@ -86,13 +86,12 @@ public static class DeviceRelease
     }
 
     /// <summary>That the device was pulled out, and because of which program when that is known.</summary>
-    /// <remarks>The name is whatever somebody called their program, so it is shown the way every foreign text is - S03.</remarks>
     public static NarratorLine LineAbout(SurpriseRemoval pulled)
     {
         ArgumentNullException.ThrowIfNull(pulled);
 
         return pulled.HeldBy is { } program
-            ? NarratorLine.Of(RunMessageKeys.SurpriseRemoval, VerbatimDisplay.Of(program).Source)
+            ? NarratorLine.Of(RunMessageKeys.SurpriseRemoval, program)
             : NarratorLine.Of(RunMessageKeys.SurpriseRemovalHolderUnknown);
     }
 }

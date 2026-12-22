@@ -50,6 +50,31 @@ the scenario format raises `scenarioSchema`.
 
 ### Fixed
 
+- **A badly broken scenario or launch profile is now refused, instead of ending the program with an
+  internal error.** Some mistakes, such as a bracket opened and never closed, made the program print
+  a stack trace and end with code 1, as if it were at fault. Now it says that the file is not valid
+  YAML, names the line, and ends with code 3.
+
+- **An empty path on the command line is now a usage error.** `vpl run ""`, which is what a pipeline
+  sends when a variable is not set, ended with an internal error and code 1. An empty `--junit` did
+  so only after the whole run, and the reports of that run were lost. Now an empty path ends the
+  command with code 2 before anything is read or created.
+
+- **More hidden characters are shown before a program starts.** The question before a launch warns
+  about characters you cannot see, because they can make one path look like another. It missed
+  several, among them the space of no width and the Arabic letter mark. Now it names every
+  character of that kind.
+
+- **No message can be rearranged by the text it repeats.** A path, a name from a scenario or an
+  answer from Windows is shown with a replacement mark in place of every hidden character, in the
+  window and on the command line. Until now some messages repeated the path of a scenario or a
+  launch profile as it was, and a file name with a control character in it could change colours or
+  move the cursor in the terminal. An emoji joined out of several, such as a family, gets a
+  replacement mark inside for the same reason.
+
+- **A write far past the end of the virtual device no longer lands at its beginning.** Windows never
+  sends one. A program talking to the device's local iSCSI port itself could.
+
 - **A program your application leaves running no longer keeps the device attached.** When the tested
   application ended but something it had started was still running, the run went on until that
   program ended too. It said nothing about it, and in CI it could wait for ever. Now the run ends

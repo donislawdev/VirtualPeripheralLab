@@ -6,7 +6,8 @@ namespace Vpl.Application.Narration;
 /// <remarks>
 /// Each surface renders a line with its own catalogue: the command line on its diagnostic
 /// channel, in English, and a screen in the language it was opened in. The use case decides
-/// WHICH sentence and in what order. It never decides the words.
+/// WHICH sentence and in what order. It never decides the words, and it hands over a path or a
+/// name as it is: making it safe to show is the renderer's part (VerbatimDisplay.InASentence).
 ///
 /// ⚠️ NOT A LOG. Nothing said here is kept, and the machine report is a different thing on a
 /// different channel - the separation of channels is a contract (rule 09 section 7).

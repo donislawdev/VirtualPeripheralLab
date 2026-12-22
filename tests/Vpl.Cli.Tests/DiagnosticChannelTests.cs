@@ -155,6 +155,20 @@ public sealed class DiagnosticChannelTests
     }
 
     /// <summary>
+    /// The same for the path itself. A file from an archive or a repository can be named anything,
+    /// and a pipeline hands its name over without anybody reading it. Found by the fuzzing tests.
+    /// </summary>
+    [Fact]
+    public void AControlCharacterInAPathNeverReachesTheTerminal()
+    {
+        CommandResult result = CommandRunner.Run("device", "preview", "no-such" + (char)27 + "[31m-file.yaml");
+
+        Assert.Equal(3, result.ExitCode);
+        Assert.Contains("[31m-file.yaml", result.StandardError, StringComparison.Ordinal);
+        Assert.DoesNotContain(((char)27).ToString(), result.StandardError, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The reader is TOLD the value was not what it looked like, rather than left to notice.
     /// </summary>
     [Fact]

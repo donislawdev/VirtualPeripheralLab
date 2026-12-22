@@ -163,6 +163,24 @@ public sealed class ScenarioFileTests : IDisposable
         Assert.Equal(3, result.Problem?.Line);
     }
 
+    /// <summary>Broken text the library reports with an exception that is not its own.</summary>
+    /// <remarks>
+    /// Each of these ended the program with a stack trace and "a tool failure" until 2026-12-22.
+    /// The fuzzing tests found the last two and showed how common the first is.
+    /// </remarks>
+    [Theory]
+    [InlineData("a: [b:c\nd:\n  - e\n", 2)]
+    [InlineData("a: 1\n{b\nc: 2\n", 3)]
+    [InlineData("a: 1\nb: !![\n", 2)]
+    public void TextBrokenInAWayTheLibraryDoesNotExpectIsStillAMalformedFile(string text, int line)
+    {
+        ScenarioLoadResult result = ScenarioFile.Load(this.Write("bad.yaml", text));
+
+        Assert.Equal(ScenarioLoadFailure.NotParseable, result.Failure);
+        Assert.Equal(ExitCode.Config, result.ExitCode);
+        Assert.Equal(line, result.Problem?.Line);
+    }
+
     /// <summary>A scenario that does not say which contract it is written in.</summary>
     /// <remarks>
     /// ADR-52. The field was in the format from the beginning and nothing ever read it,

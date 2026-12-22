@@ -113,9 +113,9 @@ internal sealed class WriteBackCache
             return;
         }
 
-        long offset = sectorIndex * (long)_bytesPerSector;
+        long offset = SectorAddress.OffsetOf(sectorIndex, _bytesPerSector, _shadow.Length);
 
-        if (offset < 0 || offset >= _shadow.Length)
+        if (offset >= _shadow.Length)
         {
             return;
         }
