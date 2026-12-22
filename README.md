@@ -529,6 +529,11 @@ The JSON report goes to standard output and everything a person reads goes to st
 `vpl run ... > report.json` keeps the two apart. The command line is English only, so a script reads
 the same on every machine.
 
+**In Windows PowerShell 5.1** - the blue one that comes with Windows - `>` saves the file as UTF-16, and
+many JSON readers refuse it. Write `vpl run ... | Out-File report.json -Encoding ascii` there. The
+report holds only ASCII characters, so nothing is lost. `cmd`, PowerShell 7 and Git Bash save it right
+with `>`.
+
 A launch profile has four fields:
 
 | Field | What it is |

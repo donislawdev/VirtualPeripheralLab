@@ -56,6 +56,12 @@ the scenario format raises `scenarioSchema`.
   had saved nothing, and could call a copied file that was never flushed clean. Now they belong to
   the program that asked for the copy.
 
+- **The terminal shows every letter of a path.** Most Windows consoles start with a set of 256
+  characters, so a path with letters from outside it was shown with other letters or question marks
+  in their place, for example `Sibenik` for `Šibenik`. The question before a launch did that too, and it
+  is where you check exactly which program will start. What a command writes to a file or a pipe is
+  the same as before.
+
 - **A badly broken scenario or launch profile is now refused, instead of ending the program with an
   internal error.** Some mistakes, such as a bracket opened and never closed, made the program print
   a stack trace and end with code 1, as if it were at fault. Now it says that the file is not valid

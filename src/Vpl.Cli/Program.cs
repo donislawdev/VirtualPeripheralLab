@@ -1,4 +1,5 @@
 ﻿using System.Runtime.InteropServices;
+using Vpl.Cli.Terminal;
 using Vpl.Core;
 using Vpl.Core.Runs;
 
@@ -53,6 +54,7 @@ internal static class Program
 
         try
         {
+            ConsoleLetters.ShowEveryLetter();
             return RunCommand(args);
         }
 #pragma warning disable CA1031 // everything: the last boundary of the program, where the unexpected becomes exit code 1

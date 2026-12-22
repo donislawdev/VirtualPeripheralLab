@@ -35,3 +35,5 @@ Gdy jeden przebieg trzyma urządzenie, drugi na tej samej maszynie niczego nie t
 ## Zachowaj raport
 
 Raport JSON idzie na standardowe wyjście, więc `vpl run ... > report.json` zapisuje go jako plik, który dołączysz do kompilacji obok `results.xml`. Oba opisują ten sam przebieg, a JSON ma każdą liczbę.
+
+Jeśli krok działa w **Windows PowerShell 5.1**, napisz zamiast tego `vpl run ... | Out-File report.json -Encoding ascii`. Znak `>` zapisuje tam plik w UTF-16, a wiele programów czytających JSON, w tym `jq`, takiego pliku nie przyjmuje. Raport ma wyłącznie znaki ASCII, więc nic nie ginie. `cmd`, PowerShell 7 i Git Bash zapisują go poprawnie znakiem `>`.
