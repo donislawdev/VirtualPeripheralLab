@@ -23,6 +23,9 @@ internal static class OperationStatus
     private const uint ObjectNameNotFound = 0xC0000034;
     private const uint ObjectPathNotFound = 0xC000003A;
 
+    /// <summary>The read started where the file ends.</summary>
+    private const uint EndOfFile = 0xC0000011;
+
     /// <summary>The medium may have changed under the open file, or did - what a program gets as Win32 error 1110.</summary>
     private const uint VerifyRequired = 0x80000016;
     private const uint MediaChanged = 0x8000001C;
@@ -40,6 +43,11 @@ internal static class OperationStatus
     /// makes one, and the count is read as errors the application met. The same status from any other
     /// operation still is one.
     ///
+    /// Reading at the end of a file is not a failure either: it is how a program learns that it has read
+    /// all of it. Windows documents that no error occurs there ("Reading From and Writing to Files").
+    /// Measured 2026-12-22: an application that read its own file back without a single error was
+    /// reported with one failed operation.
+    ///
     /// Of the warnings only those with which a device refuses count. Most warnings are ordinary
     /// answers - the end of a folder's listing is one, and so is a buffer too small for the reply.
     /// </remarks>
@@ -47,6 +55,7 @@ internal static class OperationStatus
     {
         FastIoDisallowed => false,
         ObjectNameNotFound or ObjectPathNotFound => operation.Operation != IoOperation.Open,
+        EndOfFile => operation.Operation != IoOperation.Read,
         VerifyRequired or MediaChanged or DevicePoweredOff or DeviceOffLine => true,
         _ => (operation.Status & 0xC0000000) == 0xC0000000,
     };

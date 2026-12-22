@@ -42,8 +42,8 @@ the scenario format raises `scenarioSchema`.
   judge. Until now it named only those that could not be judged.
 
 - **Failed operations of your application are counted the way a program sees them.** Looking for a
-  file that is not there no longer counts as a failure. A device that is off, out of reach or was
-  swapped now does.
+  file that is not there no longer counts as a failure, and neither does reading a file to its end.
+  A device that is off, out of reach or was swapped now does.
 
 - **The reason `noInputOutputMonitor` is gone from the report.** The rule that carried it is judged
   now, and `unflushed-completion` has reasons of its own.
