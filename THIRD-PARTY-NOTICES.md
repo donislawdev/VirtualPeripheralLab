@@ -47,7 +47,7 @@ this repository and it builds against the two packages above by name and version
 both libraries is at the addresses above. **That reading is not legal advice and nobody with a
 licence to give it has been asked.**
 
-### YamlDotNet 18.1.1
+### YamlDotNet 18.1.2
 
 `YamlDotNet.dll` - <https://github.com/aaubry/YamlDotNet>
 
