@@ -245,14 +245,39 @@ public sealed class KernelFileJoinTests
     private static readonly MonitorConclusion Ran =
         new(new LaunchedProcess(Application, new RunInstant(50), new RunInstant(9_000)), new RunInstant(9_100), new RunInstant(9_200));
 
+    /// <summary>
+    /// Both arrive as an open and then pages nobody asked for. Only the open's own options say which is a
+    /// folder's entries and which is a file somebody mapped into memory (OBS-120).
+    /// </summary>
+    [Fact]
+    public void AFolderIsToldFromAMappedFileByWhatItsOpenAskedFor()
+    {
+        const uint directoryFileOverwritten = 0x05000021;
+        const uint nonDirectoryFile = 0x05000060;
+
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\logs", directoryFileOverwritten);
+        End(irp: 1);
+        Create(irp: 2, fileObject: 0xB, @"\Device\HarddiskVolume7\mapped.db", nonDirectoryFile);
+        End(irp: 2);
+        Operation(KernelEventKind.Write, irp: 3, fileObject: 0xA, process: SystemProcess, flags: PagingNoCache);
+        End(irp: 3, bytes: 4096);
+        Operation(KernelEventKind.Write, irp: 4, fileObject: 0xB, process: SystemProcess, flags: PagingNoCache);
+        End(irp: 4, bytes: 8192);
+
+        UnflushedFile left = Assert.Single(Conclude().Flushing.Unflushed);
+
+        Assert.Equal(("mapped.db", 8192L, UnflushedWriter.Unknown), (left.Path, left.Bytes, left.Writer));
+    }
+
     private MonitorEvidence Conclude() => builder.Conclude(Listened, Ran);
 
-    private void Create(ulong irp, ulong fileObject, string name) => Take(new KernelRecord
+    private void Create(ulong irp, ulong fileObject, string name, uint options = 0) => Take(new KernelRecord
     {
         Kind = KernelEventKind.Create,
         IssuerProcessId = Application,
         Irp = irp,
         FileObject = fileObject,
+        CreateOptions = options,
         Name = name,
     });
 

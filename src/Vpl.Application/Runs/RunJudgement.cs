@@ -22,13 +22,22 @@ internal sealed class RunJudgement(
     /// </remarks>
     public RunReport Report(DeviceHold hold, LaunchStep launch, RunClockAnchor? startedAt)
     {
-        IReadOnlyList<Verdict> verdicts = VerdictJudgement.Judge(hold.Proof, raised);
-        RunOutcome outcome = OutcomeOf(hold.FaultsInjected, verdicts);
-
         // Every step judged, with or without a device. A run that held none still owes the report one
         // entry per step, each saying why nothing could carry it.
         IReadOnlyList<FaultStepEvidence> steps =
             hold.Created ? hold.Steps : FaultStepEvidence.Judge(timeline, evidence: null);
+
+        var input = new VerdictInput
+        {
+            Steps = steps,
+            Launch = launch,
+            ApplicationPeriod = hold.ApplicationPeriod,
+            EvidenceClosedAt = hold.EvidenceClosedAt,
+            Monitor = hold.Monitor,
+        };
+
+        IReadOnlyList<Verdict> verdicts = VerdictJudgement.Judge(input, raised);
+        RunOutcome outcome = OutcomeOf(hold.FaultsInjected, verdicts);
 
         return new RunReport(
             launch.Stop ?? ExitCodePrecedence.Resolve(outcome), outcome, launch, hold, steps, verdicts, meta)

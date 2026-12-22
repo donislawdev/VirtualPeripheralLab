@@ -1,6 +1,7 @@
 using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Xunit;
+using static Vpl.Core.Tests.Observation.RecordedEvents;
 
 namespace Vpl.Core.Tests.Observation;
 
@@ -16,41 +17,10 @@ namespace Vpl.Core.Tests.Observation;
 /// </remarks>
 public sealed class MonitorEvidenceBuilderTests
 {
-    private const int Host = 900;
-    private const uint Success = 0;
     private const uint WriteProtected = 0xC00000A2;
     private const uint DiskFull = 0xC000007F;
     private const uint FastIoDisallowed = 0xC01C0004;
     private const uint BufferOverflow = 0x80000005;
-
-    private static readonly MonitorSessionFacts Listened =
-        new(new RunInstant(1), new RunInstant(10_000), EventsLost: 0, BuffersLost: 0, Reasons: []);
-
-    private static MonitorConclusion Ran(int processId, long requested = 100, long ended = 5_000) =>
-        new(new LaunchedProcess(processId, new RunInstant(requested), new RunInstant(ended)),
-            EvidenceClosedAt: new RunInstant(6_000), ReleasedAt: new RunInstant(7_000));
-
-    private static ProcessStart Start(long at, int id, long number, int parent, long parentNumber, string image = "app.exe") =>
-        new(new RunInstant(at), id, number, parent, parentNumber, image);
-
-    private static ProcessEnd End(long at, int id, long number, int code = 0) => new(new RunInstant(at), id, number, code);
-
-    private static IoEvent On(
-        long at, int id, IoOperation operation, string path, long bytes = 0, uint status = Success, IoRoute route = IoRoute.Cached) =>
-        new(new RunInstant(at), id, operation, path, bytes, status, route);
-
-    private static IoEvent Elsewhere(
-        long at, int id, IoOperation operation, long bytes = 0, uint status = Success, IoRoute route = IoRoute.Cached) =>
-        new(new RunInstant(at), id, operation, null, bytes, status, route);
-
-    /// <summary>The host's application, numbered 11, with id 1000.</summary>
-    private static MonitorEvidenceBuilder WithApplication(out MonitorConclusion run)
-    {
-        var builder = new MonitorEvidenceBuilder(Host);
-        builder.Started(Start(200, 1000, 11, Host, 1));
-        run = Ran(1000);
-        return builder;
-    }
 
     [Fact]
     public void TheTreeFollowsAProgramStartedThroughAMiddlemanThatHasEnded()
@@ -463,5 +433,31 @@ public sealed class MonitorEvidenceBuilderTests
         Assert.Equal(
             [MonitorCoverageReason.EventsLost, MonitorCoverageReason.OutOfOrder, MonitorCoverageReason.SessionEndedEarly],
             evidence.CoverageReasons);
+    }
+
+    /// <summary>
+    /// What counts as an operation that failed for the application, both ways: an answer that is not a
+    /// failure (OBS-119), and a warning that is one (OBS-122).
+    /// </summary>
+    [Theory]
+    [InlineData(IoOperation.Open, 0xC0000034u, 0)] // no such file - a program looking before it makes one
+    [InlineData(IoOperation.Open, 0xC000003Au, 0)] // no such folder on the way
+    [InlineData(IoOperation.Open, 0xC0000022u, 1)] // access denied
+    [InlineData(IoOperation.Read, 0xC0000034u, 1)] // the same answer to anything but an open
+    [InlineData(IoOperation.Write, 0x80000016u, 1)] // verify required, Win32 1110
+    [InlineData(IoOperation.Write, 0x8000001Cu, 1)] // media changed
+    [InlineData(IoOperation.Read, 0x8000000Fu, 1)] // device powered off, Win32 21
+    [InlineData(IoOperation.Read, 0x80000010u, 1)] // device off line
+    [InlineData(IoOperation.Read, 0x80000006u, 0)] // the end of a folder's listing
+    [InlineData(IoOperation.Write, 0xC01C0004u, 0)] // a filter turned down the fast route, the system asks again
+    public void AFailureIsWhatTheProgramWouldCallOne(IoOperation operation, uint status, int failures)
+    {
+        MonitorEvidenceBuilder builder = WithApplication(out MonitorConclusion run);
+        builder.Observed(On(300, 1000, IoOperation.Write, @"\Data.bin", 512));
+        builder.Observed(On(301, 1000, operation, @"\Data.bin", status: status));
+
+        MonitorEvidence evidence = builder.Conclude(Listened, run);
+
+        Assert.Equal(failures, evidence.Files.Single().FailedOperationsOfApplication);
     }
 }

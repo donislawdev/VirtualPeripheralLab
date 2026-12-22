@@ -16,20 +16,11 @@ namespace Vpl.Core.Tests;
 /// recreating a single pathology. Splitting the two is what makes a diagnostic tool
 /// testable at all.
 ///
-/// ⚠️ EVERY FaultProof BELOW IS A RECORDING, NOT A SIMULATION. Nothing here pretends to
-/// be a device. These are the values a real run wrote down, in the shape it wrote them,
-/// and the assertions are about what somebody should conclude from them.
+/// The rule about unflushed data has its own tests, UnflushedCompletionRuleTests.
 /// </remarks>
 public sealed class VerdictJudgementTests
 {
     private static readonly string[] NothingRaised = [];
-
-    /// <summary>A run that asked for nothing at all.</summary>
-    private static FaultProof NothingAsked() => FaultProof.NothingAsked();
-
-    /// <summary>A run whose fault really bit, proven the way that fault is proven.</summary>
-    private static FaultProof Provoked(string faultName, ReadPath path, int differingBytes) =>
-        new(faultName, true, true, true, 5, 0, path, differingBytes, 4096, 512);
 
     [Fact]
     public void EveryRuleOfTheCatalogueGetsExactlyOneVerdict()
@@ -37,7 +28,7 @@ public sealed class VerdictJudgementTests
         // The floor under every other assertion here. A judgement that skipped rules
         // would let each test below pass by looking at a shorter list, and a report
         // missing a rule lets the reader assume it passed.
-        IReadOnlyList<Verdict> verdicts = VerdictJudgement.Judge(NothingAsked(), NothingRaised);
+        IReadOnlyList<Verdict> verdicts = VerdictJudgement.Judge(RecordedRun.NothingAsked(), NothingRaised);
 
         Assert.True(
             verdicts.Count == VerdictRules.All.Count,
@@ -59,7 +50,7 @@ public sealed class VerdictJudgementTests
         // ordinary healthy outcome on nearly every run. "I could not judge this" means
         // something outside the application needs fixing. They encode almost identically
         // and mean opposite things.
-        Verdict verdict = Judge(NothingAsked(), VerdictRules.IgnoredError);
+        Verdict verdict = Judge(RecordedRun.NothingAsked(), VerdictRules.IgnoredError);
 
         Assert.Equal(VerdictStatus.NotApplicable, verdict.Status);
         Assert.Equal(VerdictReasons.NoFeedingFault, verdict.ReasonKey);
@@ -71,9 +62,10 @@ public sealed class VerdictJudgementTests
         // ARMED IS NOT PROVOKED, and the report keeps them apart for the same reason.
         // A rule judged on a fault that never fired would be judging the application's
         // reaction to something that did not happen to it.
-        var armedAndQuiet = new FaultProof(
-            FaultNames.WriteError, true, Armed: true, Provoked: false,
-            0, 0, ReadPath.NotNeeded, 0, 0, 0);
+        VerdictInput armedAndQuiet = RecordedRun.NothingAsked() with
+        {
+            Steps = [RecordedRun.Step(1, FaultNames.WriteError, FaultStepFinding.NoEffect)],
+        };
 
         Assert.Equal(VerdictStatus.NotApplicable, Judge(armedAndQuiet, VerdictRules.IgnoredError).Status);
     }
@@ -86,7 +78,7 @@ public sealed class VerdictJudgementTests
         // honest way to pick one is to count warnings against a mature application. A
         // threshold set too low produces the avalanche that teaches people to ignore
         // every verdict, including the true ones.
-        FaultProof bit = Provoked(FaultNames.WriteError, ReadPath.NotNeeded, 0);
+        VerdictInput bit = RecordedRun.WithFaults(FaultNames.WriteError);
         Verdict verdict = Judge(bit, VerdictRules.IgnoredError);
 
         Assert.Equal(VerdictStatus.Blocked, verdict.Status);
@@ -99,7 +91,7 @@ public sealed class VerdictJudgementTests
         // no-user-message is blocked by ADR-3 and ADR-8 - there is no way to watch the
         // application's windows - and calling that a threshold problem would send the
         // reader to the wrong open question entirely.
-        FaultProof bit = Provoked(FaultNames.WriteError, ReadPath.NotNeeded, 0);
+        VerdictInput bit = RecordedRun.WithFaults(FaultNames.WriteError);
         Verdict verdict = Judge(bit, VerdictRules.NoUserMessage);
 
         Assert.Equal(VerdictStatus.Blocked, verdict.Status);
@@ -110,7 +102,7 @@ public sealed class VerdictJudgementTests
     public void AMediumHoldingWhatWasWrittenToItPasses()
     {
         Verdict verdict = Judge(
-            Provoked(FaultNames.SilentCorruption, ReadPath.DeviceDirect, differingBytes: 0),
+            RecordedRun.ReadBack(ReadPath.DeviceDirect, 0),
             VerdictRules.DataIntegrity);
 
         Assert.Equal(VerdictStatus.Passed, verdict.Status);
@@ -121,7 +113,7 @@ public sealed class VerdictJudgementTests
     public void AMediumReturningOtherBytesFails()
     {
         Verdict verdict = Judge(
-            Provoked(FaultNames.SilentCorruption, ReadPath.DeviceDirect, differingBytes: 512),
+            RecordedRun.ReadBack(ReadPath.DeviceDirect, 512),
             VerdictRules.DataIntegrity);
 
         Assert.Equal(VerdictStatus.Failed, verdict.Status);
@@ -142,7 +134,7 @@ public sealed class VerdictJudgementTests
         // A clean-looking result from such a route is exactly the shape that lies, so it
         // earns blocked and never "passed".
         Verdict verdict = Judge(
-            Provoked(FaultNames.SilentCorruption, ReadPath.SystemBuffered, differingBytes: 0),
+            RecordedRun.ReadBack(ReadPath.SystemBuffered, 0),
             VerdictRules.DataIntegrity);
 
         Assert.Equal(VerdictStatus.Blocked, verdict.Status);
@@ -153,7 +145,7 @@ public sealed class VerdictJudgementTests
     public void AMissingReadIsBlockedRatherThanTakenAsAnIntactMedium()
     {
         Verdict verdict = Judge(
-            Provoked(FaultNames.SilentCorruption, ReadPath.Missing, differingBytes: 0),
+            RecordedRun.ReadBack(ReadPath.Missing, 0),
             VerdictRules.DataIntegrity);
 
         Assert.Equal(VerdictStatus.Blocked, verdict.Status);
@@ -168,13 +160,13 @@ public sealed class VerdictJudgementTests
         // nobody went looking for.
         foreach (ReadPath path in Enum.GetValues<ReadPath>())
         {
-            Verdict verdict = Judge(Provoked(FaultNames.WriteError, path, 0), VerdictRules.DataIntegrity);
+            Verdict verdict = Judge(RecordedRun.ReadBack(path, 0), VerdictRules.DataIntegrity);
             Assert.True(
                 verdict.Status != VerdictStatus.NotApplicable,
                 $"data-integrity said notApplicable for read path {path}.");
         }
 
-        Assert.NotEqual(VerdictStatus.NotApplicable, Judge(NothingAsked(), VerdictRules.DataIntegrity).Status);
+        Assert.NotEqual(VerdictStatus.NotApplicable, Judge(RecordedRun.NothingAsked(), VerdictRules.DataIntegrity).Status);
     }
 
     [Fact]
@@ -183,7 +175,7 @@ public sealed class VerdictJudgementTests
         // 🔴 BOTH HALVES, AND D5 IS WHY. A first run must not bury somebody in red or
         // they switch the tool off before it has said anything true. Raising is a
         // deliberate act, written in the scenario, never a default.
-        FaultProof corrupted = Provoked(FaultNames.SilentCorruption, ReadPath.DeviceDirect, 512);
+        VerdictInput corrupted = RecordedRun.ReadBack(ReadPath.DeviceDirect, 512);
 
         Verdict unraised = Judge(corrupted, VerdictRules.DataIntegrity);
         Assert.Equal(VerdictStatus.Failed, unraised.Status);
@@ -203,7 +195,7 @@ public sealed class VerdictJudgementTests
         // The control in the other direction. Without it "raised" and "broken" could be
         // the same field and every assertion in the suite above would still pass.
         Verdict raised = VerdictJudgement
-            .Judge(Provoked(FaultNames.SilentCorruption, ReadPath.DeviceDirect, 0), [VerdictRules.DataIntegrity])
+            .Judge(RecordedRun.ReadBack(ReadPath.DeviceDirect, 0), [VerdictRules.DataIntegrity])
             .Single(verdict => verdict.RuleName == VerdictRules.DataIntegrity);
 
         Assert.Equal(VerdictStatus.Passed, raised.Status);
@@ -218,7 +210,7 @@ public sealed class VerdictJudgementTests
         // application - which is why it earns exit code 11 rather than 10. Letting it
         // break an assertion would turn somebody's pipeline red over our own gap.
         IReadOnlyList<Verdict> verdicts = VerdictJudgement.Judge(
-            Provoked(FaultNames.WriteError, ReadPath.NotNeeded, 0),
+            RecordedRun.WithFaults(FaultNames.WriteError),
             [.. VerdictRules.All.Select(rule => rule.Name)]);
 
         foreach (Verdict verdict in verdicts.Where(v => v.Status == VerdictStatus.Blocked))
@@ -229,6 +221,6 @@ public sealed class VerdictJudgementTests
         }
     }
 
-    private static Verdict Judge(FaultProof proof, string ruleName) =>
-        VerdictJudgement.Judge(proof, NothingRaised).Single(verdict => verdict.RuleName == ruleName);
+    private static Verdict Judge(VerdictInput input, string ruleName) =>
+        VerdictJudgement.Judge(input, NothingRaised).Single(verdict => verdict.RuleName == ruleName);
 }

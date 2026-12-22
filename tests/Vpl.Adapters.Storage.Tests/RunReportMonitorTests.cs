@@ -129,6 +129,21 @@ public sealed class RunReportMonitorTests
         Assert.Equal(33, outside.GetProperty("bytesRead").GetInt64());
     }
 
+    /// <summary>Each file says how much of what the application wrote nobody in it flushed - ADR-71.</summary>
+    [Fact]
+    public void AFileSaysHowManyBytesWereWrittenAfterTheLastFlush()
+    {
+        var evidence = new MonitorEvidence(
+            MonitorCoverage.Complete, [], 0, 0, At(0), At(9), [],
+            [new MonitoredFile("a.bin", 4096, 0, 0, null, 1, 0, 0, false) { BytesWrittenAfterLastFlush = 96 }],
+            0,
+            new OutsideDeviceActivity(0, 0, 0));
+
+        JsonElement file = Assert.Single(Monitor(ReportWith(evidence)).GetProperty("files").EnumerateArray());
+
+        Assert.Equal(96, file.GetProperty("bytesWrittenAfterLastFlush").GetInt64());
+    }
+
     /// <summary>A monitor that saw nothing still writes a document a parser takes: empty lists, not missing ones.</summary>
     [Fact]
     public void AMonitorThatDidNotStartWritesEmptyListsAndNullInstants()

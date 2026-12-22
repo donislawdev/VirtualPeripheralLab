@@ -16,6 +16,38 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+### Added
+
+- **The first verdict about your application.** In a run with the fault `unflushed-write-cache` the
+  rule `unflushed-completion` now says whether your application flushed what it saved. It is broken
+  when the application ended with code 0 and left files it had written and never asked Windows to
+  flush. Those are the files a person can lose by pulling the pendrive out right after saving. The run
+  log, the window and the report say how many files and bytes, and name the largest. A broken rule
+  is a warning, and it ends the run with code 10 only when the scenario names it under `assertions`.
+  With NTFS on the device Windows flushes by itself, and so it does while it encrypts a fixed
+  device. The rule then says so instead of judging: use a removable device with exFAT, as
+  `pulled-out-too-early` does, or FAT32.
+
+- **The JSON report says how much of each file was left unflushed.** Every file under `monitor` has
+  a new key, `bytesWrittenAfterLastFlush`.
+
+### Changed
+
+- **Rules are judged on the whole run, not on its last step.** In a scenario with several faults, a
+  rule that only an earlier fault could test used to be reported as having had nothing to judge. It
+  is now reported as one that could not be judged, with its reason. `dying-pendrive` lists more such
+  rules than before, and still ends with code 11.
+
+- **The run log names every rule a fault reached**, also when it was kept, broken or had nothing to
+  judge. Until now it named only those that could not be judged.
+
+- **Failed operations of your application are counted the way a program sees them.** Looking for a
+  file that is not there no longer counts as a failure. A device that is off, out of reach or was
+  swapped now does.
+
+- **The reason `noInputOutputMonitor` is gone from the report.** The rule that carried it is judged
+  now, and `unflushed-completion` has reasons of its own.
+
 ### Fixed
 
 - **A program that keeps the virtual device open no longer makes a run fail.** Windows refuses to

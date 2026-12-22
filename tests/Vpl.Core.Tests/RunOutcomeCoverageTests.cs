@@ -1,5 +1,4 @@
 using Vpl.Core.Devices;
-using Vpl.Core.Runs;
 using Vpl.Core.Verdicts;
 using Xunit;
 
@@ -46,9 +45,9 @@ public sealed class RunOutcomeCoverageTests
     [Fact]
     public void TheFourOutcomesAccountForEveryRuleInTheCatalogue()
     {
-        foreach (FaultProof proof in EvidenceCoveringEveryCategory())
+        foreach (VerdictInput input in EvidenceCoveringEveryCategory())
         {
-            var counts = Count(VerdictJudgement.Judge(proof, [VerdictRules.DataIntegrity]));
+            var counts = Count(VerdictJudgement.Judge(input, [VerdictRules.DataIntegrity]));
             int accounted = counts.Passed + counts.Failed + counts.Blocked + counts.NotApplicable;
 
             Assert.True(
@@ -65,10 +64,10 @@ public sealed class RunOutcomeCoverageTests
         // The containment that keeps the two failure counters honest. If a run could
         // report more broken assertions than broken rules, one of the two would be
         // measuring something other than what its name says.
-        foreach (FaultProof proof in EvidenceCoveringEveryCategory())
+        foreach (VerdictInput input in EvidenceCoveringEveryCategory())
         {
             var counts = Count(VerdictJudgement.Judge(
-                proof, [.. VerdictRules.All.Select(rule => rule.Name)]));
+                input, [.. VerdictRules.All.Select(rule => rule.Name)]));
 
             Assert.True(
                 counts.Assertions <= counts.Failed,
@@ -85,9 +84,9 @@ public sealed class RunOutcomeCoverageTests
         // rule in each of the four, so the sum is tested rather than assumed.
         var seen = new HashSet<VerdictStatus>();
 
-        foreach (FaultProof proof in EvidenceCoveringEveryCategory())
+        foreach (VerdictInput input in EvidenceCoveringEveryCategory())
         {
-            foreach (Verdict verdict in VerdictJudgement.Judge(proof, [VerdictRules.DataIntegrity]))
+            foreach (Verdict verdict in VerdictJudgement.Judge(input, [VerdictRules.DataIntegrity]))
             {
                 seen.Add(verdict.Status);
             }
@@ -100,22 +99,19 @@ public sealed class RunOutcomeCoverageTests
     }
 
     /// <summary>Recorded evidence chosen so that every outcome occurs at least once.</summary>
-    private static IEnumerable<FaultProof> EvidenceCoveringEveryCategory()
+    private static IEnumerable<VerdictInput> EvidenceCoveringEveryCategory()
     {
         // Nothing asked for: most of the catalogue has nothing to judge.
-        yield return FaultProof.NothingAsked();
+        yield return RecordedRun.NothingAsked();
 
-        // A fault that really bit, proven without reading: rules needing a threshold
+        // A fault that really bit, with nothing read back: rules needing a threshold
         // become blocked, and data-integrity has no read to work from.
-        yield return new FaultProof(
-            FaultNames.WriteError, true, true, true, 5, 0, ReadPath.NotNeeded, 0, 0, 0);
+        yield return RecordedRun.WithFaults(FaultNames.WriteError);
 
         // Read straight from the device and clean: data-integrity passes.
-        yield return new FaultProof(
-            FaultNames.SilentCorruption, true, true, true, 0, 0, ReadPath.DeviceDirect, 0, 4096, 512);
+        yield return RecordedRun.ReadBack(ReadPath.DeviceDirect, differingBytes: 0);
 
         // Read straight from the device and different: data-integrity fails.
-        yield return new FaultProof(
-            FaultNames.SilentCorruption, true, true, true, 0, 0, ReadPath.DeviceDirect, 512, 4096, 512);
+        yield return RecordedRun.ReadBack(ReadPath.DeviceDirect, differingBytes: 512);
     }
 }

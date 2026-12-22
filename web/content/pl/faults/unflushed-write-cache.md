@@ -5,7 +5,7 @@ seoTitle: Test utraty danych z zapisów, których nie zrzucono
 description: "Wirtualny pendrive trzyma każdy zapis w pamięci podręcznej i traci to, czego nie zrzucono, gdy znika. Znajdź zapis zgłoszony, zanim trafił na nośnik."
 lead: "Urządzenie potwierdza każdy zapis i trzyma go w pamięci podręcznej. To, czego nikt nie kazał zrzucić, przepada, gdy urządzenie znika na końcu przebiegu - jakby pendrive wyjęto zaraz po tym, jak Twoja aplikacja skończyła."
 effect: "zapisy zostają w pamięci podręcznej, która przepada bez zrzucenia"
-translatedFrom: "b6284672b676"
+translatedFrom: "7a544374aa5f"
 ---
 
 ## Co widzi Twoja aplikacja
@@ -16,7 +16,9 @@ Nic, póki działa. Każdy zapis się udaje, każdy odczyt zwraca to, co zapisan
 
 ## Gdzie widać stratę
 
-W raporcie, nie na ekranie Twojej aplikacji. `faultUnflushedBytes` mówi, ile potwierdzonych bajtów nigdy nie dotarło na nośnik, a `faultFlushRequests`, ile przyszło żądań zrzucenia.
+W tym, co mówi przebieg, nie na ekranie Twojej aplikacji. Reguła `unflushed-completion` jest złamana, gdy Twój program zakończył się normalnie i zostawił pliki, które zapisał, ale nie zrzucił, i podaje ich nazwy. W raporcie `bytesWrittenAfterLastFlush` mówi, ile bajtów każdego pliku to było, `faultUnflushedBytes`, ile potwierdzonych bajtów nigdy nie dotarło na nośnik, a `faultFlushRequests`, ile żądań zrzucenia dostało urządzenie.
+
+**Użyj urządzenia wymiennego z exFAT albo FAT32.** Przy NTFS i na dysku stałym, który właśnie szyfruje, Windows wysyła własne żądania zrzucenia, więc dane, których aplikacja nie zrzuciła, i tak mogą być bezpieczne, a reguła mówi o tym, zamiast oceniać.
 
 **Zrzucenie i zamknięcie ratuje plik, nie wolumin.** Plik zrzucony przed zamknięciem jest na nośniku. Własne wpisy systemu plików, zapisane po tym zrzuceniu i przez nikogo niezrzucone, mogą jeszcze być w pamięci podręcznej, więc przebieg, w którym Twoja aplikacja zrzuciła wszystko, może dalej pokazać kilka kilobajtów niezrzuconych.
 
@@ -34,7 +36,7 @@ timeline:
 
 - Czy zrzuca to, co obiecała zachować, zanim powie użytkownikowi, że zapis jest gotowy?
 - Jeśli zapisuje przez plik tymczasowy i zmianę nazwy, czy zrzuca nowy plik, zanim zmiana nazwy zastąpi nim stary?
-- Po zapisie, który nazywa skończonym, czy `faultUnflushedBytes` zostaje przy kilku kilobajtach własnych wpisów systemu plików, a nie przy rozmiarze pliku?
+- Czy po zapisie, który nazywa skończonym, przebieg mówi, że reguła `unflushed-completion` została zachowana?
 
 ## Scenariusze, które jej używają
 

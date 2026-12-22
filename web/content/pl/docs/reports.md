@@ -5,7 +5,7 @@ slug: raporty
 seoTitle: Co mówi przebieg - raport JSON i JUnit XML
 description: "Co zrobiła każda awaria, co własne procesy Twojego programu zrobiły na urządzeniu i dlaczego reguła mogła albo nie mogła ocenić: dziennik, JSON i JUnit XML."
 lead: "Przebieg podaje osobno trzy rzeczy: co każda awaria zrobiła na urządzeniu, co zrobił Twój program i czego to dowodzi. Mówi to na ekranie, w raporcie JSON i w JUnit XML."
-translatedFrom: "e6774bffa67d"
+translatedFrom: "e16cbb4f7fcd"
 ---
 
 ## Dwa kanały
@@ -28,7 +28,9 @@ Dlatego przebieg śledzi też pliki, które własne procesy Twojego programu otw
 
 Raport ma dziewięć reguł: zignorowany błąd, burza ponowień, porzucony niepełny plik, wyciek uchwytu, brak komunikatu dla użytkownika, pozostawione pliki tymczasowe, zapis zgłoszony przed zrzuceniem, dane odczytane bez sprawdzenia i dane, które zmieniły się na nośniku.
 
-W przebiegu z Twoją aplikacją żadna z nich jeszcze nie przechodzi ani nie pada. Każda reguła, do której dochodzą awarie, mówi, że nie mogła ocenić, i dlaczego - większość potrzebuje progu, którego nikt jeszcze nie zmierzył, a zgadnięty dawałby fałszywe alarmy. Taki przebieg kończy się kodem wyjścia `11` i niesie dowody zamiast werdyktu. [Uczciwe ograniczenia](/docs/honest-limits/) mówią, czego brakuje.
+Jedna z nich ocenia dziś Twoją aplikację: `unflushed-completion`, w przebiegu z [`unflushed-write-cache`](/faults/unflushed-write-cache/). Jest złamana, gdy Twój program zakończył się normalnie i zostawił pliki, które zapisał, ale nie zrzucił, i podaje ich nazwy. Pozostałe osiem mówi, że nie mogło ocenić, i dlaczego - większość potrzebuje progu, którego nikt jeszcze nie zmierzył, a zgadnięty dawałby fałszywe alarmy.
+
+Złamana reguła jest ostrzeżeniem: przebieg i tak kończy się kodem wyjścia `11`, bo innych reguł nie dało się ocenić. Żeby oznaczała niezaliczony przebieg z kodem `10`, wymień ją w `assertions` w scenariuszu. [Uczciwe ograniczenia](/docs/honest-limits/) mówią, czego brakuje.
 
 ## Raport JSON
 

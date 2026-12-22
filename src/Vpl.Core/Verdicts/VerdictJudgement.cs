@@ -1,6 +1,5 @@
 using System.Globalization;
 using Vpl.Core.Devices;
-using Vpl.Core.Runs;
 
 namespace Vpl.Core.Verdicts;
 
@@ -22,7 +21,7 @@ namespace Vpl.Core.Verdicts;
 public static class VerdictJudgement
 {
     /// <summary>Judges every rule in the catalogue against one run's evidence.</summary>
-    /// <param name="proof">What trying to inject and provoke a fault produced.</param>
+    /// <param name="input">Everything the run recorded, from every step of it.</param>
     /// <param name="assertions">Rule names the scenario raised to hard assertions.</param>
     /// <remarks>
     /// Every rule appears in the result, including the ones that had nothing to say.
@@ -30,8 +29,9 @@ public static class VerdictJudgement
     /// passed, and ADR-14 requires the summary to name every category of incomplete
     /// success even when the exit code carries only one.
     /// </remarks>
-    public static IReadOnlyList<Verdict> Judge(FaultProof proof, IReadOnlyCollection<string> assertions)
+    public static IReadOnlyList<Verdict> Judge(VerdictInput input, IReadOnlyCollection<string> assertions)
     {
+        ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(assertions);
 
         var verdicts = new List<Verdict>(VerdictRules.All.Count);
@@ -39,28 +39,20 @@ public static class VerdictJudgement
         foreach (VerdictRule rule in VerdictRules.All)
         {
             bool raised = assertions.Contains(rule.Name, StringComparer.Ordinal);
-            verdicts.Add(JudgeOne(rule, proof) with { RaisedToAssertion = raised });
+            verdicts.Add(JudgeOne(rule, input) with { RaisedToAssertion = raised });
         }
 
         return verdicts;
     }
 
-    private static Verdict JudgeOne(VerdictRule rule, FaultProof proof)
+    private static Verdict JudgeOne(VerdictRule rule, VerdictInput input)
     {
-        // 🔴 THE ONLY RULE THIS VERSION CAN ACTUALLY JUDGE, and ADR-39 records why it
-        // is the only candidate: no threshold at all, and no feeding fault, so it never
-        // has to wait for ADR-4 or for a fault this version cannot inject.
-        if (string.Equals(rule.Name, VerdictRules.DataIntegrity, StringComparison.Ordinal))
-        {
-            return JudgeDataIntegrity(rule, proof);
-        }
-
         // ⚠️ ORDER MATTERS AND IT IS NOT THE OBVIOUS ONE. "Nothing fed this rule" is
         // checked BEFORE "no mechanism exists", because a rule with nothing to judge is
         // an ordinary, healthy outcome while a missing mechanism is a hole. Reversing
         // these would report a hole on every run, for rules that were never going to
         // say anything, and teach the reader to skip the whole section.
-        if (!rule.AlwaysApplies && !AnythingFed(rule, proof))
+        if (!rule.AlwaysApplies && !AnythingFed(rule, input))
         {
             return new Verdict
             {
@@ -70,34 +62,33 @@ public static class VerdictJudgement
             };
         }
 
-        // Blocked from here down, never notApplicable - ADR-39 point 2. The two encode
-        // almost identically and mean opposite things: one says the run was fine, the
-        // other says something outside the application needs fixing.
-        return new Verdict
+        // The two rules with no threshold, which is what lets them be judged before
+        // ADR-4 closes. Every other rule is blocked, never notApplicable - ADR-39 point
+        // 2. The two encode almost identically and mean opposite things: one says the
+        // run was fine, the other says something outside the application needs fixing.
+        return rule.Name switch
         {
-            RuleName = rule.Name,
-            Status = VerdictStatus.Blocked,
-            ReasonKey = MissingMechanism(rule),
+            VerdictRules.DataIntegrity => JudgeDataIntegrity(rule, input.Medium),
+            VerdictRules.UnflushedCompletion => UnflushedCompletionRule.Judge(rule, input),
+            _ => new Verdict
+            {
+                RuleName = rule.Name,
+                Status = VerdictStatus.Blocked,
+                ReasonKey = MissingMechanism(rule),
+            },
         };
     }
 
     /// <summary>Why this rule has no mechanism yet, named as precisely as it can be.</summary>
-    private static string MissingMechanism(VerdictRule rule)
-    {
-        // no-user-message is blocked by ADR-3 rather than by a threshold, and saying
-        // "threshold" about it would send the reader to the wrong open question. The
-        // catalogue is explicit that its result is blocked and never "passed".
-        if (string.Equals(rule.Name, VerdictRules.NoUserMessage, StringComparison.Ordinal))
-        {
-            return VerdictReasons.NoInterfaceObservation;
-        }
-
-        // A threshold nobody has measured beats the monitor as a reason, because it
-        // blocks the rule even on the day the monitor exists.
-        return rule.NeedsAThreshold
-            ? VerdictReasons.ThresholdNotMeasured
-            : VerdictReasons.NoInputOutputMonitor;
-    }
+    /// <remarks>
+    /// no-user-message is blocked by ADR-3 rather than by a threshold, and saying "threshold"
+    /// about it would send the reader to the wrong open question. The catalogue is explicit
+    /// that its result is blocked and never "passed".
+    /// </remarks>
+    private static string MissingMechanism(VerdictRule rule) =>
+        string.Equals(rule.Name, VerdictRules.NoUserMessage, StringComparison.Ordinal)
+            ? VerdictReasons.NoInterfaceObservation
+            : VerdictReasons.ThresholdNotMeasured;
 
     /// <summary>
     /// Whether any fault that feeds this rule actually reached the device.
@@ -107,10 +98,8 @@ public static class VerdictJudgement
     /// that was armed and never bit has nothing to judge, and calling that
     /// notApplicable is the truthful answer: no behaviour was provoked to react to.
     /// </remarks>
-    private static bool AnythingFed(VerdictRule rule, FaultProof proof) =>
-        proof.Provoked
-        && proof.FaultName is { } name
-        && rule.FedBy.Contains(name, StringComparer.Ordinal);
+    private static bool AnythingFed(VerdictRule rule, VerdictInput input) =>
+        input.Steps.Any(step => step.TookEffect && rule.IsFedBy(step.FaultName));
 
     /// <summary>
     /// Compares what the medium returned against what was put there.
@@ -129,9 +118,9 @@ public static class VerdictJudgement
     /// ADR-13. Widening the range and adding the name are the next slices, and until
     /// then this rule finds damage in the region it looked at and says so.
     /// </remarks>
-    private static Verdict JudgeDataIntegrity(VerdictRule rule, FaultProof proof)
+    private static Verdict JudgeDataIntegrity(VerdictRule rule, MediumReading medium)
     {
-        if (proof.ProofReadPath is ReadPath.NotNeeded or ReadPath.Missing)
+        if (medium.Path is ReadPath.NotNeeded or ReadPath.Missing)
         {
             return new Verdict
             {
@@ -141,30 +130,30 @@ public static class VerdictJudgement
             };
         }
 
-        if (proof.ProofReadPath == ReadPath.SystemBuffered)
+        if (medium.Path == ReadPath.SystemBuffered)
         {
             return new Verdict
             {
                 RuleName = rule.Name,
                 Status = VerdictStatus.Blocked,
                 ReasonKey = VerdictReasons.ReadMayHaveBeenCached,
-                Evidence = [Fact("readPath", proof.ProofReadPath)],
+                Evidence = [Fact("readPath", medium.Path)],
             };
         }
 
         VerdictEvidence[] evidence =
         [
-            Fact("readPath", proof.ProofReadPath),
-            Fact("offset", proof.ProofOffset),
-            Fact("length", proof.ProofLength),
-            Fact("differingBytes", proof.DifferingBytes),
+            Fact("readPath", medium.Path),
+            Fact("offset", medium.Offset),
+            Fact("length", medium.Length),
+            Fact("differingBytes", medium.DifferingBytes),
         ];
 
         return new Verdict
         {
             RuleName = rule.Name,
-            Status = proof.DifferingBytes > 0 ? VerdictStatus.Failed : VerdictStatus.Passed,
-            ReasonKey = proof.DifferingBytes > 0
+            Status = medium.DifferingBytes > 0 ? VerdictStatus.Failed : VerdictStatus.Passed,
+            ReasonKey = medium.DifferingBytes > 0
                 ? VerdictReasons.MediumDiffersFromWhatWasWritten
                 : VerdictReasons.MediumMatchesWhatWasWritten,
             Evidence = evidence,

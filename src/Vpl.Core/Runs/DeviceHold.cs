@@ -73,8 +73,8 @@ public readonly record struct DeviceHold(
     // everything - the run this fault exists to distinguish - and only
     // FlushedBytes says so. Zero flush requests beside unflushed bytes says nobody
     // ever asked the medium to keep anything, which is the sentence the verdict
-    // catalogue wants said. Measured 2026-09-22, Windows sends a flush request
-    // only when an application asks, so during a run this count is theirs.
+    // catalogue wants said. A request here need not be the application's: with NTFS
+    // Windows sends at least one on its own (measured 2026-12-22, ADR-71).
     //
     // Read one line before the release, which drops the cache - the port's
     // definition (held plus dropped) is what makes that the right moment.
@@ -129,15 +129,7 @@ public readonly record struct DeviceHold(
     IReadOnlyList<FaultStepEvidence> Steps,
 
     char? DriveLetter,
-    bool Released,
-
-    // What this run can show about the fault, in the shape judging reads.
-    //
-    // Carried whole rather than unpacked into the fields above, because the
-    // verdict rules ask it questions the report does not - above all HOW the
-    // medium was read, which architecture 5b makes the thing that decides between
-    // a verdict and a refusal to give one.
-    FaultProof Proof)
+    bool Released)
 {
     /// <summary>The folder the device was mounted in, read back from the partition before the release, or null - ADR-64.</summary>
     /// <remarks>Not positional, so the many places that build a hold without a device do not have to say so.</remarks>
@@ -180,7 +172,7 @@ public readonly record struct DeviceHold(
     /// <summary>No device was asked for, so none was created and none is owed.</summary>
     public static DeviceHold None =>
         new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],
-            null, false, FaultProof.NothingAsked());
+            null, false);
 
     /// <summary>How many timeline steps took effect on the device.</summary>
     public int FaultsInjected => Steps.Count(step => step.TookEffect);

@@ -65,7 +65,7 @@ internal sealed class HeldDeviceRun : IDisposable
             : new(LaunchStep.StoppedAt(interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted)));
 
         HeldDeviceEvidence evidence = CloseTheEvidence(held, timeline, started);
-        (DeviceHold hold, ReleaseOutcome released) = Release(held, evidence, timeline, schedule, started.Launch);
+        (DeviceHold hold, ReleaseOutcome released) = Release(held, evidence, schedule, started.Launch);
 
         HeldDeviceNarration.VolumeFullerThanAsked(narrator, evidence.Closed, timeline);
 
@@ -172,7 +172,6 @@ internal sealed class HeldDeviceRun : IDisposable
     private (DeviceHold Hold, ReleaseOutcome Released) Release(
         HeldDevice held,
         HeldDeviceEvidence evidence,
-        IReadOnlyList<TimelineStep> timeline,
         FaultSchedule schedule,
         LaunchStep launch)
     {
@@ -199,7 +198,7 @@ internal sealed class HeldDeviceRun : IDisposable
             narrator.Say(NarratorLine.Of(deferredProblem));
         }
 
-        DeviceHold hold = evidence.ToHold(held.Created.Device, timeline, schedule) with
+        DeviceHold hold = evidence.ToHold(held.Created.Device, schedule) with
         {
             Released = released.Succeeded,
             ReleasedAt = releasedAt,

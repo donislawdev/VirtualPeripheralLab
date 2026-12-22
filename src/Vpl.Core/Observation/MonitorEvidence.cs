@@ -47,6 +47,9 @@ public sealed record MonitorEvidence(
 
     /// <summary>What the application's tree did on our device, over every file seen.</summary>
     public ApplicationOnDevice OnDevice { get; init; } = ApplicationOnDevice.Nothing;
+
+    /// <summary>What the application's tree wrote to our device and what of it nobody there flushed.</summary>
+    public FlushEvidence Flushing { get; init; } = FlushEvidence.Nothing;
 }
 
 /// <summary>One process of the application's tree.</summary>
@@ -99,7 +102,14 @@ public sealed record MonitoredFile(
     int FlushesByApplication,
     long BytesWrittenByOthers,
     long? BytesWrittenAfterApplicationEnded,
-    bool Deleted);
+    bool Deleted)
+{
+    /// <summary>
+    /// Bytes the application's tree asked to write after the last flush, by any process of the tree,
+    /// of this file or of the whole volume. All of its bytes when there was no such flush.
+    /// </summary>
+    public long BytesWrittenAfterLastFlush { get; init; }
+}
 
 /// <summary>What the application's tree did on our device, over every file - the listed ones and the omitted ones.</summary>
 /// <remarks>
@@ -126,6 +136,25 @@ public sealed record ApplicationOnDevice(
     /// nothing here can be said to have left the device alone - the finding OBS-117 asked for.
     /// </remarks>
     public bool DeviceLeftAlone => FilesTouched == 0;
+}
+
+/// <summary>What the application's tree wrote to our device, when it asked for a flush, and what no flush covered.</summary>
+/// <remarks>
+/// Not a key of the report: the report says the bytes beside each file, and the verdict says what they
+/// come to. Over every file seen, so a run with more files than the report lists is judged whole.
+/// </remarks>
+/// <param name="FirstWriteAt">When the tree first wrote to a file that is still there, or null when it never did.</param>
+/// <param name="LastWriteAt">When it last did, or null when it never did.</param>
+/// <param name="FlushedAt">When the tree asked for a file or the volume to be flushed and it was, in time order.</param>
+/// <param name="Unflushed">The files it wrote to after that, most bytes first.</param>
+public sealed record FlushEvidence(
+    RunInstant? FirstWriteAt,
+    RunInstant? LastWriteAt,
+    IReadOnlyList<RunInstant> FlushedAt,
+    IReadOnlyList<UnflushedFile> Unflushed)
+{
+    /// <summary>Nothing written, for evidence without an application.</summary>
+    public static FlushEvidence Nothing { get; } = new(null, null, [], []);
 }
 
 /// <summary>What the application's tree did off our device, without a single name.</summary>

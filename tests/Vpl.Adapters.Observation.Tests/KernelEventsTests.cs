@@ -51,8 +51,8 @@ public sealed class KernelEventsTests
         {
             data.Write(0x10UL);
             data.Write(0x20UL);
-            data.Write(1U);
-            data.Write(0U);
+            data.Write(1U);                     // IssuingThreadId
+            data.Write(0x03000021U);            // CreateOptions, the disposition in the top byte
             data.Write(0U);
             data.Write(0U);
             data.Write(Encoding.Unicode.GetBytes(@"\Device\HarddiskVolume7\out.bin" + "\0" + "garbage"));
@@ -63,6 +63,7 @@ public sealed class KernelEventsTests
         Assert.True(KernelEvents.TryDecode(layout, copied, out KernelRecord record));
         Assert.Equal(@"\Device\HarddiskVolume7\out.bin", record.Name.ToString());
         Assert.Equal(0x20UL, record.FileObject);
+        Assert.Equal(0x03000021U, record.CreateOptions);
     }
 
     [Fact]

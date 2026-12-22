@@ -53,6 +53,15 @@ public static class ApplicationMessageKeys
 
     public const string RuleCouldNotBeJudged = "verdict.ruleCouldNotBeJudged";
 
+    /// <summary>A rule the application broke. Takes the rule and the reason.</summary>
+    public const string RuleBroken = "verdict.ruleBroken";
+
+    /// <summary>A rule the application kept. Takes the rule and the reason.</summary>
+    public const string RuleKept = "verdict.ruleKept";
+
+    /// <summary>A rule whose fault was injected and that still had nothing to judge. Takes the rule and the reason.</summary>
+    public const string RuleHadNothingToJudge = "verdict.ruleHadNothingToJudge";
+
     // ----- the scenario's own values --------------------------------------
 
     public const string DeviceSectionMissing = "error.device.sectionMissing";

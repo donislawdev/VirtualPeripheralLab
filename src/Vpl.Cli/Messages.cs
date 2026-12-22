@@ -208,6 +208,15 @@ internal static class Messages
         [ApplicationMessageKeys.RuleCouldNotBeJudged] =
             "Rule '{0}' could not be judged: {1}",
 
+        [ApplicationMessageKeys.RuleBroken] =
+            "Rule '{0}' was broken: {1}",
+
+        [ApplicationMessageKeys.RuleKept] =
+            "Rule '{0}' was kept: {1}",
+
+        [ApplicationMessageKeys.RuleHadNothingToJudge] =
+            "Rule '{0}' had nothing to judge: {1}",
+
         // The reason keys the core emits. One sentence each rather than one general
         // apology, because they send the reader to different places: a future release,
         // an open question of ours, or a read that never happened.
@@ -223,9 +232,39 @@ internal static class Messages
             "this version cannot watch the windows of the application under test, so it "
             + "cannot tell whether anything was shown to a person.",
 
-        [VerdictReasons.NoInputOutputMonitor] =
-            "this version watches sectors rather than files, so it cannot attribute what "
-            + "it sees to a file or to a process.",
+        [VerdictReasons.ApplicationDidNotFinish] =
+            "the application was stopped or ended with an error code, so it did not say its "
+            + "work was saved.",
+
+        [VerdictReasons.ApplicationWroteNothing] =
+            "the application left no file on the device that it wrote while the fault was on.",
+
+        [VerdictReasons.MonitorMissedEvents] =
+            "the monitor did not see everything the application did, so a flush could be "
+            + "missing only from its record. The report says why, under 'monitor'.",
+
+        [VerdictReasons.CompletedWithoutFlush] =
+            "the application ended normally without asking for everything it wrote to be "
+            + "flushed to the device. A device pulled out right after such a save can lose that "
+            + "data. Not flushed - files: {0}, bytes: {1}, largest first: {2}.",
+
+        [VerdictReasons.EverythingFlushed] =
+            "the application flushed everything it wrote to the device while the fault was on.",
+
+        [VerdictReasons.FlushedWithoutBeingAsked] =
+            "the application left data it had not flushed, but Windows flushed the device on "
+            + "its own, so the data may be safe. Flushes the device received: {0}, asked for "
+            + "by the application: {1}. This is usual with NTFS, and with a fixed device that "
+            + "Windows is encrypting. To have this rule judged, use 'fileSystem: exFAT' or FAT32 "
+            + "and 'removable: true' in the scenario.",
+
+        [VerdictReasons.ApplicationStillRunning] =
+            "a program started by the application was still running when the run ended, and "
+            + "it could still flush the data it had left.",
+
+        [VerdictReasons.WriterUnknown] =
+            "the unflushed data came from a file mapped into memory, and Windows does not "
+            + "say which program wrote it.",
 
         [VerdictReasons.NoVerifyingRead] =
             "nothing read the medium back, so there is nothing to compare against.",
@@ -585,10 +624,8 @@ internal static class Messages
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "A fault took effect on the device: it refused, delayed, altered or withheld "
             + "operations it served, or reported the medium read only, as a step asked. "
-            + "Those operations come from every program that used the device - the application "
-            + "under test, the file system and the system itself - and this version cannot yet "
-            + "tell which were the application's. No rule is judged yet, so this run carries "
-            + "evidence rather than a verdict.",
+            + "Those operations come from every program that used the device: the application "
+            + "under test, the file system and Windows itself.",
         [ApplicationMessageKeys.LaunchStarting] =
             "Starting it now. Everything the application prints appears below, on this "
             + "channel - its own output never reaches the data channel, which carries "
@@ -1018,7 +1055,7 @@ internal static class Messages
         ["help.exitCode.10"] =
             "A rule raised to an assertion was broken. This is the domain code.",
         ["help.exitCode.11"] =
-            "Nothing could be judged: missing rights, or an observation surface out of reach.",
+            "At least one rule could not be judged. The report says why for each of them.",
         ["help.exitCode.12"] =
             "The fault could not be injected, so the run proved nothing.",
         ["help.exitCode.20"] =

@@ -6,9 +6,11 @@
 # the application finished. The application sees no error at all while it runs: what a
 # QA team looks for is whether it flushes what it promised to keep before it says done.
 #
-# 🔴 THE LOSS IS IN THE REPORT, NOT ON THE SCREEN OF THE APPLICATION. The report's
-# faultUnflushedBytes says how many acknowledged bytes never reached the medium, and
-# faultFlushRequests how many flushes arrived. Measured on exFAT: a 1 MiB file closed
+# 🔴 THE LOSS IS IN THE REPORT, NOT ON THE SCREEN OF THE APPLICATION. The rule
+# unflushed-completion says whether the application finished without asking for its
+# files to be written out, and names them. The report's faultUnflushedBytes says how
+# many acknowledged bytes never reached the medium, and faultFlushRequests how many
+# flushes arrived. Measured on exFAT: a 1 MiB file closed
 # without a flush left 1057792 bytes unflushed, and the same file flushed before close
 # left 2560 - the file system's own metadata, written after the flush and never flushed
 # by anyone. "Flushed and closed" saves the file, not the volume - catalogue section 3j.

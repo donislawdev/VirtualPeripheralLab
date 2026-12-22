@@ -66,9 +66,8 @@ public readonly record struct FaultProof(
 
     // Flush requests the device received while armed.
     //
-    // Zero here is a finding rather than a gap: measured 2026-09-22, Windows sends a
-    // flush request only when an application asks for one, never on its own during a
-    // run. So "nobody asked the medium to make anything durable" is what zero says.
+    // Zero here is a finding rather than a gap: "nobody asked the medium to make
+    // anything durable". Above zero it does not say who asked - IDeviceExecutor says why.
     long FlushRequests = 0)
 {
     /// <summary>Whether this fault's proof rests on reading the device back.</summary>

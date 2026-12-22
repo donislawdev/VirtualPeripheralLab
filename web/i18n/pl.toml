@@ -292,9 +292,9 @@ other = "Plik pochodzi z nowszej wersji schematu, niż rozumie ten program."
 [words_1b44bac93c1f]
 other = "Złamano regułę podniesioną do asercji. To kod, który mówi o samej testowanej aplikacji."
 
-# --help, exit code 11: Nothing could be judged: missing rights, or an observation surface out of reach.
-[words_8b453d984dfe]
-other = "Niczego nie dało się ocenić: brak uprawnień albo miejsce obserwacji poza zasięgiem."
+# --help, exit code 11: At least one rule could not be judged. The report says why for each of them.
+[words_1e98ec06b510]
+other = "Co najmniej jednej reguły nie dało się ocenić. Raport mówi dlaczego, przy każdej z nich."
 
 # --help, exit code 12: The fault could not be injected, so the run proved nothing.
 [words_b288fb795f80]

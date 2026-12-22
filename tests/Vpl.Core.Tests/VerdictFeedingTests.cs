@@ -1,5 +1,4 @@
 using Vpl.Core.Devices;
-using Vpl.Core.Runs;
 using Vpl.Core.Verdicts;
 using Xunit;
 
@@ -95,7 +94,7 @@ public sealed class VerdictFeedingTests
 
         foreach ((string fault, string[] fed) in Feeds)
         {
-            foreach (Verdict verdict in VerdictJudgement.Judge(Provoked(fault), NothingRaised))
+            foreach (Verdict verdict in VerdictJudgement.Judge(RecordedRun.WithFaults(fault), NothingRaised))
             {
                 VerdictRule rule = VerdictRules.All.Single(each => each.Name == verdict.RuleName);
                 bool owesAVerdict = rule.AlwaysApplies || fed.Contains(verdict.RuleName, StringComparer.Ordinal);
@@ -111,22 +110,42 @@ public sealed class VerdictFeedingTests
         Assert.True(wrong.Count == 0, "Rules fed wrongly:" + Environment.NewLine + string.Join(Environment.NewLine, wrong));
     }
 
+    /// <summary>
+    /// 🔴 EVERY STEP FEEDS ITS RULES, NOT ONLY THE LAST ONE (OBS-104). A timeline of a refused write and then
+    /// corrupted reads used to be judged as though only the corruption had happened, and the rules
+    /// about the refusal said there was nothing to judge.
+    /// </summary>
     [Fact]
-    public void TheJudgeOfTheUnflushedCacheSaysItHasNoMonitor()
+    public void AStepThatIsNoLongerInForceStillFeedsItsRules()
     {
-        // 🔴 THE CASE THAT FOUND THIS. ADR-56 records that unflushed-completion stays
-        // blocked until a monitor sees the application close its files. With an empty
-        // list it said there was nothing to judge instead - and on the day data-integrity
-        // can judge, a run of this fault alone would have ended with exit code 0 while
-        // the rule this fault exists for had no mechanism at all.
-        Verdict verdict = VerdictJudgement.Judge(Provoked(FaultNames.UnflushedWriteCache), NothingRaised)
-            .Single(each => each.RuleName == VerdictRules.UnflushedCompletion);
+        IReadOnlyList<Verdict> verdicts = VerdictJudgement.Judge(
+            RecordedRun.WithFaults(FaultNames.WriteError, FaultNames.SilentCorruption), NothingRaised);
 
-        Assert.Equal(VerdictStatus.Blocked, verdict.Status);
-        Assert.Equal(VerdictReasons.NoInputOutputMonitor, verdict.ReasonKey);
+        string[] nothingToJudge =
+        [
+            .. verdicts.Where(verdict => verdict.Status == VerdictStatus.NotApplicable).Select(verdict => verdict.RuleName),
+        ];
+
+        Assert.Equal([VerdictRules.HandleLeak, VerdictRules.UnflushedCompletion], nothingToJudge);
     }
 
-    /// <summary>A run whose fault really bit, in the shape the other verdict tests use.</summary>
-    private static FaultProof Provoked(string faultName) =>
-        new(faultName, true, true, true, 5, 0, ReadPath.NotNeeded, 0, 4096, 512);
+    /// <summary>
+    /// A rule with no threshold must have a judge of its own, or it would tell a person to wait for a
+    /// number nobody is going to measure.
+    /// </summary>
+    [Fact]
+    public void OnlyARuleThatNeedsAThresholdSaysItIsWaitingForOne()
+    {
+        VerdictInput everyFault = RecordedRun.WithFaults([.. Feeds.Keys]);
+
+        string[] waiting =
+        [
+            .. VerdictJudgement.Judge(everyFault, NothingRaised)
+                .Where(verdict => verdict.ReasonKey == VerdictReasons.ThresholdNotMeasured)
+                .Select(verdict => verdict.RuleName),
+        ];
+
+        Assert.NotEmpty(waiting);
+        Assert.All(waiting, name => Assert.True(VerdictRules.Find(name)!.NeedsAThreshold, name));
+    }
 }

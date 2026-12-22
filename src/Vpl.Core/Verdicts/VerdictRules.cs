@@ -52,6 +52,9 @@ public sealed record VerdictRule
     /// </remarks>
     public required IReadOnlyList<string> FedBy { get; init; }
 
+    /// <summary>Whether this fault gives the rule something to judge.</summary>
+    public bool IsFedBy(string? fault) => fault is not null && FedBy.Contains(fault, StringComparer.Ordinal);
+
     /// <summary>
     /// Whether judging this rule needs a threshold ADR-4 does not yet allow us to pick.
     /// </summary>
@@ -83,7 +86,7 @@ public sealed record VerdictRule
 /// The catalogue, in the order it is written down.
 /// </summary>
 /// <remarks>
-/// 🔴 ALL NINE ARE HERE EVEN THOUGH ONLY ONE CAN BE JUDGED TODAY, and that is the
+/// 🔴 ALL NINE ARE HERE EVEN THOUGH ONLY TWO CAN BE JUDGED TODAY, and that is the
 /// point rather than an oversight. A rule missing from this list is a rule the report
 /// never mentions, and a fault with no judge produces data with no verdict - which the
 /// catalogue names as the very thing this product exists not to be.
@@ -178,8 +181,8 @@ public static class VerdictRules
         {
             // Binary by construction: the flush either happened or it did not. The
             // catalogue records "threshold: none" for exactly this reason. It is the
-            // rule unflushed-write-cache exists for, and until a monitor sees the
-            // application close its files it is blocked rather than unfed - ADR-56.
+            // rule unflushed-write-cache exists for (ADR-56), judged on what the
+            // input-output monitor saw since ADR-71.
             Name = UnflushedCompletion,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,

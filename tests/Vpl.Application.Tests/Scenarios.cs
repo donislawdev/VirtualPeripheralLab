@@ -24,6 +24,17 @@ internal static class Scenarios
             ]))),
         ]);
 
+    /// <summary>An exFAT device that withholds writes from the start, with the rule about it raised to an assertion or not.</summary>
+    public static DocumentNode UnflushedAtStart(bool raised)
+    {
+        var scenario = (DocumentMap)WriteErrorAtStart(Device(fileSystem: "exFAT"), "unflushed-write-cache");
+
+        return raised
+            ? new DocumentMap(
+                [.. scenario.Fields, new DocumentField("assertions", DocumentSequence.Of(new DocumentScalar("unflushed-completion")))])
+            : scenario;
+    }
+
     /// <summary>An exFAT device and one no-space step from the start, with freeBytes when one is given.</summary>
     public static DocumentNode NoSpaceAtStart(long? freeBytes = null)
     {
