@@ -793,10 +793,15 @@ internal static class Messages
             "The device was asked to go away and it is still attached: Windows most likely refused "
             + "to remove it because something still had its volume open. Its iSCSI session stays on "
             + "this machine until it is logged out - restarting the iSCSI service does not remove it. "
-            + "To log it out, run \"iscsicli SessionList\" as administrator, find the session whose "
-            + "target name starts with iqn.2026-08.dev.vpl, and run \"iscsicli LogoutTarget\" with "
-            + "that session's id. This run left something behind and is saying so rather than "
+            + "The next run logs it out before it creates a device. To do it now, run "
+            + "\"iscsicli SessionList\" as administrator, find the session whose target name starts "
+            + "with iqn.2026-08.dev.vpl, and run \"iscsicli LogoutTarget\" with that session's id. "
+            + "This run left something behind and is saying so rather than "
             + "reporting a clean exit.",
+        [AdapterMessageKeys.ReleaseNotConfirmed] =
+            "The disk is gone, but Windows did not answer whether its iSCSI session ended too, so "
+            + "this run cannot say that the device was released. If a session was left behind, the "
+            + "next run ends it before it creates a device.",
         [AdapterMessageKeys.WriteFailed] =
             "Writing to the device failed.",
         // 🔴 THE VERIFYING READ IS NOT THE APPLICATION'S READ, and this sentence has to
@@ -845,9 +850,12 @@ internal static class Messages
             + "and this run proves nothing about the application. Either its free space could "
             + "not be read, a file named vpl-no-space.ballast was already in its root, or "
             + "another program kept changing the free space while this tool was taking it.",
+        [AdapterMessageKeys.EarlierDeviceRemoved] =
+            "An earlier run was interrupted and left its device on this machine. It was removed before "
+            + "this device was created.",
         [AdapterMessageKeys.LeftoverDeviceFound] =
-            "A disk carrying this tool's serial prefix was already attached before this run started. "
-            + "An earlier run did not finish cleaning up. It was left alone, not adopted.",
+            "An earlier run was interrupted and left its device on this machine, and this run could "
+            + "not confirm that it is gone. This run does not use that device, it creates its own.",
         [AdapterMessageKeys.InitiatorServiceLeftRunning] =
             "The iSCSI initiator service was started for this run and is left running. Stopping "
             + "it again would disconnect any other storage attached through it on this machine, "
@@ -926,6 +934,16 @@ internal static class Messages
         [RunMessageKeys.ReleaseThrew] =
             "The release stopped with an error partway through, so the device may still be "
             + "attached. The error follows.",
+        [RunMessageKeys.SurpriseRemoval] =
+            "Windows would not remove the device while {0} still had it open, so this run pulled "
+            + "it out the way a cable is pulled. The device is gone. Windows may log the disk as "
+            + "removed by surprise, and that came from this release, not from the application you "
+            + "tested.",
+        [RunMessageKeys.SurpriseRemovalHolderUnknown] =
+            "Windows would not remove the device because some program still had it open, so this "
+            + "run pulled it out the way a cable is pulled. The device is gone. Windows may log the "
+            + "disk as removed by surprise, and that came from this release, not from the "
+            + "application you tested.",
         [RunMessageKeys.UnexpectedFailure] =
             "The tool failed in a way it does not expect. This is a defect in the tool, so the "
             + "run ends with code 1 and no report. Please report it with the text that follows.",

@@ -16,4 +16,11 @@
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>
 
+  <!-- Writing the command line and cutting output into lines are pure and are checked value by
+       value. A job Windows refuses cannot be asked for, so a test hands that answer in. This
+       changes what the tests see and nothing about what the product exposes. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vpl.Adapters.Launch.Tests" />
+  </ItemGroup>
+
 </Project>

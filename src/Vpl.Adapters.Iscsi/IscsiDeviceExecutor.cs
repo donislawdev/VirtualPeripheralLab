@@ -50,6 +50,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     /// </remarks>
     private const string SerialPrefix = "VPL";
 
+    /// <summary>What the name of every target of ours begins with. No other product uses it.</summary>
+    private const string TargetNamePrefix = "iqn.2026-08.dev.vpl:";
+
     private const string PortalAddress = "127.0.0.1";
     private const int PortalPort = 3260;
 
@@ -89,9 +92,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     private bool _loginAttempted;
 
-    /// <summary>Whether the last teardown gave up with this run's iSCSI session still listed.</summary>
-    /// <remarks>Set by every teardown, read by <see cref="Release"/> right after it (OBS-107).</remarks>
-    private bool _sessionLeftBehind;
+    /// <summary>How this run's device leaves, and how that went - set with the device, read after its teardown.</summary>
+    private DeviceDeparture? _departure;
 
     /// <summary>How long to wait for Windows to surface a freshly attached device.</summary>
     /// <remarks>
@@ -111,19 +113,6 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     /// <summary>How long to wait for the initiator service to actually be running.</summary>
     private static readonly TimeSpan ServiceStartTimeout = TimeSpan.FromSeconds(20);
-
-    /// <summary>How long a refused logout is asked again before the release reports the device attached - OBS-107.</summary>
-    /// <remarks>
-    /// Paid only when the first logout is refused. Measured 2026-12-08 on the test machine: a logout
-    /// the volume vetoes came back after 4 to 10 seconds, so this allows three to five attempts, and
-    /// the release waits at most one more attempt past it. A volume held open for the whole release
-    /// ended the run in 58 s, with the sentence about it. A volume let go after about 20 s was
-    /// released on the third try.
-    /// </remarks>
-    private static readonly TimeSpan LogoutPatience = TimeSpan.FromSeconds(30);
-
-    /// <summary>The pause between two logouts of the same session.</summary>
-    private static readonly TimeSpan LogoutRetryPause = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// What the initiator was asked to do and what it answered, for a failed run.
@@ -275,10 +264,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             return CreateOutcome.Failed(folderRefusal, ExitCode.Data, [.. _leftovers]);
         }
 
-        NoteLeftoversFromEarlierRuns();
-
         _serial = SerialPrefix + Guid.NewGuid().ToString("N")[..13].ToUpperInvariant();
-        _targetName = $"iqn.2026-08.dev.vpl:{_serial.ToLowerInvariant()}";
+        _targetName = TargetNamePrefix + _serial.ToLowerInvariant();
 
         SectorSizeKind sectorSize = properties.SectorSize!.Value;
 
@@ -322,6 +309,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         target.AttachIdentity();
         _target = target;
 
+        var pullable = new PullableTarget(target);
+        _departure = new DeviceDeparture(pullable, _targetName, _serial);
+
         try
         {
             _server = new ISCSIServer();
@@ -332,7 +322,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             // straight away, so for almost the whole life of the device a session already
             // exists, and a comer who learned the target name from discovery is turned
             // away. Discovery DOES hand out that name - measured 2026-08-29.
-            var iscsiTarget = new ISCSITarget(_targetName, target);
+            var iscsiTarget = new ISCSITarget(_targetName, pullable);
 
             // 🔴 THE HANDLERS HOLD THE ADMISSION ITSELF, NEVER A FIELD. A field would be
             // read AT THE MOMENT THE EVENT ARRIVES, and putting the device down would have
@@ -356,7 +346,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             // have been partly started, and leaving it there is what turned a single
             // failed attempt into a port that stayed occupied for the life of the
             // process - and then explained itself as somebody else's interrupted run.
-            _leftovers.AddRange(TearDown());
+            UndoTheAttempt();
             return CreateOutcome.Failed(
                 AdapterMessageKeys.PortUnavailable, ExitCode.Runtime, [.. _leftovers]);
         }
@@ -364,7 +354,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         InitiatorServiceStart service = WindowsStorage.StartInitiatorService(ServiceStartTimeout);
         if (service == InitiatorServiceStart.NotRunning)
         {
-            _leftovers.AddRange(TearDown());
+            UndoTheAttempt();
             return CreateOutcome.Failed(
                 AdapterMessageKeys.InitiatorServiceUnavailable, ExitCode.NotEvaluable, [.. _leftovers]);
         }
@@ -373,6 +363,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         // service was started for this run and left running - on a machine where it was
         // running before, that sentence was false (OBS-125).
         _serviceStarted = service == InitiatorServiceStart.StartedByThisRun;
+
+        RemoveWhatAnEarlierRunLeft();
 
         // Kept so that a failure can show WHAT WAS TRIED rather than only that it did
         // not work. The first live run reported "no disk appeared" and nothing else,
@@ -397,7 +389,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             // The session is live by the time we get here. Stopping our own server and
             // walking away turned that live session into precisely the phantom disk this
             // same class detects and reports as somebody else's interrupted run.
-            _leftovers.AddRange(TearDown());
+            UndoTheAttempt();
             return CreateOutcome.Failed(
                 AdapterMessageKeys.DeviceNeverAppeared, ExitCode.Runtime, [.. _leftovers]);
         }
@@ -418,7 +410,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
                 //
                 // The device exists and is visible to the system on this path, so the
                 // teardown has the most to undo of any of them.
-                _leftovers.AddRange(TearDown());
+                UndoTheAttempt();
                 return CreateOutcome.Failed(
                     AdapterMessageKeys.FileSystemNotCreated, ExitCode.Runtime, [.. _leftovers]);
             }
@@ -471,7 +463,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             // ⚠️ THE AUDIT THAT FOUND THE OTHER FOUR PATHS MISSED THIS ONE, because it
             // arrived with the drive letter slice after that reading. Counting the paths
             // is worth doing again whenever one is added, rather than trusting a list.
-            _leftovers.AddRange(TearDown());
+            UndoTheAttempt();
             return CreateOutcome.Failed(refusal, ExitCode.Runtime, [.. _leftovers]);
         }
 
@@ -487,7 +479,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
             if (mounted != 0)
             {
-                _leftovers.AddRange(TearDown());
+                UndoTheAttempt();
                 return CreateOutcome.Failed(AdapterMessageKeys.MountPathNotAdded, ExitCode.Runtime, [.. _leftovers]);
             }
 
@@ -690,7 +682,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         {
             try
             {
-                _leftovers.AddRange(TearDown());
+                UndoTheAttempt();
             }
 #pragma warning disable CA1031 // everything: this runs while a failure is already being handled
             catch (Exception)
@@ -1505,23 +1497,16 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         // session list read after our server stopped took 82 s and 95 s to answer, because the
         // initiator holds it while it tries to win the lost connection back, until Windows gives
         // up on the disk. The logout reads the list while our server still answers.
-        bool stays = _sessionLeftBehind
-            || (serial.Length > 0
-                && WindowsStorage.FindDriveBySerial(serial, wasDriveNumber) >= 0);
-
-        if (stays)
-        {
-            residue.Add(AdapterMessageKeys.DeviceStillAttached);
-            return ReleaseOutcome.Failed(
-                AdapterMessageKeys.DeviceStillAttached, ExitCode.Runtime, residue);
-        }
+        bool diskIsStillThere = serial.Length > 0 && WindowsStorage.FindDriveBySerial(serial, wasDriveNumber) >= 0;
 
         // The cleanup that DID happen is still incomplete by nature, and saying so is
         // the same rule pointing the other way. Measured: the target entry survives
         // removing the portal, iscsicli refuses to remove the target itself, and the
         // entry only disappears when the service restarts. The owner's decision is to
         // name that rather than restart a service other people on the machine share.
-        return ReleaseOutcome.Success(residue);
+        ReleaseOutcome answer = _departure?.Answer(diskIsStillThere, residue) ?? ReleaseOutcome.Success(residue);
+        _departure = null;
+        return answer;
     }
 
     /// <summary>
@@ -1673,9 +1658,10 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             PutTheVolumeDown();
         }
 
-        _sessionLeftBehind = owed.LogsOut
-            && _targetName is { } name
-            && LogOut(name, owed.LooksForAVolume);
+        if (owed.LogsOut)
+        {
+            _departure?.LogOut(_driveNumber, owed.LooksForAVolume ? PutTheVolumeDown : () => { });
+        }
 
         if (owed.RemovesThePortal)
         {
@@ -1731,51 +1717,17 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
         }
     }
 
-    /// <summary>Logs this run's session out, and asks again while it is still there.</summary>
-    /// <remarks>
-    /// 🔴 ASKED AGAIN, BECAUSE A REFUSED LOGOUT IS TEMPORARY AND WHAT COMES AFTER IT IS NOT - OBS-107.
-    /// A volume busy at the moment of the logout vetoes the device's removal and the logout fails. Our
-    /// server stops right after this, the session loses its connection, and the initiator then keeps
-    /// it for good: measured, neither the disk nor a restart of the iSCSI service took it away, only
-    /// logging it out by its id did. So while the session is listed, the volume is put down again
-    /// (whatever opened it in the meantime mounted it again) and the logout asked again, until
-    /// <see cref="LogoutPatience"/> runs out.
-    ///
-    /// Only this run's session: the target name carries this run's serial.
-    /// </remarks>
-    /// <returns>
-    /// Whether the session was still listed when this gave up, read while our server still answers -
-    /// <see cref="Release"/> reports the device as still attached on it.
-    /// </returns>
-    private bool LogOut(string targetName, bool looksForAVolume)
+    /// <summary>Takes down what a failed creation built, and keeps what is worth telling about it.</summary>
+    private void UndoTheAttempt()
     {
-        long deadline = Environment.TickCount64 + (long)LogoutPatience.TotalMilliseconds;
-        string? session = WindowsStorage.FindSessionId(targetName);
+        _leftovers.AddRange(TearDown());
 
-        while (session is not null)
+        if (_departure?.WorthSaying is { } said)
         {
-            WindowsStorage.Run("iscsicli.exe", "LogoutTarget", session);
-            session = WindowsStorage.FindSessionId(targetName);
-
-            if (session is null)
-            {
-                return false;
-            }
-
-            if (Environment.TickCount64 >= deadline)
-            {
-                return true;
-            }
-
-            Thread.Sleep(LogoutRetryPause);
-
-            if (looksForAVolume)
-            {
-                PutTheVolumeDown();
-            }
+            _leftovers.Add(said);
         }
 
-        return false;
+        _departure = null;
     }
 
     /// <summary>How far the teardown of the current attempt got.</summary>
@@ -1807,27 +1759,31 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     /// <summary>Highest sector the device was written to, or -1. For proving a write landed.</summary>
     public long HighestSectorWritten => _disk?.HighestSectorWritten ?? -1;
 
-    /// <summary>
-    /// Records what an earlier interrupted run left behind, before this one starts.
-    /// </summary>
+    /// <summary>Takes away what an interrupted run left with the initiator, and says so - ADR-69.</summary>
     /// <remarks>
     /// Measured: an interrupted run leaves a phantom disk reporting no media and a
     /// live session. A run that identified its own device as "the disk that appeared
     /// after I logged in" would adopt that debris. This tool does not do that - it
     /// finds its device by a serial only it knows - but the debris is still REPORTED,
     /// because it means an earlier run did not finish and the next person should know.
+    ///
+    /// 🔴 AFTER OUR SERVER IS LISTENING, NEVER BEFORE. While nobody listens on the portal the
+    /// initiator is busy reaching for the session it lost, and it answers no question about its
+    /// sessions for more than a minute (measured on 2026-12-22).
     /// </remarks>
-    private void NoteLeftoversFromEarlierRuns()
+    private void RemoveWhatAnEarlierRunLeft()
     {
-        for (int number = 0; number <= 63; number++)
-        {
-            string? serial = WindowsStorage.TryReadSerial(number);
+        AbandonedDeviceResult left = new AbandonedDevice(
+            sessions: () => WindowsStorage.FindSessionsUnder(TargetNamePrefix),
+            logOut: session => WindowsStorage.Run("iscsicli.exe", "LogoutTarget", session),
+            diskIsThere: () => Enumerable.Range(0, 64).Any(number =>
+                WindowsStorage.TryReadSerial(number)?.StartsWith(SerialPrefix, StringComparison.Ordinal) == true)).Remove();
 
-            if (serial is not null && serial.StartsWith(SerialPrefix, StringComparison.Ordinal))
-            {
-                _leftovers.Add(AdapterMessageKeys.LeftoverDeviceFound);
-                return;
-            }
+        if (left != AbandonedDeviceResult.NothingSeen)
+        {
+            _leftovers.Add(left == AbandonedDeviceResult.Removed
+                ? AdapterMessageKeys.EarlierDeviceRemoved
+                : AdapterMessageKeys.LeftoverDeviceFound);
         }
     }
 
@@ -1956,6 +1912,9 @@ public static class AdapterMessageKeys
     public const string DeviceNeverAppeared = "error.device.neverAppeared";
     public const string DeviceNotHeld = "error.device.notHeldByThisRun";
     public const string DeviceStillAttached = "error.device.stillAttachedAfterRelease";
+
+    /// <summary>The disk is gone, and Windows would not say whether its iSCSI session is too - OBS-130.</summary>
+    public const string ReleaseNotConfirmed = "error.device.releaseNotConfirmed";
     public const string WriteFailed = "error.device.writeFailed";
     public const string ReadFailed = "error.device.readFailed";
     public const string FileSystemNotCreated = "error.device.fileSystemNotCreated";
@@ -2037,6 +1996,9 @@ public static class AdapterMessageKeys
     public const string MountFolderNotRemoved = "device.mountFolderNotRemoved";
 
     public const string LeftoverDeviceFound = "device.leftoverFound";
+
+    /// <summary>An interrupted run had left its device behind, and it is gone now - ADR-69.</summary>
+    public const string EarlierDeviceRemoved = "device.earlierDeviceRemoved";
     public const string TargetEntryRemains = "device.targetEntryRemains";
     public const string InitiatorServiceLeftRunning = "device.initiatorServiceLeftRunning";
 

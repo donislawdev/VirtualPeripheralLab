@@ -1,3 +1,4 @@
+using Vpl.Application.Narration;
 using Vpl.Core;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
@@ -160,6 +161,21 @@ public sealed class DeviceCustodyTests : IDisposable
         Assert.Equal([UiStrings.ReleaseSucceeded], report.LineKeys);
     }
 
+    /// <summary>ADR-68: a device that had to be pulled out is worth a sentence although it is gone.</summary>
+    [Fact]
+    public void ADeviceThatWasPulledOutIsSaidWithTheProgramThatHeldIt()
+    {
+        var custody = new DeviceCustody(Bracket);
+        custody.Hold(() => ReleaseOutcome.Success() with { SurpriseRemoval = new SurpriseRemoval("Taskmgr.exe") });
+
+        ReleaseReport report = custody.Release()!;
+
+        Assert.True(report.Succeeded);
+        Assert.False(report.NothingToRead);
+        Assert.Equal(RunMessageKeys.SurpriseRemoval, report.PulledOut!.Value.Key);
+        Assert.Contains("Taskmgr.exe", Assert.IsType<string>(Assert.Single(report.PulledOut.Value.Arguments)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AFailedReleaseIsShownOnceAndNeverTriedAgain()
     {
@@ -250,9 +266,9 @@ public sealed class DeviceCustodyTests : IDisposable
 
         Assert.Equal(
             [
-                Bracket(UiStrings.ReleaseSucceeded),
-                Bracket("device.targetEntryRemains"),
-                Bracket("device.initiatorServiceLeftRunning"),
+                Bracket(NarratorLine.Of(UiStrings.ReleaseSucceeded)),
+                Bracket(NarratorLine.Of("device.targetEntryRemains")),
+                Bracket(NarratorLine.Of("device.initiatorServiceLeftRunning")),
             ],
             sentences);
         Assert.Equal(CustodyPhase.Spent, custody.Phase);
@@ -296,8 +312,8 @@ public sealed class DeviceCustodyTests : IDisposable
 
         Assert.Equal(1, releases);
         Assert.True(report!.Succeeded);
-        Assert.Equal([Bracket(UiStrings.ReleaseSucceeded)], sentences);
+        Assert.Equal([Bracket(NarratorLine.Of(UiStrings.ReleaseSucceeded))], sentences);
     }
 
-    private static string Bracket(string key) => $"<{key}>";
+    private static string Bracket(NarratorLine line) => $"<{line.Key}{string.Concat(line.Arguments.Select(argument => "|" + argument))}>";
 }

@@ -142,6 +142,28 @@ public static class Timeline
         return [];
     }
 
+    /// <summary>Why this step names no fault this version knows, or null and the fault it names.</summary>
+    /// <remarks>
+    /// ⚠️ A REFUSAL OF THE STEP, NOT OF THE FILE - ADR-60 point 3. Every other thing wrong inside a
+    /// step refuses that step and the run ends 12 (ADR-59), so a name written as a list goes the same
+    /// way rather than being the one step problem that ends with 3.
+    /// </remarks>
+    private static string? RefusalOfTheName(bool applyIsNotASingleValue, string? faultName, out FaultKind named)
+    {
+        named = default;
+        if (applyIsNotASingleValue)
+        {
+            return TimelineRefusalKeys.ApplyIsNotASingleValue;
+        }
+
+        if (faultName is null)
+        {
+            return TimelineRefusalKeys.StepAppliesNothing;
+        }
+
+        return FaultNames.TryResolve(faultName, out named) ? null : TimelineRefusalKeys.FaultNotSupported;
+    }
+
     private static TimelineStep ReadStep(
         DocumentNode node, long previousThreshold, bool afterScheduleEnd, DeviceFactsForTimeline device)
     {
@@ -215,25 +237,11 @@ public static class Timeline
             refusals.Add(TimelineRefusalKeys.StepAfterScheduleEnd);
         }
 
-        // ⚠️ A REFUSAL OF THE STEP, NOT OF THE FILE - ADR-60 point 3. Every other thing wrong
-        // inside a step refuses that step and the run ends 12 (ADR-59), so a name written as a
-        // list goes the same way rather than being the one step problem that ends with 3.
-        bool nameResolved = false;
-        if (applyIsNotASingleValue)
+        string? nameRefusal = RefusalOfTheName(applyIsNotASingleValue, faultName, out FaultKind named);
+        bool nameResolved = nameRefusal is null;
+        if (nameRefusal is not null)
         {
-            refusals.Add(TimelineRefusalKeys.ApplyIsNotASingleValue);
-        }
-        else if (faultName is null)
-        {
-            refusals.Add(TimelineRefusalKeys.StepAppliesNothing);
-        }
-        else if (!FaultNames.TryResolve(faultName, out _))
-        {
-            refusals.Add(TimelineRefusalKeys.FaultNotSupported);
-        }
-        else
-        {
-            nameResolved = true;
+            refusals.Add(nameRefusal);
         }
 
         // 🔴 JUDGED ONLY ONCE THE NAME RESOLVED, for the same reason the parameters below
@@ -244,8 +252,7 @@ public static class Timeline
         FaultFrequency frequency = FaultFrequency.Always;
         if (nameResolved)
         {
-            FaultNames.TryResolve(faultName, out FaultKind forModifiers);
-            if (!TryReadModifiers(forModifiers, modifiers, out frequency, out string? modifierRefusal))
+            if (!TryReadModifiers(named, modifiers, out frequency, out string? modifierRefusal))
             {
                 refusals.Add(modifierRefusal!);
             }
@@ -268,7 +275,6 @@ public static class Timeline
         FaultParameters faultParameters = FaultParameters.None;
         if (nameResolved)
         {
-            FaultNames.TryResolve(faultName, out FaultKind named);
             if (!TryReadParameters(named, parameters, device.SizeBytes, out faultParameters, out string? parameterRefusal))
             {
                 refusals.Add(parameterRefusal!);

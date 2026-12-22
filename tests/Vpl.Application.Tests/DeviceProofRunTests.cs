@@ -103,6 +103,19 @@ public sealed class DeviceProofRunTests : IDisposable
         Assert.False(narrator.Said(ApplicationMessageKeys.DeviceCreatedAndReleased));
     }
 
+    /// <summary>ADR-68: Windows did not say who held the device, and the person still learns that it was pulled out.</summary>
+    [Fact]
+    public void ADeviceThatWasPulledOutIsSaidWithoutANameWhenNobodyWasNamed()
+    {
+        executor.RefusesWritesOnceArmed = true;
+        executor.ReleaseWith = () => ReleaseOutcome.Success() with { SurpriseRemoval = new SurpriseRemoval(null) };
+
+        Prove(Scenarios.WriteErrorAtStart());
+
+        Assert.True(narrator.Said(RunMessageKeys.SurpriseRemovalHolderUnknown));
+        Assert.False(narrator.Said(RunMessageKeys.SurpriseRemoval));
+    }
+
     /// <summary>OBS-49: the proving write failed, so no address is known to be writable - its own sentence.</summary>
     [Fact]
     public void AClearingWriteThatFailsSaysSoAndNothingElse()

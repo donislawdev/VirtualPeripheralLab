@@ -121,13 +121,26 @@ internal static class OutboundRegisters
         ],
 
         // The launcher: the job object that holds the application under test and everything it
-        // starts, so that Stop ends the whole tree (ADR-57).
+        // starts, so that Stop ends the whole tree (ADR-57), and the start itself, because only
+        // CreateProcessW can create a process inside a job (ADR-70). The rest is what a start needs:
+        // the list of what the new process gets, our own standard input for it, the wait for its end
+        // with its exit code, and the code page it prints in. All of it is about this machine.
         ["Vpl.Adapters.Launch"] =
         [
-            "kernel32.dll!AssignProcessToJobObject",
             "kernel32.dll!CloseHandle",
             "kernel32.dll!CreateJobObjectW",
+            "kernel32.dll!CreateProcessW",
+            "kernel32.dll!DeleteProcThreadAttributeList",
+            "kernel32.dll!DuplicateHandle",
+            "kernel32.dll!GetConsoleOutputCP",
+            "kernel32.dll!GetCurrentProcess",
+            "kernel32.dll!GetExitCodeProcess",
+            "kernel32.dll!GetOEMCP",
+            "kernel32.dll!GetStdHandle",
+            "kernel32.dll!InitializeProcThreadAttributeList",
             "kernel32.dll!TerminateJobObject",
+            "kernel32.dll!UpdateProcThreadAttribute",
+            "kernel32.dll!WaitForSingleObject",
         ],
 
         // The monitor: a real-time session of the kernel's own event tracing, and the decoder of

@@ -1,3 +1,5 @@
+using Vpl.Application.Devices;
+using Vpl.Application.Narration;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 
@@ -46,6 +48,10 @@ public sealed record ReleaseReport(
     string FailureDetail,
     IReadOnlyList<string> ResidueKeys)
 {
+    /// <summary>That the device had to be pulled out and because of which program, or null when it left in order.</summary>
+    /// <remarks>A line and not a key, because the program's name goes into the sentence (ADR-68).</remarks>
+    public NarratorLine? PulledOut { get; init; }
+
     /// <summary>The sentences about the release itself, before any residue.</summary>
     /// <remarks>
     /// The executor's reason is left out when the residue already names it - a device
@@ -66,7 +72,7 @@ public sealed record ReleaseReport(
     /// rendered sentences the way the window used to.
     /// </remarks>
     public bool NothingToRead =>
-        this.Succeeded && this.ResidueKeys.Count == 0 && this.FailureDetail.Length == 0;
+        this.Succeeded && this.ResidueKeys.Count == 0 && this.FailureDetail.Length == 0 && this.PulledOut is null;
 }
 
 /// <summary>
@@ -103,16 +109,16 @@ public sealed record ReleaseReport(
 public sealed class DeviceCustody
 {
     private readonly Lock gate = new();
-    private readonly Func<string, string> render;
+    private readonly Func<NarratorLine, string> render;
     private CustodyPhase phase = CustodyPhase.Idle;
     private SingleRelease? release;
 
     /// <summary>Starts holding nothing.</summary>
     /// <param name="render">
-    /// Turns a key into the sentence a person reads, for the last resort - which runs when
+    /// Turns a line into the sentence a person reads, for the last resort - which runs when
     /// there is no window left to do it.
     /// </param>
-    public DeviceCustody(Func<string, string> render)
+    public DeviceCustody(Func<NarratorLine, string> render)
     {
         ArgumentNullException.ThrowIfNull(render);
         this.render = render;
@@ -280,7 +286,10 @@ public sealed class DeviceCustody
             outcome.Succeeded,
             outcome.MessageKey,
             single.FailureDetail,
-            outcome.ResidueMessageKeys);
+            outcome.ResidueMessageKeys)
+        {
+            PulledOut = outcome.SurpriseRemoval is { } pulled ? DeviceRelease.LineAbout(pulled) : null,
+        };
     }
 
     /// <summary>The release, as sentences, for a failure that left no screen to show it on.</summary>
@@ -292,8 +301,14 @@ public sealed class DeviceCustody
         }
 
         var sentences = new List<string>();
-        sentences.AddRange(report.LineKeys.Select(this.render));
-        sentences.AddRange(report.ResidueKeys.Select(this.render));
+        sentences.AddRange(report.LineKeys.Select(key => this.render(NarratorLine.Of(key))));
+
+        if (report.PulledOut is { } pulled)
+        {
+            sentences.Add(this.render(pulled));
+        }
+
+        sentences.AddRange(report.ResidueKeys.Select(key => this.render(NarratorLine.Of(key))));
 
         if (report.FailureDetail.Length > 0)
         {

@@ -309,6 +309,27 @@ public static class ScsiAnswers
         return false;
     }
 
+    /// <summary>SCSI opcode for REPORT LUNS.</summary>
+    public const byte ReportLunsOpcode = 0xA0;
+
+    /// <summary>REPORT LUNS for a target that has no unit any more: a list of length zero.</summary>
+    /// <remarks>Four bytes of list length and four reserved, all zero (SPC).</remarks>
+    public static byte[] NoUnits() => new byte[8];
+
+    /// <summary>INQUIRY for a unit that is not there.</summary>
+    /// <remarks>
+    /// Peripheral qualifier 3 with device type 1Fh is the standard's own way of saying "no such unit",
+    /// and it is an ANSWER, so the command succeeds. Byte 4 is the number of bytes after itself.
+    /// Measured 2026-12-22: Windows removes the disk on this answer, whoever holds it (ADR-68).
+    /// </remarks>
+    public static byte[] InquiryForAnAbsentUnit()
+    {
+        var response = new byte[36];
+        response[0] = 0x7F;
+        response[4] = 31;
+        return response;
+    }
+
     /// <summary>VPD page listing the pages this device supports.</summary>
     public const byte SupportedPagesPage = 0x00;
 
