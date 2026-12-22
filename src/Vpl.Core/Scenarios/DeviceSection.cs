@@ -78,13 +78,13 @@ public static class DeviceSection
         var fields = new FieldValues(device);
         var read = new DeviceProperties
         {
-            SizeBytes = fields.Read(SizeBytesField, PositiveWholeNumber),
-            DeclaredSizeBytes = fields.Read(DeclaredSizeBytesField, PositiveWholeNumber),
-            SectorSize = fields.Read(SectorSizeField, SectorSizes.TryParse),
+            SizeBytes = fields.ReadValue(SizeBytesField, PositiveWholeNumber),
+            DeclaredSizeBytes = fields.ReadValue(DeclaredSizeBytesField, PositiveWholeNumber),
+            SectorSize = fields.ReadValue(SectorSizeField, SectorSizes.TryParse),
             FileSystem = fields.ReadOneOf(FileSystemField, KnownFileSystems),
-            Removable = fields.Read(RemovableField, Boolean),
+            Removable = fields.ReadValue(RemovableField, Boolean),
             VolumeLabel = device.Scalar(VolumeLabelField),
-            DriveLetter = fields.Read(DriveLetterField, RequestedDriveLetter.TryParse),
+            DriveLetter = fields.ReadValue(DriveLetterField, RequestedDriveLetter.TryParse),
         };
 
         return fields.Refusal
@@ -240,7 +240,7 @@ public static class DeviceSection
         public DeviceReadResult? Refusal { get; private set; }
 
         /// <summary>One value, or null when the field is absent or its value was refused.</summary>
-        public T? Read<T>(string field, Func<string, T?> understand)
+        public T? ReadValue<T>(string field, Func<string, T?> understand)
             where T : struct
         {
             if (device.Scalar(field) is not { } text)

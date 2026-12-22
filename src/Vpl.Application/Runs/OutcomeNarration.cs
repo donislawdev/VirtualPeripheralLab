@@ -39,10 +39,17 @@ internal static class OutcomeNarration
     /// every step was refused gets "proved nothing", never the sentence for a scenario that asked
     /// for no fault at all.
     /// </remarks>
-    private static string ClosingSentence(RunOutcome outcome) =>
-        outcome.FaultsInjected > 0 ? ApplicationMessageKeys.FaultTookEffectOnTheDevice
-        : outcome.FaultsRequested == 0 ? ApplicationMessageKeys.ScenarioAsksForNoFault
-        : ApplicationMessageKeys.ScenarioProvedNothing;
+    private static string ClosingSentence(RunOutcome outcome)
+    {
+        if (outcome.FaultsInjected > 0)
+        {
+            return ApplicationMessageKeys.FaultTookEffectOnTheDevice;
+        }
+
+        return outcome.FaultsRequested == 0
+            ? ApplicationMessageKeys.ScenarioAsksForNoFault
+            : ApplicationMessageKeys.ScenarioProvedNothing;
+    }
 
     /// <summary>Says how many requested faults took effect, and one sentence for every step the device carried.</summary>
     /// <remarks>

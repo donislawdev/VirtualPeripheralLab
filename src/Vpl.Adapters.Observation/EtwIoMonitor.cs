@@ -256,7 +256,12 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         uint fileEnabled = EnableTraceEx2(session, &file, EnableProvider, KernelEvents.Level, KernelEvents.KernelFileKeywords, 0, 0, IntPtr.Zero);
         uint processEnabled = EnableTraceEx2(session, &process, EnableProvider, KernelEvents.Level, KernelEvents.KernelProcessKeywords, 0, 0, IntPtr.Zero);
 
-        return fileEnabled != 0 ? fileEnabled : processEnabled != 0 ? processEnabled : null;
+        if (fileEnabled != 0)
+        {
+            return fileEnabled;
+        }
+
+        return processEnabled != 0 ? processEnabled : null;
     }
 
     /// <summary>Opens the session for reading.</summary>

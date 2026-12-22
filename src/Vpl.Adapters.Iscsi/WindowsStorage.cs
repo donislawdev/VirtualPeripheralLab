@@ -31,6 +31,9 @@ internal static class WindowsStorage
     /// </remarks>
     public const uint UnknownAssignmentFailure = 99999;
 
+    /// <summary>The argument that carries a drive letter or a folder, the same in AddAccessPath and RemoveAccessPath.</summary>
+    private const string AccessPathArgument = "AccessPath";
+
     /// <summary>
     /// Creates a file system on a volume, and says whether it actually happened.
     /// </summary>
@@ -189,7 +192,7 @@ internal static class WindowsStorage
             {
                 // "E:" rather than "E:\". The documentation says the trailing backslash
                 // is not required, and the shorter form has one less thing to get wrong.
-                arguments["AccessPath"] = named + ":";
+                arguments[AccessPathArgument] = named + ":";
             }
             else
             {
@@ -215,7 +218,7 @@ internal static class WindowsStorage
     /// </remarks>
     /// <returns>The provider's status code, or null when the partition was not found.</returns>
     public static uint? RemoveDriveLetter(OurDrive drive, char letter) =>
-        ChangeAccessPath("RemoveAccessPath", drive, arguments => arguments["AccessPath"] = letter + ":");
+        ChangeAccessPath("RemoveAccessPath", drive, arguments => arguments[AccessPathArgument] = letter + ":");
 
     /// <summary>Mounts the partition on a disk in an empty folder as well - ADR-64.</summary>
     /// <remarks>
@@ -225,12 +228,12 @@ internal static class WindowsStorage
     /// </remarks>
     /// <returns>The provider's status code, or null when the partition was not found.</returns>
     public static uint? AddMountPath(OurDrive drive, string folder) =>
-        ChangeAccessPath("AddAccessPath", drive, arguments => arguments["AccessPath"] = AsFolderPath(folder));
+        ChangeAccessPath("AddAccessPath", drive, arguments => arguments[AccessPathArgument] = AsFolderPath(folder));
 
     /// <summary>Takes the folder access path off the partition on a disk - ADR-64.</summary>
     /// <returns>The provider's status code, or null when the partition was not found.</returns>
     public static uint? RemoveMountPath(OurDrive drive, string folder) =>
-        ChangeAccessPath("RemoveAccessPath", drive, arguments => arguments["AccessPath"] = AsFolderPath(folder));
+        ChangeAccessPath("RemoveAccessPath", drive, arguments => arguments[AccessPathArgument] = AsFolderPath(folder));
 
     /// <summary>Whether the partition on a disk carries this folder among its access paths, read back.</summary>
     /// <remarks>Read back rather than echoed, for the reason ReadDriveLetter gives: the mount can have failed.</remarks>
