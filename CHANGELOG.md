@@ -41,6 +41,11 @@ the scenario format raises `scenarioSchema`.
   iSCSI sessions could not be read, the run used to take that for "no session left". It now says
   that the release could not be confirmed and ends with code 1.
 
+- **A folder created for the device no longer stays behind when the device does not fit in
+  memory.** The device lives in the computer's memory, so a large one can be refused. The folder
+  the run had just created for it, as named in `mountPath`, was left empty on your disk. Now it is
+  removed.
+
 ### Security
 
 - **Both programs now ignore the `DOTNET_STARTUP_HOOKS` variable.** It names code that .NET runs

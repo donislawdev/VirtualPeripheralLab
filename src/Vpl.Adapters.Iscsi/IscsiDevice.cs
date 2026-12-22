@@ -223,16 +223,19 @@ internal sealed class IscsiDevice : IDisposable
         //
         // Caught rather than left to escape. An out of memory exception normally means
         // the process is finished, and this one does not: the allocation that failed is a
-        // single known request whose size came out of somebody's file, nothing else has
-        // been built yet, and the honest answer is a sentence naming the size. Letting it
+        // single known request whose size came out of somebody's file, no device has been
+        // built yet, and the honest answer is a sentence naming the size. Letting it
         // through would print a stack trace at a person holding a scenario.
+        //
+        // Undone like every later failure: the mount folder this attempt may have created
+        // is already on the person's disk (ADR-64), and nobody else would remove it.
         try
         {
             _disk = new VirtualDisk(properties.SizeBytes!.Value, properties.SectorSize!.Value.LogicalBytes());
         }
         catch (Exception failure) when (failure is OutOfMemoryException or OverflowException)
         {
-            return CreateOutcome.Failed(AdapterMessageKeys.DeviceTooLargeForThisMachine, ExitCode.Runtime);
+            return FailedAndUndone(AdapterMessageKeys.DeviceTooLargeForThisMachine, ExitCode.Runtime);
         }
 
         // THE PARTITION TABLE IS WRITTEN BEFORE THE DEVICE IS VISIBLE, and the order
