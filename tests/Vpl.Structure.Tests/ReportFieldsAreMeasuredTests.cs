@@ -88,6 +88,7 @@ public sealed class ReportFieldsAreMeasuredTests
         "WriteFaultSteps",
         "WriteApplicationPeriod",
         "WriteMonitor",
+        "WriteMedium",
         "WriteMonitorProcesses",
         "WriteMonitorFiles",
     ];
@@ -118,9 +119,12 @@ public sealed class ReportFieldsAreMeasuredTests
     /// null when it did not, decided by a branch on the evidence. "processes", "files" and
     /// "outsideDevice" open what sits inside it, and every field in them is judged below under
     /// WriteMonitorProcesses, WriteMonitorFiles and WriteMonitor.
+    ///
+    /// "medium" (ADR-75) is the same again: an object when an application ran on a device, null when none
+    /// did, and its fields are judged below under WriteMedium.
     /// </remarks>
     private static readonly string[] KeysThatOpenAContainer =
-        ["verdicts", "faultSteps", "applicationPeriod", "monitor", "processes", "files", "outsideDevice"];
+        ["verdicts", "faultSteps", "applicationPeriod", "monitor", "medium", "processes", "files", "outsideDevice"];
 
     /// <summary>
     /// Fields this scan must find, each pinned to the report it belongs to.

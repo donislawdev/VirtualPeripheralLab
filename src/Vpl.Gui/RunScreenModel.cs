@@ -4,7 +4,6 @@ using Vpl.Adapters.Storage;
 using Vpl.Application.Runs;
 using Vpl.Core;
 using Vpl.Core.Devices;
-using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
@@ -303,35 +302,7 @@ public static class RunScreenModel
 
         if (result.Report is { } report)
         {
-            facts.Add(new RunFactRow(
-                Text(UiStrings.FactFaults),
-                UiStrings.Render(UiStrings.FactFaultsValue, culture, report.Outcome.FaultsRequested, report.Outcome.FaultsInjected)));
-
-            if (FaultEffectsFact(report.Steps, report.Hold, culture) is { } effects)
-            {
-                facts.Add(new RunFactRow(Text(UiStrings.FactFaultEffects), effects));
-            }
-
-            facts.Add(new RunFactRow(Text(UiStrings.FactApplication), ApplicationFact(report.Launch, culture)));
-
-            if (ApplicationPeriodFact(report.Hold.ApplicationPeriod, culture) is { } period)
-            {
-                facts.Add(new RunFactRow(Text(UiStrings.FactApplicationPeriod), period));
-            }
-
-            if (ApplicationFilesFact(report.Hold.Monitor, report.Launch, culture) is { } files)
-            {
-                facts.Add(new RunFactRow(Text(UiStrings.FactApplicationFiles), files));
-            }
-
-            facts.Add(new RunFactRow(Text(UiStrings.FactDevice), DeviceFact(report.Hold, culture)));
-
-            // ADR-64: shown only when the device was mounted in a folder, read back from the partition.
-            if (report.Hold.MountPath is { } mountedIn)
-            {
-                facts.Add(new RunFactRow(Text(UiStrings.FactMountFolder), mountedIn));
-            }
-
+            facts.AddRange(RunFacts.Of(report, culture));
             verdicts = VerdictRows(report.Verdicts, culture);
         }
 
@@ -405,144 +376,4 @@ public static class RunScreenModel
         VerdictStatus.Passed => 2,
         _ => 3,
     };
-
-    /// <summary>What became of the application, in one value.</summary>
-    private static string ApplicationFact(LaunchStep launch, string culture)
-    {
-        if (!launch.Requested)
-        {
-            return UiStrings.Render(UiStrings.FactApplicationNotRequested, culture);
-        }
-
-        if (!launch.Performed)
-        {
-            return UiStrings.Render(UiStrings.FactApplicationNotStarted, culture);
-        }
-
-        // Ended by Stop, the code it ended with is the one ending it gave it, not its own - so it
-        // is not offered as the application's answer.
-        return launch.EndedByInterruption
-            ? UiStrings.Render(UiStrings.FactApplicationStopped, culture)
-            : UiStrings.Render(UiStrings.FactApplicationExited, culture, launch.ApplicationExitCode ?? 0);
-    }
-
-    /// <summary>What each step of the timeline did, one line per step, or null when no device carried any.</summary>
-    /// <remarks>
-    /// 🔴 EVERY STEP, SO THE LINES ADD UP TO THE COUNT ABOVE THEM. A step that took effect shows the
-    /// run's own line for it (FaultStepEffect, the one the command line says), a step that did not
-    /// points at the log, which carries its reason with the numbers behind it. Public so that the
-    /// gallery shows the value the screen will, from the same code.
-    /// </remarks>
-    public static string? FaultEffectsFact(IReadOnlyList<FaultStepEvidence> steps, DeviceHold hold, string culture)
-    {
-        ArgumentNullException.ThrowIfNull(steps);
-        ArgumentNullException.ThrowIfNull(culture);
-
-        if (!hold.Created || steps.Count == 0)
-        {
-            return null;
-        }
-
-        return string.Join(
-            Environment.NewLine,
-            steps.Select(step => UiStrings.Render(
-                UiStrings.FactFaultEffectLine,
-                culture,
-                step.Step,
-                step.FaultName ?? "-",
-                FaultStepEffect.Of(step, hold) is { } effect
-                    ? ScreenNarrator.Render(effect, culture)
-                    : UiStrings.Render(UiStrings.FactFaultEffectNone, culture))));
-    }
-
-    /// <summary>What the device did while the application ran, or null when no application ran - ADR-66.</summary>
-    /// <remarks>
-    /// The numbers go out with what they cannot show: they are the device's, and Windows uses the
-    /// device too (OBS-117). Digits are invariant (D24). Public for the reason FaultEffectsFact is.
-    /// </remarks>
-    public static string? ApplicationPeriodFact(ApplicationPeriod? period, string culture)
-    {
-        ArgumentNullException.ThrowIfNull(culture);
-
-        if (period is not { } measured)
-        {
-            return null;
-        }
-
-        return measured.DeviceUntouched
-            ? UiStrings.Render(UiStrings.FactApplicationPeriodNothing, culture)
-            : UiStrings.Render(
-                UiStrings.FactApplicationPeriodValue,
-                culture,
-                measured.Counters.ServedOperations.ToString(CultureInfo.InvariantCulture),
-                measured.Counters.RefusedOperations.ToString(CultureInfo.InvariantCulture),
-                measured.MediumBytesWritten.ToString(CultureInfo.InvariantCulture));
-    }
-
-    /// <summary>
-    /// What the application's own processes did on the device, or null when no monitor ran or no
-    /// application started - ADR-62.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 THE ROW BESIDE THE DEVICE'S PERIOD, AND THE ONE THAT LEAVES WINDOWS OUT (OBS-117). A monitor
-    /// that saw less says so in the same value, with the reasons as the report spells them, so the
-    /// numbers are never read as the whole of it. One that cannot say anything about the application
-    /// says "unknown" rather than zeroes. Digits are invariant (D24). Public for the reason
-    /// FaultEffectsFact is.
-    /// </remarks>
-    public static string? ApplicationFilesFact(MonitorEvidence? monitor, LaunchStep launch, string culture)
-    {
-        ArgumentNullException.ThrowIfNull(culture);
-
-        if (monitor is null || !launch.Performed)
-        {
-            return null;
-        }
-
-        string reasons = string.Join(", ", monitor.CoverageReasons.Select(MonitorWords.Of));
-
-        if (monitor.Coverage == MonitorCoverage.NotStarted
-            || monitor.CoverageReasons.Contains(MonitorCoverageReason.RootNotSeen))
-        {
-            return UiStrings.Render(UiStrings.FactApplicationFilesUnknown, culture, reasons);
-        }
-
-        ApplicationOnDevice onDevice = monitor.OnDevice;
-        string seen = onDevice.DeviceLeftAlone
-            ? UiStrings.Render(UiStrings.FactApplicationFilesNothing, culture)
-            : UiStrings.Render(
-                UiStrings.FactApplicationFilesValue,
-                culture,
-                onDevice.BytesWritten.ToString(CultureInfo.InvariantCulture),
-                onDevice.FilesWritten.ToString(CultureInfo.InvariantCulture),
-                onDevice.BytesRead.ToString(CultureInfo.InvariantCulture),
-                onDevice.FailedOperations.ToString(CultureInfo.InvariantCulture));
-
-        return monitor.Coverage == MonitorCoverage.Complete
-            ? seen
-            : UiStrings.Render(UiStrings.FactApplicationFilesIncomplete, culture, seen, reasons);
-    }
-
-    /// <summary>What became of the device, in one value.</summary>
-    /// <remarks>
-    /// 🔴 A DEVICE THAT WAS NOT FULLY RELEASED SAYS SO HERE, not only in the log. It is the one
-    /// thing a run can leave on the machine, and a result card that named the device and said
-    /// nothing else would read as a device that came and went.
-    /// </remarks>
-    private static string DeviceFact(DeviceHold hold, string culture)
-    {
-        if (!hold.Created)
-        {
-            return UiStrings.Render(UiStrings.FactDeviceNone, culture);
-        }
-
-        if (!hold.Released)
-        {
-            return UiStrings.Render(UiStrings.FactDeviceNotReleased, culture, hold.DeviceId);
-        }
-
-        return hold.DriveLetter is { } letter
-            ? UiStrings.Render(UiStrings.FactDeviceValue, culture, hold.DeviceId, letter)
-            : UiStrings.Render(UiStrings.FactDeviceNoLetter, culture, hold.DeviceId);
-    }
 }

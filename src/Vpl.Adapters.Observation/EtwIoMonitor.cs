@@ -13,9 +13,10 @@ namespace Vpl.Adapters.Observation;
 /// </summary>
 /// <remarks>
 /// 🔴 BUILT ON THE SYSTEM'S OWN CALLS, AS PROBE A2 MEASURED THEM - ADR-62 conditions 1 to 3. A session
-/// with Microsoft-Windows-Kernel-File and Microsoft-Windows-Kernel-Process, read live with
-/// StartTrace, EnableTraceEx2, OpenTrace and ProcessTrace, held every floor of the file session of
-/// M1 in six arms, and named every loss through the session's statistics.
+/// with Microsoft-Windows-Kernel-File, read live with StartTrace, EnableTraceEx2, OpenTrace and
+/// ProcessTrace, held every floor of the file session of M1 in six arms, and named every loss through
+/// the session's statistics. Processes come from the System Process Provider in the same session
+/// (<see cref="KernelEvents.SystemProcess"/> says why).
 ///
 /// 🔴 ONE SESSION NAME PER MACHINE, UNDER THE RUN LOCK - ADR-67 point 4. A session with this name found
 /// at start can only be an orphan of a run that was killed, because a living run holds the lock, so
@@ -27,7 +28,11 @@ public sealed class EtwIoMonitor : IIoMonitor
     /// <summary>The session's name. Fixed, so that the next run finds an orphan.</summary>
     public const string SessionName = "VirtualPeripheralLab-IoMonitor";
 
+    /// <summary>How long a start waits for a preparation that is still going on.</summary>
+    private static readonly TimeSpan PreparationPatience = TimeSpan.FromSeconds(5);
+
     private readonly string name;
+    private Task? preparation;
 
     /// <summary>The monitor every surface uses.</summary>
     public EtwIoMonitor()
@@ -43,9 +48,27 @@ public sealed class EtwIoMonitor : IIoMonitor
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// 🔴 THE FIRST QUESTION ABOUT A KIND OF EVENT TAKES THE SYSTEM UP TO A SECOND AND A HALF, and the
+    /// answer is quick from then on. Asked by the decoder on the first process event, it left the queue
+    /// unread while the session was at its busiest: 221 010 events waiting out of 262 144, and 26 000 to
+    /// 451 000 dropped in four of eighteen runs on a machine that was building something else. Asked
+    /// beforehand, the most that waited was 65 007 (2026-12-23, tools/sondy/a2-odbiorca/straty-monitora).
+    /// </remarks>
+    public void Prepare() => preparation ??= Task.Run(EtwIoMonitorSession.LearnTheKinds);
+
+    /// <inheritdoc/>
     public IIoMonitorSession Start(IoMonitorTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
+
+        if (preparation is not null)
+        {
+            // WaitAny, because it does not throw what the preparation threw. Nothing is lost with it: the
+            // decoder asks the same question again and reports what comes of it.
+            _ = Task.WaitAny([preparation], PreparationPatience);
+        }
+
         return EtwIoMonitorSession.Begin(name, target);
     }
 }
@@ -252,9 +275,9 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
     private uint? EnableTheProviders()
     {
         Guid file = KernelEvents.KernelFile;
-        Guid process = KernelEvents.KernelProcess;
+        Guid process = KernelEvents.SystemProcess;
         uint fileEnabled = EnableTraceEx2(session, &file, EnableProvider, KernelEvents.Level, KernelEvents.KernelFileKeywords, 0, 0, IntPtr.Zero);
-        uint processEnabled = EnableTraceEx2(session, &process, EnableProvider, KernelEvents.Level, KernelEvents.KernelProcessKeywords, 0, 0, IntPtr.Zero);
+        uint processEnabled = EnableTraceEx2(session, &process, EnableProvider, KernelEvents.Level, KernelEvents.SystemProcessKeywords, 0, 0, IntPtr.Zero);
 
         if (fileEnabled != 0)
         {
@@ -369,6 +392,15 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         return (eventsLost, buffersLost);
     }
 
+    /// <summary>Asks the system to describe one kind of event from each source, so that it answers at once later.</summary>
+    public static void LearnTheKinds()
+    {
+        foreach ((byte[] blank, KernelLayout layout) in KernelLayouts.OneOfEachSource())
+        {
+            _ = DescribedAsMeasured(blank, blank.Length, layout);
+        }
+    }
+
     /// <summary>Whether TDH describes this kind of event with the fields the decoder was measured on.</summary>
     private static bool DescribedAsMeasured(byte[] buffer, int length, KernelLayout layout)
     {
@@ -414,7 +446,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
                     described.Add(new KernelField(fieldName, inType));
                 }
 
-                return KernelEvents.Matches(layout, described);
+                return KernelLayouts.Matches(layout, described);
             }
             finally
             {
@@ -504,7 +536,7 @@ internal sealed unsafe class EtwIoMonitorSession : IIoMonitorSession
         properties->BufferSize = BufferKilobytes;
         properties->MinimumBuffers = MinimumBuffers;
         properties->MaximumBuffers = MaximumBuffers;
-        properties->LogFileMode = RealTimeMode;
+        properties->LogFileMode = RealTimeMode | SystemLoggerMode;
         properties->FlushTimer = FlushSeconds;
         properties->LoggerNameOffset = (uint)sizeof(EVENT_TRACE_PROPERTIES);
     }

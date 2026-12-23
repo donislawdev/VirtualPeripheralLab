@@ -1,6 +1,3 @@
-using System.Globalization;
-using Vpl.Core.Devices;
-
 namespace Vpl.Core.Verdicts;
 
 /// <summary>
@@ -68,7 +65,7 @@ public static class VerdictJudgement
         // run was fine, the other says something outside the application needs fixing.
         return rule.Name switch
         {
-            VerdictRules.DataIntegrity => JudgeDataIntegrity(rule, input.Medium),
+            VerdictRules.DataIntegrity => DataIntegrityRule.Judge(rule, input),
             VerdictRules.UnflushedCompletion => UnflushedCompletionRule.Judge(rule, input),
             _ => new Verdict
             {
@@ -100,71 +97,4 @@ public static class VerdictJudgement
     /// </remarks>
     private static bool AnythingFed(VerdictRule rule, VerdictInput input) =>
         input.Steps.Any(step => step.TookEffect && rule.IsFedBy(step.FaultName));
-
-    /// <summary>
-    /// Compares what the medium returned against what was put there.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 THE ROUTE DECIDES BEFORE THE RESULT DOES, and architecture 5b makes that
-    /// binding rather than cautious. A read the system cache may have answered looks
-    /// exactly like a clean device and is not one, measured: the same content gave 0
-    /// differing bytes through the file system and 8 by a raw sector read. Reporting
-    /// "passed" from such a read would be the tool masking a fault it injected itself.
-    ///
-    /// ⚠️ WHAT THIS COVERS TODAY IS NARROWER THAN THE CATALOGUE, and the gap is named
-    /// rather than glossed over. The verifying read reaches the range the proof needed,
-    /// not every sector the application wrote, and it reports an OFFSET rather than a
-    /// file name - joining a sector to a file is a separate component, measured in
-    /// ADR-13. Widening the range and adding the name are the next slices, and until
-    /// then this rule finds damage in the region it looked at and says so.
-    /// </remarks>
-    private static Verdict JudgeDataIntegrity(VerdictRule rule, MediumReading medium)
-    {
-        if (medium.Path is ReadPath.NotNeeded or ReadPath.Missing)
-        {
-            return new Verdict
-            {
-                RuleName = rule.Name,
-                Status = VerdictStatus.Blocked,
-                ReasonKey = VerdictReasons.NoVerifyingRead,
-            };
-        }
-
-        if (medium.Path == ReadPath.SystemBuffered)
-        {
-            return new Verdict
-            {
-                RuleName = rule.Name,
-                Status = VerdictStatus.Blocked,
-                ReasonKey = VerdictReasons.ReadMayHaveBeenCached,
-                Evidence = [Fact("readPath", medium.Path)],
-            };
-        }
-
-        VerdictEvidence[] evidence =
-        [
-            Fact("readPath", medium.Path),
-            Fact("offset", medium.Offset),
-            Fact("length", medium.Length),
-            Fact("differingBytes", medium.DifferingBytes),
-        ];
-
-        return new Verdict
-        {
-            RuleName = rule.Name,
-            Status = medium.DifferingBytes > 0 ? VerdictStatus.Failed : VerdictStatus.Passed,
-            ReasonKey = medium.DifferingBytes > 0
-                ? VerdictReasons.MediumDiffersFromWhatWasWritten
-                : VerdictReasons.MediumMatchesWhatWasWritten,
-            Evidence = evidence,
-        };
-    }
-
-    // Invariant on purpose. A number in evidence is a fact somebody may compare between
-    // two runs on two machines, so it must not pick up a separator from either of them.
-    private static VerdictEvidence Fact(string name, long value) =>
-        new(name, value.ToString(CultureInfo.InvariantCulture));
-
-    private static VerdictEvidence Fact(string name, ReadPath path) =>
-        new(name, path.ToString());
 }

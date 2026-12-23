@@ -95,6 +95,7 @@ internal sealed class FileRecord(string path, FlushLog volumeFlushes)
 
     public long WrittenByOthers { get; set; }
 
+    /// <summary>Whether it is gone. What it held is kept until its name is used again, because a deletion can be taken back.</summary>
     public bool Deleted { get; set; }
 
     public ProcessTally Of(long sequenceNumber)
@@ -164,7 +165,7 @@ internal sealed class FileRecord(string path, FlushLog volumeFlushes)
     /// </remarks>
     public WrittenFile? WrittenBy(HashSet<long> members, HashSet<long> alive)
     {
-        if (Deleted || Path.StartsWith(WindowsOwnFolder, StringComparison.OrdinalIgnoreCase))
+        if (!CanLoseContent)
         {
             return null;
         }
@@ -173,19 +174,61 @@ internal sealed class FileRecord(string path, FlushLog volumeFlushes)
 
         if (works.Count == 0)
         {
-            bool couldBeMapped = !Folder && !IsRoot && TouchedBy(members);
-
-            return couldBeMapped && Coverage.Mapped(members) is { } mapped
-                ? Written([mapped], UnflushedWriter.Unknown)
-                : null;
+            return MappedBy(members) is { } mapped ? Written([mapped], FileWriter.Unknown) : null;
         }
 
         bool stillRunning = works.Any(each => each.Work.Unflushed > 0 && alive.Contains(each.Process));
         return Written(
-            [.. works.Select(each => each.Work)], stillRunning ? UnflushedWriter.StillRunning : UnflushedWriter.Ended);
+            [.. works.Select(each => each.Work)], stillRunning ? FileWriter.StillRunning : FileWriter.Ended);
     }
 
-    private WrittenFile Written(WrittenWork[] works, UnflushedWriter writer)
+    /// <summary>The file as one the application wrote, or null when it did not or when the file is gone.</summary>
+    /// <remarks>Any writer still running counts here, flushed or not: it could still have gone on with the file.</remarks>
+    public ApplicationFile? ByApplication(HashSet<long> members, HashSet<long> alive)
+    {
+        if (!CanLoseContent)
+        {
+            return null;
+        }
+
+        long[] writers = [.. Coverage.Of(members).Select(each => each.Process)];
+
+        if (writers.Length == 0 && MappedBy(members) is null)
+        {
+            return null;
+        }
+
+        FileWriter writer = writers.Length == 0 ? FileWriter.Unknown
+            : writers.Any(alive.Contains) ? FileWriter.StillRunning
+            : FileWriter.Ended;
+
+        return new ApplicationFile(
+            Path, writer, WasTold: byProcess.Any(entry => members.Contains(entry.Key) && entry.Value.Failed > 0));
+    }
+
+    /// <summary>Whether somebody else was seen writing it and nothing says the tree did.</summary>
+    /// <remarks>A name nobody was seen writing to is not among them: a second name of a file looks like that.</remarks>
+    public bool OnlyOthersWrote(HashSet<long> members)
+    {
+        if (Coverage.Of(members).Count > 0)
+        {
+            return false;
+        }
+
+        return WrittenByOthers > 0
+            || byProcess.Any(entry => !members.Contains(entry.Key) && entry.Value.Written > 0)
+            || (!TouchedBy(members) && Coverage.Mapped(members) is not null);
+    }
+
+    /// <summary>Whether there is content here that belongs to an application: not in a file that is gone, nor in Windows' own folder.</summary>
+    private bool CanLoseContent =>
+        !Deleted && !Path.StartsWith(WindowsOwnFolder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>What reached the file from a mapping one of these processes may have made, or null.</summary>
+    private WrittenWork? MappedBy(HashSet<long> members) =>
+        !Folder && !IsRoot && TouchedBy(members) ? Coverage.Mapped(members) : null;
+
+    private WrittenFile Written(WrittenWork[] works, FileWriter writer)
     {
         WrittenWork[] left = [.. works.Where(work => work.Unflushed > 0)];
 
@@ -251,7 +294,8 @@ internal sealed class FileRecord(string path, FlushLog volumeFlushes)
             afterEnded,
             Deleted)
         {
-            BytesWrittenAfterLastFlush = Coverage.Of(members).Sum(each => each.Work.Unflushed),
+            // Nothing of a file that is gone is left to lose.
+            BytesWrittenAfterLastFlush = Deleted ? 0 : Coverage.Of(members).Sum(each => each.Work.Unflushed),
         };
     }
 }

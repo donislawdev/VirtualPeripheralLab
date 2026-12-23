@@ -6,7 +6,7 @@ namespace Vpl.Core.Observation;
 /// asking whether a file is there gets an error that is an answer (OBS-119), and a device that was
 /// taken away answers with a warning that reaches the program as an error (OBS-122).
 /// </remarks>
-internal static class OperationStatus
+public static class OperationStatus
 {
     /// <summary>
     /// A filter turned down the fast route for a read or a write, after which the system asks again

@@ -201,6 +201,11 @@ public static class UiStrings
     public const string FactApplicationFilesNothing = "gui.run.fact.applicationFilesNothing";
     public const string FactApplicationFilesIncomplete = "gui.run.fact.applicationFilesIncomplete";
     public const string FactApplicationFilesUnknown = "gui.run.fact.applicationFilesUnknown";
+    public const string FactMedium = "gui.run.fact.medium";
+    public const string FactMediumWhole = "gui.run.fact.mediumWhole";
+    public const string FactMediumChanged = "gui.run.fact.mediumChanged";
+    public const string FactMediumPartly = "gui.run.fact.mediumPartly";
+    public const string FactMediumNotChecked = "gui.run.fact.mediumNotChecked";
 
     /// <summary>The headline of a finished run and the sentence under it, one pair per way it can end.</summary>
     /// <remarks>
@@ -636,6 +641,11 @@ public static class UiStrings
         [FactApplicationPeriodValue] =
             "operations served: {0}, refused: {1}, bytes accepted: {2} - Windows uses the device too, "
             + "so some of them may not be the application's",
+        [FactMedium] = "After plugging in again",
+        [FactMediumWhole] = "Every file is as the application left it",
+        [FactMediumChanged] = "Files that are not as the application left them: {0}",
+        [FactMediumPartly] = "Not every file could be checked ({0})",
+        [FactMediumNotChecked] = "The files were not checked ({0}), so some of them may be lost",
         [FactApplicationFiles] = "The application's own files",
         [FactApplicationFilesValue] =
             "bytes written: {0} (files: {1}), bytes read: {2}, failed operations: {3} - the application's "
@@ -652,8 +662,8 @@ public static class UiStrings
             + "application to create the device, inject the faults and get a verdict on it.",
         [RunOkHeadline] = "Passed - no assertion was broken",
         [RunOkExplanation] =
-            "The faults took effect and the application kept every rule the scenario raised to "
-            + "an assertion. Rules that only warn are listed below.",
+            "The run found nothing wrong: every fault the scenario asks for took effect, and no rule "
+            + "it raised to an assertion was broken. The answer of every rule is on the list below.",
         [RunAssertionFailedHeadline] = "Failed - the application broke an assertion",
         [RunAssertionFailedExplanation] =
             "A rule the scenario raised to an assertion was broken while the faults were active. "
@@ -716,8 +726,8 @@ public static class UiStrings
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
         [SampleMountFolderPath] = "C:\\Tests\\example-app\\Data",
         [SampleVerdictReason] =
-            "The run did not read the medium back through its own path, so nothing could be "
-            + "compared byte for byte.",
+            "The files on the device were not checked after the application ended, so nothing says "
+            + "whether they are still there.",
         [SampleReportPath] = "C:\\Users\\Example\\Documents\\run-report.json",
 
         [ScenarioSchemaRefused] =
@@ -825,8 +835,7 @@ public static class UiStrings
             "This run proved nothing. No fault reached the device, so no rule had anything to judge. "
             + "Every rule's verdict is in the result.",
         [ApplicationMessageKeys.ScenarioAsksForNoFault] =
-            "This scenario asks for no fault, so none was injected and no rule had anything to judge. "
-            + "Every rule's verdict is in the result.",
+            "This scenario asks for no fault, so none was injected. Every rule's verdict is in the result.",
         [ApplicationMessageKeys.SoftRuleRaisedToAssertion] =
             "Rule '{0}' is a soft rule and this scenario raised it to a hard assertion. Soft rules "
             + "describe behaviour that is sometimes correct, so expect it to fail on applications "
@@ -960,6 +969,25 @@ public static class UiStrings
         [ApplicationMessageKeys.MonitorIncomplete] =
             "The monitor that follows the application's own files did not see everything ({0}), so the "
             + "numbers about those files may fall short of what really happened.",
+        [ApplicationMessageKeys.MediumFilesChanged] =
+            "The device was then read again, the way you would find it after unplugging it and plugging "
+            + "it in. Files that are not as they were when the application ended: {0}.",
+        [ApplicationMessageKeys.MediumFileLine] = "{0}",
+        [ApplicationMessageKeys.MediumFileMissing] = "{0} is not there any more.",
+        [ApplicationMessageKeys.MediumFileOtherVersion] =
+            "{0} is there in another version, usually the one from before it was saved.",
+        [ApplicationMessageKeys.MediumFileDamaged] =
+            "{0} is there, but part of its content is lost, starting at byte {1}.",
+        [ApplicationMessageKeys.MediumFileCameBack] =
+            "{0} is there again, although it had been deleted or renamed.",
+        [ApplicationMessageKeys.MediumWhole] =
+            "The device was then read again, the way you would find it after unplugging it and plugging "
+            + "it in. Every file is as it was when the application ended.",
+        [ApplicationMessageKeys.MediumPartlyChecked] =
+            "Not every file on the device could be checked ({0}), so more of them may be lost.",
+        [ApplicationMessageKeys.MediumNotChecked] =
+            "The files on the device were not checked after the application ended ({0}), so this run "
+            + "cannot say whether any of them is lost.",
         [ApplicationMessageKeys.MonitorNotStarted] =
             "The monitor that follows the application's own files did not start ({0}), so this run "
             + "cannot say which files on the device the application read or wrote. The device's own "
@@ -1149,10 +1177,11 @@ public static class UiStrings
             "the application was stopped or ended with an error code, so it did not say its work was "
             + "saved.",
         [VerdictReasons.ApplicationWroteNothing] =
-            "the application left no file on the device that it wrote while the fault was on.",
+            "the application left no file on the device for this rule to look at. A rule about a "
+            + "fault looks only at files written while that fault was on.",
         [VerdictReasons.MonitorMissedEvents] =
-            "the monitor did not see everything the application did, so a flush could be missing "
-            + "only from its record. The report says why, under 'monitor'.",
+            "the monitor did not see everything the application did, so judging this rule would rest "
+            + "on an incomplete record. The report says why, under 'monitor'.",
         [VerdictReasons.CompletedWithoutFlush] =
             "the application ended normally without asking for everything it wrote to be flushed to "
             + "the device. A device pulled out right after such a save can lose that data. Not "
@@ -1167,18 +1196,23 @@ public static class UiStrings
             + "'removable: true' in the scenario.",
         [VerdictReasons.ApplicationStillRunning] =
             "a program started by the application was still running when the run ended, and it could "
-            + "still flush the data it had left.",
+            + "still have gone on with its files.",
         [VerdictReasons.WriterUnknown] =
-            "the unflushed data came from a file mapped into memory, and Windows does not say which "
-            + "program wrote it.",
-        [VerdictReasons.NoVerifyingRead] =
-            "nothing read the medium back, so there is nothing to compare against.",
-        [VerdictReasons.ReadMayHaveBeenCached] =
-            "the medium was read by a route the system cache may have answered, and such a read "
-            + "looks exactly like a clean device whether or not it is one.",
-        [VerdictReasons.MediumMatchesWhatWasWritten] = "the medium returned the bytes that were written to it.",
+            "it is not known which program wrote the data. Windows does not say it for a file mapped "
+            + "into memory or opened under a second name.",
+        [VerdictReasons.MediumNotChecked] =
+            "the files on the device were not checked after the run, or not all of them were. If the "
+            + "application ran on a device, the report says why, under 'medium'.",
+        [VerdictReasons.MediumMatchesWhatWasWritten] =
+            "every file the application left on the device is still there, whole, after the device is "
+            + "unplugged and plugged in again.",
         [VerdictReasons.MediumDiffersFromWhatWasWritten] =
-            "the medium returned bytes other than the ones written to it.",
+            "the application ended normally, but files it wrote did not survive unplugging the device "
+            + "and plugging it in again, and nothing had told the application so. Files that are gone: "
+            + "{0}, there in another version: {1}, damaged: {2}. Names: {3}.",
+        [VerdictReasons.ApplicationWasTold] =
+            "files the application wrote did not survive, but it got an error while working on each of "
+            + "them, so it had a chance to react. Files: {0}. Names: {1}.",
     };
 
     private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
@@ -1498,6 +1532,11 @@ public static class UiStrings
         [FactApplicationPeriodValue] =
             "obsłużone operacje: {0}, odmowy: {1}, przyjęte bajty: {2} - Windows też korzysta "
             + "z urządzenia, więc nie wszystkie muszą pochodzić od aplikacji",
+        [FactMedium] = "Po ponownym włożeniu",
+        [FactMediumWhole] = "Każdy plik jest taki, jak zostawiła go aplikacja",
+        [FactMediumChanged] = "Pliki inne, niż zostawiła je aplikacja: {0}",
+        [FactMediumPartly] = "Nie każdy plik dało się sprawdzić ({0})",
+        [FactMediumNotChecked] = "Plików nie sprawdzono ({0}), więc któryś mógł przepaść",
         [FactApplicationFiles] = "Pliki samej aplikacji",
         [FactApplicationFilesValue] =
             "zapisane bajty: {0} (pliki: {1}), odczytane bajty: {2}, nieudane operacje: {3} - tylko "
@@ -1514,8 +1553,9 @@ public static class UiStrings
             + "aplikację, żeby utworzyć urządzenie, wstrzyknąć awarie i dostać o niej werdykt.",
         [RunOkHeadline] = "Zaliczone - żadna asercja nie padła",
         [RunOkExplanation] =
-            "Awarie zadziałały, a aplikacja dotrzymała każdej reguły, którą scenariusz podniósł "
-            + "do asercji. Reguły, które tylko ostrzegają, są na liście poniżej.",
+            "Przebieg nie znalazł nic złego: każda awaria, o którą prosi scenariusz, zadziałała, "
+            + "a żadna reguła podniesiona w nim do asercji nie została złamana. Odpowiedź każdej "
+            + "reguły jest na liście poniżej.",
         [RunAssertionFailedHeadline] = "Niezaliczone - aplikacja złamała asercję",
         [RunAssertionFailedExplanation] =
             "Reguła, którą scenariusz podniósł do asercji, została złamana w trakcie działania "
@@ -1581,7 +1621,8 @@ public static class UiStrings
         [SampleApplicationPath] = "C:\\Program Files\\Example\\example-app.exe",
         [SampleMountFolderPath] = "C:\\Tests\\example-app\\Data",
         [SampleVerdictReason] =
-            "Przebieg nie odczytał nośnika własną drogą, więc nie było czego porównać bajt po bajcie.",
+            "Plików na urządzeniu nie sprawdzono po zakończeniu aplikacji, więc nie wiadomo, czy "
+            + "dalej tam są.",
         [SampleReportPath] = "C:\\Users\\Example\\Documents\\raport-przebiegu.json",
 
         [ScenarioSchemaRefused] =
@@ -1688,8 +1729,8 @@ public static class UiStrings
             "Ten przebieg niczego nie dowiódł. Żadna awaria nie dotarła do urządzenia, więc żadna "
             + "reguła nie miała czego ocenić. Werdykt każdej reguły jest w wyniku.",
         [ApplicationMessageKeys.ScenarioAsksForNoFault] =
-            "Ten scenariusz nie prosi o żadną awarię, więc żadnej nie wstrzyknięto i żadna reguła "
-            + "nie miała czego ocenić. Werdykt każdej reguły jest w wyniku.",
+            "Ten scenariusz nie prosi o żadną awarię, więc żadnej nie wstrzyknięto. Werdykt każdej "
+            + "reguły jest w wyniku.",
         [ApplicationMessageKeys.SoftRuleRaisedToAssertion] =
             "Reguła '{0}' jest miękka, a ten scenariusz podniósł ją do twardej asercji. Reguły "
             + "miękkie opisują zachowanie, które bywa poprawne, więc spodziewaj się, że nie przejdzie "
@@ -1818,6 +1859,25 @@ public static class UiStrings
         [ApplicationMessageKeys.MonitorIncomplete] =
             "Monitor, który śledzi pliki samej aplikacji, nie widział wszystkiego ({0}), więc liczby o "
             + "tych plikach mogą być niższe niż w rzeczywistości.",
+        [ApplicationMessageKeys.MediumFilesChanged] =
+            "Potem urządzenie zostało odczytane jeszcze raz, tak jak zobaczysz je po wyjęciu i ponownym "
+            + "włożeniu. Pliki, które nie są takie, jak na koniec pracy aplikacji: {0}.",
+        [ApplicationMessageKeys.MediumFileLine] = "{0}",
+        [ApplicationMessageKeys.MediumFileMissing] = "{0} - tego pliku już nie ma.",
+        [ApplicationMessageKeys.MediumFileOtherVersion] =
+            "{0} - plik jest w innej wersji, zwykle sprzed zapisu.",
+        [ApplicationMessageKeys.MediumFileDamaged] =
+            "{0} - plik jest, ale część jego treści przepadła, od bajtu {1}.",
+        [ApplicationMessageKeys.MediumFileCameBack] =
+            "{0} - plik znowu jest, choć został usunięty albo zmienił nazwę.",
+        [ApplicationMessageKeys.MediumWhole] =
+            "Potem urządzenie zostało odczytane jeszcze raz, tak jak zobaczysz je po wyjęciu i ponownym "
+            + "włożeniu. Każdy plik jest taki, jak na koniec pracy aplikacji.",
+        [ApplicationMessageKeys.MediumPartlyChecked] =
+            "Nie każdy plik na urządzeniu dało się sprawdzić ({0}), więc straconych może być więcej.",
+        [ApplicationMessageKeys.MediumNotChecked] =
+            "Plików na urządzeniu nie sprawdzono po zakończeniu aplikacji ({0}), więc ten przebieg nie "
+            + "powie, czy któryś z nich przepadł.",
         [ApplicationMessageKeys.MonitorNotStarted] =
             "Monitor, który śledzi pliki samej aplikacji, nie wystartował ({0}), więc ten przebieg nie "
             + "powie, które pliki na urządzeniu aplikacja odczytała albo zapisała. Liczby samego "
@@ -2008,10 +2068,11 @@ public static class UiStrings
             "aplikacja została zatrzymana albo skończyła się kodem błędu, więc nie powiedziała, że "
             + "jej praca jest zapisana.",
         [VerdictReasons.ApplicationWroteNothing] =
-            "na urządzeniu nie ma pliku, który aplikacja zapisałaby w czasie działania awarii.",
+            "aplikacja nie zostawiła na urządzeniu pliku, któremu ta reguła mogłaby się przyjrzeć. "
+            + "Reguła o awarii patrzy tylko na pliki zapisane w czasie jej działania.",
         [VerdictReasons.MonitorMissedEvents] =
-            "monitor nie widział wszystkiego, co robiła aplikacja, więc żądania zrzutu może brakować "
-            + "tylko w jego zapisie. Powód jest w raporcie, pod 'monitor'.",
+            "monitor nie widział wszystkiego, co robiła aplikacja, więc ocena tej reguły opierałaby "
+            + "się na niepełnym zapisie. Powód jest w raporcie, pod 'monitor'.",
         [VerdictReasons.CompletedWithoutFlush] =
             "aplikacja skończyła się normalnie, ale nie poprosiła o zrzucenie na urządzenie "
             + "wszystkiego, co zapisała. Wyjęcie urządzenia zaraz po takim zapisie może skasować te "
@@ -2025,19 +2086,24 @@ public static class UiStrings
             + "właśnie szyfruje. Żeby tę regułę dało się ocenić, użyj w scenariuszu "
             + "'fileSystem: exFAT' albo FAT32 oraz 'removable: true'.",
         [VerdictReasons.ApplicationStillRunning] =
-            "program uruchomiony przez aplikację działał jeszcze na końcu przebiegu i mógł zrzucić "
-            + "dane, które zostawił.",
+            "program uruchomiony przez aplikację działał jeszcze na końcu przebiegu i mógł dalej "
+            + "pracować na swoich plikach.",
         [VerdictReasons.WriterUnknown] =
-            "niezrzucone dane pochodzą z pliku zmapowanego w pamięci, a Windows nie podaje, który "
-            + "program je zapisał.",
-        [VerdictReasons.NoVerifyingRead] =
-            "nic nie odczytało nośnika z powrotem, więc nie ma z czym porównać.",
-        [VerdictReasons.ReadMayHaveBeenCached] =
-            "nośnik został odczytany drogą, na którą mógł odpowiedzieć bufor systemu, a taki odczyt "
-            + "wygląda dokładnie jak czyste urządzenie, czy nim jest, czy nie.",
-        [VerdictReasons.MediumMatchesWhatWasWritten] = "nośnik oddał bajty, które na niego zapisano.",
+            "nie wiadomo, który program zapisał te dane. Windows nie podaje tego dla pliku "
+            + "zmapowanego w pamięci ani otwartego pod drugą nazwą.",
+        [VerdictReasons.MediumNotChecked] =
+            "plików na urządzeniu nie sprawdzono po przebiegu albo sprawdzono tylko część. Jeśli "
+            + "aplikacja działała na urządzeniu, powód jest w raporcie, pod 'medium'.",
+        [VerdictReasons.MediumMatchesWhatWasWritten] =
+            "każdy plik, który aplikacja zostawiła na urządzeniu, jest na nim dalej, cały, po wyjęciu "
+            + "urządzenia i ponownym włożeniu.",
         [VerdictReasons.MediumDiffersFromWhatWasWritten] =
-            "nośnik oddał inne bajty niż te, które na niego zapisano.",
+            "aplikacja skończyła się normalnie, ale pliki, które zapisała, nie przetrwały wyjęcia "
+            + "urządzenia i ponownego włożenia, i nic jej o tym nie powiedziało. Pliki, których już "
+            + "nie ma: {0}, w innej wersji: {1}, uszkodzone: {2}. Nazwy: {3}.",
+        [VerdictReasons.ApplicationWasTold] =
+            "pliki, które aplikacja zapisała, nie przetrwały, ale przy każdym z nich dostała błąd, "
+            + "więc mogła zareagować. Pliki: {0}. Nazwy: {1}.",
     };
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>

@@ -80,6 +80,11 @@ internal sealed class IscsiDevice : IDisposable
     /// <summary>Highest sector the device was written to, or -1. For proving a write landed.</summary>
     public long HighestSectorWritten => _disk?.HighestSectorWritten ?? -1;
 
+    /// <summary>Where the medium does not hold what it was sent: right now, or as it was when the device went away.</summary>
+    public MediumDivergence? Divergence => _disk?.ReadDivergence() ?? _divergenceAtTheEnd;
+
+    private MediumDivergence? _divergenceAtTheEnd;
+
     /// <summary>
     /// The file system Windows reports on the created device, or null when there is
     /// none.
@@ -597,6 +602,10 @@ internal sealed class IscsiDevice : IDisposable
 
         LiftTheFaults(owed, residue);
         TakeTheDeviceOffTheMachine(owed);
+
+        // After the dismount, when Windows has sent everything it still held for this volume, and before
+        // the medium goes with the disk below.
+        _divergenceAtTheEnd = _disk?.ReadDivergence();
         Dispose();
 
         // After the logout, so that whatever the partition did not give back is a dead mount point
@@ -696,6 +705,20 @@ internal sealed class IscsiDevice : IDisposable
         {
             residue.Add(AdapterMessageKeys.MediumLeftProtected);
         }
+    }
+
+    /// <summary>Takes every fault off a device that stays, so that Windows can write out what it still holds.</summary>
+    /// <remarks>
+    /// For the check after reconnecting. The schedule stopped with the evidence, and what is left is the
+    /// read only state write-protect gave the disk, which the teardown would only take off later.
+    /// </remarks>
+    /// <returns>False when a fault may still be in force.</returns>
+    public bool LetTheMediumTakeWrites()
+    {
+        Target?.Disarm();
+
+        return Arming.WaitUntilStopped()
+            && (!Arming.MediumMayBeProtected || WindowsStorage.SetDiskReadOnly(Drive, false));
     }
 
     /// <summary>Lets go of the volume, logs the session out and takes the portal away, in that order.</summary>

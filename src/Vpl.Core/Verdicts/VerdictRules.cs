@@ -199,11 +199,11 @@ public static class VerdictRules
         },
         new()
         {
-            // 🔴 THE ONLY RULE WITH NO THRESHOLD AND NO FEEDING FAULT. The checksum
-            // matches or it does not, and it judges whatever the medium holds whether
-            // or not anything was injected. That is what makes it acceptance criterion
-            // 5 - the moment the tool stops replaying known faults and starts finding
-            // unknown ones.
+            // 🔴 THE ONLY RULE WITH NO THRESHOLD AND NO FEEDING FAULT. A file the application
+            // saved is still there, whole, after the device is plugged in again, or it is not
+            // (ADR-75), and that is judged whether or not anything was injected. It is what
+            // makes it acceptance criterion 5 - the moment the tool stops replaying known
+            // faults and starts finding unknown ones.
             Name = DataIntegrity,
             AlwaysApplies = true,
             Certainty = RuleCertainty.Hard,

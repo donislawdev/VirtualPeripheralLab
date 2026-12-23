@@ -23,7 +23,7 @@ internal sealed class KernelEventReading(
     /// Bounds the memory a run can take when the decoder falls behind a machine writing flat out, at
     /// roughly the size of the events waiting. A dropped event is counted, never silent.
     /// </remarks>
-    private const int QueueCapacity = 1 << 18;
+    internal const int QueueCapacity = 1 << 18;
 
     private readonly BlockingCollection<CopiedEvent> queue = new(QueueCapacity);
     private readonly ManualResetEventSlim firstEvent = new(false);
@@ -47,9 +47,24 @@ internal sealed class KernelEventReading(
     public long NotRead => Interlocked.Read(ref dropped) + undecoded;
 
     /// <summary>What the decoder found wrong, in words, empty when nothing. Read once <see cref="Finish"/> has returned.</summary>
-    public string Problem => unreadKinds.Count == 0
-        ? problem
-        : MonitorProblem.Join(problem, "Events not read: " + string.Join(", ", unreadKinds) + ".");
+    /// <remarks>
+    /// Events this side let go are told apart from the ones the system lost: the report adds the two
+    /// together, and what to do about them differs.
+    /// </remarks>
+    public string Problem
+    {
+        get
+        {
+            string words = unreadKinds.Count == 0
+                ? problem
+                : MonitorProblem.Join(problem, "Events not read: " + string.Join(", ", unreadKinds) + ".");
+            long tooFast = Interlocked.Read(ref dropped);
+
+            return tooFast == 0
+                ? words
+                : MonitorProblem.Join(words, string.Create(CultureInfo.InvariantCulture, $"{tooFast} events came faster than they could be read."));
+        }
+    }
 
     /// <summary>Starts the decoding thread.</summary>
     public void Start()
@@ -196,7 +211,7 @@ internal sealed class KernelEventReading(
     private void Unread(Guid provider, ushort id, byte version)
     {
         reasons.Add(MonitorCoverageReason.UnknownEventLayout);
-        string source = provider == KernelEvents.KernelFile ? "Kernel-File" : "Kernel-Process";
+        string source = provider == KernelEvents.KernelFile ? "Kernel-File" : "Process";
         _ = unreadKinds.Add(string.Create(CultureInfo.InvariantCulture, $"{source} {id} version {version}"));
     }
 

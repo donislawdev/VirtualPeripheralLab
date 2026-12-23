@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using Vpl.Core.Devices;
 
@@ -68,6 +69,24 @@ public static class ScsiAnswers
     /// </remarks>
     public static bool IsWrite(byte opcode) =>
         opcode is Write6Opcode or Write10Opcode or Write12Opcode or Write16Opcode;
+
+    /// <summary>The first sector a write names, or -1 when the command is not a write or is too short to name one.</summary>
+    /// <remarks>
+    /// The sixteen byte form carries a whole unsigned 64 bit address. One above what a signed number holds comes
+    /// back negative too, and no device has such a sector.
+    /// </remarks>
+    public static long WriteAddress(byte[] commandBytes)
+    {
+        ArgumentNullException.ThrowIfNull(commandBytes);
+
+        return commandBytes switch
+        {
+            [Write6Opcode, byte high, byte middle, byte low, ..] => ((high & 0x1F) << 16) | (middle << 8) | low,
+            [Write10Opcode or Write12Opcode, _, _, _, _, _, ..] => BinaryPrimitives.ReadUInt32BigEndian(commandBytes.AsSpan(2)),
+            [Write16Opcode, _, _, _, _, _, _, _, _, _, ..] => BinaryPrimitives.ReadInt64BigEndian(commandBytes.AsSpan(2)),
+            _ => -1,
+        };
+    }
 
     /// <summary>SCSI opcode for READ(6).</summary>
     public const byte Read6Opcode = 0x08;

@@ -34,7 +34,7 @@ namespace Vpl.Adapters.Iscsi;
 /// tests depend on staying that way.
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDisposable
+public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IReconnectCheck, IDisposable
 {
     /// <summary>ERROR_ACCESS_DENIED, which .NET throws as a type of its own instead of carrying the number.</summary>
     private const int AccessDeniedError = 5;
@@ -300,6 +300,12 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
             AdapterMessageKeys.FlushFailed,
             FlushOutcome.Failed);
 
+    /// <inheritdoc/>
+    public ReconnectReading Check(DeviceId target, CancellationToken stop) =>
+        string.Equals(target.Value, _device.Serial, StringComparison.Ordinal)
+            ? ReconnectCheck.Of(_device, stop)
+            : throw new InvalidOperationException("The check was asked about a device this executor does not hold.");
+
     public ReleaseOutcome Release(DeviceId target) =>
         string.Equals(target.Value, _device.Serial, StringComparison.Ordinal)
             ? _device.Release()
@@ -309,6 +315,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
 
     /// <inheritdoc />
     public long HighestSectorWritten => _device.HighestSectorWritten;
+
+    /// <inheritdoc />
+    public MediumDivergence? MediumDivergence => _device.Divergence;
 
     /// <inheritdoc />
     /// <remarks>Read from the volume rather than copied from the request, so it can differ from it.</remarks>

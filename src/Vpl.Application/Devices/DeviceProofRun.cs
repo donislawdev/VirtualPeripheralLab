@@ -91,7 +91,7 @@ public sealed class DeviceProofRun
         ScenarioMeta? meta,
         Action<CreationReport> publishReport)
     {
-        (CreateOutcome created, GuardedDeviceExecutor guarded, IDeviceReadings readings, SingleRelease release) = held;
+        (CreateOutcome created, GuardedDeviceExecutor guarded, IDeviceReadings readings, _, SingleRelease release) = held;
 
         // ⚠️ ENTERED EVEN WHEN A REQUEST ARRIVED DURING CREATION, and deliberately. This
         // command has no application to end and holds the device for a few seconds of its

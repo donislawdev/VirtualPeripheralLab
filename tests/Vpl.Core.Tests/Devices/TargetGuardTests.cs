@@ -130,6 +130,39 @@ public sealed class TargetGuardTests
     private static GuardedDeviceExecutor Guarded(RecordingExecutor inner, params DeviceClaim[] claims) =>
         new(inner, ThisRun, claims);
 
+    /// <summary>
+    /// 🔴 The check after reconnecting dismounts a volume, so it stands behind the same guard as a write: asked
+    /// about the user's disk, about nobody's device or about another run's, it never reaches the executor.
+    /// </summary>
+    [Fact]
+    public void Check_ReachesTheExecutorOnlyForADeviceOfThisRun()
+    {
+        var inner = new RecordingCheck();
+
+        _ = new GuardedReconnectCheck(inner, ThisRun, [new DeviceClaim(ThisRun, OurDevice)]).Check(OurDevice, TestContext.Current.CancellationToken);
+        Assert.Equal([OurDevice], inner.Received);
+
+        Refused([new DeviceClaim(ThisRun, OurDevice)], UsersPhysicalDisk);
+        Refused([], OurDevice);
+        Refused([new DeviceClaim(AnotherRun, OurDevice)], OurDevice);
+        Assert.Single(inner.Received);
+
+        void Refused(DeviceClaim[] claims, DeviceId target) =>
+            Assert.Throws<InvalidOperationException>(() =>
+                new GuardedReconnectCheck(inner, ThisRun, claims).Check(target, TestContext.Current.CancellationToken));
+    }
+
+    private sealed class RecordingCheck : IReconnectCheck
+    {
+        public List<DeviceId> Received { get; } = [];
+
+        public ReconnectReading Check(DeviceId target, CancellationToken stop)
+        {
+            Received.Add(target);
+            return ReconnectReading.NotNeeded;
+        }
+    }
+
     [Fact]
     public void Write_ToDeviceCreatedByThisRun_ReachesTheExecutor()
     {

@@ -15,6 +15,8 @@ namespace Vpl.Core.Devices;
 /// the volume is gone and the highest sector answers -1 - which reads as "nothing was ever
 /// written" about a device that was written to all run.
 ///
+/// ⚠️ ONE EXCEPTION, <see cref="MediumDivergence"/>, which is worth most after the release and says so itself.
+///
 /// NAMED WITHOUT A TECHNOLOGY on purpose, as the executor port is. What the iSCSI adapter
 /// calls its initiator transcript is, to a use case, simply what the system said while the
 /// device was being created.
@@ -37,6 +39,14 @@ public interface IDeviceReadings
 
     /// <summary>The highest sector a write landed in, or -1 when none did.</summary>
     long HighestSectorWritten { get; }
+
+    /// <summary>Where the medium does not hold the last bytes it was sent, or null when there never was a device.</summary>
+    /// <remarks>
+    /// 🔴 READ IT AFTER THE RELEASE. While the volume is mounted Windows still holds writes of its own to
+    /// send, and one of them may put back what a fault refused. The dismount sends all of them, and what
+    /// differs after it is lost for good. Until then the answer is the state right now.
+    /// </remarks>
+    MediumDivergence? MediumDivergence { get; }
 
     /// <summary>The file system read back from the volume, never echoed from the request.</summary>
     string? CreatedFileSystem { get; }

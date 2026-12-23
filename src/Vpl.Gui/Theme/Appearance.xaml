@@ -727,8 +727,11 @@
          the two names.
 
          A docked field rather than a grid with a column, for the reason DevicePlanView gave
-         when this was written: MinWidth takes a Double, so the field column is a name from
+         when this was written: Width takes a Double, so the field column is a name from
          this file and not a number.
+
+         A WIDTH, NOT A MINIMUM. With a minimum, one name longer than the column pushed its own
+         value aside and left the values of a card on two left edges. A long name wraps instead.
 
          🔴 DOCKED, NOT A HORIZONTAL STACK, since the consent window. A horizontal stack hands
          its children unlimited width, so a value never wraps - and a full path or the byte
@@ -739,7 +742,7 @@
             <TextBlock DockPanel.Dock="Left"
                        Text="{Binding Field}"
                        Foreground="{StaticResource TextSecondary}"
-                       MinWidth="{StaticResource WidthPlanFieldColumn}"
+                       Width="{StaticResource WidthPlanFieldColumn}"
                        Margin="{StaticResource SpacingInlineSnug}" />
             <TextBlock Text="{Binding Value}"
                        Foreground="{StaticResource TextPrimary}"

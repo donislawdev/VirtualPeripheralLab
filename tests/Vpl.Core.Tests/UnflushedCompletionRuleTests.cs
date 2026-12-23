@@ -141,12 +141,12 @@ public sealed class UnflushedCompletionRuleTests
     public void WhoLeftTheDataDecidesBetweenBrokenAndUnknown()
     {
         Says(VerdictStatus.Blocked, VerdictReasons.ApplicationStillRunning,
-            Run(Left("a.bin", 5, UnflushedWriter.StillRunning), Left("m.db", 9, UnflushedWriter.Unknown)));
+            Run(Left("a.bin", 5, FileWriter.StillRunning), Left("m.db", 9, FileWriter.Unknown)));
 
-        Says(VerdictStatus.Blocked, VerdictReasons.WriterUnknown, Run(Left("m.db", 9, UnflushedWriter.Unknown)));
+        Says(VerdictStatus.Blocked, VerdictReasons.WriterUnknown, Run(Left("m.db", 9, FileWriter.Unknown)));
 
         // One file left by a program that had ended is enough, and only what is certain is counted.
-        Verdict verdict = Judge(Run(Left("m.db", 9, UnflushedWriter.Unknown), Left("a.bin", 5)));
+        Verdict verdict = Judge(Run(Left("m.db", 9, FileWriter.Unknown), Left("a.bin", 5)));
 
         Assert.Equal(VerdictStatus.Failed, verdict.Status);
         Assert.Contains(new VerdictEvidence("bytesLeftUnflushed", "5"), verdict.Evidence);
@@ -185,7 +185,7 @@ public sealed class UnflushedCompletionRuleTests
     }
 
     private static UnflushedFile Left(
-        string path, long bytes, UnflushedWriter writer = UnflushedWriter.Ended, long from = 300, long to = 400) =>
+        string path, long bytes, FileWriter writer = FileWriter.Ended, long from = 300, long to = 400) =>
         new(path, bytes, new RunInstant(from), new RunInstant(to), writer);
 
     private static VerdictInput Run(params UnflushedFile[] left) => Run(flushRequests: 0, flushedAt: [], left);

@@ -17,6 +17,10 @@ A flush request commits the cache to the medium. In Windows that is `FlushFileBu
 
 In what the run says, not on the screen of your application. The rule `unflushed-completion` is broken when your program ended normally and left files it had written and not flushed, and it names them. In the report, `bytesWrittenAfterLastFlush` says how much of each file that was, `faultUnflushedBytes` how many acknowledged bytes never reached the medium, and `faultFlushRequests` how many flushes the device received.
 
+The rule `data-integrity` says what it cost: which files are gone once the device is plugged in again, which are there in an older version, and which lost part of their content.
+
+**A save through a temporary file can lose the rename.** On exFAT and FAT32 a program can write a temporary file, flush it, rename it over the old one, and still leave the device without the new file under its name. The rename is the file system's own record, and nobody flushed that. `unflushed-completion` is kept in such a run, because every file was flushed, and `data-integrity` is broken.
+
 **Use a removable device with exFAT or FAT32.** With NTFS, or on a fixed device it is encrypting, Windows sends flushes of its own, so the data your application left unflushed may be safe anyway, and the rule says that instead of judging.
 
 **Flushed and closed saves the file, not the volume.** A file flushed before it is closed is on the medium. The file system's own records, written after that flush and flushed by nobody, may still be in the cache, so a run where your application flushed everything can still show a few kilobytes unflushed.
@@ -35,7 +39,7 @@ timeline:
 
 - Does it flush what it promised to keep before it tells the user the save is done?
 - If it saves through a temporary file and a rename, does it flush the new file before the rename takes the place of the old one?
-- After a save it calls finished, does the run say that `unflushed-completion` was kept?
+- After a save it calls finished, does the run say that `unflushed-completion` and `data-integrity` were kept?
 
 ## Scenarios that use it
 

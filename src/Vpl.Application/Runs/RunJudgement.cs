@@ -33,7 +33,8 @@ internal sealed class RunJudgement(
             Launch = launch,
             ApplicationPeriod = hold.ApplicationPeriod,
             EvidenceClosedAt = hold.EvidenceClosedAt,
-            Monitor = hold.Monitor,
+            Monitor = hold.Files.Monitor,
+            Medium = hold.Files.Medium,
         };
 
         IReadOnlyList<Verdict> verdicts = VerdictJudgement.Judge(input, raised);

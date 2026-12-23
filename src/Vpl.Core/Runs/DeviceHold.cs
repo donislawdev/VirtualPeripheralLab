@@ -162,12 +162,9 @@ public readonly record struct DeviceHold(
     /// <remarks>Not positional, for the reason MountPath gives.</remarks>
     public RunInstant? ReleasedAt { get; init; }
 
-    /// <summary>What the input-output monitor saw, or null when the run never started it - ADR-62, ADR-67.</summary>
-    /// <remarks>
-    /// Null without a device, and with a device the run stopped with before arming it: the monitor
-    /// starts once the layout is in place. Not positional, for the reason MountPath gives.
-    /// </remarks>
-    public Observation.MonitorEvidence? Monitor { get; init; }
+    /// <summary>What the run learned about the files on the device. Nothing, until the device is gone.</summary>
+    /// <remarks>Not positional, for the reason MountPath gives.</remarks>
+    public Observation.FilesOnDevice Files { get; init; }
 
     /// <summary>No device was asked for, so none was created and none is owed.</summary>
     public static DeviceHold None =>

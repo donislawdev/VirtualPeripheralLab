@@ -56,7 +56,7 @@ internal static class UnflushedCompletionRule
             };
         }
 
-        UnflushedFile[] ended = left.Where(file => file.Writer == UnflushedWriter.Ended).ToArray();
+        UnflushedFile[] ended = left.Where(file => file.Writer == FileWriter.Ended).ToArray();
 
         if (ended.Length > 0)
         {
@@ -66,7 +66,7 @@ internal static class UnflushedCompletionRule
         return Said(
             rule,
             VerdictStatus.Blocked,
-            left.Any(file => file.Writer == UnflushedWriter.StillRunning)
+            left.Any(file => file.Writer == FileWriter.StillRunning)
                 ? VerdictReasons.ApplicationStillRunning
                 : VerdictReasons.WriterUnknown);
     }

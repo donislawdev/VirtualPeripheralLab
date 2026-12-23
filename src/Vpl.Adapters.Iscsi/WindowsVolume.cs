@@ -27,6 +27,9 @@ internal static class WindowsVolume
     /// </remarks>
     private const int FirstExtentOffset = 8;
 
+    /// <summary>Where a single extent keeps the byte of the disk it begins at, counted from its own start.</summary>
+    private const int ExtentStartOffset = 8;
+
     /// <summary>Where a single extent keeps its length, counted from its own start.</summary>
     private const int ExtentLengthOffset = 16;
 
@@ -35,6 +38,7 @@ internal static class WindowsVolume
 
     private const uint IoctlVolumeGetVolumeDiskExtents = 0x00560000;
     private const uint FsctlDismountVolume = 0x00090020;
+    private const uint FsctlGetRetrievalPointerBase = 0x00090234;
 
     /// <summary>
     /// The volume path for a partition on this physical drive, if there is one.
@@ -203,12 +207,60 @@ internal static class WindowsVolume
         return handle is not null && FlushFileBuffers(handle);
     }
 
+    /// <summary>Where the clusters of a volume of ours lie on its device, or null when Windows does not say.</summary>
+    /// <remarks>
+    /// Asked through documented codes and never read from the volume's own first sector, which each file
+    /// system lays out in another way. Compared with that sector 2026-12-23 on exFAT, FAT32 and NTFS: the
+    /// same answer every time.
+    /// </remarks>
+    /// <param name="error">The system's error when the answer is null, zero when the volume is not ours.</param>
+    public static ClusterPlacement? PlacementOf(string volumePath, string expectedSerial, int sectorBytes, out int error)
+    {
+        using SafeFileHandle? handle = OpenOurs(volumePath, expectedSerial, DeviceHandle.Read);
+        error = 0;
+
+        if (handle is null)
+        {
+            return null;
+        }
+
+        var extents = new byte[ExtentsBufferBytes];
+        var firstCluster = new byte[sizeof(long)];
+
+        // The cluster size first: it makes Windows mount the volume, and says so when there is nothing to mount.
+        if (TryReadCluster(volumePath, out long clusterBytes, out long volumeSectorBytes)
+            && DeviceHandle.Control(handle, IoctlVolumeGetVolumeDiskExtents, input: null, extents, out _)
+            && DeviceHandle.Control(handle, FsctlGetRetrievalPointerBase, input: null, firstCluster, out _))
+        {
+            return new ClusterPlacement(
+                BitConverter.ToInt64(extents, FirstExtentOffset + ExtentStartOffset)
+                    + (BitConverter.ToInt64(firstCluster) * volumeSectorBytes),
+                clusterBytes,
+                sectorBytes);
+        }
+
+        error = Marshal.GetLastWin32Error();
+        return null;
+    }
+
+    /// <summary>How big a cluster and a sector of this volume are, or false when it has no file system Windows can read.</summary>
+    /// <param name="volumeRoot">The volume with its trailing separator.</param>
+    public static bool TryReadCluster(string volumeRoot, out long clusterBytes, out long sectorBytes)
+    {
+        bool answered = GetDiskFreeSpaceW(volumeRoot, out uint sectorsPerCluster, out uint bytesPerSector, out _, out _);
+
+        clusterBytes = (long)sectorsPerCluster * bytesPerSector;
+        sectorBytes = bytesPerSector;
+        return answered && clusterBytes > 0;
+    }
+
     /// <summary>Opens a volume for an operation on the whole of it, or null when it is not ours or will not open.</summary>
     /// <remarks>The serial is asked of the very handle that is returned - W16.</remarks>
-    private static SafeFileHandle? OpenOurs(string volumePath, string expectedSerial)
+    private static SafeFileHandle? OpenOurs(
+        string volumePath, string expectedSerial, uint access = DeviceHandle.Read | DeviceHandle.Write)
     {
         string device = volumePath.TrimEnd('\\');
-        SafeFileHandle handle = DeviceHandle.Open(device, DeviceHandle.Read | DeviceHandle.Write);
+        SafeFileHandle handle = DeviceHandle.Open(device, access);
 
         if (!handle.IsInvalid && DriveIdentity.IsOurs(DeviceHandle.SerialOf(handle), expectedSerial))
         {
@@ -278,4 +330,9 @@ internal static class WindowsVolume
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool FlushFileBuffers(SafeFileHandle handle);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetDiskFreeSpaceW(
+        string root, out uint sectorsPerCluster, out uint bytesPerSector, out uint freeClusters, out uint totalClusters);
 }

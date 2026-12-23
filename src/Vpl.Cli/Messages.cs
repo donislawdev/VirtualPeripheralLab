@@ -182,8 +182,8 @@ internal static class Messages
             "This run proved nothing. No fault reached the device, so no rule had anything "
             + "to judge. Every rule's verdict is in the report.",
         [ApplicationMessageKeys.ScenarioAsksForNoFault] =
-            "This scenario asks for no fault, so none was injected and no rule had anything "
-            + "to judge. Every rule's verdict is in the report.",
+            "This scenario asks for no fault, so none was injected. Every rule's verdict is in "
+            + "the report.",
 
         // ⚠️ A WARNING RATHER THAN A REFUSAL. Raising a soft rule is the user's call -
         // D5 puts the consequence axis in their hands - but the catalogue asks the tool
@@ -237,11 +237,12 @@ internal static class Messages
             + "work was saved.",
 
         [VerdictReasons.ApplicationWroteNothing] =
-            "the application left no file on the device that it wrote while the fault was on.",
+            "the application left no file on the device for this rule to look at. A rule about a "
+            + "fault looks only at files written while that fault was on.",
 
         [VerdictReasons.MonitorMissedEvents] =
-            "the monitor did not see everything the application did, so a flush could be "
-            + "missing only from its record. The report says why, under 'monitor'.",
+            "the monitor did not see everything the application did, so judging this rule would "
+            + "rest on an incomplete record. The report says why, under 'monitor'.",
 
         [VerdictReasons.CompletedWithoutFlush] =
             "the application ended normally without asking for everything it wrote to be "
@@ -260,24 +261,28 @@ internal static class Messages
 
         [VerdictReasons.ApplicationStillRunning] =
             "a program started by the application was still running when the run ended, and "
-            + "it could still flush the data it had left.",
+            + "it could still have gone on with its files.",
 
         [VerdictReasons.WriterUnknown] =
-            "the unflushed data came from a file mapped into memory, and Windows does not "
-            + "say which program wrote it.",
+            "it is not known which program wrote the data. Windows does not say it for a file "
+            + "mapped into memory or opened under a second name.",
 
-        [VerdictReasons.NoVerifyingRead] =
-            "nothing read the medium back, so there is nothing to compare against.",
-
-        [VerdictReasons.ReadMayHaveBeenCached] =
-            "the medium was read by a route the system cache may have answered, and such "
-            + "a read looks exactly like a clean device whether or not it is one.",
+        [VerdictReasons.MediumNotChecked] =
+            "the files on the device were not checked after the run, or not all of them were. "
+            + "If the application ran on a device, the report says why, under 'medium'.",
 
         [VerdictReasons.MediumMatchesWhatWasWritten] =
-            "the medium returned the bytes that were written to it.",
+            "every file the application left on the device is still there, whole, after the "
+            + "device is unplugged and plugged in again.",
 
         [VerdictReasons.MediumDiffersFromWhatWasWritten] =
-            "the medium returned bytes other than the ones written to it.",
+            "the application ended normally, but files it wrote did not survive unplugging the "
+            + "device and plugging it in again, and nothing had told the application so. Files "
+            + "that are gone: {0}, there in another version: {1}, damaged: {2}. Names: {3}.",
+
+        [VerdictReasons.ApplicationWasTold] =
+            "files the application wrote did not survive, but it got an error while working on "
+            + "each of them, so it had a chance to react. Files: {0}. Names: {1}.",
 
         // Why each timeline step could not run. Separate sentences rather than one
         // "unsupported", because they send the reader to different places: a wrong
@@ -939,6 +944,25 @@ internal static class Messages
         [ApplicationMessageKeys.MonitorIncomplete] =
             "The monitor that follows the application's own files did not see everything ({0}), so the "
             + "numbers about those files may fall short of what really happened.",
+        [ApplicationMessageKeys.MediumFilesChanged] =
+            "The device was then read again, the way a person would find it after unplugging it "
+            + "and plugging it in. Files that are not as they were when the application ended: {0}.",
+        [ApplicationMessageKeys.MediumFileLine] = "  {0}",
+        [ApplicationMessageKeys.MediumFileMissing] = "{0} is not there any more.",
+        [ApplicationMessageKeys.MediumFileOtherVersion] =
+            "{0} is there in another version, usually the one from before it was saved.",
+        [ApplicationMessageKeys.MediumFileDamaged] =
+            "{0} is there, but part of its content is lost, starting at byte {1}.",
+        [ApplicationMessageKeys.MediumFileCameBack] =
+            "{0} is there again, although it had been deleted or renamed.",
+        [ApplicationMessageKeys.MediumWhole] =
+            "The device was then read again, the way a person would find it after unplugging it "
+            + "and plugging it in. Every file is as it was when the application ended.",
+        [ApplicationMessageKeys.MediumPartlyChecked] =
+            "Not every file on the device could be checked ({0}), so more of them may be lost.",
+        [ApplicationMessageKeys.MediumNotChecked] =
+            "The files on the device were not checked after the application ended ({0}), so this "
+            + "run cannot say whether any of them is lost.",
         [ApplicationMessageKeys.MonitorNotStarted] =
             "The monitor that follows the application's own files did not start ({0}), so this run "
             + "cannot say which files on the device the application read or wrote. The device's own "

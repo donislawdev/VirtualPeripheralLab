@@ -17,7 +17,7 @@ public sealed class WriteBackCacheTests
     private static (byte[] Medium, WriteBackCache Cache) NewCache(int sectors)
     {
         var medium = new byte[sectors * SectorBytes];
-        return (medium, new WriteBackCache(medium, SectorBytes));
+        return (medium, new WriteBackCache(medium, SectorBytes, new DivergenceRegister(medium, SectorBytes)));
     }
 
     private static byte[] Filled(int length, byte fill)

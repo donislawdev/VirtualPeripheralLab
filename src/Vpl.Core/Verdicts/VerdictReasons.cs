@@ -25,7 +25,10 @@ public static class VerdictReasons
     /// <summary>The application did not end by itself with code 0, so it never claimed its work was done.</summary>
     public const string ApplicationDidNotFinish = "verdict.reason.applicationDidNotFinish";
 
-    /// <summary>The application wrote nothing to the device while the fault that feeds the rule was in force.</summary>
+    /// <summary>
+    /// The application left on the device no file the rule could judge - for a rule fed by a fault, none it
+    /// wrote while that fault was in force.
+    /// </summary>
     public const string ApplicationWroteNothing = "verdict.reason.applicationWroteNothing";
 
     /// <summary>The input-output monitor did not see the whole run, so what is missing could change the answer.</summary>
@@ -48,29 +51,25 @@ public static class VerdictReasons
     /// </remarks>
     public const string FlushedWithoutBeingAsked = "verdict.reason.flushedWithoutBeingAsked";
 
-    /// <summary>What left the data is still running, so it could still flush it.</summary>
+    /// <summary>What wrote the files is still running, so it could still have gone on with them.</summary>
     public const string ApplicationStillRunning = "verdict.reason.applicationStillRunning";
 
-    /// <summary>The data came from a file mapped into memory, and Windows does not say who mapped it.</summary>
+    /// <summary>Nobody knows who wrote the data: the file was mapped into memory, or reached under a second name.</summary>
     public const string WriterUnknown = "verdict.reason.writerUnknown";
 
-    /// <summary>Nothing read the medium back, so there is nothing to compare against.</summary>
-    public const string NoVerifyingRead = "verdict.reason.noVerifyingRead";
+    /// <summary>The device was not checked for lost files, or not all of it was - ADR-75.</summary>
+    public const string MediumNotChecked = "verdict.reason.mediumNotChecked";
 
-    /// <summary>
-    /// The medium was read by a route the system cache may have answered.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 THE ONE REASON IN THIS LIST THAT WAS MEASURED RATHER THAN REASONED ABOUT.
-    /// The same content read two ways gave 0 differing bytes through the file system
-    /// and 8 by a raw sector read. Architecture 5b makes this binding: such a read
-    /// earns blocked and never "passed".
-    /// </remarks>
-    public const string ReadMayHaveBeenCached = "verdict.reason.readMayHaveBeenCached";
-
-    /// <summary>The medium held what was written to it.</summary>
+    /// <summary>Everything the application wrote is still on the device once it is plugged in again.</summary>
     public const string MediumMatchesWhatWasWritten = "verdict.reason.mediumMatches";
 
-    /// <summary>The medium returned bytes other than the ones written to it.</summary>
+    /// <summary>The device lost files the application wrote, and nothing told the application.</summary>
     public const string MediumDiffersFromWhatWasWritten = "verdict.reason.mediumDiffers";
+
+    /// <summary>The device lost files the application wrote, and the application got an error from every one of them.</summary>
+    /// <remarks>
+    /// Not "broken", because a program with a window may show the error and still end with code 0. Whether it did
+    /// is for the rules that watch what it did about the error.
+    /// </remarks>
+    public const string ApplicationWasTold = "verdict.reason.applicationWasTold";
 }

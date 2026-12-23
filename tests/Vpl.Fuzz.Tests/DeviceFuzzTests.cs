@@ -106,6 +106,39 @@ public sealed class DeviceFuzzTests
                 },
                 drawn => $"{Inputs.Show(drawn.Item1)} of {drawn.Item2}, {new string(drawn.Item4)} at {drawn.Item3}");
 
+    /// <summary>
+    /// Where a file lies is read out of answers Windows fills in, on a volume a fault may have damaged. Any
+    /// answer has to be safe to read, and the asking has to end: an answer taken moves on, any other is refused.
+    /// </summary>
+    [Fact]
+    public void WhereAFileLiesIsReadFromAnyAnswerAndTheAskingEnds() =>
+        Gen.Select(Gen.OneOf(Gen.Byte.Array[0, 90], ExtentAnswer).Array[1, 6], Gen.Long[0, 1L << 44], Gen.OneOf(512, 4096), Gen.OneOf(512L, 4096L, 2L << 20))
+            .Holds(
+                5_000,
+                drawn =>
+                {
+                    (byte[][] answers, long size, int sectorBytes, long clusterBytes) = drawn;
+                    var extents = new FileExtents(new ClusterPlacement(1L << 20, clusterBytes, sectorBytes));
+
+                    foreach (byte[] answer in answers)
+                    {
+                        long from = extents.NextCluster;
+                        Assert.Equal(extents.Take(answer), extents.NextCluster > from);
+                    }
+
+                    IReadOnlyList<SectorRun> runs = extents.Covering(size);
+                    Assert.True(
+                        runs.Where(run => run.Count > 0).Sum(run => (decimal)run.Count) <= (size + sectorBytes - 1) / sectorBytes,
+                        "The file takes more of the device than it is long.");
+                },
+                drawn => $"{string.Join(" then ", drawn.Item1.Select(Inputs.Show))}, {drawn.Item2} bytes, sector {drawn.Item3}, cluster {drawn.Item4}");
+
+    /// <summary>An answer shaped as Windows shapes it, with numbers no healthy volume gives among the ordinary ones.</summary>
+    private static readonly Gen<byte[]> ExtentAnswer =
+        Gen.Select(Gen.Int[-1, 8], Gen.Select(Gen.OneOf(Gen.Long[0, 40], Gen.Long), Gen.OneOf(Gen.Long[-1, 4_000], Gen.Long)).Array[0, 6])
+            .Select((count, pieces) => new List<byte>(
+                [.. BitConverter.GetBytes((long)count), .. new byte[8], .. pieces.SelectMany(piece => BitConverter.GetBytes(piece.Item1).Concat(BitConverter.GetBytes(piece.Item2)))]).ToArray());
+
     /// <summary>Logging out goes by this answer, so a session of somebody else's target must never be in it.</summary>
     [Fact]
     public void OnlySessionsOfOurTargetsAreEverNamed() =>
@@ -144,7 +177,7 @@ public sealed class DeviceFuzzTests
     private static byte[] Block(byte operation, byte sector) => [operation, 0, 0, 0, 0, sector, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
 
     private static readonly Gen<DiskAction> DiskStep = Gen.Select(
-        Gen.Int[0, 5],
+        Gen.Int[0, 6],
         Gen.Frequency((8, Gen.Long[0, Sectors + 2]), (1, Gen.Long[-3, -1]), (2, Gen.Long[long.MaxValue / 1024, long.MaxValue]), (1, Gen.Int[52, 62].Select(power => 1L << power))),
         Gen.Int[1, 5],
         Gen.Byte,
@@ -158,7 +191,8 @@ public sealed class DeviceFuzzTests
             2 => $"read {this.Count} at {this.At}",
             3 => this.Count % 2 == 0 ? "hold back" : "stop holding back",
             4 => "commit",
-            _ => "drop",
+            5 => "drop",
+            _ => $"refuse {this.Count} x {this.Value:X2} at {this.At}",
         };
     }
 
@@ -167,6 +201,9 @@ public sealed class DeviceFuzzTests
         private readonly VirtualDisk disk = new(Sectors * Sector, Sector);
         private readonly byte[] medium = new byte[Sectors * Sector];
         private readonly Dictionary<long, byte> heldBack = [];
+
+        /// <summary>The last value every sector was sent, whether or not it got anywhere.</summary>
+        private readonly Dictionary<long, byte> sent = [];
         private bool holding;
 
         public void Follow(DiskAction[] steps)
@@ -180,6 +217,11 @@ public sealed class DeviceFuzzTests
 
             Assert.Equal(this.medium, this.disk.ReadSectors(0, Sectors));
             Assert.Equal(this.heldBack.Count > 0, this.disk.CommitWriteBackCache() > 0);
+            this.Committed();
+
+            MediumDivergence divergence = this.disk.ReadDivergence();
+            Assert.True(divergence.Complete);
+            Assert.Equal(this.NotOnTheMedium(), divergence.Sectors);
         }
 
         private void Take(DiskAction step)
@@ -201,15 +243,39 @@ public sealed class DeviceFuzzTests
                     this.disk.CommitWriteBackCache();
                     this.Committed();
                     break;
-                default:
+                case 5:
                     this.disk.DropWriteBackCache();
                     this.heldBack.Clear();
+                    break;
+                case 6 when this.heldBack.Count == 0:
+                    // A device never refuses writes while it still holds some back: the cache is lost first.
+                    this.disk.NoteRefusedWrite(step.At, [.. Enumerable.Repeat(step.Value, step.Count * Sector)]);
+                    this.Sent(step);
+                    break;
+                default:
                     break;
             }
         }
 
+        private void Sent(DiskAction step)
+        {
+            for (int index = 0; index < step.Count && step.At >= 0 && step.At <= long.MaxValue - index; index++)
+            {
+                this.sent[step.At + index] = step.Value;
+            }
+        }
+
+        /// <summary>Every sector whose last value is not what a read gives, and past the end a read gives zeros.</summary>
+        private IEnumerable<DivergentSector> NotOnTheMedium() =>
+            from sector in this.sent
+            where sector.Value != (sector.Key < Sectors ? this.medium[sector.Key * Sector] : 0)
+            orderby sector.Key
+            select new DivergentSector(sector.Key, 0);
+
         private void Wrote(DiskAction step)
         {
+            this.Sent(step);
+
             for (long sector = 0; sector < step.Count; sector++)
             {
                 if (step.At < 0 || step.At >= Sectors - sector)
@@ -223,6 +289,7 @@ public sealed class DeviceFuzzTests
                 }
                 else
                 {
+                    this.heldBack.Remove(step.At + sector);
                     Array.Fill(this.medium, step.Value, (int)(step.At + sector) * Sector, Sector);
                 }
             }

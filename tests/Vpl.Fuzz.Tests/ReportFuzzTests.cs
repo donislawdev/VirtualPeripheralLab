@@ -4,6 +4,7 @@ using CsCheck;
 using Vpl.Adapters.Storage.Reports;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
@@ -68,7 +69,11 @@ public sealed class ReportFuzzTests
                 RulesNotApplicable = 0,
             },
             LaunchStep.Ran(0),
-            DeviceHold.None,
+            DeviceHold.None with
+            {
+                Files = new FilesOnDevice(
+                    null, new MediumEvidence(MediumCheck.Complete, [], 1, [new MediumFile(text, MediumFileState.Missing, null, true, false)])),
+            },
             [new FaultStepEvidence(1, text, FaultKind.WriteError, 0, 0, new FaultCounters(0, 0, 0, 0, 0, 0, 0, 0, 0), FaultStepFinding.TookEffect)],
             [new Verdict { RuleName = text, Status = VerdictStatus.Failed, RaisedToAssertion = true, ReasonKey = text, Evidence = [] }],
             new ScenarioMeta(text, text, 42));

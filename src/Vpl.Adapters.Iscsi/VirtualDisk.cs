@@ -1,4 +1,5 @@
 using DiskAccessLibrary;
+using Vpl.Core.Devices;
 
 namespace Vpl.Adapters.Iscsi;
 
@@ -31,6 +32,7 @@ internal sealed class VirtualDisk : Disk
     {
         _bytesPerSector = bytesPerSector;
         _bytes = new byte[sizeBytes];
+        _divergence = new DivergenceRegister(_bytes, bytesPerSector);
     }
 
     public override int BytesPerSector => _bytesPerSector;
@@ -82,6 +84,28 @@ internal sealed class VirtualDisk : Disk
 
     private WriteBackCache? _cache;
 
+    private readonly DivergenceRegister _divergence;
+
+    /// <summary>Where the medium does not hold the last bytes it was sent, right now.</summary>
+    /// <remarks>
+    /// Gives up the write cache first. A period that has ended left nothing in it, except for a write that
+    /// was already on its way in at that moment, and those bytes are as lost as the rest.
+    /// </remarks>
+    public MediumDivergence ReadDivergence()
+    {
+        if (!_withholding)
+        {
+            _cache?.Drop();
+        }
+
+        return _divergence.Read();
+    }
+
+    /// <summary>Takes note of a write that a fault refused, with the bytes that came in it.</summary>
+    /// <param name="sectorIndex">Where it was meant to go, or below zero when the command did not say.</param>
+    /// <param name="data">What was meant to be written.</param>
+    public void NoteRefusedWrite(long sectorIndex, byte[] data) => _divergence.NotWritten(sectorIndex, data);
+
     /// <summary>Bytes acknowledged that the medium does not hold - cached now or dropped.</summary>
     public long UnflushedBytes => _cache?.UnflushedBytes ?? 0;
 
@@ -109,7 +133,7 @@ internal sealed class VirtualDisk : Disk
 
         try
         {
-            _cache = new WriteBackCache(_bytes, _bytesPerSector);
+            _cache = new WriteBackCache(_bytes, _bytesPerSector, _divergence);
             return true;
         }
         catch (OutOfMemoryException)
@@ -296,6 +320,16 @@ internal sealed class VirtualDisk : Disk
         // application was writing, not conclude it never came near the device.
         Interlocked.Increment(ref _servedOperations);
 
+        // Silently dropped past the real end, and silent is correct here. This is the
+        // measured behaviour of a device that lies about its capacity: the application
+        // is told the write succeeded and the bytes are gone. The register is the one that remembers it.
+        int writable = (int)Math.Min(data.Length, _bytes.Length - offset);
+
+        if (writable < data.Length)
+        {
+            _divergence.NotWritten(sectorIndex + (writable / BytesPerSector), data.AsSpan(writable));
+        }
+
         // 🔴 ACKNOWLEDGED AND NOT WRITTEN, which is the whole of the fault. The bytes go
         // to the shadow, the sectors are marked, and the medium is untouched until a
         // flush request commits them or the period ends and drops them. The high water
@@ -311,17 +345,6 @@ internal sealed class VirtualDisk : Disk
             return;
         }
 
-        // Silently dropped past the real end, and silent is correct here. This is the
-        // measured behaviour of a device that lies about its capacity: the application
-        // is told the write succeeded and the bytes are gone.
-        if (offset >= _bytes.Length)
-        {
-            return;
-        }
-
-        int writable = (int)Math.Min(data.Length, _bytes.Length - offset);
-        Array.Copy(data, 0, _bytes, offset, writable);
-
         // 🔴 A WRITE THAT CARRIED NO BYTES DID NOT REACH A SECTOR, and until 2026-09-03
         // it raised the mark anyway. Integer division rounds towards zero, so with
         // nothing written the arithmetic below reads (0 - 1) / 512 as 0 and records the
@@ -333,6 +356,13 @@ internal sealed class VirtualDisk : Disk
         {
             return;
         }
+
+        Array.Copy(data, 0, _bytes, offset, writable);
+
+        // In this order: a drop happening right now either finds these sectors no longer held, or marks
+        // them just before the line below clears the mark.
+        _cache?.Supersede(sectorIndex, writable);
+        _divergence.Written(sectorIndex, writable);
 
         RaiseHighestSectorTo(sectorIndex + ((writable - 1) / BytesPerSector));
     }

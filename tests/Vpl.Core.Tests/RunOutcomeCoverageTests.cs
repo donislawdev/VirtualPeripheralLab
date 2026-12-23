@@ -104,14 +104,14 @@ public sealed class RunOutcomeCoverageTests
         // Nothing asked for: most of the catalogue has nothing to judge.
         yield return RecordedRun.NothingAsked();
 
-        // A fault that really bit, with nothing read back: rules needing a threshold
-        // become blocked, and data-integrity has no read to work from.
+        // A fault that really bit, on a device nobody checked: rules needing a threshold
+        // become blocked, and data-integrity has nothing to work from.
         yield return RecordedRun.WithFaults(FaultNames.WriteError);
 
-        // Read straight from the device and clean: data-integrity passes.
-        yield return RecordedRun.ReadBack(ReadPath.DeviceDirect, differingBytes: 0);
+        // Checked and whole: data-integrity passes.
+        yield return RecordedRun.WithMedium();
 
-        // Read straight from the device and different: data-integrity fails.
-        yield return RecordedRun.ReadBack(ReadPath.DeviceDirect, differingBytes: 512);
+        // Checked, and a file is not there any more: data-integrity fails.
+        yield return RecordedRun.WithMedium(RecordedRun.LostFile());
     }
 }

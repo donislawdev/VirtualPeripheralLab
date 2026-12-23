@@ -35,11 +35,13 @@ public sealed class SourceHabitGuards
         [Iscsi + "IscsiDevice.cs"] = 3,
         [Iscsi + "IscsiDeviceExecutor.cs"] = 2,
         [Iscsi + "MountFolders.cs"] = 1,
+        [Iscsi + "ReconnectCheck.cs"] = 1,
         [Iscsi + "RemovalBlocker.cs"] = 1,
         [Iscsi + "StorageObjects.cs"] = 2,
         [Iscsi + "StorageRescan.cs"] = 1,
         [Iscsi + "SystemTool.cs"] = 2,
         [Iscsi + "VirtualDisk.cs"] = 1,
+        [Iscsi + "VolumeFiles.cs"] = 1,
         [Iscsi + "VplScsiTarget.cs"] = 1,
         [Iscsi + "WindowsStorage.cs"] = 5,
         [Launch + "ElevatedRestart.cs"] = 1,
@@ -81,6 +83,7 @@ public sealed class SourceHabitGuards
     private static readonly Dictionary<string, string> Threads = new(StringComparer.Ordinal)
     {
         [Iscsi + "DeviceAdmission.cs"] = "the library asks for a session and ends one on threads of its own",
+        [Iscsi + "DivergenceRegister.cs"] = "a write reaches the medium on the library's thread while the run's thread gives up the write cache",
         [Iscsi + "FaultArming.cs"] = "a switch that needs a system call is made on a thread of its own, never on the one serving the device",
         [Iscsi + "FaultSwitchboard.cs"] = "writes move the schedule on the library's threads while the run arms, reads and stops it",
         [Iscsi + "PullableTarget.cs"] = "the release makes the device disappear while the library's threads still serve commands",

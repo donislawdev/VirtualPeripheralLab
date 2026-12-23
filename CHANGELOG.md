@@ -16,6 +16,45 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+### Added
+
+- **The run tells you which files did not survive.** After your application ends, the run looks at the
+  device again the way you would find it after unplugging it and plugging it in, and compares the
+  files. A file that is gone, is there in an older version, lost part of its content or came back
+  after it was deleted is named in the run log, in the window and in the JSON report. The run also
+  says whether your application got an error while working on that file.
+
+- **The rule `data-integrity` judges your application.** It is broken when the application ended with
+  code 0, a file it wrote did not survive, and no error had told it so. It catches a save that every
+  check inside the application calls fine, for example a temporary file that was flushed and renamed
+  over the old one on exFAT, where the rename itself is lost. A broken rule is a warning, and it ends
+  the run with code 10 only when the scenario names it under `assertions`.
+
+- **The JSON report has a new object, `medium`.** It says whether the files were checked, how many
+  bytes the device did not keep, and lists the files with what became of each.
+
+### Fixed
+
+- **The run sees your application's programs on every build of Windows 11.** On some builds Windows
+  stopped delivering the events the run used to follow them. The device and its faults worked, but
+  the run could not say which files were your application's, and `unflushed-completion` ended as "could
+  not judge". The run now takes these events from another source that Windows documents.
+
+- **A temporary file that Windows deletes when it is closed is reported as deleted.** The report said it
+  was still there, and `unflushed-completion` could be broken over a file nobody meant to keep.
+
+- **A rename or a deletion that Windows refused is no longer reported as done.** The report used to list
+  the files under names they never got, or as deleted when they were still there.
+
+### Changed
+
+- **A run on a healthy device can end with code 0.** `plain-pendrive` and `plain-disk` used to end with
+  code 11, because `data-integrity` could never be judged. If a script of yours expects 11 there,
+  change it to 0. A run with faults still ends with 11, because other rules cannot be judged yet.
+
+- **The reasons `noVerifyingRead` and `readMayHaveBeenCached` are gone from the report.**
+  `data-integrity` carried them and has reasons of its own now.
+
 ## [0.4.5] - 2026-12-23
 
 ### Added

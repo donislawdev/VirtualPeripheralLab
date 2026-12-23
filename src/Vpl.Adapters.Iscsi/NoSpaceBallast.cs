@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
 using Vpl.Core.Devices;
 
@@ -32,6 +33,7 @@ namespace Vpl.Adapters.Iscsi;
 /// serves on one thread, so it is only ever laid on the deferred arming thread or on the run's
 /// own thread before the device is handed over (ADR-65 point 3).
 /// </remarks>
+[SupportedOSPlatform("windows")]
 internal sealed class NoSpaceBallast : IDisposable
 {
     /// <summary>The ballast's name in the volume's root. Fixed, so a person can recognise it.</summary>
@@ -163,14 +165,13 @@ internal sealed class NoSpaceBallast : IDisposable
         cluster = 0;
 
         if (!GetDiskFreeSpaceExW(volumeRoot, out ulong available, out _, out _)
-            || !GetDiskFreeSpaceW(volumeRoot, out uint sectorsPerCluster, out uint bytesPerSector, out _, out _))
+            || !WindowsVolume.TryReadCluster(volumeRoot, out cluster, out _))
         {
             return false;
         }
 
         free = (long)available;
-        cluster = (long)sectorsPerCluster * bytesPerSector;
-        return cluster > 0;
+        return true;
     }
 
     private const uint GenericWrite = 0x40000000;
@@ -197,11 +198,6 @@ internal sealed class NoSpaceBallast : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetDiskFreeSpaceExW(
         string directory, out ulong freeToCaller, out ulong total, out ulong totalFree);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetDiskFreeSpaceW(
-        string root, out uint sectorsPerCluster, out uint bytesPerSector, out uint freeClusters, out uint totalClusters);
 }
 
 /// <summary>What laying a ballast produced.</summary>
