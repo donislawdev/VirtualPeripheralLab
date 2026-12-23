@@ -380,22 +380,17 @@ internal sealed class FaultProofInstruments(INarrator narrator)
 
     /// <summary>Proves a fault whose evidence is bytes the medium lacks, in two halves.</summary>
     /// <remarks>
-    /// 🔴 FIVE STEPS AND THE ORDER IS THE PROOF. Arm. Write a known pattern. Read the
-    /// same address around the system cache and require the medium NOT to have it -
-    /// the write was withheld. Send a flush request. Read again and require the medium
-    /// to have it now - the flush committed. The two halves are two claims and a device
-    /// that passes only the first swallows data whatever the application does, which is
-    /// the probe of 2026-08-17 and not the catalogue's fault.
+    /// 🔴 THE ORDER IS THE PROOF. Arm. Write a pattern and flush it. Write its opposite over it
+    /// and flush nothing. Take the device away. Then one read around the system cache answers
+    /// both halves: the second pattern is gone, so writes were withheld, and the first is back,
+    /// so the flush committed. A device that passes only the first half swallows data whatever
+    /// the application does, which is the probe of 2026-08-17 and not the catalogue's fault.
     ///
-    /// ⚠️ THE RANGE WAS ZEROED BY THIS RUN, AND THAT IS THE POSITIVE CONTROL. ClearLayout
-    /// wrote zeroes here and the caller proved that write landed. A first read coming
-    /// back as the pattern therefore means the write went straight to the medium, and a
-    /// first read coming back as anything but zeroes or the pattern means the instrument
-    /// is reading somewhere else. Both are reported as what they are rather than as a
-    /// fault that did or did not bite.
+    /// ⚠️ THE READ COMES AFTER THE LOSS, NEVER BEFORE IT. While the device is attached it shows
+    /// what it holds, as a real one does (ADR-56), so a read any earlier finds every write.
     ///
-    /// The counters are read AFTER the second read and before the caller releases, for
-    /// the reason every counter here is: after the release they answer zero.
+    /// ⚠️ THE RANGE WAS ZEROED BY THIS RUN, AND THAT IS THE POSITIVE CONTROL. A read that finds
+    /// neither pattern therefore means the flush brought nothing to the medium.
     /// </remarks>
     private FaultProof ProveByWithholding(
         IDeviceExecutor guarded,
@@ -409,52 +404,42 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         }
 
         int length = (int)Math.Min(BytesWrittenToProveWithholding, range.Length);
-        var pattern = new byte[length];
-        Array.Fill(pattern, ProvingByte);
+        var flushed = new byte[length];
+        var unflushed = new byte[length];
+        Array.Fill(flushed, ProvingByte);
+        Array.Fill(unflushed, unchecked((byte)~ProvingByte));
 
-        WriteOutcome placed = guarded.Write(target, range.Offset, pattern);
-        if (!placed.Succeeded)
+        WriteOutcome first = guarded.Write(target, range.Offset, flushed);
+        if (!first.Succeeded)
         {
             // This fault refuses nothing, so a failed write is something else going
             // wrong and the run has learned nothing about the fault. Under claiming.
-            return NotProven(carriable, placed.MessageKey);
+            return NotProven(carriable, first.MessageKey);
         }
 
-        ReadOutcome held = guarded.Read(target, range.Offset, length);
-        if (!held.Succeeded)
+        FlushOutcome asked = guarded.Flush(target);
+        if (!asked.Succeeded)
         {
-            narrator.Say(NarratorLine.Of(held.MessageKey ?? string.Empty));
+            // Said and carried on: the read below finds the first pattern missing, which earns
+            // the sentence about a flush that did not commit and never the one about a fault.
+            narrator.Say(NarratorLine.Of(asked.MessageKey ?? string.Empty));
+        }
+
+        WriteOutcome second = guarded.Write(target, range.Offset, unflushed);
+        if (!second.Succeeded)
+        {
+            return NotProven(carriable, second.MessageKey);
+        }
+
+        ReadOutcome left = guarded.ReadAfterLoss(target, range.Offset, length);
+        if (!left.Succeeded)
+        {
+            narrator.Say(NarratorLine.Of(left.MessageKey ?? string.Empty));
             return FaultProof.NotEvaluable(
-                carriable.FaultName, armed: true, held.DeliveredErrorCode, range.Offset, length, ProofEvidence.Loss);
+                carriable.FaultName, armed: true, left.DeliveredErrorCode, range.Offset, length, ProofEvidence.Loss);
         }
 
-        FlushOutcome flushed = guarded.Flush(target);
-        if (!flushed.Succeeded)
-        {
-            // The first half stands - the read above already said whether the bytes
-            // were withheld - and the second could not be taken. Reported as the
-            // proof it is: withheld with no flush delivered earns the sentence about a
-            // flush that did not commit, and never the one about a working fault.
-            narrator.Say(NarratorLine.Of(flushed.MessageKey ?? string.Empty));
-        }
-
-        ReadOutcome committed = guarded.Read(target, range.Offset, length);
-        if (!committed.Succeeded)
-        {
-            narrator.Say(NarratorLine.Of(committed.MessageKey ?? string.Empty));
-            return FaultProof.NotEvaluable(
-                carriable.FaultName, armed: true, committed.DeliveredErrorCode, range.Offset, length, ProofEvidence.Loss);
-        }
-
-        return FaultProof.FromWithheldWrite(
-            carriable.FaultName,
-            pattern,
-            held.Bytes,
-            committed.Bytes,
-            committed.Path,
-            range.Offset,
-            guarded.UnflushedBytes,
-            guarded.FlushedBytes,
-            guarded.FlushRequests);
+        return FaultProof.FromLostWrite(
+            carriable.FaultName, flushed, unflushed, left, range.Offset, FaultCounters.ReadFrom(guarded));
     }
 }

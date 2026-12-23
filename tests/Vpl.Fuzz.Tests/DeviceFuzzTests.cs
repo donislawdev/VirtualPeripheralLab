@@ -191,7 +191,7 @@ public sealed class DeviceFuzzTests
             2 => $"read {this.Count} at {this.At}",
             3 => this.Count % 2 == 0 ? "hold back" : "stop holding back",
             4 => "commit",
-            5 => "drop",
+            5 => "pull out",
             _ => $"refuse {this.Count} x {this.Value:X2} at {this.At}",
         };
     }
@@ -215,9 +215,17 @@ public sealed class DeviceFuzzTests
                 this.Take(step);
             }
 
-            Assert.Equal(this.medium, this.disk.ReadSectors(0, Sectors));
-            Assert.Equal(this.heldBack.Count > 0, this.disk.CommitWriteBackCache() > 0);
+            Assert.Equal(this.Expected(new DiskAction(2, 0, Sectors, 0)), this.disk.ReadSectors(0, Sectors));
+            Assert.Equal(this.holding && this.heldBack.Count > 0, this.disk.CommitWriteBackCache() > 0);
             this.Committed();
+
+            if (this.holding)
+            {
+                this.disk.EndWithholding();
+            }
+
+            this.disk.LoseWhatWasGivenUp();
+            Assert.Equal(this.medium, this.disk.ReadSectors(0, Sectors));
 
             MediumDivergence divergence = this.disk.ReadDivergence();
             Assert.True(divergence.Complete);
@@ -236,16 +244,15 @@ public sealed class DeviceFuzzTests
                     Assert.Equal(this.Expected(step), this.disk.ReadSectors(step.At, step.Count));
                     break;
                 case 3:
-                    this.holding = step.Count % 2 == 0;
-                    this.disk.SetWithholding(this.holding);
+                    this.Switch(step.Count % 2 == 0);
                     break;
                 case 4:
                     this.disk.CommitWriteBackCache();
                     this.Committed();
                     break;
                 case 5:
-                    this.disk.DropWriteBackCache();
-                    this.heldBack.Clear();
+                    this.disk.LoseWhatWasGivenUp();
+                    this.PulledOut();
                     break;
                 case 6 when this.heldBack.Count == 0:
                     // A device never refuses writes while it still holds some back: the cache is lost first.
@@ -254,6 +261,30 @@ public sealed class DeviceFuzzTests
                     break;
                 default:
                     break;
+            }
+        }
+
+        private void Switch(bool hold)
+        {
+            if (hold)
+            {
+                this.disk.BeginWithholding();
+                this.PulledOut();
+            }
+            else
+            {
+                this.disk.EndWithholding();
+            }
+
+            this.holding = hold;
+        }
+
+        /// <summary>What a period lost is shown until now. A period still running keeps what it holds.</summary>
+        private void PulledOut()
+        {
+            if (!this.holding)
+            {
+                this.heldBack.Clear();
             }
         }
 
@@ -297,6 +328,11 @@ public sealed class DeviceFuzzTests
 
         private void Committed()
         {
+            if (!this.holding)
+            {
+                return;
+            }
+
             foreach ((long sector, byte value) in this.heldBack)
             {
                 Array.Fill(this.medium, value, (int)sector * Sector, Sector);
@@ -317,9 +353,11 @@ public sealed class DeviceFuzzTests
 
             for (int index = 0; index < expected.Length; index++)
             {
-                if (step.At < Sectors && (step.At * Sector) + index < this.medium.Length)
+                long sector = step.At + (index / Sector);
+
+                if (step.At < Sectors && sector < Sectors)
                 {
-                    expected[index] = this.medium[(step.At * Sector) + index];
+                    expected[index] = this.heldBack.TryGetValue(sector, out byte held) ? held : this.medium[(step.At * Sector) + index];
                 }
             }
 

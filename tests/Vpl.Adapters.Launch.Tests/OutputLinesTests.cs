@@ -33,6 +33,23 @@ public sealed class OutputLinesTests
         Assert.Equal(["50%"], seen);
     }
 
+    /// <summary>
+    /// 🔴 A program that never ends its line cannot fill the memory of this one: what is too long for one
+    /// line arrives as several, nothing is lost, and no character is cut in half.
+    /// </summary>
+    [Fact]
+    public void ALineTooLongForOneArrivesAsSeveral()
+    {
+        var full = new string('a', OutputLines.LongestLine);
+
+        Assert.Equal([full], LinesOf([full + "\r\n"]));
+        Assert.Equal([full, "b"], LinesOf([full, "b\n"]));
+        Assert.Equal([full, full, "end"], LinesOf([full + full + "end"]));
+
+        string half = full[1..];
+        Assert.Equal([half + "\U0001F600", "c"], LinesOf([half + "\U0001F600c"]));
+    }
+
     private static List<string> LinesOf(string[] pieces)
     {
         var seen = new List<string>();

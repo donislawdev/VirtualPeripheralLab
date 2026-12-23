@@ -219,6 +219,10 @@ public static class MediumComparison
             },
 
             // An error the monitor saw was there. One it did not see may be among what it missed.
-            ApplicationWasTold = written is { WasTold: true } ? true : sawEverything ? false : null,
+            ApplicationWasTold = written switch
+            {
+                { WasTold: true } => true,
+                _ => sawEverything ? false : null,
+            },
         };
 }

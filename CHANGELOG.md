@@ -46,7 +46,21 @@ the scenario format raises `scenarioSchema`.
 - **A rename or a deletion that Windows refused is no longer reported as done.** The report used to list
   the files under names they never got, or as deleted when they were still there.
 
+- **A scenario file that cannot be read is named.** When another program held the file open, `vpl run`
+  and `vpl device preview` ended with code 5 and printed nothing.
+
+- **An application that never ends its line no longer fills the memory.** A line longer than 16,384
+  characters is shown as several.
+
+- **A run no longer falls behind an application that saves tens of thousands of files.** Following
+  files that are saved under a temporary name and then renamed took longer with every file.
+
 ### Changed
+
+- **Under `unflushed-write-cache` your application sees everything it wrote until the device goes
+  away.** The device used to answer reads from the medium alone, so a folder your application had just
+  filled and renamed could look empty at once. A real USB stick shows what it has only in its cache, and
+  the device now does the same. What was not flushed is still lost when the device goes away.
 
 - **A run on a healthy device can end with code 0.** `plain-pendrive` and `plain-disk` used to end with
   code 11, because `data-integrity` could never be judged. If a script of yours expects 11 there,

@@ -78,37 +78,20 @@ public sealed class DivergenceRegisterTests
         Assert.Equal([new DivergentSector(5, 0), new DivergentSector(6, 0)], disk.ReadDivergence().Sectors);
     }
 
-    /// <summary>The write that lands between the end of withholding and the loss of the cache is newer than the cache.</summary>
+    /// <summary>A write that lands after the end of withholding is newer than what was held for the same place.</summary>
     [Fact]
     public void BytesTheMediumGotAfterTheCacheHeldOlderOnesAreNotLost()
     {
         var disk = new VirtualDisk(Sectors * SectorBytes, SectorBytes);
         Assert.True(disk.TryPrepareWriteBackCache());
-        disk.SetWithholding(true);
+        disk.BeginWithholding();
         disk.WriteSectors(8, Filled(2, 0x11));
-        disk.SetWithholding(false);
+        disk.EndWithholding();
 
         disk.WriteSectors(8, Filled(1, 0x22));
-        Assert.Equal(SectorBytes, disk.DropWriteBackCache());
 
         Assert.Equal([new DivergentSector(9, 0)], disk.ReadDivergence().Sectors);
-        Assert.Equal(Filled(1, 0x22), disk.ReadSectors(8, 1));
-    }
-
-    /// <summary>A write the device was already holding back when the period ended goes into a cache nobody commits any more.</summary>
-    [Fact]
-    public void AWriteThatEnteredTheCacheAsThePeriodEndedIsLostToo()
-    {
-        var disk = new VirtualDisk(Sectors * SectorBytes, SectorBytes);
-        Assert.True(disk.TryPrepareWriteBackCache());
-        disk.SetWithholding(true);
-        disk.DropWriteBackCache();
-        disk.WriteSectors(8, Filled(1, 0x11));
-        Assert.Empty(disk.ReadDivergence().Sectors);
-
-        disk.SetWithholding(false);
-
-        Assert.Equal([new DivergentSector(8, 0)], disk.ReadDivergence().Sectors);
+        Assert.Equal([.. Filled(1, 0x22), .. Filled(1, 0x11)], disk.ReadSectors(8, 2));
     }
 
     /// <summary>
@@ -142,6 +125,7 @@ public sealed class DivergenceRegisterTests
         await stop.CancelAsync();
         await writing;
 
+        disk.LoseWhatWasGivenUp();
         Assert.Equal(
             Enumerable.Range(0, Area).Where(sector => disk.ReadSectors(sector, 1)[0] != last[sector]).Select(sector => new DivergentSector(sector, 0)),
             disk.ReadDivergence().Sectors);

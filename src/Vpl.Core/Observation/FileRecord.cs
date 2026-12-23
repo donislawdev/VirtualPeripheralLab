@@ -198,9 +198,8 @@ internal sealed class FileRecord(string path, FlushLog volumeFlushes)
             return null;
         }
 
-        FileWriter writer = writers.Length == 0 ? FileWriter.Unknown
-            : writers.Any(alive.Contains) ? FileWriter.StillRunning
-            : FileWriter.Ended;
+        FileWriter seen = writers.Any(alive.Contains) ? FileWriter.StillRunning : FileWriter.Ended;
+        FileWriter writer = writers.Length == 0 ? FileWriter.Unknown : seen;
 
         return new ApplicationFile(
             Path, writer, WasTold: byProcess.Any(entry => members.Contains(entry.Key) && entry.Value.Failed > 0));

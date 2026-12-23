@@ -153,9 +153,10 @@ internal sealed class KernelEventReading(
             catch (Exception unexpected)
 #pragma warning restore CA1031
             {
-                // A decoder that threw read nothing it can vouch for, which is what this reason says.
+                // A decoder that threw read nothing it can vouch for, which is what this reason says. The
+                // first one speaks for the rest: the same mistake can come back with every event of a run.
                 reasons.Add(MonitorCoverageReason.UnknownEventLayout);
-                problem = MonitorProblem.Join(problem, unexpected.Message);
+                problem = problem.Length == 0 ? unexpected.Message : problem;
             }
             finally
             {

@@ -87,19 +87,8 @@ internal sealed class VirtualDisk : Disk
     private readonly DivergenceRegister _divergence;
 
     /// <summary>Where the medium does not hold the last bytes it was sent, right now.</summary>
-    /// <remarks>
-    /// Gives up the write cache first. A period that has ended left nothing in it, except for a write that
-    /// was already on its way in at that moment, and those bytes are as lost as the rest.
-    /// </remarks>
-    public MediumDivergence ReadDivergence()
-    {
-        if (!_withholding)
-        {
-            _cache?.Drop();
-        }
-
-        return _divergence.Read();
-    }
+    /// <remarks>While writes are being withheld it does not name what is held, because a flush may still save it.</remarks>
+    public MediumDivergence ReadDivergence() => _divergence.Read();
 
     /// <summary>Takes note of a write that a fault refused, with the bytes that came in it.</summary>
     /// <param name="sectorIndex">Where it was meant to go, or below zero when the command did not say.</param>
@@ -142,32 +131,45 @@ internal sealed class VirtualDisk : Disk
         }
     }
 
-    /// <summary>Turns withholding on or off. Off drops nothing on its own - see the target.</summary>
-    /// <remarks>
-    /// Split from dropping on purpose: the target switches the flag BEFORE it drops the
-    /// cache, so that a write arriving in between lands on the medium rather than in a
-    /// cache that is about to be forgotten. One method doing both would fix that order
-    /// in the wrong place.
-    /// </remarks>
-    public void SetWithholding(bool withholding)
+    /// <summary>Starts withholding writes from the medium.</summary>
+    public void BeginWithholding()
     {
-        if (withholding && _cache is null)
+        if (_cache is null)
         {
             throw new InvalidOperationException(
                 "Withholding was switched on before the write back cache was prepared. "
                 + "TryPrepareWriteBackCache has to succeed when the schedule is loaded.");
         }
 
-        _withholding = withholding;
+        _cache.Begin();
+        _withholding = true;
+    }
+
+    /// <summary>Ends withholding. What is held is lost from now on and still answers reads.</summary>
+    /// <remarks>
+    /// ⚠️ THE FLAG GOES DOWN BEFORE THE LOSS IS SETTLED. A write arriving between the two lines then
+    /// lands on the medium, which is what a write to a device with no fault should do. The other order
+    /// would lose a byte under a fault the report says had already ended.
+    /// </remarks>
+    public void EndWithholding()
+    {
+        _withholding = false;
+        _cache?.GiveUp();
+    }
+
+    /// <summary>The device goes away with whatever it held, so reads show the medium alone.</summary>
+    /// <remarks>Changes nothing while writes are being withheld: that period has to end first.</remarks>
+    public void LoseWhatWasGivenUp()
+    {
+        if (!_withholding)
+        {
+            _cache?.Forget();
+        }
     }
 
     /// <summary>Commits the write back cache to the medium.</summary>
     /// <returns>How many bytes reached the medium. Zero when there is no cache.</returns>
     public long CommitWriteBackCache() => _cache?.Commit() ?? 0;
-
-    /// <summary>Forgets the write back cache's contents. The medium is left as it was.</summary>
-    /// <returns>How many bytes were lost. Zero when there is no cache.</returns>
-    public long DropWriteBackCache() => _cache?.Drop() ?? 0;
 
     /// <summary>How many read or write operations this disk has actually served.</summary>
     /// <remarks>
@@ -269,7 +271,11 @@ internal sealed class VirtualDisk : Disk
         if (offset < _bytes.Length)
         {
             int available = (int)Math.Min(buffer.Length, _bytes.Length - offset);
-            Array.Copy(_bytes, offset, buffer, 0, available);
+
+            if (_cache?.TryRead(sectorIndex, buffer.AsSpan(0, available)) != true)
+            {
+                Array.Copy(_bytes, offset, buffer, 0, available);
+            }
         }
 
         // ONE comparison against a field already in cache when nothing is armed, which
@@ -359,7 +365,7 @@ internal sealed class VirtualDisk : Disk
 
         Array.Copy(data, 0, _bytes, offset, writable);
 
-        // In this order: a drop happening right now either finds these sectors no longer held, or marks
+        // In this order: a period ending right now either finds these sectors no longer held, or marks
         // them just before the line below clears the mark.
         _cache?.Supersede(sectorIndex, writable);
         _divergence.Written(sectorIndex, writable);

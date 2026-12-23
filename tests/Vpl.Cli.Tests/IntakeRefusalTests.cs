@@ -68,6 +68,25 @@ public sealed class IntakeRefusalTests : IDisposable
         Assert.Contains("alias", result.StandardError, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// 🔴 A file another program holds is named. Until 2026-12-23 both commands ended with code 5 and
+    /// printed nothing at all, so nobody could tell what to do about it.
+    /// </summary>
+    [Fact]
+    public void AFileAnotherProgramHoldsIsNamed()
+    {
+        string path = this.Write("held.yaml", "scenarioSchema: 1\n");
+        using FileStream held = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        foreach (string[] command in new string[][] { ["run", path], ["device", "preview", path] })
+        {
+            CommandResult result = CommandRunner.Run(command);
+
+            Assert.Equal((int)ExitCode.Io, result.ExitCode);
+            Assert.Contains("could not be read: " + path, result.StandardError, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void AnAnchorIsRefused()
     {

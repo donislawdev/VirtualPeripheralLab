@@ -241,10 +241,8 @@ public static class FaultBehaviour
     /// predicate says what the fault does once armed. That property says what the
     /// device has to have said about itself beforehand for the fault to be reachable.
     ///
-    /// Reads are served from the MEDIUM while this is active, not from the cache. A
-    /// deliberate inaccuracy against a real write back cache, taken so that the
-    /// verifying read can see the loss at all (ADR-2 puts the application's own reads
-    /// behind the system cache anyway). ADR-56 carries the price.
+    /// Reads show what is held, as on a real write back cache, until the device goes away.
+    /// Whoever wants to see the loss has to take the device away first (ADR-56 point 4).
     /// </remarks>
     public static bool WithholdsDurability(FaultKind fault) => fault == FaultKind.UnflushedWriteCache;
 

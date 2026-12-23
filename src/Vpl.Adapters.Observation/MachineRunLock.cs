@@ -127,7 +127,8 @@ public sealed class MachineRunLock : IRunLock
                 catch (UnauthorizedAccessException)
                 {
                     // With administrator rights this means the name exists under a security
-                    // descriptor we may not open - another run's mutex.
+                    // descriptor we may not open. Another run's as a rule, though any program may
+                    // take a name like this one: it can keep a run from starting, and nothing more.
                     answer = RunLockAnswer.HeldByAnotherRun;
                 }
 #pragma warning disable CA1031 // everything: a throw leaving this thread would end the process

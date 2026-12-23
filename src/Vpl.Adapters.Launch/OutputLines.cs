@@ -8,9 +8,16 @@ namespace Vpl.Adapters.Launch;
 /// carriage return that method waits for the next character to see whether a line feed follows, so
 /// "50%" would reach the person only when "60%" is printed. Here a line is handed on at the
 /// carriage return, and a line feed right after it is taken as the other half of the same ending.
+///
+/// ⚠️ A LINE LONGER THAN <see cref="LongestLine"/> ARRIVES AS SEVERAL. A program that never ends its line
+/// would otherwise fill the memory of this one: 64 MB of output with no ending took 128 MB, measured
+/// 2026-12-23.
 /// </remarks>
 internal sealed class OutputLines(Action<string> deliver)
 {
+    /// <summary>How many characters one line can have, far above anything written to be read.</summary>
+    internal const int LongestLine = 16_384;
+
     private readonly StringBuilder unfinished = new();
     private bool afterCarriageReturn;
 
@@ -27,11 +34,16 @@ internal sealed class OutputLines(Action<string> deliver)
                 continue;
             }
 
-            if (character is '\r' or '\n')
+            bool ending = character is '\r' or '\n';
+
+            // A long line is cut only when more of it comes, so one of exactly this length stays whole, and
+            // never between the two halves of one character.
+            if (ending || (this.unfinished.Length >= LongestLine && !char.IsLowSurrogate(character)))
             {
                 this.HandOn();
             }
-            else
+
+            if (!ending)
             {
                 this.unfinished.Append(character);
             }

@@ -40,8 +40,8 @@ internal static class ShapeCeilings
     /// </summary>
     internal const int LongestMethod = 62;
 
-    /// <summary>Eighteen at 45 lines of code or more.</summary>
-    internal const int MethodsNearLongest = 18;
+    /// <summary>Seventeen at 45 lines of code or more.</summary>
+    internal const int MethodsNearLongest = 17;
 
     /// <summary>
     /// 19 forks, KernelFileJoin.Take - one case per kind of kernel event. FormHandover.Parse and
@@ -79,8 +79,8 @@ internal static class ShapeCeilings
     /// <summary>Fixed, for the reason written at <see cref="DepthNear"/>.</summary>
     internal const int WidthNear = 8;
 
-    /// <summary>Eight at 8 parameters or more.</summary>
-    internal const int SignaturesNearWidest = 8;
+    /// <summary>Seven at 8 parameters or more.</summary>
+    internal const int SignaturesNearWidest = 7;
 
     /// <summary>
     /// 39 methods, VplScsiTarget - every answer of the device, and the counters behind them.

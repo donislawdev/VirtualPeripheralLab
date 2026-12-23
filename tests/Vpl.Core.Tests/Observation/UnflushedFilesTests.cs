@@ -333,6 +333,29 @@ public sealed class UnflushedFilesTests
         Assert.DoesNotContain(evidence.Files, file => file.Path.StartsWith(@"work\", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// 🔴 Folders are told from files by a list of every folder seen, so it has to follow each rename: a folder
+    /// inside a renamed one, one that comes back under its old name, and one written in other letters.
+    /// </summary>
+    [Fact]
+    public void AFolderIsStillKnownAfterTheOneAroundItWasRenamed()
+    {
+        MonitorEvidence evidence = EvidenceAfter(builder =>
+        {
+            builder.Observed(On(300, Application, IoOperation.Write, @"\work\deep\a.bin", 9));
+            Assert.True(builder.Renamed(Application, @"\work", @"\done"));
+            Assert.True(builder.Renamed(Application, @"\DONE\DEEP", @"\done\kept"));
+            Assert.False(builder.Renamed(Application, @"\work", @"\again"));
+
+            builder.Observed(On(301, Application, IoOperation.Write, @"\work\b.bin", 4));
+            Assert.True(builder.Renamed(Application, @"\work", @"\again"));
+        });
+
+        Assert.Equal(
+            [@"again\b.bin", @"done\kept\a.bin"],
+            evidence.ApplicationFiles.Select(file => file.Path).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>A program that renames a folder need not open it as one, and this one was opened before the monitor.</summary>
     [Fact]
     public void AFolderIsKnownByWhatIsInside()

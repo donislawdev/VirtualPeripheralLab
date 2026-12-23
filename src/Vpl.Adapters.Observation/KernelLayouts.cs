@@ -122,39 +122,48 @@ internal static class KernelLayouts
     /// <summary>The header flag of an event that names its kind by a class and an operation code instead of an id.</summary>
     private const ushort ClassicHeader = 0x100;
 
-    private static readonly KernelField[] NameFields = [new("FileKey", Pointer), new("FileName", Unicode)];
+    // The fields several events share, each written down once.
+    private static readonly KernelField Irp = new("Irp", Pointer);
+    private static readonly KernelField FileObject = new("FileObject", Pointer);
+    private static readonly KernelField FileKey = new("FileKey", Pointer);
+    private static readonly KernelField IssuingThread = new("IssuingThreadId", UInt32);
+    private static readonly KernelField ExtraInformation = new("ExtraInformation", Pointer);
+    private static readonly KernelField InfoClass = new("InfoClass", UInt32);
+    private static readonly KernelField FileName = new("FileName", Unicode);
+
+    private static readonly KernelField[] NameFields = [FileKey, FileName];
 
     private static readonly KernelField[] CreateFields =
     [
-        new("Irp", Pointer), new("FileObject", Pointer), new("IssuingThreadId", UInt32), new("CreateOptions", UInt32),
-        new("CreateAttributes", UInt32), new("ShareAccess", UInt32), new("FileName", Unicode),
+        Irp, FileObject, IssuingThread, new("CreateOptions", UInt32),
+        new("CreateAttributes", UInt32), new("ShareAccess", UInt32), FileName,
     ];
 
     private static readonly KernelField[] HandleFields =
-        [new("Irp", Pointer), new("FileObject", Pointer), new("FileKey", Pointer), new("IssuingThreadId", UInt32)];
+        [Irp, FileObject, FileKey, IssuingThread];
 
     private static readonly KernelField[] ReadWriteFields =
     [
-        new("ByteOffset", UInt64), new("Irp", Pointer), new("FileObject", Pointer), new("FileKey", Pointer),
-        new("IssuingThreadId", UInt32), new("IOSize", UInt32), new("IOFlags", UInt32), new("ExtraFlags", UInt32),
+        new("ByteOffset", UInt64), Irp, FileObject, FileKey, IssuingThread,
+        new("IOSize", UInt32), new("IOFlags", UInt32), new("ExtraFlags", UInt32),
     ];
 
     private static readonly KernelField[] InformationFields =
     [
-        new("Irp", Pointer), new("FileObject", Pointer), new("FileKey", Pointer), new("ExtraInformation", Pointer),
-        new("IssuingThreadId", UInt32), new("InfoClass", UInt32),
+        Irp, FileObject, FileKey, ExtraInformation,
+        IssuingThread, InfoClass,
     ];
 
     private static readonly KernelField[] PathFields = [.. InformationFields, new("FilePath", Unicode)];
 
     private static readonly KernelField[] DirectoryFields =
     [
-        new("Irp", Pointer), new("FileObject", Pointer), new("FileKey", Pointer), new("IssuingThreadId", UInt32),
-        new("Length", UInt32), new("InfoClass", UInt32), new("FileIndex", UInt32), new("FileName", Unicode),
+        Irp, FileObject, FileKey, IssuingThread,
+        new("Length", UInt32), InfoClass, new("FileIndex", UInt32), FileName,
     ];
 
     private static readonly KernelField[] OperationEndFields =
-        [new("Irp", Pointer), new("ExtraInformation", Pointer), new("Status", UInt32)];
+        [Irp, ExtraInformation, new("Status", UInt32)];
 
     private static readonly KernelField[] ProcessFields =
     [
@@ -199,10 +208,15 @@ internal static class KernelLayouts
     /// it and arrives after that create's end with none of its own (M1), so reading it would only
     /// turn the next use of the Irp into a false orphan.
     /// </remarks>
-    public static KernelLayout? Find(Guid provider, ushort id) =>
-        provider == KernelEvents.KernelFile ? FileLayouts.GetValueOrDefault(id)
-        : provider == KernelEvents.ProcessClass ? ProcessLayouts.GetValueOrDefault(id)
-        : null;
+    public static KernelLayout? Find(Guid provider, ushort id)
+    {
+        if (provider == KernelEvents.KernelFile)
+        {
+            return FileLayouts.GetValueOrDefault(id);
+        }
+
+        return provider == KernelEvents.ProcessClass ? ProcessLayouts.GetValueOrDefault(id) : null;
+    }
 
     /// <summary>One event of each source with nothing behind its header, enough to ask the system how it describes them.</summary>
     public static IEnumerable<(byte[] Blank, KernelLayout Layout)> OneOfEachSource()

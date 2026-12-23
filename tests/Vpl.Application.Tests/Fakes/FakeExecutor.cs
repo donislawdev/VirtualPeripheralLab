@@ -23,6 +23,7 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     public static readonly DeviceId Device = new("fake-device-1");
 
     private readonly Dictionary<long, byte[]> medium = [];
+    private readonly Dictionary<long, byte[]> flushed = [];
     private FaultSchedule? armed;
     private long refused;
 
@@ -55,6 +56,15 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     /// <summary>When true, every write after a successful arming is refused - a write-error device.</summary>
     public bool RefusesWritesOnceArmed { get; set; }
+
+    /// <summary>When true, a read after the loss finds only what was flushed - an unflushed-write-cache device.</summary>
+    public bool HoldsWritesBackOnceArmed { get; set; }
+
+    /// <summary>When true, a flush request brings nothing to the medium.</summary>
+    public bool SwallowsFlushes { get; set; }
+
+    /// <summary>What the read after the loss answers instead, for a device that cannot be read any more.</summary>
+    public ReadOutcome? ReadAfterLossWith { get; set; }
 
     /// <summary>The instant every armed step switched at, as the evidence closes with it - ADR-67.</summary>
     public RunInstant? FiredAt { get; set; }
@@ -106,7 +116,28 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     public ReadOutcome Read(DeviceId target, long offset, int length) =>
         ReadOutcome.Success(medium.TryGetValue(offset, out byte[]? held) ? held : new byte[length], ReadPath.DeviceDirect);
 
-    public FlushOutcome Flush(DeviceId target) => FlushOutcome.Success();
+    public FlushOutcome Flush(DeviceId target)
+    {
+        foreach ((long offset, byte[] held) in SwallowsFlushes ? [] : medium)
+        {
+            flushed[offset] = held;
+        }
+
+        return FlushOutcome.Success();
+    }
+
+    public ReadOutcome ReadAfterLoss(DeviceId target, long offset, int length)
+    {
+        log.Add("executor:lose");
+
+        if (ReadAfterLossWith is { } scripted)
+        {
+            return scripted;
+        }
+
+        return !HoldsWritesBackOnceArmed ? Read(target, offset, length)
+            : ReadOutcome.Success(flushed.GetValueOrDefault(offset) ?? new byte[length], ReadPath.DeviceDirect);
+    }
 
     public InjectOutcome ArmSchedule(DeviceId target, FaultSchedule schedule)
     {

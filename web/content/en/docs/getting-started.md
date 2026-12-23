@@ -7,7 +7,7 @@ lead: "From the download to the first run, in about two minutes."
 
 ## What you need
 
-A computer with Windows 11, 64-bit, administrator rights on it, and a program that saves files - the one you want to test. [Download](/download/) the archive and unzip it anywhere. There is nothing to install.
+A computer with Windows 11, 64-bit, administrator rights on it, and a program that saves files - the one you want to test. [Download](/download/) the installer, or an archive that only needs unzipping. On a computer you also use for other things the installer is the safer choice - [here is why](/download/#installer-or-archive).
 
 Creating a device needs administrator rights, because Windows attaches it through its iSCSI initiator service. Start the window or the terminal **as administrator**. Without those rights the tool says so and creates nothing.
 

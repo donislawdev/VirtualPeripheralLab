@@ -81,6 +81,17 @@ public interface IDeviceExecutor
     /// </remarks>
     FlushOutcome Flush(DeviceId target);
 
+    /// <summary>Ends every fault, loses what the device held back, and reads what is left on the medium.</summary>
+    /// <remarks>
+    /// 🔴 THE ONLY WAY TO SEE WHAT unflushed-write-cache COST. A device that holds writes back shows them for
+    /// as long as it is attached (ADR-56), so a read tells them apart from the medium only after this. For
+    /// the proof this tool makes with its own writes: a run with an application asks through
+    /// <see cref="IReconnectCheck"/>, which also takes the volume off and on again.
+    ///
+    /// GUARDED, because it throws away what a device holds.
+    /// </remarks>
+    ReadOutcome ReadAfterLoss(DeviceId target, long offset, int length);
+
     /// <summary>Makes a device start behaving as the named fault describes.</summary>
     /// <remarks>
     /// 🔴 GUARDED, and for the sharpest reason in this interface. Injecting a fault

@@ -4,12 +4,12 @@ slug: pierwsze-kroki
 seoTitle: Pierwsze kroki - pierwszy psujący się wirtualny nośnik
 description: "Pobierz Virtual Peripheral Lab, uruchom go jako administrator, puść scenariusz dying-pendrive na swoim programie i przeczytaj, co się stało. Około dwóch minut."
 lead: "Od pobrania do pierwszego przebiegu w mniej więcej dwie minuty."
-translatedFrom: "5282085536f5"
+translatedFrom: "63e1d32bef07"
 ---
 
 ## Czego potrzebujesz
 
-Komputera z Windows 11 64-bit, uprawnień administratora na nim i programu, który zapisuje pliki - tego, który chcesz przetestować. [Pobierz](/download/) archiwum i rozpakuj je gdziekolwiek. Niczego nie trzeba instalować.
+Komputera z Windows 11 64-bit, uprawnień administratora na nim i programu, który zapisuje pliki - tego, który chcesz przetestować. [Pobierz](/download/) instalator albo archiwum, które wystarczy rozpakować. Na komputerze, którego używasz też do innych rzeczy, bezpieczniejszy jest instalator - [wyjaśniamy dlaczego](/download/#instalator-czy-archiwum).
 
 Tworzenie urządzenia wymaga uprawnień administratora, bo Windows podłącza je przez swoją usługę inicjatora iSCSI. Uruchom okno albo terminal **jako administrator**. Bez tych uprawnień narzędzie mówi o tym i niczego nie tworzy.
 

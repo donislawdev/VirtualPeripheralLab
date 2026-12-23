@@ -56,10 +56,16 @@ than you might expect from a testing tool.
 **Out of scope**, deliberately, and each of these is a decision rather than an oversight:
 
 - **Anything that requires administrator rights on the machine to begin with.** Somebody who
-  can already replace this executable does not need a vulnerability in it.
-- **The application under test.** It runs with your account's normal rights and the tool does
-  not limit it in any way. It can write to a physical disk whenever it likes. The virtual device
-  is a test fixture, not a sandbox and not a quarantine for programs you do not trust.
+  has them does not need a vulnerability in this tool.
+- **A file added to the tool's own folder, or one of its programs replaced, where your account can
+  write to that folder.** The tool trusts the folder it runs from, and .NET looks there for some
+  Windows libraries first. The installer puts the tool into `Program Files`, which only an
+  administrator can change. An archive unzipped into Downloads does not have that protection.
+  Doing the same to an installed copy without administrator rights is in scope.
+- **The application under test.** It runs with the tool's rights, so as administrator whenever a
+  device is created, and the tool does not limit it in any way. It can write to a physical disk
+  whenever it likes. The virtual device is a test fixture, not a sandbox and not a quarantine for
+  programs you do not trust.
 - **Other programs on the same machine reading or writing the virtual device** while a run holds
   it. Any process can reach `127.0.0.1`, and the device holds test data that the run creates and
   throws away.

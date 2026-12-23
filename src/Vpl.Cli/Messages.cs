@@ -105,6 +105,7 @@ internal static class Messages
     public const string UsageUnknownOption = "usage.unknownOption";
     public const string UsageTooManyArguments = "usage.tooManyArguments";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
+    public const string ScenarioFileUnreadable = "error.scenario.fileUnreadable";
     public const string ScenarioNotParseable = "error.scenario.notParseable";
     public const string ScenarioKeyNotSupported = "error.scenario.keyNotSupported";
     public const string ScenarioHasSeveralDocuments = "error.scenario.severalDocuments";
@@ -446,22 +447,22 @@ internal static class Messages
         // kept them would send a person to the arming code for a flush that did not
         // commit - the mistake OBS-52 was, one shape later.
         [ProofNarrationKeys.ProvenByLoss] =
-            "The fault '{0}' reached the device. Every write was acknowledged and the "
-            + "medium was left without {2} of the {4} bytes at offset {3} until a flush "
-            + "request arrived, after which the same read found them all. Over the run the "
-            + "device withheld {6} bytes the medium does not hold, committed {7} bytes on "
-            + "{8} flush requests, and never reported an error - an application that "
-            + "finishes without asking for a flush loses what it wrote when this medium "
-            + "goes away.",
+            "The fault '{0}' reached the device. Every write was acknowledged. This tool "
+            + "wrote {4} bytes at offset {3} and flushed them, wrote {4} other bytes over "
+            + "them without a flush, and made the device show what a pulled out one would: "
+            + "{2} of the later bytes were gone and the flushed ones were back. Over the "
+            + "run the device lost {6} bytes and kept {7} bytes on {8} flush requests, and "
+            + "it never reported an error - an application that finishes without asking "
+            + "for a flush loses what it wrote.",
         [ProofNarrationKeys.ArmedButNothingWithheld] =
             "The fault '{0}' was armed and every write reached the medium anyway. This "
             + "run proved nothing: the injection did not reach the device's write path.",
         [ProofNarrationKeys.ArmedButFlushDidNotCommit] =
-            "The fault '{0}' was armed and the device withheld the write - {2} of the "
-            + "{4} bytes at offset {3} were missing from the medium - but a flush request "
-            + "did not bring them there, and {6} bytes are still not on the medium. That "
-            + "is a device that loses data whatever the application does, which is not "
-            + "this fault. This run proved nothing about the application.",
+            "The fault '{0}' was armed and the device lost {2} of the {4} bytes written "
+            + "at offset {3} without a flush, as it should. The bytes written there before "
+            + "them and flushed were lost too. That is a device that loses data whatever "
+            + "the application does, which is not this fault. This run proved nothing "
+            + "about the application.",
         [ProofNarrationKeys.ProvenBySpace] =
             "The fault '{0}' was armed: the device's volume has {9} bytes free, so a write "
             + "that needs more space than that is refused with error 112 (disk full).",
@@ -686,6 +687,9 @@ internal static class Messages
             "Missing or empty argument. Usage: {0}",
         [ScenarioFileNotFound] =
             "Scenario file not found: {0}",
+        [ScenarioFileUnreadable] =
+            "The scenario file is there and could not be read: {0}. Another program may have "
+            + "it open, or this account may not be allowed to read it.",
         [ScenarioNotParseable] =
             "Scenario file is not valid YAML at line {1}, column {2}: {0}",
         [ScenarioHasSeveralDocuments] =
