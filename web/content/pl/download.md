@@ -5,7 +5,7 @@ slug: pobierz
 seoTitle: Pobierz Virtual Peripheral Lab dla Windows 11
 description: "Pobierz Virtual Peripheral Lab dla Windows 11: instalator, okno i wiersz poleceń w jednym archiwum albo sam wiersz poleceń dla agenta CI."
 lead: "Pobierz instalator albo archiwum ze [strony wydań](https://github.com/donislawdev/VirtualPeripheralLab/releases/latest). Archiwum nie wymaga instalacji - rozpakuj je i uruchom - a oba programy mają w sobie własne środowisko .NET."
-translatedFrom: "3060f362d119"
+translatedFrom: "8a326900f299"
 ---
 
 ## Pliki
@@ -19,6 +19,8 @@ Folder `scenarios` z repozytorium to biblioteka gotowych scenariuszy, a każdy z
 Instalator umieszcza oba programy i bibliotekę scenariuszy w `Program Files\Virtual Peripheral Lab` dla każdego konta na komputerze, dodaje skrót do okna w menu Start i wpisuje `vpl` do ścieżki PATH komputera, więc polecenie działa w nowym terminalu. Odinstalowanie usuwa to wszystko, a zapisane raporty zostają tam, gdzie je zapisano. Skrót w menu Start otwiera okno bez uprawnień administratora - żeby utworzyć urządzenie, wybierz z jego menu *Uruchom jako administrator*.
 
 Archiwum rozpakowuje się do folderu, z którego uruchamiasz programy. Nie rozdzielaj tego folderu: okno wczytuje pięć bibliotek WPF leżących obok niego i bez nich się nie uruchomi.
+
+**Trzymaj narzędzie w folderze, który może zmieniać tylko administrator.** Żeby utworzyć urządzenie, uruchamiasz je jako administrator, a ono, jak większość programów, ufa temu, co leży obok niego: biblioteka dołożona do jego folderu albo podmieniony program też działałyby z uprawnieniami administratora. Instalator używa `Program Files`, czyli właśnie takiego folderu. Archiwum rozpakowane do Pobranych albo na pulpit nie ma tej ochrony, bo tam mógłby to zrobić każdy program z Twojego konta.
 
 **Przed aktualizacją zamknij okno i każde `vpl`.** Instalator niczego nie zamyka, a kopia zostawiona w działaniu może w trakcie przebiegu zatrzymać się z błędem i zostawić podłączone urządzenie.
 

@@ -83,6 +83,12 @@ from beside itself, the licences, the notices for the borrowed code and the `sce
 The command line archive's `vpl` folder holds `vpl.exe`, the licences, the notices and the library.
 Keep each folder together: the window does not start without the five libraries next to it.
 
+**Keep the tool in a folder that only an administrator can change.** You start it as administrator to
+create a device, and like most programs it trusts what lies beside it: a library added to its folder, or
+one of the programs swapped for another, would run as administrator too. The installer uses
+`Program Files`, which is such a folder. An archive unzipped into Downloads or onto the desktop is not
+protected that way, because any program of your account could do it there.
+
 **Creating a device needs administrator rights**, because Windows attaches the device through its
 iSCSI initiator service, and only an administrator may start that service and add disks. Start the
 window or the terminal **as administrator**. Without those rights the tool says so and creates
@@ -407,11 +413,6 @@ A tool that quietly fails to cover something is worse than one that says what it
   has measured yet, and guessing one would produce false alarms. Every fault reaches at least one of
   them, so a run with faults ends with exit code `11` even when the first two were judged, unless the
   scenario raises a rule to an assertion and your application breaks it.
-- **A file that was not flushed can disappear before the device does.** Under `unflushed-write-cache`
-  a real pendrive still shows you a file it has only in its cache. This one answers reads from the
-  medium alone, so when your application renames a folder it has just filled, Windows reads the
-  folder again and shows it empty. `data-integrity` then says it could not judge, and the report
-  gives the reason `fileGoneBeforeCheck`.
 - **No pulled-out device and no slow motion yet.** `abrupt-disconnect` - the stick yanked out in the
   middle of a write - and `slow-motion` - every operation stretched, so you can watch the progress
   bar and the Cancel button your application otherwise shows for a split second - are planned.

@@ -18,6 +18,8 @@ The installer puts both programs and the scenario library into `Program Files\Vi
 
 An archive unzips to a folder you run from. Keep the folder together: the window loads five WPF libraries from beside itself and does not start without them.
 
+**Keep the tool in a folder that only an administrator can change.** You start it as administrator to create a device, and like most programs it trusts what lies beside it: a library added to its folder, or one of the programs swapped for another, would run as administrator too. The installer uses `Program Files`, which is such a folder. An archive unzipped into Downloads or onto the desktop is not protected that way, because any program of your account could do it there.
+
 **Close the window and every `vpl` before you upgrade.** The installer closes nothing that is running, and a copy left running can stop with an error partway through a run, leaving its device attached.
 
 ## What you need
