@@ -50,7 +50,29 @@ public sealed record MonitorEvidence(
 
     /// <summary>What the application's tree wrote to our device and what of it nobody there flushed.</summary>
     public FlushEvidence Flushing { get; init; } = FlushEvidence.Nothing;
+
+    /// <summary>The files on our device the application's tree wrote and did not delete, over every file seen.</summary>
+    /// <remarks>
+    /// Not a key of the report, for the reason <see cref="FlushEvidence"/> gives: a rule about a lost file
+    /// has to know whose it was even when the report's own list was too short to hold it.
+    /// </remarks>
+    public IReadOnlyList<ApplicationFile> ApplicationFiles { get; init; } = [];
+
+    /// <summary>The files on our device that somebody else was seen writing and the application's tree was not.</summary>
+    /// <remarks>
+    /// 🔴 A FILE IN NEITHER LIST HAS AN UNKNOWN WRITER, however much the monitor saw. It can be the application's
+    /// own under a name the monitor never met - a hard link, or the short name of a long one - and calling it
+    /// somebody else's would call a device whole that lost it.
+    /// </remarks>
+    public IReadOnlySet<string> FilesOfOthers { get; init; } =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 }
+
+/// <summary>A file on our device the application's tree wrote - applicationFile in the glossary.</summary>
+/// <param name="Path">From the root of our volume, without the leading separator, under the name it ended the run with.</param>
+/// <param name="Writer">What is known about who wrote it.</param>
+/// <param name="WasTold">Whether an operation of the application's tree on this file failed, so the application got an error from it.</param>
+public sealed record ApplicationFile(string Path, FileWriter Writer, bool WasTold);
 
 /// <summary>One process of the application's tree.</summary>
 /// <param name="ProcessId">Its id while it ran.</param>

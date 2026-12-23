@@ -65,7 +65,14 @@ internal sealed class HeldDeviceRun : IDisposable
             : new(LaunchStep.StoppedAt(interruption.ExitCode.GetValueOrDefault(ExitCode.Interrupted)));
 
         HeldDeviceEvidence evidence = CloseTheEvidence(held, timeline, started);
-        (DeviceHold hold, ReleaseOutcome released) = Release(held, evidence, schedule, started.Launch);
+
+        // 🔴 BETWEEN THE EVIDENCE AND THE RELEASE - ADR-75. The faults are off, so Windows can write out
+        // what it still holds, and the device is still here to be dismounted and read again.
+        ReconnectReading? stillThere = started.Launch.Performed
+            ? held.Check.Check(held.Created.Device, interruption.StopRequested)
+            : null;
+
+        (DeviceHold hold, ReleaseOutcome released) = Release(held, evidence, schedule, started.Launch, stillThere);
 
         HeldDeviceNarration.VolumeFullerThanAsked(narrator, evidence.Closed, timeline);
 
@@ -81,7 +88,8 @@ internal sealed class HeldDeviceRun : IDisposable
         }
 
         HeldDeviceNarration.WhatTheDeviceDid(narrator, evidence.Period);
-        HeldDeviceNarration.WhatTheMonitorSaw(narrator, hold.Monitor, started.Launch, evidence.Period);
+        HeldDeviceNarration.WhatTheMonitorSaw(narrator, hold.Files.Monitor, started.Launch, evidence.Period);
+        MediumNarration.Say(narrator, hold.Files.Medium);
 
         // 🔴 A RELEASE THAT FAILED WINS THE CODE, AND THE FACTS STAY - OBS-74. Reporting a successful
         // run would be the tool leaving a device on somebody's machine and saying it did not. Whether
@@ -173,7 +181,8 @@ internal sealed class HeldDeviceRun : IDisposable
         HeldDevice held,
         HeldDeviceEvidence evidence,
         FaultSchedule schedule,
-        LaunchStep launch)
+        LaunchStep launch,
+        ReconnectReading? stillThere)
     {
         _ = interruption.TryEnter(RunPhase.ReleasingDevice);
         ReleaseOutcome released = held.Release.Release();
@@ -202,7 +211,10 @@ internal sealed class HeldDeviceRun : IDisposable
         {
             Released = released.Succeeded,
             ReleasedAt = releasedAt,
-            Monitor = watched,
+
+            // Only now is it known whose files they were: the monitor listened until the device was gone.
+            Files = new FilesOnDevice(
+                watched, stillThere is null ? null : MediumComparison.Conclude(stillThere, watched)),
         };
 
         return (hold, released);

@@ -51,6 +51,14 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     /// </remarks>
     private volatile bool _mediumReportedProtected;
 
+    private volatile bool _askedToProtect;
+
+    /// <summary>
+    /// Whether Windows was ever asked to hold the medium read only, so it may do so still - also when the
+    /// answer said no, or never came.
+    /// </summary>
+    public bool MediumMayBeProtected => _askedToProtect;
+
     /// <summary>What stopped a switch that owed a system call, or null when nothing did.</summary>
     public string? DeferredArmingProblem => _deferredArmingProblem;
 
@@ -173,10 +181,18 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     /// <returns>False when the thread was still in a call after a generous wait.</returns>
     public bool WaitUntilStopped()
     {
-        Thread? arming = _deferredArming;
-        _deferredArming = null;
+        if (_deferredArming is not { } arming)
+        {
+            return true;
+        }
 
-        return arming is null || arming.Join(DeferredArmingShutdownMs);
+        if (!arming.Join(DeferredArmingShutdownMs))
+        {
+            return false;
+        }
+
+        _deferredArming = null;
+        return true;
     }
 
     /// <summary>Waits for switches that owe a system call, and makes it for them.</summary>
@@ -254,7 +270,14 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     {
         OurDrive ours = drive();
 
-        if (!ours.Appeared || !WindowsStorage.SetDiskReadOnly(ours, true))
+        if (!ours.Appeared)
+        {
+            return InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
+        }
+
+        _askedToProtect = true;
+
+        if (!WindowsStorage.SetDiskReadOnly(ours, true))
         {
             return InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
         }

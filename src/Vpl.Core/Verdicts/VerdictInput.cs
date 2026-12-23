@@ -1,4 +1,3 @@
-using Vpl.Core.Devices;
 using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 
@@ -30,22 +29,6 @@ public sealed record VerdictInput
     /// <summary>What the input-output monitor saw, or null when it was never started.</summary>
     public MonitorEvidence? Monitor { get; init; }
 
-    /// <summary>What reading the medium back showed.</summary>
-    public MediumReading Medium { get; init; } = MediumReading.NotMade;
-}
-
-/// <summary>What reading the medium back showed, compared with what was put there.</summary>
-/// <param name="Path">How the read travelled, which decides whether it can be believed.</param>
-/// <param name="DifferingBytes">How many bytes came back other than they were written.</param>
-/// <param name="Offset">Where the compared range starts.</param>
-/// <param name="Length">How long it is.</param>
-public readonly record struct MediumReading(ReadPath Path, long DifferingBytes, long Offset, long Length)
-{
-    /// <summary>Nothing read the medium back.</summary>
-    /// <remarks>
-    /// 🔴 Missing, NOT NotNeeded, and that is what a run has today: it hands the device to somebody
-    /// else's application and reads counters afterwards. NotNeeded would claim no read was owed, and
-    /// for a rule that judges whatever the medium holds one always is.
-    /// </remarks>
-    public static MediumReading NotMade { get; } = new(ReadPath.Missing, 0, 0, 0);
+    /// <summary>What the device still held once it was plugged in again, or null when no application ran on a device.</summary>
+    public MediumEvidence? Medium { get; init; }
 }

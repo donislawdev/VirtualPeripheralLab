@@ -17,20 +17,4 @@ namespace Vpl.Core.Observation;
 /// <param name="From">When the first of them was written.</param>
 /// <param name="To">When the last of them was written.</param>
 /// <param name="Writer">What is known about who wrote them.</param>
-public sealed record UnflushedFile(string Path, long Bytes, RunInstant From, RunInstant To, UnflushedWriter Writer);
-
-/// <summary>What is known about the process that left a file unflushed.</summary>
-public enum UnflushedWriter
-{
-    /// <summary>A process of the application that had ended when the device's evidence closed, so no flush could still come.</summary>
-    Ended,
-
-    /// <summary>A process of the application that was still running then, and could still have flushed.</summary>
-    StillRunning,
-
-    /// <summary>
-    /// Nobody asked to write: the bytes came from a file mapped into memory, which the system moves
-    /// for whoever mapped it. The application had the file open, and that is all that is known.
-    /// </summary>
-    Unknown,
-}
+public sealed record UnflushedFile(string Path, long Bytes, RunInstant From, RunInstant To, FileWriter Writer);

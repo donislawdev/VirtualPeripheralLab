@@ -191,7 +191,7 @@ public sealed class UnflushedFilesTests
         FlushEvidence flushing = builder.Conclude(Listened, run).Flushing;
 
         Assert.Equal(
-            [UnflushedWriter.Ended, UnflushedWriter.StillRunning],
+            [FileWriter.Ended, FileWriter.StillRunning],
             flushing.Unflushed.Select(file => file.Writer));
     }
 
@@ -213,7 +213,7 @@ public sealed class UnflushedFilesTests
             On(400, System, IoOperation.Write, @"\never-opened.bin", 4096, route: IoRoute.Paging));
 
         Assert.Equal(
-            new UnflushedFile("mapped.db", 8192, At(400), At(400), UnflushedWriter.Unknown),
+            new UnflushedFile("mapped.db", 8192, At(400), At(400), FileWriter.Unknown),
             Assert.Single(flushing.Unflushed));
     }
 
@@ -273,11 +273,114 @@ public sealed class UnflushedFilesTests
         Assert.Equal(files, evidence.Files[0].BytesWrittenAfterLastFlush);
     }
 
+    /// <summary>
+    /// 🔴 EVERY FILE THE APPLICATION LEFT, FLUSHED OR NOT - ADR-75. A lost file has to be somebody's before a
+    /// rule may name the application, so one missing here would clear it and one too many would accuse it.
+    /// </summary>
+    [Fact]
+    public void TheApplicationsFilesAreTheOnesItWroteUnderTheNamesTheyEndedWith()
+    {
+        MonitorEvidence evidence = EvidenceAfter(builder =>
+        {
+            builder.Observed(On(300, Application, IoOperation.Write, @"\flushed.bin", 9));
+            builder.Observed(On(301, Application, IoOperation.Flush, @"\flushed.bin"));
+            builder.Observed(On(302, Application, IoOperation.Write, @"\new.tmp", 9));
+            builder.Renamed(Application, @"\new.tmp", @"\saved.txt");
+            builder.Observed(On(303, Application, IoOperation.Write, @"\gone.bin", 9));
+            builder.Deleted(Application, @"\gone.bin");
+            builder.Observed(On(304, Application, IoOperation.Open, @"\mapped.db"));
+            builder.Observed(On(305, System, IoOperation.Write, @"\mapped.db", 4096, route: IoRoute.Paging));
+            builder.Observed(On(306, Child, IoOperation.Write, @"\refused.bin", 0, status: 0xC0000185));
+            builder.Observed(On(307, Child, IoOperation.Write, @"\refused.bin", 9));
+            builder.Observed(On(308, Stranger, IoOperation.Write, @"\theirs.bin", 9));
+            builder.Observed(On(309, Application, IoOperation.Open, @"\only-read.bin"));
+        });
+
+        Assert.Equal(
+            [
+                new ApplicationFile("flushed.bin", FileWriter.Ended, WasTold: false),
+                new ApplicationFile("mapped.db", FileWriter.Unknown, WasTold: false),
+                new ApplicationFile("refused.bin", FileWriter.Ended, WasTold: true),
+                new ApplicationFile("saved.txt", FileWriter.Ended, WasTold: false),
+            ],
+            evidence.ApplicationFiles.OrderBy(file => file.Path, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// 🔴 A FOLDER GETS ITS NAME LAST - the way installers and archivers save. The system reports the folder
+    /// alone, so the files inside would keep names no map of the device holds, and their loss would be nobody's.
+    /// </summary>
+    [Fact]
+    public void TheFilesOfARenamedFolderAreFoundUnderItsNewName()
+    {
+        MonitorEvidence evidence = EvidenceAfter(builder =>
+        {
+            builder.Observed(On(300, Application, IoOperation.Open, @"\work") with { Folder = true });
+            builder.Observed(On(301, Application, IoOperation.Write, @"\work\a.bin", 9));
+            builder.Observed(On(302, Application, IoOperation.Write, @"\work\deep\b.bin", 7));
+            builder.Observed(On(303, Application, IoOperation.Write, @"\work\gone.tmp", 5));
+            builder.Deleted(Application, @"\work\gone.tmp");
+            builder.Observed(On(304, Application, IoOperation.Write, @"\workbook.bin", 3));
+            Assert.True(builder.Renamed(Application, @"\work", @"\done"));
+            builder.Observed(On(305, Application, IoOperation.Write, @"\done\a.bin", 1));
+        });
+
+        Assert.Equal(
+            [@"done\a.bin", @"done\deep\b.bin", "workbook.bin"],
+            evidence.ApplicationFiles.Select(file => file.Path).Order(StringComparer.Ordinal));
+        Assert.Equal(10, evidence.Files.Single(file => file.Path == @"done\a.bin").BytesWrittenByApplication);
+        Assert.True(evidence.Files.Single(file => file.Path == @"done\gone.tmp").Deleted);
+        Assert.DoesNotContain(evidence.Files, file => file.Path.StartsWith(@"work\", StringComparison.Ordinal));
+    }
+
+    /// <summary>A program that renames a folder need not open it as one, and this one was opened before the monitor.</summary>
+    [Fact]
+    public void AFolderIsKnownByWhatIsInside()
+    {
+        MonitorEvidence evidence = EvidenceAfter(builder =>
+        {
+            builder.Observed(On(300, Application, IoOperation.Write, @"\work\a.bin", 9));
+            Assert.True(builder.Renamed(Application, @"\work", @"\done"));
+            Assert.False(builder.Renamed(Application, @"\plain.tmp", @"\plain.bin"));
+        });
+
+        Assert.Equal(@"done\a.bin", Assert.Single(evidence.ApplicationFiles).Path);
+    }
+
+    [Fact]
+    public void AFileIsSomebodyElsesOnlyWhenSomebodyElseWasSeenWritingIt()
+    {
+        MonitorEvidence evidence = EvidenceAfter(builder =>
+        {
+            builder.Observed(On(300, Stranger, IoOperation.Write, @"\theirs.bin", 9));
+            builder.Observed(On(301, System, IoOperation.Write, @"\their-mapped.db", 4096, route: IoRoute.Paging));
+            builder.Observed(On(302, Stranger, IoOperation.Write, @"\shared.bin", 9));
+            builder.Observed(On(303, Application, IoOperation.Write, @"\shared.bin", 9));
+            builder.Observed(On(304, Application, IoOperation.Open, @"\another-name.bin"));
+            builder.Observed(On(305, Stranger, IoOperation.Open, @"\only-opened.bin"));
+        });
+
+        Assert.Equal(["their-mapped.db", "theirs.bin"], evidence.FilesOfOthers.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>A flush does not end a program's hold on its file: while it runs, it can still go on with it.</summary>
+    [Fact]
+    public void AFileOfAProgramStillRunningSaysSoEvenAfterAFlush()
+    {
+        MonitorEvidenceBuilder builder = WithApplication(out MonitorConclusion run);
+        builder.Observed(On(300, Application, IoOperation.Write, @"\a.bin", 9));
+        builder.Observed(On(310, Application, IoOperation.Flush, @"\a.bin"));
+
+        Assert.Equal(
+            new ApplicationFile("a.bin", FileWriter.StillRunning, WasTold: false),
+            Assert.Single(builder.Conclude(Listened, run).ApplicationFiles));
+    }
+
     private static RunInstant At(long at) => new(at);
 
     /// <summary>A file left by a program that had ended, the ordinary case.</summary>
     private static UnflushedFile Left(string path, long bytes, long from, long to) =>
-        new(path, bytes, At(from), At(to), UnflushedWriter.Ended);
+        new(path, bytes, At(from), At(to), FileWriter.Ended);
 
     /// <summary>These events in this order, from the application, its child and anybody else, all ended by then.</summary>
     private static FlushEvidence Concluded(params IoEvent[] events) => ConcludedAfter(builder =>
@@ -288,7 +391,9 @@ public sealed class UnflushedFilesTests
         }
     });
 
-    private static FlushEvidence ConcludedAfter(Action<MonitorEvidenceBuilder> happened)
+    private static FlushEvidence ConcludedAfter(Action<MonitorEvidenceBuilder> happened) => EvidenceAfter(happened).Flushing;
+
+    private static MonitorEvidence EvidenceAfter(Action<MonitorEvidenceBuilder> happened)
     {
         MonitorEvidenceBuilder builder = WithApplication(out MonitorConclusion run);
         builder.Started(Start(250, Child, 14, Application, 11, "child.exe"));
@@ -297,6 +402,6 @@ public sealed class UnflushedFilesTests
 
         builder.Ended(End(4_000, Child, 14));
         builder.Ended(End(5_000, Application, 11));
-        return builder.Conclude(Listened, run).Flushing;
+        return builder.Conclude(Listened, run);
     }
 }

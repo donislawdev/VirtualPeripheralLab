@@ -138,13 +138,13 @@ public sealed class RunNarrationTests
         var narrator = new ScreenNarrator("en", said.Add);
 
         narrator.Say(NarratorLine.Of(
-            ApplicationMessageKeys.RuleCouldNotBeJudged, "data-integrity", NarratorLine.Of(VerdictReasons.NoVerifyingRead)));
+            ApplicationMessageKeys.RuleCouldNotBeJudged, "handle-leak", NarratorLine.Of(VerdictReasons.ThresholdNotMeasured)));
         narrator.TrySay(NarratorLine.Verbatim("System.IO.IOException: the disk is full"));
 
         Assert.Equal(
             new[]
             {
-                "Rule 'data-integrity' could not be judged: nothing read the medium back, so there is nothing to compare against.",
+                "Rule 'handle-leak' could not be judged: " + UiStrings.Render(VerdictReasons.ThresholdNotMeasured, "en"),
                 "System.IO.IOException: the disk is full",
             },
             said);

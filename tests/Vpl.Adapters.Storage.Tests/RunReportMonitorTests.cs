@@ -36,7 +36,7 @@ public sealed class RunReportMonitorTests
                 RulesNotApplicable = 0,
             },
             LaunchStep.Ran(0),
-            DeviceHold.None with { Monitor = monitor },
+            DeviceHold.None with { Files = new FilesOnDevice(monitor, null) },
             [],
             [],
             new ScenarioMeta("name", "description", 42))

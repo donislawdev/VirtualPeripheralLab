@@ -106,6 +106,39 @@ public sealed class DeviceFuzzTests
                 },
                 drawn => $"{Inputs.Show(drawn.Item1)} of {drawn.Item2}, {new string(drawn.Item4)} at {drawn.Item3}");
 
+    /// <summary>
+    /// Where a file lies is read out of answers Windows fills in, on a volume a fault may have damaged. Any
+    /// answer has to be safe to read, and the asking has to end: an answer taken moves on, any other is refused.
+    /// </summary>
+    [Fact]
+    public void WhereAFileLiesIsReadFromAnyAnswerAndTheAskingEnds() =>
+        Gen.Select(Gen.OneOf(Gen.Byte.Array[0, 90], ExtentAnswer).Array[1, 6], Gen.Long[0, 1L << 44], Gen.OneOf(512, 4096), Gen.OneOf(512L, 4096L, 2L << 20))
+            .Holds(
+                5_000,
+                drawn =>
+                {
+                    (byte[][] answers, long size, int sectorBytes, long clusterBytes) = drawn;
+                    var extents = new FileExtents(new ClusterPlacement(1L << 20, clusterBytes, sectorBytes));
+
+                    foreach (byte[] answer in answers)
+                    {
+                        long from = extents.NextCluster;
+                        Assert.Equal(extents.Take(answer), extents.NextCluster > from);
+                    }
+
+                    IReadOnlyList<SectorRun> runs = extents.Covering(size);
+                    Assert.True(
+                        runs.Where(run => run.Count > 0).Sum(run => (decimal)run.Count) <= (size + sectorBytes - 1) / sectorBytes,
+                        "The file takes more of the device than it is long.");
+                },
+                drawn => $"{string.Join(" then ", drawn.Item1.Select(Inputs.Show))}, {drawn.Item2} bytes, sector {drawn.Item3}, cluster {drawn.Item4}");
+
+    /// <summary>An answer shaped as Windows shapes it, with numbers no healthy volume gives among the ordinary ones.</summary>
+    private static readonly Gen<byte[]> ExtentAnswer =
+        Gen.Select(Gen.Int[-1, 8], Gen.Select(Gen.OneOf(Gen.Long[0, 40], Gen.Long), Gen.OneOf(Gen.Long[-1, 4_000], Gen.Long)).Array[0, 6])
+            .Select((count, pieces) => new List<byte>(
+                [.. BitConverter.GetBytes((long)count), .. new byte[8], .. pieces.SelectMany(piece => BitConverter.GetBytes(piece.Item1).Concat(BitConverter.GetBytes(piece.Item2)))]).ToArray());
+
     /// <summary>Logging out goes by this answer, so a session of somebody else's target must never be in it.</summary>
     [Fact]
     public void OnlySessionsOfOurTargetsAreEverNamed() =>

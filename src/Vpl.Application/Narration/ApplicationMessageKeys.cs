@@ -193,6 +193,33 @@ public static class ApplicationMessageKeys
     /// <summary>The monitor did not start. Argument: the reasons as the report spells them.</summary>
     public const string MonitorNotStarted = "monitor.notStarted";
 
+    /// <summary>The device was read again after a dismount, and files are not as they were - ADR-75. Argument: how many.</summary>
+    public const string MediumFilesChanged = "medium.filesChanged";
+
+    /// <summary>One of those files. Argument: the sentence about it.</summary>
+    public const string MediumFileLine = "medium.fileLine";
+
+    /// <summary>A file that is gone. Argument: its path on the device.</summary>
+    public const string MediumFileMissing = "medium.file.missing";
+
+    /// <summary>A file that is there in another version. Argument: its path on the device.</summary>
+    public const string MediumFileOtherVersion = "medium.file.otherVersion";
+
+    /// <summary>A file the device does not hold whole. Arguments: its path on the device, the first lost byte.</summary>
+    public const string MediumFileDamaged = "medium.file.damaged";
+
+    /// <summary>A file that was removed and is there again. Argument: its path on the device.</summary>
+    public const string MediumFileCameBack = "medium.file.cameBack";
+
+    /// <summary>The device was read again after a dismount, and every file is as it was.</summary>
+    public const string MediumWhole = "medium.whole";
+
+    /// <summary>Some files could not be compared. Argument: the reasons as the report spells them.</summary>
+    public const string MediumPartlyChecked = "medium.partlyChecked";
+
+    /// <summary>The device was not read again, so nobody can say whether a file is lost. Argument: the reasons as the report spells them.</summary>
+    public const string MediumNotChecked = "medium.notChecked";
+
     /// <summary>A release made on the way out of a failure, rather than at the end of a run.</summary>
     public const string DeviceReleasedAfterFailure = "device.releasedAfterFailure";
 

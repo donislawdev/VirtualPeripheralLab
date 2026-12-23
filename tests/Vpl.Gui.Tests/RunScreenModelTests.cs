@@ -1,4 +1,5 @@
 using System.IO;
+using Vpl.Application.Narration;
 using Vpl.Application.Runs;
 using Vpl.Core;
 using Vpl.Core.Devices;
@@ -188,13 +189,13 @@ public sealed class RunScreenModelTests
     [Fact]
     public void AReasonWrittenForTheLogStandsAsASentenceOnTheCard()
     {
-        RunReport report = ReportWith([VerdictOf("data-integrity", VerdictStatus.Blocked, VerdictReasons.NoVerifyingRead)]);
+        RunReport report = ReportWith([VerdictOf("data-integrity", VerdictStatus.Blocked, VerdictReasons.MediumNotChecked)]);
 
         RunResultModel english = RunScreenModel.From(new RunResult(report.Code, report), true, "en");
         RunResultModel polish = RunScreenModel.From(new RunResult(report.Code, report), true, "pl");
 
-        Assert.StartsWith("Nothing read the medium back", english.Verdicts.Single().Reason, System.StringComparison.Ordinal);
-        Assert.StartsWith("Nic nie odczytało", polish.Verdicts.Single().Reason, System.StringComparison.Ordinal);
+        Assert.StartsWith("The files on the device were not checked", english.Verdicts.Single().Reason, System.StringComparison.Ordinal);
+        Assert.StartsWith("Plików na urządzeniu nie sprawdzono", polish.Verdicts.Single().Reason, System.StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -206,7 +207,7 @@ public sealed class RunScreenModelTests
     {
         RunReport report = ReportWith(
         [
-            VerdictOf("data-integrity", VerdictStatus.Blocked, VerdictReasons.NoVerifyingRead),
+            VerdictOf("data-integrity", VerdictStatus.Blocked, VerdictReasons.MediumNotChecked),
             VerdictOf("ignored-error", VerdictStatus.NotApplicable, VerdictReasons.NoFeedingFault),
         ]);
 
@@ -313,15 +314,15 @@ public sealed class RunScreenModelTests
     [Fact]
     public void TheApplicationsPeriodIsNothingOnlyWhenNothingReachedTheDevice()
     {
-        Assert.Null(RunScreenModel.ApplicationPeriodFact(null, "en"));
+        Assert.Null(RunFacts.ApplicationPeriod(null, "en"));
         Assert.Equal(
             En(UiStrings.FactApplicationPeriodNothing),
-            RunScreenModel.ApplicationPeriodFact(new ApplicationPeriod(default, 0), "en"));
+            RunFacts.ApplicationPeriod(new ApplicationPeriod(default, 0), "en"));
 
         // A refusal is a use - an application whose every write was turned away was there.
         Assert.Equal(
             En(UiStrings.FactApplicationPeriodValue, "0", "5", "0"),
-            RunScreenModel.ApplicationPeriodFact(new ApplicationPeriod(Counters(refused: 5), 0), "en"));
+            RunFacts.ApplicationPeriod(new ApplicationPeriod(Counters(refused: 5), 0), "en"));
     }
 
     private static MonitorEvidence Watched(
@@ -337,46 +338,101 @@ public sealed class RunScreenModelTests
     {
         var wrote = new ApplicationOnDevice(4096, 512, 2, 1, 2);
 
-        Assert.Null(RunScreenModel.ApplicationFilesFact(null, LaunchStep.Ran(0), "en"));
-        Assert.Null(RunScreenModel.ApplicationFilesFact(Watched(MonitorCoverage.Complete, wrote), LaunchStep.NotRequested, "en"));
+        Assert.Null(RunFacts.ApplicationFiles(null, LaunchStep.Ran(0), "en"));
+        Assert.Null(RunFacts.ApplicationFiles(Watched(MonitorCoverage.Complete, wrote), LaunchStep.NotRequested, "en"));
 
         Assert.Equal(
             En(UiStrings.FactApplicationFilesValue, "4096", "2", "512", "1"),
-            RunScreenModel.ApplicationFilesFact(Watched(MonitorCoverage.Complete, wrote), LaunchStep.Ran(0), "en"));
+            RunFacts.ApplicationFiles(Watched(MonitorCoverage.Complete, wrote), LaunchStep.Ran(0), "en"));
         Assert.Equal(
             En(UiStrings.FactApplicationFilesNothing),
-            RunScreenModel.ApplicationFilesFact(Watched(MonitorCoverage.Complete, ApplicationOnDevice.Nothing), LaunchStep.Ran(0), "en"));
+            RunFacts.ApplicationFiles(Watched(MonitorCoverage.Complete, ApplicationOnDevice.Nothing), LaunchStep.Ran(0), "en"));
         Assert.Equal(
             En(UiStrings.FactApplicationFilesIncomplete, En(UiStrings.FactApplicationFilesValue, "4096", "2", "512", "1"), "eventsLost"),
-            RunScreenModel.ApplicationFilesFact(
+            RunFacts.ApplicationFiles(
                 Watched(MonitorCoverage.Incomplete, wrote, MonitorCoverageReason.EventsLost), LaunchStep.Ran(0), "en"));
 
         // A file opened and nothing counted is numbers, never "nothing" - a file mapped into memory.
         Assert.Equal(
             En(UiStrings.FactApplicationFilesValue, "0", "0", "0", "0"),
-            RunScreenModel.ApplicationFilesFact(
+            RunFacts.ApplicationFiles(
                 Watched(MonitorCoverage.Complete, new ApplicationOnDevice(0, 0, 0, 0, 1)), LaunchStep.Ran(0), "en"));
 
         // Zeroes from a monitor that never saw the application are not "nothing".
         Assert.Equal(
             En(UiStrings.FactApplicationFilesUnknown, "rootNotSeen"),
-            RunScreenModel.ApplicationFilesFact(
+            RunFacts.ApplicationFiles(
                 Watched(MonitorCoverage.Incomplete, ApplicationOnDevice.Nothing, MonitorCoverageReason.RootNotSeen),
                 LaunchStep.Ran(0),
                 "en"));
         Assert.Equal(
             En(UiStrings.FactApplicationFilesUnknown, "accessDenied"),
-            RunScreenModel.ApplicationFilesFact(
+            RunFacts.ApplicationFiles(
                 Watched(MonitorCoverage.NotStarted, ApplicationOnDevice.Nothing, MonitorCoverageReason.AccessDenied),
                 LaunchStep.Ran(0),
                 "en"));
+    }
+
+    /// <summary>
+    /// ADR-75: the row about the files after reconnecting has five answers - none at all when no application
+    /// ran on the device, whole, changed with the names, part of them unchecked, and not checked.
+    /// </summary>
+    [Fact]
+    public void TheRowAboutTheFilesAfterReconnectingNeverSaysWholeForSomethingItDidNotCheck()
+    {
+        var gone = new MediumFile("report.docx", MediumFileState.Missing, null, true, false);
+        var damaged = new MediumFile("data.db", MediumFileState.Damaged, 65536, true, false);
+
+        string changed = string.Join(
+            Environment.NewLine,
+            En(UiStrings.FactMediumChanged, "2"),
+            En(ApplicationMessageKeys.MediumFileMissing, "report.docx"),
+            En(ApplicationMessageKeys.MediumFileDamaged, "data.db", "65536"));
+
+        Assert.Null(RunFacts.Medium(null, "en"));
+        Assert.Equal(
+            En(UiStrings.FactMediumWhole), RunFacts.Medium(new MediumEvidence(MediumCheck.NotNeeded, [], 0, []), "en"));
+        Assert.Equal(
+            En(UiStrings.FactMediumWhole), RunFacts.Medium(new MediumEvidence(MediumCheck.Complete, [], 512, []), "en"));
+        Assert.Equal(
+            changed, RunFacts.Medium(new MediumEvidence(MediumCheck.Complete, [], 512, [gone, damaged]), "en"));
+        Assert.Equal(
+            changed + Environment.NewLine + En(UiStrings.FactMediumPartly, "tooManyFiles"),
+            RunFacts.Medium(
+                new MediumEvidence(MediumCheck.Incomplete, [MediumCheckReason.TooManyFiles], 512, [gone, damaged]), "en"));
+
+        // Nothing found by a check that did not see everything is not "every file".
+        Assert.Equal(
+            En(UiStrings.FactMediumPartly, "tooManyFiles"),
+            RunFacts.Medium(new MediumEvidence(MediumCheck.Incomplete, [MediumCheckReason.TooManyFiles], 512, []), "en"));
+        Assert.Equal(
+            En(UiStrings.FactMediumNotChecked, "volumeDidNotComeBack"),
+            RunFacts.Medium(
+                new MediumEvidence(MediumCheck.NotMade, [MediumCheckReason.VolumeDidNotComeBack], 512, []), "en"));
+    }
+
+    /// <summary>The card names a handful of files and gives the whole count - the report lists the rest.</summary>
+    [Fact]
+    public void ManyLostFilesDoNotBuryTheCard()
+    {
+        MediumFile[] files =
+        [
+            .. Enumerable.Range(0, 40).Select(index => new MediumFile($"file{index:D2}.txt", MediumFileState.Missing, null, true, false)),
+        ];
+
+        string fact = RunFacts.Medium(new MediumEvidence(MediumCheck.Complete, [], 512, files), "pl")!;
+
+        Assert.Contains("40", fact, StringComparison.Ordinal);
+        Assert.Contains("file04.txt", fact, StringComparison.Ordinal);
+        Assert.DoesNotContain("file05.txt", fact, StringComparison.Ordinal);
+        Assert.DoesNotContain("{", fact, StringComparison.Ordinal);
     }
 
     /// <summary>The monitor's row reads in Polish without a placeholder left in it.</summary>
     [Fact]
     public void TheApplicationsFilesRowIsAWholeSentenceInPolish()
     {
-        string files = RunScreenModel.ApplicationFilesFact(
+        string files = RunFacts.ApplicationFiles(
             Watched(MonitorCoverage.Incomplete, new ApplicationOnDevice(4096, 512, 2, 1, 2), MonitorCoverageReason.EventsLost),
             LaunchStep.Ran(0),
             "pl")!;
@@ -404,7 +460,7 @@ public sealed class RunScreenModelTests
             Step(3, "unflushed-write-cache", FaultKind.UnflushedWriteCache, Counters(unflushed: 7168), FaultStepFinding.TookEffect),
         ];
 
-        string[] lines = RunScreenModel.FaultEffectsFact(steps, hold, "en")!.Split(Environment.NewLine);
+        string[] lines = RunFacts.FaultEffects(steps, hold, "en")!.Split(Environment.NewLine);
 
         Assert.Equal(
         [
@@ -415,7 +471,7 @@ public sealed class RunScreenModelTests
         ],
         lines);
 
-        Assert.Null(RunScreenModel.FaultEffectsFact(steps, DeviceHold.None, "en"));
+        Assert.Null(RunFacts.FaultEffects(steps, DeviceHold.None, "en"));
     }
 
     /// <summary>Both new values read in Polish without a placeholder left in them.</summary>
@@ -429,8 +485,8 @@ public sealed class RunScreenModelTests
             Step(2, "write-error", FaultKind.WriteError, default, FaultStepFinding.NoEffect),
         ];
 
-        string effects = RunScreenModel.FaultEffectsFact(steps, hold, "pl")!;
-        string period = RunScreenModel.ApplicationPeriodFact(new ApplicationPeriod(Counters(served: 7), 11776), "pl")!;
+        string effects = RunFacts.FaultEffects(steps, hold, "pl")!;
+        string period = RunFacts.ApplicationPeriod(new ApplicationPeriod(Counters(served: 7), 11776), "pl")!;
 
         foreach (string value in new[] { effects, period })
         {

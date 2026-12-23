@@ -270,7 +270,7 @@ public sealed class KernelFileJoinTests
 
         UnflushedFile left = Assert.Single(Conclude().Flushing.Unflushed);
 
-        Assert.Equal(("mapped.db", 8192L, UnflushedWriter.Unknown), (left.Path, left.Bytes, left.Writer));
+        Assert.Equal(("mapped.db", 8192L, FileWriter.Unknown), (left.Path, left.Bytes, left.Writer));
     }
 
     /// <summary>

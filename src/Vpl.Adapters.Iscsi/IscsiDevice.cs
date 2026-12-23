@@ -707,6 +707,20 @@ internal sealed class IscsiDevice : IDisposable
         }
     }
 
+    /// <summary>Takes every fault off a device that stays, so that Windows can write out what it still holds.</summary>
+    /// <remarks>
+    /// For the check after reconnecting. The schedule stopped with the evidence, and what is left is the
+    /// read only state write-protect gave the disk, which the teardown would only take off later.
+    /// </remarks>
+    /// <returns>False when a fault may still be in force.</returns>
+    public bool LetTheMediumTakeWrites()
+    {
+        Target?.Disarm();
+
+        return Arming.WaitUntilStopped()
+            && (!Arming.MediumMayBeProtected || WindowsStorage.SetDiskReadOnly(Drive, false));
+    }
+
     /// <summary>Lets go of the volume, logs the session out and takes the portal away, in that order.</summary>
     /// <param name="owed">What this run has to undo.</param>
     private void TakeTheDeviceOffTheMachine(DeviceTeardown owed)

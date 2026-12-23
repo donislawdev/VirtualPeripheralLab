@@ -24,6 +24,6 @@ internal static class DeviceExecutors
 #pragma warning disable CA2000 // the handle owns it, and the use case disposes the handle
         IscsiDeviceExecutor executor = NewExecutor();
 #pragma warning restore CA2000
-        return new ExecutorHandle(executor, executor, executor);
+        return new ExecutorHandle(executor, executor, executor, executor);
     }
 }

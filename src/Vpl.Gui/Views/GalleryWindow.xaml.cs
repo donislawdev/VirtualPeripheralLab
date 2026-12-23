@@ -203,12 +203,13 @@ public partial class GalleryWindow : Window
             [
                 new RunFactRow(Text(UiStrings.FactExitCode), "10"),
                 new RunFactRow(Text(UiStrings.FactFaults), UiStrings.Render(UiStrings.FactFaultsValue, culture, 3, 2)),
-                new RunFactRow(Text(UiStrings.FactFaultEffects), RunScreenModel.FaultEffectsFact(sampleSteps, sampleHold, culture)!),
+                new RunFactRow(Text(UiStrings.FactFaultEffects), RunFacts.FaultEffects(sampleSteps, sampleHold, culture)!),
                 new RunFactRow(Text(UiStrings.FactApplication), UiStrings.Render(UiStrings.FactApplicationExited, culture, 0)),
-                new RunFactRow(Text(UiStrings.FactApplicationPeriod), RunScreenModel.ApplicationPeriodFact(samplePeriod, culture)!),
+                new RunFactRow(Text(UiStrings.FactApplicationPeriod), RunFacts.ApplicationPeriod(samplePeriod, culture)!),
                 new RunFactRow(
                     Text(UiStrings.FactApplicationFiles),
-                    RunScreenModel.ApplicationFilesFact(sampleMonitor, LaunchStep.Ran(0), culture)!),
+                    RunFacts.ApplicationFiles(sampleMonitor, LaunchStep.Ran(0), culture)!),
+                new RunFactRow(Text(UiStrings.FactMedium), RunFacts.Medium(SampleMedium(), culture)!),
                 new RunFactRow(Text(UiStrings.FactDevice), UiStrings.Render(UiStrings.FactDeviceValue, culture, "VPL7C1E0A9B33D2", "E")),
             ],
             SampleVerdicts(),
@@ -218,6 +219,16 @@ public partial class GalleryWindow : Window
         // and is the same in every language, the sentence around it is not.
         ResultSample.ShowSaveOutcome(UiStrings.Render(UiStrings.ReportSaved, culture, Text(UiStrings.SampleReportPath)));
     }
+
+    /// <summary>One file of every kind of loss, on a check that could not go through all of them.</summary>
+    private static MediumEvidence SampleMedium() => new(
+        MediumCheck.Incomplete, [MediumCheckReason.TooManyFiles], 73728,
+        [
+            new MediumFile("report.docx", MediumFileState.OtherVersion, null, true, false),
+            new MediumFile(@"photos\holiday.jpg", MediumFileState.Missing, null, true, false),
+            new MediumFile("data.db", MediumFileState.Damaged, 65536, true, false),
+            new MediumFile("report.tmp", MediumFileState.CameBack, null, true, false),
+        ]);
 
     /// <summary>Every status a rule can have, the two that carry the longest reasons with one.</summary>
     private VerdictRow[] SampleVerdicts() =>

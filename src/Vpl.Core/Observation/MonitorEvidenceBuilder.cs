@@ -38,7 +38,7 @@ public sealed class MonitorEvidenceBuilder
     private readonly Dictionary<int, FollowedProcess> followedById = [];
 
     /// <summary>Files on our volume. The system ignores case in names, and so does this.</summary>
-    private readonly Dictionary<string, FileRecord> files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly FilesByName files;
 
     /// <summary>The flushes of the whole volume, which cover every file on it.</summary>
     /// <remarks>
@@ -59,6 +59,7 @@ public sealed class MonitorEvidenceBuilder
     public MonitorEvidenceBuilder(int hostProcessId)
     {
         this.hostProcessId = hostProcessId;
+        files = new FilesByName(volumeFlushes);
     }
 
     /// <summary>A process started somewhere on the machine.</summary>
@@ -124,7 +125,7 @@ public sealed class MonitorEvidenceBuilder
             return;
         }
 
-        FileRecord file = FileAt(path);
+        FileRecord file = files.At(path);
         bool wrote = succeeded && operation.Operation == IoOperation.Write;
 
         if (member is not null)
@@ -155,8 +156,13 @@ public sealed class MonitorEvidenceBuilder
     {
         switch (operation.Operation)
         {
-            // A path that opens is there, whatever happened to it before.
+            // A path that opens is there, whatever happened to it before. After a deletion it is another file.
             case IoOperation.Open:
+                if (file.Deleted)
+                {
+                    file.ForgetContent();
+                }
+
                 file.Deleted = false;
                 file.Folder |= operation.Folder;
                 break;
@@ -183,46 +189,19 @@ public sealed class MonitorEvidenceBuilder
     /// <summary>A file on our volume was deleted.</summary>
     public void Deleted(int processId, string devicePath)
     {
-        FileRecord file = FileAt(devicePath);
+        FileRecord file = files.At(devicePath);
         file.Deleted = true;
-        file.ForgetContent();
         Touched(file, processId);
     }
 
-    /// <summary>A file on our volume was renamed. The old name is null when the monitor never saw it.</summary>
-    /// <remarks>
-    /// The history follows the file to its new name, so a program that writes to a temporary file
-    /// and renames it over the real one is reported under the name a person will look for. A rename
-    /// onto an existing file adds the two histories together, since the old file is gone - all but
-    /// what was left unflushed, because the bytes of the old file are gone with it.
-    /// </remarks>
-    public void Renamed(int processId, string? fromDevicePath, string toDevicePath)
+    /// <summary>A file or a folder on our volume was renamed. The old name is null when the monitor never saw it.</summary>
+    /// <returns>Whether it was a folder, so names from inside it that are kept elsewhere can follow.</returns>
+    public bool Renamed(int processId, string? fromDevicePath, string toDevicePath)
     {
-        string to = Normalised(toDevicePath);
-        FileRecord target;
-
-        if (fromDevicePath is not null && files.Remove(Normalised(fromDevicePath), out FileRecord? moved))
-        {
-            if (files.TryGetValue(to, out FileRecord? existing))
-            {
-                existing.Absorb(moved);
-                target = existing;
-            }
-            else
-            {
-                moved.Path = to;
-                files[to] = moved;
-                target = moved;
-            }
-        }
-        else
-        {
-            target = FileAt(to);
-            target.ForgetContent();
-        }
-
-        target.Deleted = false;
-        Touched(target, processId);
+        FileRecord file = files.Rename(fromDevicePath, toDevicePath, out bool folder);
+        file.Deleted = false;
+        Touched(file, processId);
+        return folder;
     }
 
     /// <summary>Says what the monitor saw, once the session has delivered its last event.</summary>
@@ -243,17 +222,12 @@ public sealed class MonitorEvidenceBuilder
         IReadOnlyList<FollowedProcess> members = root is null ? [] : TreeOf(root);
         var memberNumbers = members.Select(process => process.Start.SequenceNumber).ToHashSet();
 
-        MonitoredProcess[] processes = members
-            .OrderBy(process => process.Start.At.Ticks)
-            .ThenBy(process => process.Start.ProcessId)
-            .Select(process => Describe(process, process == root, run))
-            .ToArray();
-
         // Counted from the root's end, never from the instant the launcher saw it: the launcher reads
         // its instant after the last output has been passed on, which is later.
         int? endedBefore = root?.End is { } rootEnd ? ChildEndsAtOrBefore(rootEnd.At) : null;
 
         MonitoredFile[] listed = Listed(memberNumbers, endedBefore);
+        HashSet<long> alive = StillRunningAt(run.EvidenceClosedAt, members);
 
         var outside = new OutsideDeviceActivity(
             members.Sum(process => process.FilesOpened),
@@ -267,14 +241,17 @@ public sealed class MonitorEvidenceBuilder
             session.BuffersLost,
             session.StartedAt,
             started ? session.StoppedAt : null,
-            processes,
+            Described(members, root, run),
             listed.Take(MonitorEvidence.FileLimit).ToArray(),
             Math.Max(0, listed.Length - MonitorEvidence.FileLimit),
             outside)
         {
             Problem = session.Problem,
             OnDevice = OnDevice(listed, memberNumbers),
-            Flushing = Flushing(members, memberNumbers, run.EvidenceClosedAt),
+            Flushing = Flushing(members, memberNumbers, alive),
+            ApplicationFiles =
+                [.. files.All.Select(file => file.ByApplication(memberNumbers, alive)).OfType<ApplicationFile>()],
+            FilesOfOthers = files.OfOthers(memberNumbers),
         };
     }
 
@@ -313,7 +290,7 @@ public sealed class MonitorEvidenceBuilder
 
     /// <summary>The files the report lists, the application's busiest first.</summary>
     private MonitoredFile[] Listed(HashSet<long> memberNumbers, int? endedBefore) =>
-        files.Values
+        files.All
             .Select(file => file.Summarise(memberNumbers, endedBefore))
             .Where(file => file is not null)
             .Select(file => file!)
@@ -328,17 +305,19 @@ public sealed class MonitorEvidenceBuilder
         listed.Sum(file => file.BytesReadByApplication),
         listed.Count(file => file.BytesWrittenByApplication > 0),
         listed.Sum(file => (long)file.FailedOperationsOfApplication),
-        files.Values.Count(file => file.TouchedBy(memberNumbers)));
+        files.All.Count(file => file.TouchedBy(memberNumbers)));
 
-    /// <summary>What the application's tree wrote to our device and what of it no flush covered.</summary>
-    private FlushEvidence Flushing(IReadOnlyList<FollowedProcess> members, HashSet<long> memberNumbers, RunInstant closedAt)
-    {
-        var alive = members
+    private static HashSet<long> StillRunningAt(RunInstant closedAt, IReadOnlyList<FollowedProcess> members) =>
+        members
             .Where(process => AliveAt(process, closedAt))
             .Select(process => process.Start.SequenceNumber)
             .ToHashSet();
 
-        WrittenFile[] written = files.Values
+    /// <summary>What the application's tree wrote to our device and what of it no flush covered.</summary>
+    private FlushEvidence Flushing(
+        IReadOnlyList<FollowedProcess> members, HashSet<long> memberNumbers, HashSet<long> alive)
+    {
+        WrittenFile[] written = files.All
             .Select(file => file.WrittenBy(memberNumbers, alive))
             .OfType<WrittenFile>()
             .ToArray();
@@ -390,6 +369,14 @@ public sealed class MonitorEvidenceBuilder
         return tree;
     }
 
+    private static MonitoredProcess[] Described(
+        IReadOnlyList<FollowedProcess> members, FollowedProcess? root, MonitorConclusion run) =>
+        members
+            .OrderBy(process => process.Start.At.Ticks)
+            .ThenBy(process => process.Start.ProcessId)
+            .Select(process => Describe(process, process == root, run))
+            .ToArray();
+
     private static MonitoredProcess Describe(FollowedProcess process, bool root, MonitorConclusion run) => new(
         process.Start.ProcessId,
         process.Start.ParentProcessId,
@@ -413,26 +400,6 @@ public sealed class MonitorEvidenceBuilder
     {
         int separator = image.LastIndexOfAny(['\\', '/']);
         return separator >= 0 ? image[(separator + 1)..] : image;
-    }
-
-    /// <summary>A path from the root of our volume, as the report writes it.</summary>
-    private static string Normalised(string devicePath)
-    {
-        string trimmed = devicePath.Trim('\\');
-        return trimmed.Length == 0 ? "\\" : trimmed;
-    }
-
-    private FileRecord FileAt(string devicePath)
-    {
-        string path = Normalised(devicePath);
-
-        if (!files.TryGetValue(path, out FileRecord? file))
-        {
-            file = new FileRecord(path, volumeFlushes);
-            files[path] = file;
-        }
-
-        return file;
     }
 
     private void Touched(FileRecord file, int processId)

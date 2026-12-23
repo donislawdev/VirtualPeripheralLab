@@ -99,83 +99,12 @@ public sealed class VerdictJudgementTests
     }
 
     [Fact]
-    public void AMediumHoldingWhatWasWrittenToItPasses()
-    {
-        Verdict verdict = Judge(
-            RecordedRun.ReadBack(ReadPath.DeviceDirect, 0),
-            VerdictRules.DataIntegrity);
-
-        Assert.Equal(VerdictStatus.Passed, verdict.Status);
-        Assert.Equal(VerdictReasons.MediumMatchesWhatWasWritten, verdict.ReasonKey);
-    }
-
-    [Fact]
-    public void AMediumReturningOtherBytesFails()
-    {
-        Verdict verdict = Judge(
-            RecordedRun.ReadBack(ReadPath.DeviceDirect, 512),
-            VerdictRules.DataIntegrity);
-
-        Assert.Equal(VerdictStatus.Failed, verdict.Status);
-        Assert.Equal(VerdictReasons.MediumDiffersFromWhatWasWritten, verdict.ReasonKey);
-
-        // A heuristic verdict without its evidence is an accusation. These are the
-        // numbers somebody needs to go and look at the medium themselves.
-        Assert.Contains(verdict.Evidence, fact => fact.Name == "offset");
-        Assert.Contains(verdict.Evidence, fact => fact.Name == "differingBytes" && fact.Value == "512");
-    }
-
-    [Fact]
-    public void AReadTheCacheMayHaveAnsweredIsBlockedEvenWhenItLooksClean()
-    {
-        // 🔴 THE MEASURED ONE, AND THE REASON THIS PRODUCT HAS A ReadPath AT ALL. The
-        // same content read two ways gave 0 differing bytes through the file system and
-        // 8 by a raw sector read - the system masked a fault we injected ourselves.
-        // A clean-looking result from such a route is exactly the shape that lies, so it
-        // earns blocked and never "passed".
-        Verdict verdict = Judge(
-            RecordedRun.ReadBack(ReadPath.SystemBuffered, 0),
-            VerdictRules.DataIntegrity);
-
-        Assert.Equal(VerdictStatus.Blocked, verdict.Status);
-        Assert.Equal(VerdictReasons.ReadMayHaveBeenCached, verdict.ReasonKey);
-    }
-
-    [Fact]
-    public void AMissingReadIsBlockedRatherThanTakenAsAnIntactMedium()
-    {
-        Verdict verdict = Judge(
-            RecordedRun.ReadBack(ReadPath.Missing, 0),
-            VerdictRules.DataIntegrity);
-
-        Assert.Equal(VerdictStatus.Blocked, verdict.Status);
-        Assert.Equal(VerdictReasons.NoVerifyingRead, verdict.ReasonKey);
-    }
-
-    [Fact]
-    public void DataIntegrityNeverReportsThatThereWasNothingToJudge()
-    {
-        // It is the one rule with no feeding fault, so notApplicable would be wrong for
-        // it in every case - and that property is what makes it able to find damage
-        // nobody went looking for.
-        foreach (ReadPath path in Enum.GetValues<ReadPath>())
-        {
-            Verdict verdict = Judge(RecordedRun.ReadBack(path, 0), VerdictRules.DataIntegrity);
-            Assert.True(
-                verdict.Status != VerdictStatus.NotApplicable,
-                $"data-integrity said notApplicable for read path {path}.");
-        }
-
-        Assert.NotEqual(VerdictStatus.NotApplicable, Judge(RecordedRun.NothingAsked(), VerdictRules.DataIntegrity).Status);
-    }
-
-    [Fact]
     public void ABrokenRuleStopsThePipelineOnlyWhenTheScenarioRaisedIt()
     {
         // 🔴 BOTH HALVES, AND D5 IS WHY. A first run must not bury somebody in red or
         // they switch the tool off before it has said anything true. Raising is a
         // deliberate act, written in the scenario, never a default.
-        VerdictInput corrupted = RecordedRun.ReadBack(ReadPath.DeviceDirect, 512);
+        VerdictInput corrupted = RecordedRun.WithMedium(RecordedRun.LostFile());
 
         Verdict unraised = Judge(corrupted, VerdictRules.DataIntegrity);
         Assert.Equal(VerdictStatus.Failed, unraised.Status);
@@ -195,7 +124,7 @@ public sealed class VerdictJudgementTests
         // The control in the other direction. Without it "raised" and "broken" could be
         // the same field and every assertion in the suite above would still pass.
         Verdict raised = VerdictJudgement
-            .Judge(RecordedRun.ReadBack(ReadPath.DeviceDirect, 0), [VerdictRules.DataIntegrity])
+            .Judge(RecordedRun.WithMedium(), [VerdictRules.DataIntegrity])
             .Single(verdict => verdict.RuleName == VerdictRules.DataIntegrity);
 
         Assert.Equal(VerdictStatus.Passed, raised.Status);

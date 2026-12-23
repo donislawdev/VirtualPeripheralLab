@@ -44,7 +44,7 @@ public sealed class UnflushedRunTests : IDisposable
         var at = new RunInstant(1);
         var monitor = new ScriptedMonitor(log, ScriptedMonitor.Complete() with
         {
-            Flushing = new FlushEvidence(at, at, [], [new UnflushedFile("out.bin", 4096, at, at, UnflushedWriter.Ended)]),
+            Flushing = new FlushEvidence(at, at, [], [new UnflushedFile("out.bin", 4096, at, at, FileWriter.Ended)]),
         });
 
         var run = new ScenarioRun(

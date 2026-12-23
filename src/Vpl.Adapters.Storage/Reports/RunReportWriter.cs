@@ -177,7 +177,8 @@ public static class RunReportWriter
         output.WriteLine($"  \"released\": {Lower(hold.Released)},");
         output.WriteLine($"  \"releasedAtSeconds\": {Seconds(clock, hold.ReleasedAt)},");
 
-        WriteMonitor(output, hold.Monitor, clock);
+        WriteMonitor(output, hold.Files.Monitor, clock);
+        WriteMedium(output, hold.Files.Medium);
 
         output.WriteLine($"  \"anythingUnexamined\": {Lower(outcome.AnythingUnexamined)},");
 
@@ -332,6 +333,47 @@ public static class RunReportWriter
         output.WriteLine($"      \"bytesWritten\": {outside.BytesWritten},");
         output.WriteLine($"      \"bytesRead\": {outside.BytesRead}");
         output.WriteLine("    }");
+        output.WriteLine("  },");
+    }
+
+    /// <summary>What the device still held once it was plugged in again, or null when no application ran on it - ADR-75.</summary>
+    /// <remarks>
+    /// 🔴 HOW MUCH WAS CHECKED COMES FIRST, for the reason the monitor's coverage does: an empty list from a
+    /// check nobody made would read as "nothing was lost".
+    /// </remarks>
+    private static void WriteMedium(TextWriter output, MediumEvidence? medium)
+    {
+        if (medium is null)
+        {
+            output.WriteLine("  \"medium\": null,");
+            return;
+        }
+
+        string reasons = string.Join(", ", medium.CheckReasons.Select(reason => Quoted(MediumWords.Of(reason))));
+        MediumFile[] listed = medium.Files.Take(MediumEvidence.FileLimit).ToArray();
+
+        output.WriteLine("  \"medium\": {");
+        output.WriteLine($"    \"check\": {Quoted(MediumWords.Of(medium.Check))},");
+        output.WriteLine($"    \"checkReasons\": [{reasons}],");
+        output.WriteLine($"    \"bytesNotKept\": {medium.BytesNotKept},");
+        output.WriteLine("    \"files\": [");
+
+        for (int index = 0; index < listed.Length; index++)
+        {
+            MediumFile file = listed[index];
+            string comma = index == listed.Length - 1 ? string.Empty : ",";
+
+            output.WriteLine("      {");
+            output.WriteLine($"        \"path\": {Quoted(file.Path)},");
+            output.WriteLine($"        \"state\": {Quoted(MediumWords.Of(file.State))},");
+            output.WriteLine($"        \"firstLostByte\": {Number(file.FirstLostByte)},");
+            output.WriteLine($"        \"writtenByApplication\": {Flag(file.WrittenByApplication)},");
+            output.WriteLine($"        \"applicationWasTold\": {Flag(file.ApplicationWasTold)}");
+            output.WriteLine($"      }}{comma}");
+        }
+
+        output.WriteLine("    ],");
+        output.WriteLine($"    \"filesOmitted\": {medium.Files.Count - listed.Length}");
         output.WriteLine("  },");
     }
 

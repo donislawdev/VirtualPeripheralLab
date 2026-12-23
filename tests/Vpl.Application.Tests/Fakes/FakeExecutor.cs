@@ -18,7 +18,7 @@ namespace Vpl.Application.Tests.Fakes;
 /// Writes, reads and flushes are logged once per kind rather than per call, so a test can ask
 /// "did the layout get cleared before arming" without counting how many ranges the layout has.
 /// </remarks>
-internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadings, IDisposable
+internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadings, IReconnectCheck, IDisposable
 {
     public static readonly DeviceId Device = new("fake-device-1");
 
@@ -208,6 +208,17 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     public Exception? CreationFailure { get; set; }
 
+    // ----- IReconnectCheck -------------------------------------------------
+
+    /// <summary>What the check after reconnecting hands back. A device that kept everything, unless a test says otherwise.</summary>
+    public Func<CancellationToken, ReconnectReading> CheckWith { get; set; } = _ => ReconnectReading.NotNeeded;
+
+    public ReconnectReading Check(DeviceId target, CancellationToken stop)
+    {
+        log.Add("executor:check");
+        return CheckWith(stop);
+    }
+
     // ----- lifetime -------------------------------------------------------
 
     public void Dispose() => log.Add("executor:dispose");
@@ -216,6 +227,6 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     public Func<ExecutorHandle> Factory() => () =>
     {
         log.Add("factory:executor");
-        return new ExecutorHandle(this, this, this);
+        return new ExecutorHandle(this, this, this, this);
     };
 }

@@ -429,7 +429,7 @@ public sealed class ScenarioRunTests : IDisposable
             "executor:close", "executor:release", "monitor:stop", "monitor:dispose");
 
         DeviceHold hold = result.Report!.Hold;
-        Assert.Same(seen, hold.Monitor);
+        Assert.Same(seen, hold.Files.Monitor);
         Assert.Equal(new IoMonitorTarget(executor.VolumeDeviceName, Environment.ProcessId), monitor.Target);
         Assert.Equal(
             new MonitorConclusion(result.Report.Launch.Process, hold.EvidenceClosedAt!.Value, hold.ReleasedAt!.Value),
@@ -555,7 +555,7 @@ public sealed class ScenarioRunTests : IDisposable
 
         Assert.True(fired);
         Assert.False(log.Saw("monitor:start"));
-        Assert.Null(result.Report!.Hold.Monitor);
+        Assert.Null(result.Report!.Hold.Files.Monitor);
         Assert.Equal(1, log.CountOf("executor:release"));
     }
 
@@ -566,7 +566,7 @@ public sealed class ScenarioRunTests : IDisposable
         RunResult reading = Run().Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, launch: null);
 
         Assert.False(log.Saw("monitor:start"));
-        Assert.Null(reading.Report!.Hold.Monitor);
+        Assert.Null(reading.Report!.Hold.Files.Monitor);
     }
 
     /// <summary>An application that never started has no period, and nothing is said about one.</summary>
@@ -588,7 +588,7 @@ public sealed class ScenarioRunTests : IDisposable
     /// two sentences to be absent, so a choice stuck on any one answer fails two rows.
     /// </summary>
     [Theory]
-    [InlineData(false, 0L, ApplicationMessageKeys.ScenarioAsksForNoFault, ExitCode.NotEvaluable)]
+    [InlineData(false, 0L, ApplicationMessageKeys.ScenarioAsksForNoFault, ExitCode.Ok)]
     [InlineData(true, 3L, ApplicationMessageKeys.FaultTookEffectOnTheDevice, ExitCode.NotEvaluable)]
     [InlineData(true, 0L, ApplicationMessageKeys.ScenarioProvedNothing, ExitCode.FaultNotInjected)]
     public void TheClosingSentenceSaysWhatTheScenariosFaultsCameTo(

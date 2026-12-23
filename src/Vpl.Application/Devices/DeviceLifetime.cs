@@ -122,7 +122,8 @@ internal sealed class DeviceLifetime(
                 return said;
             });
 
-            held = new HeldDevice(created, guarded, handle.Readings, release);
+            var check = new GuardedReconnectCheck(handle.Check, runId, [claim]);
+            held = new HeldDevice(created, guarded, handle.Readings, check, release);
             return created;
         }
     }
