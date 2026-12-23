@@ -192,6 +192,8 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     public long HighestSectorWritten => 41;
 
+    public MediumDivergence? MediumDivergence { get; set; }
+
     public string? CreatedFileSystem => null;
 
     public ObservedLayout ObservedLayout => ObservedLayout.Read("MBR", 1048576, 15728640);

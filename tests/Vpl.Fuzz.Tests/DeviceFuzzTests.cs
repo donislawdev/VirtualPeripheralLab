@@ -144,7 +144,7 @@ public sealed class DeviceFuzzTests
     private static byte[] Block(byte operation, byte sector) => [operation, 0, 0, 0, 0, sector, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
 
     private static readonly Gen<DiskAction> DiskStep = Gen.Select(
-        Gen.Int[0, 5],
+        Gen.Int[0, 6],
         Gen.Frequency((8, Gen.Long[0, Sectors + 2]), (1, Gen.Long[-3, -1]), (2, Gen.Long[long.MaxValue / 1024, long.MaxValue]), (1, Gen.Int[52, 62].Select(power => 1L << power))),
         Gen.Int[1, 5],
         Gen.Byte,
@@ -158,7 +158,8 @@ public sealed class DeviceFuzzTests
             2 => $"read {this.Count} at {this.At}",
             3 => this.Count % 2 == 0 ? "hold back" : "stop holding back",
             4 => "commit",
-            _ => "drop",
+            5 => "drop",
+            _ => $"refuse {this.Count} x {this.Value:X2} at {this.At}",
         };
     }
 
@@ -167,6 +168,9 @@ public sealed class DeviceFuzzTests
         private readonly VirtualDisk disk = new(Sectors * Sector, Sector);
         private readonly byte[] medium = new byte[Sectors * Sector];
         private readonly Dictionary<long, byte> heldBack = [];
+
+        /// <summary>The last value every sector was sent, whether or not it got anywhere.</summary>
+        private readonly Dictionary<long, byte> sent = [];
         private bool holding;
 
         public void Follow(DiskAction[] steps)
@@ -180,6 +184,11 @@ public sealed class DeviceFuzzTests
 
             Assert.Equal(this.medium, this.disk.ReadSectors(0, Sectors));
             Assert.Equal(this.heldBack.Count > 0, this.disk.CommitWriteBackCache() > 0);
+            this.Committed();
+
+            MediumDivergence divergence = this.disk.ReadDivergence();
+            Assert.True(divergence.Complete);
+            Assert.Equal(this.NotOnTheMedium(), divergence.Sectors);
         }
 
         private void Take(DiskAction step)
@@ -201,15 +210,39 @@ public sealed class DeviceFuzzTests
                     this.disk.CommitWriteBackCache();
                     this.Committed();
                     break;
-                default:
+                case 5:
                     this.disk.DropWriteBackCache();
                     this.heldBack.Clear();
+                    break;
+                case 6 when this.heldBack.Count == 0:
+                    // A device never refuses writes while it still holds some back: the cache is lost first.
+                    this.disk.NoteRefusedWrite(step.At, [.. Enumerable.Repeat(step.Value, step.Count * Sector)]);
+                    this.Sent(step);
+                    break;
+                default:
                     break;
             }
         }
 
+        private void Sent(DiskAction step)
+        {
+            for (int index = 0; index < step.Count && step.At >= 0 && step.At <= long.MaxValue - index; index++)
+            {
+                this.sent[step.At + index] = step.Value;
+            }
+        }
+
+        /// <summary>Every sector whose last value is not what a read gives, and past the end a read gives zeros.</summary>
+        private IEnumerable<DivergentSector> NotOnTheMedium() =>
+            from sector in this.sent
+            where sector.Value != (sector.Key < Sectors ? this.medium[sector.Key * Sector] : 0)
+            orderby sector.Key
+            select new DivergentSector(sector.Key, 0);
+
         private void Wrote(DiskAction step)
         {
+            this.Sent(step);
+
             for (long sector = 0; sector < step.Count; sector++)
             {
                 if (step.At < 0 || step.At >= Sectors - sector)
@@ -223,6 +256,7 @@ public sealed class DeviceFuzzTests
                 }
                 else
                 {
+                    this.heldBack.Remove(step.At + sector);
                     Array.Fill(this.medium, step.Value, (int)(step.At + sector) * Sector, Sector);
                 }
             }

@@ -81,6 +81,7 @@ public sealed class SourceHabitGuards
     private static readonly Dictionary<string, string> Threads = new(StringComparer.Ordinal)
     {
         [Iscsi + "DeviceAdmission.cs"] = "the library asks for a session and ends one on threads of its own",
+        [Iscsi + "DivergenceRegister.cs"] = "a write reaches the medium on the library's thread while the run's thread gives up the write cache",
         [Iscsi + "FaultArming.cs"] = "a switch that needs a system call is made on a thread of its own, never on the one serving the device",
         [Iscsi + "FaultSwitchboard.cs"] = "writes move the schedule on the library's threads while the run arms, reads and stops it",
         [Iscsi + "PullableTarget.cs"] = "the release makes the device disappear while the library's threads still serve commands",

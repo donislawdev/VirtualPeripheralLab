@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace Vpl.Adapters.Iscsi;
 
 /// <summary>
@@ -40,6 +42,7 @@ internal sealed class WriteBackCache
     private readonly byte[] _shadow;
     private readonly ulong[] _dirty;
     private readonly int _bytesPerSector;
+    private readonly DivergenceRegister _divergence;
     private readonly Lock _gate = new();
     private long _dirtySectors;
     private long _droppedBytes;
@@ -47,13 +50,16 @@ internal sealed class WriteBackCache
 
     /// <param name="medium">The bytes a commit writes into. Shared with the disk, never copied.</param>
     /// <param name="bytesPerSector">The unit the dirty bitmap counts in.</param>
-    public WriteBackCache(byte[] medium, int bytesPerSector)
+    /// <param name="divergence">Told which sectors a commit brought to the medium and which a drop did not.</param>
+    public WriteBackCache(byte[] medium, int bytesPerSector, DivergenceRegister divergence)
     {
         ArgumentNullException.ThrowIfNull(medium);
+        ArgumentNullException.ThrowIfNull(divergence);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytesPerSector);
 
         _medium = medium;
         _bytesPerSector = bytesPerSector;
+        _divergence = divergence;
         _shadow = new byte[medium.Length];
 
         // In long arithmetic, because the length can be within a sector of the largest array
@@ -147,6 +153,39 @@ internal sealed class WriteBackCache
         }
     }
 
+    /// <summary>Forgets what is held for sectors the medium has just been given newer bytes for.</summary>
+    /// <remarks>
+    /// Withholding ends in two steps, the flag and then the drop, and a write arriving between them goes
+    /// straight to the medium. What is held for those sectors is older than what the medium has, so the
+    /// drop must not count it as lost. Costs one comparison whenever nothing is held.
+    /// </remarks>
+    /// <param name="sectorIndex">Zero or more, and on the medium.</param>
+    /// <param name="bytes">Above zero.</param>
+    public void Supersede(long sectorIndex, int bytes)
+    {
+        if (Volatile.Read(ref _dirtySectors) == 0)
+        {
+            return;
+        }
+
+        long last = sectorIndex + ((bytes - 1) / _bytesPerSector);
+
+        lock (_gate)
+        {
+            for (long sector = sectorIndex; sector <= last; sector++)
+            {
+                int word = (int)(sector / 64);
+                ulong bit = 1UL << (int)(sector % 64);
+
+                if ((_dirty[word] & bit) != 0)
+                {
+                    _dirty[word] &= ~bit;
+                    _dirtySectors--;
+                }
+            }
+        }
+    }
+
     /// <summary>Copies every dirty sector to the medium and clears the bitmap.</summary>
     /// <remarks>
     /// The whole bitmap is walked under the lock, and that is measured rather than overlooked
@@ -185,6 +224,7 @@ internal sealed class WriteBackCache
                     if (length > 0)
                     {
                         Array.Copy(_shadow, offset, _medium, offset, length);
+                        _divergence.Written(((long)word * 64) + i, length);
                         committed += length;
                     }
                 }
@@ -202,11 +242,27 @@ internal sealed class WriteBackCache
     /// Forgets every dirty sector. The medium keeps what it had - this is the medium
     /// going away with the cache still full.
     /// </summary>
+    /// <remarks>
+    /// 🔴 THE LAST MOMENT ANYBODY HOLDS THE LOST BYTES, so this is where the register learns which of them
+    /// the medium really lacks. The count of lost bytes stays the count of sectors never committed, which
+    /// is what the fault did, whether or not the bytes happened to match.
+    /// </remarks>
     /// <returns>How many bytes were lost.</returns>
     public long Drop()
     {
         lock (_gate)
         {
+            for (int word = 0; word < _dirty.Length; word++)
+            {
+                for (ulong bits = _dirty[word]; bits != 0; bits &= bits - 1)
+                {
+                    long sector = ((long)word * 64) + BitOperations.TrailingZeroCount(bits);
+                    long offset = sector * _bytesPerSector;
+                    int length = (int)Math.Min(_bytesPerSector, _shadow.Length - offset);
+                    _divergence.NotWritten(sector, _shadow.AsSpan((int)offset, length));
+                }
+            }
+
             long lost = _dirtySectors * _bytesPerSector;
             Array.Clear(_dirty);
             _dirtySectors = 0;

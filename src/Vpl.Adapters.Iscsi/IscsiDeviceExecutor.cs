@@ -311,6 +311,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IDis
     public long HighestSectorWritten => _device.HighestSectorWritten;
 
     /// <inheritdoc />
+    public MediumDivergence? MediumDivergence => _device.Divergence;
+
+    /// <inheritdoc />
     /// <remarks>Read from the volume rather than copied from the request, so it can differ from it.</remarks>
     public string? CreatedFileSystem => _device.CreatedFileSystem;
 

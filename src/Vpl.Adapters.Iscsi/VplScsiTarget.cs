@@ -579,7 +579,7 @@ internal sealed class VplScsiTarget : SCSITarget
 
         // Each of these answers the command or says it is not its own, and the first answer wins.
         // The order is part of the behaviour: a fault speaks before the healthy device does.
-        return RefuseTheWrite(operation, armed, out response)
+        return RefuseTheWrite(commandBytes, data, armed, out response)
             ?? AnswerModeSense(commandBytes, lun, data, armed, out response)
             ?? HonourDurability(commandBytes, lun, data, armed, out response)
             ?? AnswerIdentity(commandBytes, out response)
@@ -628,7 +628,7 @@ internal sealed class VplScsiTarget : SCSITarget
     }
 
     /// <summary>Refuses a write while the active fault refuses writes, or null when it does not.</summary>
-    private SCSIStatusCodeName? RefuseTheWrite(byte operation, ArmedFault armed, out byte[] response)
+    private SCSIStatusCodeName? RefuseTheWrite(byte[] commandBytes, byte[] data, ArmedFault armed, out byte[] response)
     {
         // FIRST AMONG THE FAULTS THAT CHANGE THE ANSWER, and the order is about cost
         // rather than precedence. On a device with
@@ -658,10 +658,13 @@ internal sealed class VplScsiTarget : SCSITarget
         // one WRITE and not one command of any kind. The glossary entry for
         // operationIndex is the same sentence from the other side.
         if (FaultBehaviour.RefusesWrites(armed.Kind)
-            && ScsiAnswers.IsWrite(operation)
+            && ScsiAnswers.IsWrite(commandBytes[0])
             && StrikesThisOperation(armed))
         {
             Interlocked.Increment(ref _refusedOperations);
+
+            // The only moment the bytes and the refusal are in one place, so the medium is compared here.
+            _disk.NoteRefusedWrite(ScsiAnswers.WriteAddress(commandBytes), data);
 
             // 🔴 THE SENSE DATA NAMES THE FAULT, and until write-protect arrived there
             // was only one thing it could say. Both codes were measured to reach an
