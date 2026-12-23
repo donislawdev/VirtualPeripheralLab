@@ -34,19 +34,17 @@ internal sealed class OutputLines(Action<string> deliver)
                 continue;
             }
 
-            if (character is '\r' or '\n')
+            bool ending = character is '\r' or '\n';
+
+            // A long line is cut only when more of it comes, so one of exactly this length stays whole, and
+            // never between the two halves of one character.
+            if (ending || (this.unfinished.Length >= LongestLine && !char.IsLowSurrogate(character)))
             {
                 this.HandOn();
             }
-            else
-            {
-                // Cut only when more of the line comes, so one of exactly this length stays whole, and never
-                // between the two halves of one character.
-                if (this.unfinished.Length >= LongestLine && !char.IsLowSurrogate(character))
-                {
-                    this.HandOn();
-                }
 
+            if (!ending)
+            {
                 this.unfinished.Append(character);
             }
         }

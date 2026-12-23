@@ -205,6 +205,7 @@ internal sealed class WriteBackCache
 
         lock (_gate)
         {
+            // Fits: the sector is on the medium, and the medium is an array, which int can index to its end.
             int start = (int)(sectorIndex * _bytesPerSector);
             _medium.AsSpan(start, into.Length).CopyTo(into);
 
