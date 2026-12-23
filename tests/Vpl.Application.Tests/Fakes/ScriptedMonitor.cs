@@ -4,7 +4,7 @@ namespace Vpl.Application.Tests.Fakes;
 
 /// <summary>A monitor that hands back the evidence it is told and writes into the shared log.</summary>
 /// <remarks>
-/// "monitor:start" when a session starts, "monitor:stop" when the evidence is asked for and
+/// "monitor:prepare" when the run lets it get ready, "monitor:start" when a session starts, "monitor:stop" when the evidence is asked for and
 /// "monitor:dispose" when the session is closed - so a test can read the monitor's place in the run
 /// against the layout, the arming, the application and the release.
 /// </remarks>
@@ -29,6 +29,8 @@ internal sealed class ScriptedMonitor(EventLog log, MonitorEvidence? evidence = 
     /// <summary>Evidence of a monitor that saw less than everything, with the system's words.</summary>
     public static MonitorEvidence Short(MonitorCoverage coverage, string problem, params MonitorCoverageReason[] reasons) =>
         new(coverage, reasons, 0, 0, null, null, [], [], 0, new OutsideDeviceActivity(0, 0, 0)) { Problem = problem };
+
+    public void Prepare() => log.Add("monitor:prepare");
 
     public IIoMonitorSession Start(IoMonitorTarget target)
     {

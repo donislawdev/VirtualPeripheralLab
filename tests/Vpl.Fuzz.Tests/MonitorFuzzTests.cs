@@ -22,8 +22,9 @@ public sealed class MonitorFuzzTests
             {
                 (bool ofAProcess, ushort id, byte[] data) = drawn;
                 var copied = new byte[KernelEvents.HeaderLength + data.Length];
-                (ofAProcess ? KernelEvents.KernelProcess : KernelEvents.KernelFile).TryWriteBytes(copied.AsSpan(24));
+                (ofAProcess ? KernelEvents.ProcessClass : KernelEvents.KernelFile).TryWriteBytes(copied.AsSpan(24));
                 BinaryPrimitives.WriteUInt16LittleEndian(copied.AsSpan(40), id);
+                copied[45] = (byte)id;
                 data.CopyTo(copied, KernelEvents.HeaderLength);
 
                 if (KernelEvents.LayoutOf(copied, out _, out _, out _, out _) is { } layout
@@ -49,27 +50,7 @@ public sealed class MonitorFuzzTests
 
         foreach (MonitorStep step in steps)
         {
-            var now = new RunInstant(at++);
-
-            switch (step.Kind)
-            {
-                case 0:
-                    builder.Started(new ProcessStart(now, step.Process, step.Number, step.Other, step.Other, "child.exe"));
-                    break;
-                case 1:
-                    builder.Ended(new ProcessEnd(now, step.Process, step.Number, 0));
-                    break;
-                case 2:
-                    builder.Renamed(step.Process, step.Other == 0 ? null : Path(step.Other), Path(step.Number));
-                    break;
-                case 3:
-                    builder.Observed(new IoEvent(now, step.Process, IoOperation.Flush, Path(step.Number), 0, 0));
-                    break;
-                default:
-                    written += step.Bytes;
-                    builder.Observed(new IoEvent(now, step.Process, IoOperation.Write, Path(step.Number), step.Bytes, 0));
-                    break;
-            }
+            written += Feed(builder, step, new RunInstant(at++));
         }
 
         var end = new RunInstant(at);
@@ -82,10 +63,42 @@ public sealed class MonitorFuzzTests
         Assert.Equal(ofTheApplication, evidence.OnDevice.BytesWritten);
     }
 
+    /// <summary>Hands one step to the builder and says how many bytes it wrote.</summary>
+    private static long Feed(MonitorEvidenceBuilder builder, in MonitorStep step, RunInstant now)
+    {
+        switch (step.Kind)
+        {
+            case 0:
+                builder.Started(new ProcessStart(now, step.Process, step.Number, step.Other, step.Other, "child.exe"));
+                return 0;
+            case 1:
+                builder.Ended(new ProcessEnd(now, step.Process, step.Number, 0));
+                return 0;
+            case 2:
+                builder.Renamed(step.Process, step.Other == 0 ? null : Path(step.Other), Path(step.Number));
+                return 0;
+            case 3:
+                builder.Observed(new IoEvent(now, step.Process, IoOperation.Flush, Path(step.Number), 0, 0));
+                return 0;
+            case 4:
+                builder.Deleted(step.Process, Path(step.Number));
+                return 0;
+            case 5:
+                builder.DeletionTakenBack(Path(step.Number));
+                return 0;
+            case 6:
+                builder.Observed(new IoEvent(now, step.Process, IoOperation.Open, Path(step.Number), 0, 0));
+                return 0;
+            default:
+                builder.Observed(new IoEvent(now, step.Process, IoOperation.Write, Path(step.Number), step.Bytes, 0));
+                return step.Bytes;
+        }
+    }
+
     private static string Path(int number) => $@"\file{number}.bin";
 
     private static readonly Gen<MonitorStep> Step = Gen.Select(
-        Gen.Int[0, 7], Gen.Int[1, 4], Gen.Int[1, 5], Gen.Int[0, 5], Gen.Int[0, 5_000],
+        Gen.Int[0, 11], Gen.Int[1, 4], Gen.Int[1, 5], Gen.Int[0, 5], Gen.Int[0, 5_000],
         (kind, process, number, other, bytes) => new MonitorStep(kind, process, number, other, bytes));
 
     private readonly record struct MonitorStep(int Kind, int Process, int Number, int Other, int Bytes)
@@ -96,6 +109,9 @@ public sealed class MonitorFuzzTests
             1 => $"process {this.Process} number {this.Number} ended",
             2 => $"process {this.Process} renamed {this.Other} to {this.Number}",
             3 => $"process {this.Process} flushed {this.Number}",
+            4 => $"process {this.Process} deleted {this.Number}",
+            5 => $"the deletion of {this.Number} was taken back",
+            6 => $"process {this.Process} opened {this.Number}",
             _ => $"process {this.Process} wrote {this.Bytes} to {this.Number}",
         };
     }

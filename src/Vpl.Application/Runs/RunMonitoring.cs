@@ -23,6 +23,9 @@ internal sealed class RunMonitoring(IIoMonitor monitor) : IDisposable
     private IIoMonitorSession? session;
     private bool closed;
 
+    /// <summary>Lets the monitor get ready while the device is being created.</summary>
+    public void Prepare() => monitor.Prepare();
+
     /// <summary>Starts the session, once, unless the monitoring was closed first. A second call keeps the first session.</summary>
     public void Start(IoMonitorTarget target)
     {

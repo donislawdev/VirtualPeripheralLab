@@ -81,34 +81,72 @@ public sealed class KernelEventsTests
         Assert.Equal(0xC00000A2U, record.Status);
     }
 
-    [Fact]
-    public void AProcessStartReadsTheImageAfterALabelOfAnyLength()
+    /// <summary>A deletion and its taking back are the same event, and only this value tells one from the other.</summary>
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(0UL)]
+    public void AChangeToAFilesInformationGivesTheValueItSets(ulong value)
     {
-        byte[] copied = Event(KernelEvents.KernelProcess, id: 1, version: 4, data =>
+        byte[] copied = Event(KernelEvents.KernelFile, id: 18, version: 1, data =>
         {
-            data.Write(5120U);                  // ProcessID
-            data.Write(4242UL);                 // ProcessSequenceNumber
-            data.Write(0UL);                    // CreateTime
-            data.Write(900U);                   // ParentProcessID
-            data.Write(4100UL);                 // ParentProcessSequenceNumber
-            data.Write(1U);                     // SessionID
-            data.Write(0U);                     // Flags
-            data.Write(1U);                     // ProcessTokenElevationType
-            data.Write(1U);                     // ProcessTokenIsElevated
-            data.Write((byte)1);                // SID revision
-            data.Write((byte)2);                // two sub-authorities
-            data.Write(new byte[] { 0, 0, 0, 0, 0, 16 });
-            data.Write(12288U);
-            data.Write(7U);
-            data.Write(Encoding.Unicode.GetBytes(@"\Device\HarddiskVolume3\Tools\writer.exe" + "\0"));
+            data.Write(0x1111UL);
+            data.Write(0x20UL);
+            data.Write(0xF00UL);
+            data.Write(value);
+            data.Write(77);
+            data.Write(13);
         });
 
         Assert.True(KernelEvents.TryDecode(KernelEvents.LayoutOf(copied, out _, out _, out _, out _)!, copied, out KernelRecord record));
+        Assert.Equal(KernelEventKind.SetDelete, record.Kind);
+        Assert.Equal((0x1111UL, 0x20UL, 0xF00UL, value), (record.Irp, record.FileObject, record.FileKey, record.ExtraInformation));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(5)]
+    public void AProcessStartReadsTheNameAfterAnOwnerOfAnyLength(int subAuthorities)
+    {
+        KernelRecord record = Decoded(Process(operation: 1, exitCode: 259, subAuthorities, "a-program-with-quite-a-long-name.exe", "whatever"));
+
+        Assert.Equal(KernelEventKind.ProcessStart, record.Kind);
         Assert.Equal(5120, record.ProcessId);
-        Assert.Equal(4242L, record.SequenceNumber);
         Assert.Equal(900, record.ParentProcessId);
-        Assert.Equal(4100L, record.ParentSequenceNumber);
-        Assert.Equal(@"\Device\HarddiskVolume3\Tools\writer.exe", record.Name.ToString());
+        Assert.Equal("a-program-with-quite-a-long-name.exe", record.Name.ToString());
+    }
+
+    /// <summary>
+    /// The system writes only the low byte of each character of a program's name, measured 2026-12-23 with a
+    /// program named in Polish and Japanese. The command line in the same event has the name whole.
+    /// </summary>
+    [Fact]
+    public void ANameCutToOneBytePerCharacterIsReadWholeFromTheCommandLine()
+    {
+        const string Name = "za\u017C\u00F3\u0142\u0107-\u65E5\u672C.exe";
+
+        Assert.Equal(Name, Decoded(Process(1, 0, 5, Name, $"\"C:\\Tools\\{Name}\" /quiet")).Name.ToString());
+        Assert.Equal("za|?B?-?,.exe", Decoded(Process(1, 0, 5, Name, "tool /quiet")).Name.ToString());
+    }
+
+    [Fact]
+    public void AProcessEndGivesTheCodeItEndedWith()
+    {
+        KernelRecord record = Decoded(Process(operation: 2, exitCode: -5, subAuthorities: 5, "writer.exe", "writer"));
+
+        Assert.Equal(KernelEventKind.ProcessEnd, record.Kind);
+        Assert.Equal(5120, record.ProcessId);
+        Assert.Equal(-5, record.ExitCode);
+    }
+
+    [Fact]
+    public void AProcessStartThatEndsInsideItsOwnerIsRefused()
+    {
+        byte[] whole = Process(1, 0, 5, "writer.exe", "writer");
+
+        Assert.False(TryDecode(whole[..(KernelEvents.HeaderLength + 52)]));
+        Assert.False(TryDecode(whole[..(KernelEvents.HeaderLength + 60)]));
+        Assert.True(TryDecode(whole));
     }
 
     [Fact]
@@ -160,29 +198,90 @@ public sealed class KernelEventsTests
             () => KernelEvents.CopyInto(default, [], new byte[KernelEvents.HeaderLength - 1]));
     }
 
+    /// <summary>A blank the decoder itself would not recognise would teach the system about another kind of event.</summary>
+    [Fact]
+    public void TheEventsTheSystemIsAskedAboutBeforehandAreOnesTheDecoderReads()
+    {
+        var asked = KernelLayouts.OneOfEachSource().ToList();
+
+        Assert.Equal([KernelEvents.KernelFile, KernelEvents.ProcessClass], asked.Select(one => new Guid(one.Blank.AsSpan(24, 16))));
+        Assert.All(asked, one =>
+        {
+            Assert.Same(one.Layout, KernelEvents.LayoutOf(one.Blank, out _, out _, out byte version, out bool wide));
+            Assert.Equal(one.Layout.Version, version);
+            Assert.True(wide);
+        });
+    }
+
     [Fact]
     public void EventsTheMonitorHasNoUseForHaveNoLayout()
     {
-        Assert.Null(KernelEvents.Find(KernelEvents.KernelFile, 30));
-        Assert.Null(KernelEvents.Find(KernelEvents.KernelProcess, 5));
-        Assert.Null(KernelEvents.Find(Guid.NewGuid(), 12));
+        Assert.Null(KernelLayouts.Find(KernelEvents.KernelFile, 30));
+
+        // The processes already running when the session starts, and the last mark of one that ended.
+        Assert.Null(KernelLayouts.Find(KernelEvents.ProcessClass, 3));
+        Assert.Null(KernelLayouts.Find(KernelEvents.ProcessClass, 39));
+        Assert.Null(KernelLayouts.Find(Guid.NewGuid(), 12));
     }
 
     [Fact]
     public void ADescriptionThatDiffersInAnyNameOrTypeIsNotTheMeasuredLayout()
     {
-        KernelLayout write = KernelEvents.Find(KernelEvents.KernelFile, 16)!;
-        KernelLayout start = KernelEvents.Find(KernelEvents.KernelProcess, 1)!;
+        KernelLayout write = KernelLayouts.Find(KernelEvents.KernelFile, 16)!;
+        KernelLayout start = KernelLayouts.Find(KernelEvents.ProcessClass, 1)!;
 
-        Assert.True(KernelEvents.Matches(write, write.Fields));
-        Assert.False(KernelEvents.Matches(write, [.. write.Fields.Take(7)]));
-        Assert.False(KernelEvents.Matches(write, [.. write.Fields, new KernelField("Extra", 8)]));
-        Assert.False(KernelEvents.Matches(write, [.. write.Fields.Select((field, index) => index == 5 ? field with { InType = 10 } : field)]));
-        Assert.False(KernelEvents.Matches(write, [.. write.Fields.Select((field, index) => index == 1 ? field with { Name = "Request" } : field)]));
+        Assert.True(KernelLayouts.Matches(write, write.Fields));
+        Assert.False(KernelLayouts.Matches(write, [.. write.Fields.Take(7)]));
+        Assert.False(KernelLayouts.Matches(write, [.. write.Fields, new KernelField("Extra", 8)]));
+        Assert.False(KernelLayouts.Matches(write, [.. write.Fields.Select((field, index) => index == 5 ? field with { InType = 10 } : field)]));
+        Assert.False(KernelLayouts.Matches(write, [.. write.Fields.Select((field, index) => index == 1 ? field with { Name = "Request" } : field)]));
 
         // The process events carry more fields than the decoder reads, and that is allowed.
-        Assert.True(KernelEvents.Matches(start, [.. start.Fields, new KernelField("ImageChecksum", 8)]));
+        Assert.True(KernelLayouts.Matches(start, [.. start.Fields, new KernelField("PackageFullName", 1)]));
     }
+
+    /// <summary>An event of the process class: no id, and the operation says what happened.</summary>
+    private static byte[] Process(byte operation, int exitCode, int subAuthorities, string name, string commandLine)
+    {
+        byte[] copied = Event(KernelEvents.ProcessClass, id: 0, version: 4, data =>
+        {
+            data.Write(0xFFFF_8289_3EFA_8080UL);    // UniqueProcessKey
+            data.Write(5120U);                      // ProcessId
+            data.Write(900U);                       // ParentId
+            data.Write(1U);                         // SessionId
+            data.Write(exitCode);                   // ExitStatus
+            data.Write(0x5E65_A000UL);              // DirectoryTableBase
+            data.Write(0U);                         // Flags
+
+            if (subAuthorities == 0)
+            {
+                data.Write(0U);                     // no owner
+            }
+            else
+            {
+                data.Write(0xFFFF_B289_B593_88A0UL);
+                data.Write(0UL);
+                data.Write((byte)1);                // SID revision
+                data.Write((byte)subAuthorities);
+                data.Write(new byte[6 + (4 * subAuthorities)]);
+            }
+
+            data.Write(name.Select(character => (byte)character).Append((byte)0).ToArray());
+            data.Write(Encoding.Unicode.GetBytes(commandLine + "\0\0\0"));
+        });
+
+        copied[45] = operation;
+        return copied;
+    }
+
+    private static KernelRecord Decoded(byte[] copied)
+    {
+        Assert.True(KernelEvents.TryDecode(KernelEvents.LayoutOf(copied, out _, out _, out _, out _)!, copied, out KernelRecord record));
+        return record;
+    }
+
+    private static bool TryDecode(byte[] copied) =>
+        KernelEvents.TryDecode(KernelEvents.LayoutOf(copied, out _, out _, out _, out _)!, copied, out _);
 
     /// <summary>A copied event: the 80 byte header of 64-bit Windows, then the data.</summary>
     private static byte[] Event(Guid provider, ushort id, byte version, Action<BinaryWriter> write)

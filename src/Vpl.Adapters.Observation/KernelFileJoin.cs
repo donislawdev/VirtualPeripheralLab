@@ -16,10 +16,6 @@ namespace Vpl.Adapters.Observation;
 /// that end is counted as an orphan rather than glued on, and a write the system makes later from
 /// its cache is named through the file key, the one handle it carries.
 ///
-/// 🔴 A NAME FROM ANOTHER VOLUME IS NEVER KEPT - threat model 8.4. It is compared where it lies in
-/// the event and dropped, so the joins hold names from our volume only, and their memory grows with
-/// the files on the device rather than with the machine.
-///
 /// Every finished operation goes to the builder, with no path when it was elsewhere, because only
 /// the builder knows which processes are the application's.
 ///
@@ -34,25 +30,33 @@ namespace Vpl.Adapters.Observation;
 /// copy that way, and by the process alone the report said they had written nothing (measured
 /// 2026-12-22). Only the System process is read so: any other one that writes to a file it was handed
 /// is the writer.
+///
+/// 🔴 A DELETION AND A RENAME ARE ANNOUNCED BEFORE THEY ARE TRIED. The event with the path comes first and
+/// the request's end says whether it happened (probe zmiany-nazw, 2026-12-23). Taken at the announcement, a
+/// folder Windows refused to rename was reported under a name it never had, and a file it refused to delete
+/// as deleted.
 /// </remarks>
 internal sealed class KernelFileJoin
 {
-    /// <summary>The kernel's name of our volume, or null when the device has none.</summary>
-    private readonly string? volume;
+    /// <summary>What the files on our volume are called. Names from any other volume are dropped here.</summary>
+    private readonly VolumeNames names;
 
     private readonly MonitorEvidenceBuilder builder;
-
-    /// <summary>Open files on our volume, by file object, from create to close.</summary>
-    private readonly Dictionary<ulong, string> namesByObject = [];
-
-    /// <summary>Files on our volume, by file key, from the name's creation to its deletion.</summary>
-    private readonly Dictionary<ulong, string> namesByKey = [];
 
     /// <summary>
     /// Which of the processes being followed opened each file object, on any volume, from its create to
     /// its close. No name is kept here, only two numbers.
     /// </summary>
     private readonly Dictionary<ulong, int> openers = [];
+
+    /// <summary>The number given to the last process that started under each id.</summary>
+    /// <remarks>
+    /// Ids come back, and an event says no more of a parent than its id, so a start takes the id over from
+    /// whoever had it before. An end keeps it, because a child may be reported after its parent ended.
+    /// </remarks>
+    private readonly Dictionary<int, long> numbersById = [];
+
+    private long processesStarted;
 
     /// <summary>The process the kernel does its own work in. Its id is always this one.</summary>
     private const int SystemProcess = 4;
@@ -76,7 +80,7 @@ internal sealed class KernelFileJoin
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        volume = string.IsNullOrEmpty(volumeDeviceName) ? null : volumeDeviceName.TrimEnd('\\');
+        names = new VolumeNames(volumeDeviceName);
         this.builder = builder;
     }
 
@@ -86,7 +90,7 @@ internal sealed class KernelFileJoin
     /// <summary>Ends that matched no waiting request.</summary>
     public long UnmatchedEnds { get; private set; }
 
-    /// <summary>Operations carrying no request address, so no end could ever be matched to them.</summary>
+    /// <summary>Operations carrying no request address, and paths of requests nobody saw, so no end could ever be matched to them.</summary>
     public long WithoutRequest { get; private set; }
 
     /// <summary>Requests still waiting for their end.</summary>
@@ -100,27 +104,25 @@ internal sealed class KernelFileJoin
         switch (record.Kind)
         {
             case KernelEventKind.ProcessStart:
-                builder.Started(new ProcessStart(
-                    at, record.ProcessId, record.SequenceNumber, record.ParentProcessId,
-                    record.ParentSequenceNumber, FileNameOf(record.Name)));
+                ProcessStarted(record, at);
                 break;
 
             case KernelEventKind.ProcessEnd:
-                builder.Ended(new ProcessEnd(at, record.ProcessId, record.SequenceNumber, record.ExitCode));
+                ProcessEnded(record, at);
                 break;
 
             case KernelEventKind.NameCreate:
-                Remember(namesByKey, record.FileKey, OnOurVolume(record.Name));
+                names.Named(record);
                 break;
 
             case KernelEventKind.NameDelete:
-                namesByKey.Remove(record.FileKey);
+                names.Unnamed(record.FileKey);
                 break;
 
             case KernelEventKind.Create:
             {
-                string? path = OnOurVolume(record.Name);
-                Remember(namesByObject, record.FileObject, path);
+                string? path = names.OnOurVolume(record.Name);
+                names.Opened(record, path);
                 RememberOpener(record);
                 Wait(record.Irp, new Pending(
                     at, record.IssuerProcessId, IoOperation.Open, path, Folder: (record.CreateOptions & DirectoryFile) != 0));
@@ -129,24 +131,35 @@ internal sealed class KernelFileJoin
 
             case KernelEventKind.Read:
             case KernelEventKind.Write:
-                Wait(record.Irp, new Pending(at, AskedBy(record), OperationOf(record.Kind), NameOf(record), RouteOf(record.IoFlags)));
+                Wait(record.Irp, new Pending(at, AskedBy(record), OperationOf(record.Kind), names.Of(record), RouteOf(record.IoFlags)));
                 break;
 
             case KernelEventKind.Flush:
             case KernelEventKind.SetInformation:
-            case KernelEventKind.SetDelete:
             case KernelEventKind.Rename:
-                Wait(record.Irp, new Pending(at, record.IssuerProcessId, OperationOf(record.Kind), NameOf(record)));
+                Wait(record.Irp, new Pending(at, record.IssuerProcessId, OperationOf(record.Kind), names.Of(record)));
+                break;
+
+            case KernelEventKind.SetDelete:
+                Wait(record.Irp, new Pending(at, record.IssuerProcessId, IoOperation.Other, names.Of(record), Change: TakenBackBy(record)));
                 break;
 
             case KernelEventKind.Cleanup:
+                if (names.GoneWith(record) is { } gone)
+                {
+                    builder.Deleted(record.IssuerProcessId, gone);
+                }
+
+                Wait(record.Irp, Pending.Reservation);
+                break;
+
             case KernelEventKind.ReserveOnly:
                 Wait(record.Irp, Pending.Reservation);
                 break;
 
             case KernelEventKind.Close:
                 Wait(record.Irp, Pending.Reservation);
-                namesByObject.Remove(record.FileObject);
+                names.Closed(record.FileObject);
                 openers.Remove(record.FileObject);
                 break;
 
@@ -155,16 +168,28 @@ internal sealed class KernelFileJoin
                 break;
 
             case KernelEventKind.DeletePath:
-                if (OnOurVolume(record.Name) is { } deleted)
-                {
-                    builder.Deleted(record.IssuerProcessId, deleted);
-                }
-
-                break;
-
             case KernelEventKind.RenamePath:
-                Renamed(record);
+                Announced(record);
                 break;
+        }
+    }
+
+    /// <summary>Gives a process that started its number, and its parent the one it was given, or none.</summary>
+    private void ProcessStarted(scoped in KernelRecord record, RunInstant at)
+    {
+        long parent = numbersById.GetValueOrDefault(record.ParentProcessId);
+        long number = ++processesStarted;
+        numbersById[record.ProcessId] = number;
+        builder.Started(new ProcessStart(
+            at, record.ProcessId, number, record.ParentProcessId, parent, FileNameOf(record.Name)));
+    }
+
+    /// <summary>Ends a process that was given a number. One that ran before the session has none, and nothing it did was followed.</summary>
+    private void ProcessEnded(scoped in KernelRecord record, RunInstant at)
+    {
+        if (numbersById.TryGetValue(record.ProcessId, out long number))
+        {
+            builder.Ended(new ProcessEnd(at, record.ProcessId, number, record.ExitCode));
         }
     }
 
@@ -181,6 +206,11 @@ internal sealed class KernelFileJoin
             return;
         }
 
+        if (waiting.Change is { } change && OperationStatus.Succeeded(record.Status))
+        {
+            waiting = CarriedOut(waiting, change);
+        }
+
         // The bytes the operation really moved, from its end - a read at the end of a file moves
         // fewer than it asked for (ADR-62, the table of fields).
         long bytes = waiting.Operation is IoOperation.Read or IoOperation.Write
@@ -190,32 +220,81 @@ internal sealed class KernelFileJoin
         builder.Observed(new IoEvent(waiting.At, waiting.ProcessId, waiting.Operation, waiting.Path, bytes, record.Status, waiting.Route, waiting.Folder));
     }
 
-    /// <summary>The new path of a renamed file, its history carried over when the old one was ours.</summary>
-    private void Renamed(scoped in KernelRecord record)
+    /// <summary>Keeps the path of a deletion or a rename with its request, until the request's end says whether it happened.</summary>
+    private void Announced(scoped in KernelRecord record)
     {
-        string? to = OnOurVolume(record.Name);
-        string? from = record.FileObject != 0 ? namesByObject.GetValueOrDefault(record.FileObject) : null;
-
-        Remember(namesByObject, record.FileObject, to);
-        Remember(namesByKey, record.FileKey, to);
-
-        if (to is not null)
+        if (!pending.TryGetValue(record.Irp, out Pending waiting))
         {
-            builder.Renamed(record.IssuerProcessId, from, to);
+            WithoutRequest++;
+            return;
         }
 
-        // The rename's own request, and any other still waiting on the old name, ends after this
-        // event. Left with the old path it would bring the old name back into the report (probe
-        // a4b2, 2026-12-09). Requests wait for milliseconds, so there are few to look through.
-        if (from is not null)
+        PathChangeKind kind = record.Kind == KernelEventKind.RenamePath ? PathChangeKind.Renamed : PathChangeKind.Deleted;
+        pending[record.Irp] = waiting with
         {
-            foreach ((ulong irp, Pending waiting) in pending.ToArray())
+            Change = new PathChange(kind, names.OnOurVolume(record.Name), record.FileObject, record.FileKey),
+        };
+    }
+
+    /// <summary>The change of a request that takes a deletion back, or null when it asks for one, whose path is announced next.</summary>
+    private PathChange? TakenBackBy(scoped in KernelRecord record) =>
+        record.ExtraInformation == 0 && names.Of(record) is { } path
+            ? new PathChange(PathChangeKind.DeletionTakenBack, path, record.FileObject, record.FileKey)
+            : null;
+
+    /// <summary>A deletion or a rename that Windows carried out.</summary>
+    /// <returns>The request under the name its file has now.</returns>
+    private Pending CarriedOut(Pending waiting, PathChange change)
+    {
+        switch (change.Kind)
+        {
+            case PathChangeKind.Renamed:
+                Renamed(waiting.ProcessId, change);
+                return waiting with { Path = change.Path };
+
+            case PathChangeKind.Deleted when change.Path is { } deleted:
+                builder.Deleted(waiting.ProcessId, deleted);
+                return waiting;
+
+            case PathChangeKind.DeletionTakenBack when change.Path is { } kept:
+                builder.DeletionTakenBack(kept);
+                return waiting;
+
+            default:
+                return waiting;
+        }
+    }
+
+    /// <summary>The new path of a renamed file or folder, its history carried over when the old one was ours.</summary>
+    private void Renamed(int processId, PathChange change)
+    {
+        string? to = change.Path;
+        string? from = names.Renamed(change.FileObject, change.FileKey, to);
+        bool folder = to is not null && builder.Renamed(processId, from, to);
+
+        if (from is null)
+        {
+            return;
+        }
+
+        // Any other request still waiting on the old name ends after this one. Left with the old
+        // path it would bring the old name back into the report (probe a4b2, 2026-12-09). Requests
+        // wait for milliseconds, so there are few to look through.
+        foreach ((ulong irp, Pending waiting) in pending.ToArray())
+        {
+            if (string.Equals(waiting.Path, from, StringComparison.OrdinalIgnoreCase))
             {
-                if (string.Equals(waiting.Path, from, StringComparison.OrdinalIgnoreCase))
-                {
-                    pending[irp] = waiting with { Path = to };
-                }
+                pending[irp] = waiting with { Path = to };
             }
+            else if (folder && VolumeNames.Inside(waiting.Path, from, to!) is { } now)
+            {
+                pending[irp] = waiting with { Path = now };
+            }
+        }
+
+        if (folder)
+        {
+            names.FolderRenamed(from, to!);
         }
     }
 
@@ -238,65 +317,11 @@ internal sealed class KernelFileJoin
             ? openers.GetValueOrDefault(record.FileObject, SystemProcess)
             : record.IssuerProcessId;
 
-    /// <summary>The name of the file an operation touches, if it is on our volume and was seen.</summary>
-    /// <remarks>
-    /// By the file object first, the handle the application holds. By the file key when the
-    /// system writes from its cache with an object of its own (M1). A key learns its name from an
-    /// object that has one, so a later write of the system finds it.
-    /// </remarks>
-    private string? NameOf(scoped in KernelRecord record)
-    {
-        if (record.FileObject != 0 && namesByObject.TryGetValue(record.FileObject, out string? byObject))
-        {
-            if (record.FileKey != 0)
-            {
-                namesByKey.TryAdd(record.FileKey, byObject);
-            }
-
-            return byObject;
-        }
-
-        return record.FileKey != 0 ? namesByKey.GetValueOrDefault(record.FileKey) : null;
-    }
-
-    /// <summary>The path on our volume, from its root with the leading separator, or null for any other place.</summary>
-    /// <remarks>Compared where it lies, so a name from elsewhere never becomes a string.</remarks>
-    private string? OnOurVolume(ReadOnlySpan<char> name)
-    {
-        if (volume is null
-            || !name.StartsWith(volume, StringComparison.OrdinalIgnoreCase)
-            || (name.Length > volume.Length && name[volume.Length] != '\\'))
-        {
-            return null;
-        }
-
-        return name.Length == volume.Length ? "\\" : name[volume.Length..].ToString();
-    }
-
     /// <summary>The program's file name, without the folder that can carry a person's name.</summary>
     private static string FileNameOf(ReadOnlySpan<char> image)
     {
         int separator = image.LastIndexOfAny('\\', '/');
         return (separator >= 0 ? image[(separator + 1)..] : image).ToString();
-    }
-
-    /// <summary>Keeps a name for an address, or forgets the address when the new name is not ours.</summary>
-    /// <remarks>Forgetting matters as much as keeping: the address now belongs to another file.</remarks>
-    private static void Remember(Dictionary<ulong, string> names, ulong address, string? path)
-    {
-        if (address == 0)
-        {
-            return;
-        }
-
-        if (path is null)
-        {
-            names.Remove(address);
-        }
-        else
-        {
-            names[address] = path;
-        }
     }
 
     private void Wait(ulong irp, Pending waiting)
@@ -333,6 +358,21 @@ internal sealed class KernelFileJoin
         _ => IoOperation.Other,
     };
 
+    /// <summary>What a request changes about a path once it ends well.</summary>
+    private enum PathChangeKind : byte
+    {
+        Renamed,
+        Deleted,
+        DeletionTakenBack,
+    }
+
+    /// <summary>A change to a path that Windows announced and has not carried out yet.</summary>
+    /// <param name="Kind">What changes.</param>
+    /// <param name="Path">The new path of a rename, the path of the others, or null when it is not on our volume.</param>
+    /// <param name="FileObject">The open file it was asked through.</param>
+    /// <param name="FileKey">The file itself.</param>
+    private sealed record PathChange(PathChangeKind Kind, string? Path, ulong FileObject, ulong FileKey);
+
     /// <summary>A request waiting for its end.</summary>
     /// <param name="At">When it was issued.</param>
     /// <param name="ProcessId">The process it was made for.</param>
@@ -341,9 +381,10 @@ internal sealed class KernelFileJoin
     /// <param name="Route">How it reaches the volume.</param>
     /// <param name="Folder">For an open, whether it asked for a folder.</param>
     /// <param name="Counted">False for a request only held so that its end is not taken for another's.</param>
+    /// <param name="Change">What it changes about a path if it ends well, or null.</param>
     private readonly record struct Pending(
         RunInstant At, int ProcessId, IoOperation Operation, string? Path, IoRoute Route = IoRoute.Cached,
-        bool Folder = false, bool Counted = true)
+        bool Folder = false, bool Counted = true, PathChange? Change = null)
     {
         public static Pending Reservation => new(default, 0, IoOperation.Other, null, Counted: false);
     }

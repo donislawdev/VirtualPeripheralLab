@@ -194,6 +194,9 @@ public sealed class MonitorEvidenceBuilder
         Touched(file, processId);
     }
 
+    /// <summary>A deletion asked for before was taken back, so the file stays with everything it holds.</summary>
+    public void DeletionTakenBack(string devicePath) => files.At(devicePath).Deleted = false;
+
     /// <summary>A file or a folder on our volume was renamed. The old name is null when the monitor never saw it.</summary>
     /// <returns>Whether it was a folder, so names from inside it that are kept elsewhere can follow.</returns>
     public bool Renamed(int processId, string? fromDevicePath, string toDevicePath)

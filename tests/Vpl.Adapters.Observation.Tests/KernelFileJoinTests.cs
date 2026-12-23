@@ -37,9 +37,7 @@ public sealed class KernelFileJoinTests
         {
             Kind = KernelEventKind.ProcessStart,
             ProcessId = Application,
-            SequenceNumber = 11,
             ParentProcessId = Host,
-            ParentSequenceNumber = 1,
             Name = @"\Device\HarddiskVolume3\Users\someone\writer.exe",
         });
     }
@@ -92,7 +90,7 @@ public sealed class KernelFileJoinTests
         End(irp: 2, bytes: 4096);
         Operation(KernelEventKind.Close, irp: 3, fileObject: 0xA);
         End(irp: 3);
-        Take(new KernelRecord { Kind = KernelEventKind.ProcessEnd, ProcessId = Application, SequenceNumber = 11, ExitCode = 0 });
+        Take(new KernelRecord { Kind = KernelEventKind.ProcessEnd, ProcessId = Application, ExitCode = 0 });
 
         // The system writes with a file object of its own that no create ever named, as paging.
         Operation(KernelEventKind.Write, irp: 4, fileObject: 0xEEE, fileKey: 0xF00, process: SystemProcess, flags: PagingNoCache);
@@ -116,7 +114,7 @@ public sealed class KernelFileJoinTests
         End(irp: 3, bytes: 65536);
         Operation(KernelEventKind.Write, irp: 4, fileObject: 0xA, fileKey: 0xF00, flags: 0x1);
         End(irp: 4, bytes: 512);
-        Take(new KernelRecord { Kind = KernelEventKind.ProcessEnd, ProcessId = Application, SequenceNumber = 11, ExitCode = 0 });
+        Take(new KernelRecord { Kind = KernelEventKind.ProcessEnd, ProcessId = Application, ExitCode = 0 });
 
         MonitoredFile file = Assert.Single(Conclude().Files);
 
@@ -129,17 +127,134 @@ public sealed class KernelFileJoinTests
     {
         Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\save.tmp");
         End(irp: 1);
-        Operation(KernelEventKind.Rename, irp: 2, fileObject: 0xA);
-        Take(new KernelRecord
-        {
-            Kind = KernelEventKind.RenamePath,
-            IssuerProcessId = Application,
-            FileObject = 0xA,
-            Name = @"\Device\HarddiskVolume7\save.dat",
-        });
+        AskToRename(irp: 2, fileObject: 0xA, @"\Device\HarddiskVolume7\save.dat");
         End(irp: 2);
 
         Assert.Equal("save.dat", Assert.Single(Conclude().Files).Path);
+    }
+
+    /// <summary>
+    /// 🔴 Windows announces the new path before it tries. A folder somebody holds open keeps its name, and so
+    /// does every file in it - measured 2026-12-23, when the report named three files nobody could find.
+    /// </summary>
+    [Theory]
+    [InlineData(0xC0000022, @"work\a.bin", "work")]
+    [InlineData(0x0, @"done\a.bin", "done")]
+    public void ARenameCountsOnlyWhenWindowsCarriedItOut(uint status, string file, string folder)
+    {
+        Create(irp: 1, fileObject: 0xD, @"\Device\HarddiskVolume7\work", options: 0x1);
+        End(irp: 1);
+        Create(irp: 2, fileObject: 0xA, @"\Device\HarddiskVolume7\work\a.bin");
+        End(irp: 2);
+        Operation(KernelEventKind.Write, irp: 3, fileObject: 0xA);
+        End(irp: 3, bytes: 100);
+        AskToRename(irp: 4, fileObject: 0xD, @"\Device\HarddiskVolume7\done");
+        End(irp: 4, status: status);
+        Operation(KernelEventKind.Write, irp: 5, fileObject: 0xA);
+        End(irp: 5, bytes: 1);
+
+        Assert.Equal(
+            [(file, 101L), (folder, 0L)],
+            Conclude().Files.Select(seen => (seen.Path, seen.BytesWrittenByApplication)));
+    }
+
+    /// <summary>What was asked for, what Windows answered, and whether the file is gone.</summary>
+    [Theory]
+    [InlineData(0x0, null, true)]
+    [InlineData(0xC0000121, null, false)]
+    [InlineData(0x0, 0x0u, false)]
+    [InlineData(0x0, 0xC0000022u, true)]
+    public void AFileIsGoneOnlyWhenItsDeletionWasCarriedOutAndNotTakenBack(uint deletion, uint? takenBack, bool gone)
+    {
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\a.bin");
+        End(irp: 1);
+        Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA);
+        End(irp: 2, bytes: 100);
+        AskToDelete(irp: 3, fileObject: 0xA, @"\Device\HarddiskVolume7\a.bin");
+        End(irp: 3, status: deletion);
+
+        if (takenBack is { } answer)
+        {
+            Operation(KernelEventKind.SetDelete, irp: 4, fileObject: 0xA);
+            End(irp: 4, status: answer);
+        }
+
+        MonitorEvidence evidence = Conclude();
+
+        Assert.Equal((gone, gone ? 0L : 100L), evidence.Files.Select(file => (file.Deleted, file.BytesWrittenAfterLastFlush)).Single());
+        Assert.Equal(gone ? 0 : 1, evidence.ApplicationFiles.Count);
+    }
+
+    /// <summary>
+    /// 🔴 A temporary file goes when it is closed, and only its open says so: no event of a deletion follows
+    /// (measured 2026-12-23). Taken as a file that is still there, it would be looked for after the run.
+    /// </summary>
+    [Fact]
+    public void AFileOpenedToGoWhenClosedIsGoneOnceItIsClosed()
+    {
+        const uint deleteOnClose = 0x1000;
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\work.tmp", deleteOnClose);
+        End(irp: 1);
+        Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA);
+        End(irp: 2, bytes: 100);
+        Operation(KernelEventKind.Cleanup, irp: 3, fileObject: 0xA);
+        End(irp: 3);
+        Operation(KernelEventKind.Close, irp: 4, fileObject: 0xA);
+        End(irp: 4);
+
+        // The address comes back for a file that is meant to stay.
+        Create(irp: 5, fileObject: 0xA, @"\Device\HarddiskVolume7\kept.bin");
+        End(irp: 5);
+        Operation(KernelEventKind.Write, irp: 6, fileObject: 0xA);
+        End(irp: 6, bytes: 5);
+        Operation(KernelEventKind.Cleanup, irp: 7, fileObject: 0xA);
+        End(irp: 7);
+
+        MonitorEvidence evidence = Conclude();
+
+        Assert.Equal(["work.tmp"], evidence.Files.Where(file => file.Deleted).Select(file => file.Path));
+        Assert.Equal("kept.bin", Assert.Single(evidence.ApplicationFiles).Path);
+        Assert.Equal("kept.bin", Assert.Single(evidence.Flushing.Unflushed).Path);
+    }
+
+    /// <summary>A path whose request nobody saw says what was asked for, and nobody can say whether it was done.</summary>
+    [Fact]
+    public void APathWithoutItsRequestChangesNothing()
+    {
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\a.bin");
+        End(irp: 1);
+        Announce(KernelEventKind.RenamePath, irp: 9, fileObject: 0xA, @"\Device\HarddiskVolume7\b.bin");
+        End(irp: 9);
+
+        Assert.Equal("a.bin", Assert.Single(Conclude().Files).Path);
+        Assert.Equal(1, join.WithoutRequest);
+    }
+
+    /// <summary>
+    /// 🔴 A closed file's last bytes reach the device after its folder got another name, on addresses that only
+    /// ever met the old one. A request still under way ends later still.
+    /// </summary>
+    [Fact]
+    public void WhatIsStillOnItsWayFromInsideARenamedFolderEndsUnderTheNewName()
+    {
+        Create(irp: 1, fileObject: 0xD, @"\Device\HarddiskVolume7\work", options: 0x1);
+        End(irp: 1);
+        Create(irp: 2, fileObject: 0xA, @"\Device\HarddiskVolume7\work\a.bin");
+        End(irp: 2);
+        Operation(KernelEventKind.Write, irp: 3, fileObject: 0xA, fileKey: 0xF00);
+        End(irp: 3, bytes: 100);
+        Operation(KernelEventKind.Write, irp: 4, fileObject: 0xA, fileKey: 0xF00);
+        AskToRename(irp: 7, fileObject: 0xD, @"\Device\HarddiskVolume7\done");
+        End(irp: 7);
+        End(irp: 4, bytes: 10);
+        Operation(KernelEventKind.Write, irp: 5, fileObject: 0xEEE, fileKey: 0xF00, process: SystemProcess, flags: PagingNoCache);
+        End(irp: 5, bytes: 110);
+        Operation(KernelEventKind.Write, irp: 6, fileObject: 0xA, fileKey: 0xF00);
+        End(irp: 6, bytes: 1);
+
+        Assert.Equal(
+            [(@"done\a.bin", 111L), ("done", 0L)],
+            Conclude().Files.Select(file => (file.Path, file.BytesWrittenByApplication)));
     }
 
     [Fact]
@@ -207,22 +322,46 @@ public sealed class KernelFileJoinTests
         End(irp: 1);
         Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA);
         End(irp: 2, bytes: 5);
-        Take(new KernelRecord
-        {
-            Kind = KernelEventKind.RenamePath,
-            IssuerProcessId = Application,
-            FileObject = 0xA,
-            Name = @"\Device\HarddiskVolume7\save.dat",
-        });
+        AskToRename(irp: 4, fileObject: 0xA, @"\Device\HarddiskVolume7\save.dat");
+        End(irp: 4);
         Operation(KernelEventKind.Write, irp: 3, fileObject: 0xA);
         End(irp: 3, bytes: 1);
-        Take(new KernelRecord { Kind = KernelEventKind.DeletePath, IssuerProcessId = Application, Name = @"\Device\HarddiskVolume7\old.log" });
+        AskToDelete(irp: 5, fileObject: 0xB, @"\Device\HarddiskVolume7\old.log");
+        End(irp: 5);
 
         MonitorEvidence evidence = Conclude();
 
         Assert.Equal(6, evidence.Files.Single(file => file.Path == "save.dat").BytesWrittenByApplication);
         Assert.True(evidence.Files.Single(file => file.Path == "old.log").Deleted);
         Assert.DoesNotContain(evidence.Files, file => file.Path == "save.tmp");
+    }
+
+    /// <summary>
+    /// The events name a parent by an id that comes back, so the tree is kept by the numbers the join gives:
+    /// a grandchild belongs to it through a parent that ended, and a stranger under a used id does not.
+    /// </summary>
+    [Fact]
+    public void TheTreeFollowsAnEndedParentAndNotAStrangerThatGotItsId()
+    {
+        const int Between = 1100, Grandchild = 1200, OfTheStranger = 1300;
+        Start(Between, Application, "between.exe");
+        Take(new KernelRecord { Kind = KernelEventKind.ProcessEnd, ProcessId = Between, ExitCode = 7 });
+        Start(Grandchild, Between, "grandchild.exe");
+        Start(Between, Stranger, "stranger.exe");
+        Start(OfTheStranger, Between, "of-the-stranger.exe");
+
+        MonitorEvidence evidence = Conclude();
+
+        Assert.Equal(["writer.exe", "between.exe", "grandchild.exe"], evidence.Processes.Select(process => process.Image));
+        Assert.Equal(7, evidence.Processes[1].ExitCode);
+    }
+
+    [Fact]
+    public void AnEndOfAProcessThatWasRunningBeforeTheSessionIsNobodys()
+    {
+        Take(new KernelRecord { Kind = KernelEventKind.ProcessEnd, ProcessId = Stranger, ExitCode = 3 });
+
+        Assert.Equal("writer.exe", Assert.Single(Conclude().Processes).Image);
     }
 
     [Fact]
@@ -232,8 +371,8 @@ public sealed class KernelFileJoinTests
         var noVolume = new KernelFileJoin(null, alone);
         noVolume.Take(new KernelRecord
         {
-            Kind = KernelEventKind.ProcessStart, Timestamp = 100, ProcessId = Application, SequenceNumber = 11,
-            ParentProcessId = Host, ParentSequenceNumber = 1, Name = "writer.exe",
+            Kind = KernelEventKind.ProcessStart, Timestamp = 100, ProcessId = Application,
+            ParentProcessId = Host, Name = "writer.exe",
         });
         noVolume.Take(new KernelRecord { Kind = KernelEventKind.Create, Timestamp = 101, IssuerProcessId = Application, Irp = 1, FileObject = 0xA, Name = @"\Device\HarddiskVolume7\a.bin" });
         noVolume.Take(new KernelRecord { Kind = KernelEventKind.OperationEnd, Timestamp = 102, Irp = 1 });
@@ -350,6 +489,9 @@ public sealed class KernelFileJoinTests
 
     private MonitorEvidence Conclude() => builder.Conclude(Listened, Ran);
 
+    private void Start(int process, int parent, string image) =>
+        Take(new KernelRecord { Kind = KernelEventKind.ProcessStart, ProcessId = process, ParentProcessId = parent, Name = image });
+
     private void Create(ulong irp, ulong fileObject, string name, uint options = 0, int process = Application) => Take(new KernelRecord
     {
         Kind = KernelEventKind.Create,
@@ -370,6 +512,26 @@ public sealed class KernelFileJoinTests
             FileKey = fileKey,
             IoFlags = flags,
         });
+
+    /// <summary>A rename as Windows reports it: the request, then the path, with the end left to the test.</summary>
+    private void AskToRename(ulong irp, ulong fileObject, string to)
+    {
+        Operation(KernelEventKind.Rename, irp, fileObject);
+        Announce(KernelEventKind.RenamePath, irp, fileObject, to);
+    }
+
+    /// <summary>A deletion as Windows reports it. The request carries a one, and a zero takes a deletion back.</summary>
+    private void AskToDelete(ulong irp, ulong fileObject, string path)
+    {
+        Take(new KernelRecord
+        {
+            Kind = KernelEventKind.SetDelete, IssuerProcessId = Application, Irp = irp, FileObject = fileObject, ExtraInformation = 1,
+        });
+        Announce(KernelEventKind.DeletePath, irp, fileObject, path);
+    }
+
+    private void Announce(KernelEventKind kind, ulong irp, ulong fileObject, string path) =>
+        Take(new KernelRecord { Kind = kind, IssuerProcessId = Application, Irp = irp, FileObject = fileObject, Name = path });
 
     private void End(ulong irp, ulong bytes = 0, uint status = 0) => Take(new KernelRecord
     {

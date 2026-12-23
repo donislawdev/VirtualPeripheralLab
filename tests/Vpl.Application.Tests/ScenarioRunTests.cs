@@ -414,7 +414,8 @@ public sealed class ScenarioRunTests : IDisposable
     /// <summary>
     /// 🔴 Architecture 5e: the monitor starts once the layout made the volume and before any fault is
     /// armed, and listens until the device is gone. Its evidence is the hold's, and the instants it
-    /// was told are the report's own.
+    /// was told are the report's own. It is let get ready before the device is created, so that the
+    /// seconds the creation takes are the ones it uses.
     /// </summary>
     [Fact]
     public void TheMonitorWatchesFromTheLayoutToTheReleaseAndItsEvidenceGoesIntoTheReport()
@@ -425,7 +426,7 @@ public sealed class ScenarioRunTests : IDisposable
         RunResult result = Run(monitor: monitor).Execute(Scenarios.WriteErrorAtStart(), Scenarios.Meta, Launch());
 
         log.RequireInOrder(
-            "executor:write", "monitor:start", "executor:arm", "app:start", "app:end",
+            "monitor:prepare", "executor:create", "executor:write", "monitor:start", "executor:arm", "app:start", "app:end",
             "executor:close", "executor:release", "monitor:stop", "monitor:dispose");
 
         DeviceHold hold = result.Report!.Hold;

@@ -16,6 +16,10 @@ namespace Vpl.Adapters.Observation;
 internal static unsafe class EtwNative
 {
     public const uint RealTimeMode = 0x100;
+
+    /// <summary>EVENT_TRACE_SYSTEM_LOGGER_MODE, without which the system's own providers cannot be enabled.</summary>
+    public const uint SystemLoggerMode = 0x02000000;
+
     public const uint TracedGuid = 0x00020000;
     public const uint ControlQuery = 0;
     public const uint ControlStop = 1;

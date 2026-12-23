@@ -38,6 +38,7 @@ internal sealed class HeldDeviceRun : IDisposable
         this.clock = clock;
         monitoring = new RunMonitoring(monitor);
         StartedAt = clock.Start();
+        monitoring.Prepare();
     }
 
     /// <summary>Where the run's one clock started.</summary>

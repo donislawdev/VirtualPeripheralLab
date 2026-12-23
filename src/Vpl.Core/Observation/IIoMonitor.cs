@@ -18,6 +18,13 @@ namespace Vpl.Core.Observation;
 /// </remarks>
 public interface IIoMonitor
 {
+    /// <summary>Begins, beside the caller, whatever a start would otherwise wait for. Returns at once.</summary>
+    /// <remarks>
+    /// Asked when the run begins to create its device, which takes seconds. A start that was not
+    /// prepared sees the same events and has more to catch up with on a busy machine.
+    /// </remarks>
+    void Prepare();
+
     /// <summary>Starts listening. Never throws: a session that could not start answers so when stopped.</summary>
     IIoMonitorSession Start(IoMonitorTarget target);
 }

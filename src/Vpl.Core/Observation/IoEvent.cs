@@ -85,9 +85,9 @@ public readonly record struct IoEvent(
 /// <summary>A process that started while the monitor was listening.</summary>
 /// <param name="At">When it started, on the run's clock.</param>
 /// <param name="ProcessId">Its id. Ids come back after a process ends, so it is never the identity.</param>
-/// <param name="SequenceNumber">The number the system gives each process once per boot, which is the identity.</param>
+/// <param name="SequenceNumber">A number no other process of the session was given, which is the identity. Never zero.</param>
 /// <param name="ParentProcessId">The id of the process that started it.</param>
-/// <param name="ParentSequenceNumber">The sequence number of the process that started it.</param>
+/// <param name="ParentSequenceNumber">The sequence number of the process that started it, or zero when that one was running before the session began.</param>
 /// <param name="Image">The program it runs. The monitor keeps only the file name.</param>
 public readonly record struct ProcessStart(
     RunInstant At,
