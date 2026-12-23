@@ -8,7 +8,8 @@ namespace Vpl.Adapters.Iscsi.Tests;
 /// </summary>
 /// <remarks>
 /// The machine is played by <see cref="Machine"/>, which keeps the session for as long as the test
-/// says somebody holds the device, and writes down every step in order.
+/// says somebody holds the device, and writes down every step in order. Its clock moves only when the
+/// logout waits, so a busy build machine cannot run the patience out early.
 /// </remarks>
 public sealed class SessionLogoutTests
 {
@@ -60,7 +61,7 @@ public sealed class SessionLogoutTests
     {
         var machine = new Machine { RefusalsWhileHeld = int.MaxValue, PullWorks = false };
 
-        Assert.Equal(new SessionLogoutResult(SessionEnd.StillThere, TookTheDeviceOut: true), machine.LogOut(TimeSpan.FromMilliseconds(60)));
+        Assert.Equal(new SessionLogoutResult(SessionEnd.StillThere, TookTheDeviceOut: true), machine.LogOut(Patience));
         Assert.Single(machine.Steps, step => step == "pull");
         Assert.Equal("logout", machine.Steps[^1]);
     }
@@ -71,7 +72,7 @@ public sealed class SessionLogoutTests
     {
         var machine = new Machine { ListAnswers = false };
 
-        Assert.Equal(new SessionLogoutResult(SessionEnd.Unknown, TookTheDeviceOut: false), machine.LogOut(TimeSpan.FromMilliseconds(60)));
+        Assert.Equal(new SessionLogoutResult(SessionEnd.Unknown, TookTheDeviceOut: false), machine.LogOut(Patience));
         Assert.DoesNotContain("logout", machine.Steps);
     }
 
@@ -85,9 +86,10 @@ public sealed class SessionLogoutTests
         Assert.Single(machine.Steps, step => step == "logout");
     }
 
-    private sealed class Machine
+    private sealed class Machine : TimeProvider
     {
         private bool loggedOutOnce;
+        private long now;
 
         public bool Present { get; set; } = true;
 
@@ -103,7 +105,11 @@ public sealed class SessionLogoutTests
         public List<string> Steps { get; } = [];
 
         public SessionLogoutResult LogOut(TimeSpan patience) =>
-            new SessionLogout(Find, Refuse, () => Steps.Add("volume"), Pull, Pause).Run(patience);
+            new SessionLogout(Find, Refuse, () => Steps.Add("volume"), Pull, Pause, this).Run(patience);
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => this.now;
 
         private SessionLookup Find()
         {
@@ -137,12 +143,11 @@ public sealed class SessionLogoutTests
             }
         }
 
-        /// <summary>Waits a little for real, because the patience is measured on a real clock.</summary>
         private void Pause(TimeSpan asked)
         {
             Assert.Equal(SessionLogout.RetryPause, asked);
             Steps.Add("pause");
-            Thread.Sleep(5);
+            this.now += asked.Ticks;
         }
     }
 }

@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace Vpl.Adapters.Iscsi;
 
 /// <summary>One answer of the initiator about the session for one target.</summary>
@@ -56,12 +54,14 @@ internal readonly record struct SessionLogoutResult(SessionEnd End, bool TookThe
 /// <param name="putTheVolumeDown">Writes the volume out and dismounts it.</param>
 /// <param name="takeTheDeviceOut">Makes the device disappear and waits until Windows has noticed.</param>
 /// <param name="pause">Waits.</param>
+/// <param name="clock">Measures the patience. A clock a test can move, so no path here depends on a busy machine.</param>
 internal sealed class SessionLogout(
     Func<SessionLookup> find,
     Action<string> logOut,
     Action putTheVolumeDown,
     Action takeTheDeviceOut,
-    Action<TimeSpan> pause)
+    Action<TimeSpan> pause,
+    TimeProvider clock)
 {
     /// <summary>How long to wait before asking again after a refusal.</summary>
     internal static readonly TimeSpan RetryPause = TimeSpan.FromSeconds(1);
@@ -77,7 +77,7 @@ internal sealed class SessionLogout(
     public SessionLogoutResult Run(TimeSpan patience)
     {
         // 🔴 A MONOTONIC CLOCK, NEVER THE WALL CLOCK, for the reason InitiatorService gives.
-        Stopwatch elapsed = Stopwatch.StartNew();
+        long started = clock.GetTimestamp();
         int refusals = 0;
         bool takenOut = false;
         SessionLookup session = find();
@@ -97,7 +97,7 @@ internal sealed class SessionLogout(
                 refusals++;
             }
 
-            if (elapsed.Elapsed >= patience)
+            if (clock.GetElapsedTime(started) >= patience)
             {
                 return new SessionLogoutResult(session.Answered ? SessionEnd.StillThere : SessionEnd.Unknown, takenOut);
             }

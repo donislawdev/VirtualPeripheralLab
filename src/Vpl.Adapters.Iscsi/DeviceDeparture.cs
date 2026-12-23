@@ -51,7 +51,8 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
             logOut: session => Initiator.LogOut(session),
             putTheVolumeDown,
             takeTheDeviceOut: () => PullOut(driveNumber),
-            pause: Thread.Sleep).Run(LogoutPatience);
+            pause: Thread.Sleep,
+            clock: TimeProvider.System).Run(LogoutPatience);
 
     /// <summary>What a failed creation has to add about the device it put down again, or null.</summary>
     /// <remarks>
