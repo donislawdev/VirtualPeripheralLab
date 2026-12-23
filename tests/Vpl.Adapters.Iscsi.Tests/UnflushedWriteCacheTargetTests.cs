@@ -9,10 +9,10 @@ namespace Vpl.Adapters.Iscsi.Tests;
 /// it withholds, what a flush request commits, what the end of the period loses.
 /// </summary>
 /// <remarks>
-/// 🔴 THE MEDIUM IS THE INSTRUMENT. Every assertion here reads the medium back through
-/// the same READ(10) the initiator would send, because the fault's whole finding is what
-/// the medium holds - not what a counter says it should. The counters are asserted
-/// beside the bytes, never instead of them.
+/// 🔴 THE BYTES ARE THE INSTRUMENT. Every assertion here reads through the same READ(10) the
+/// initiator would send. While the device is attached that read shows what it was given, and
+/// after <see cref="PullOut"/> what the medium holds, which is the fault's whole finding. The
+/// counters are asserted beside the bytes, never instead of them.
 ///
 /// Reachable without a device for the reason LatencyTargetTests gives: this assembly
 /// sees the adapter's internals, so the hot path can be driven with command bytes.
@@ -23,9 +23,10 @@ public sealed class UnflushedWriteCacheTargetTests
     private const int SectorBytes = 512;
     private const long DiskBytes = 1024 * 1024;
 
-    private static VplScsiTarget NewTarget(bool advertisesWriteCache = false)
+    private readonly VirtualDisk disk = new(DiskBytes, SectorBytes);
+
+    private VplScsiTarget NewTarget(bool advertisesWriteCache = false)
     {
-        var disk = new VirtualDisk(DiskBytes, SectorBytes);
         var target = new VplScsiTarget(
             disk,
             new DeviceProperties
@@ -38,6 +39,13 @@ public sealed class UnflushedWriteCacheTargetTests
             Serial);
 
         return target;
+    }
+
+    /// <summary>What the end of a run does to the device: the faults stop, and then it is gone and back.</summary>
+    private void PullOut(VplScsiTarget target)
+    {
+        target.Disarm();
+        disk.LoseWhatWasGivenUp();
     }
 
     /// <summary>Arms the fault the way the executor does: cache prepared, schedule of one.</summary>
@@ -89,9 +97,12 @@ public sealed class UnflushedWriteCacheTargetTests
         return response;
     }
 
-    /// <summary>A withheld write is acknowledged and the medium does not have it.</summary>
+    /// <summary>
+    /// 🔴 A withheld write is acknowledged and shown, and the medium does not have it. Shown, because a device
+    /// that hides what it was given makes files vanish from a running system - OBS-140.
+    /// </summary>
     [Fact]
-    public void AnArmedCacheAcknowledgesAWriteAndKeepsItOffTheMedium()
+    public void AnArmedCacheShowsAWriteAndKeepsItOffTheMedium()
     {
         VplScsiTarget target = NewTarget();
         ArmWithholding(target);
@@ -99,10 +110,49 @@ public sealed class UnflushedWriteCacheTargetTests
         SCSIStatusCodeName status = Send(target, WriteOneBlock(7), Sector(0x5A));
 
         Assert.Equal(SCSIStatusCodeName.Good, status);
-        Assert.Equal(Sector(0x00), ReadBack(target, 7));
+        Assert.Equal(Sector(0x5A), ReadBack(target, 7));
         Assert.Equal(SectorBytes, target.UnflushedBytes);
         Assert.Equal(0, target.FlushedBytes);
         Assert.Equal(0, target.FlushRequests);
+
+        PullOut(target);
+
+        Assert.Equal(Sector(0x00), ReadBack(target, 7));
+        Assert.Equal(SectorBytes, target.UnflushedBytes);
+    }
+
+    /// <summary>Before anybody pulls the device out, nothing changes for a reader when its faults stop.</summary>
+    [Fact]
+    public void TheEndOfTheLastFaultHidesNothingWhileTheDeviceIsStillThere()
+    {
+        VplScsiTarget target = NewTarget();
+        ArmWithholding(target);
+        Send(target, WriteOneBlock(7), Sector(0x5A));
+
+        target.Disarm();
+
+        Assert.Equal(Sector(0x5A), ReadBack(target, 7));
+        Assert.Equal([new DivergentSector(7, 0)], disk.ReadDivergence().Sectors);
+
+        Send(target, SynchronizeCache());
+        disk.LoseWhatWasGivenUp();
+        Assert.Equal(Sector(0x00), ReadBack(target, 7));
+    }
+
+    /// <summary>The device never lets go of what it holds while a flush can still save it.</summary>
+    [Fact]
+    public void NothingIsLostWhileThePeriodIsStillRunning()
+    {
+        VplScsiTarget target = NewTarget();
+        ArmWithholding(target);
+        Send(target, WriteOneBlock(7), Sector(0x5A));
+
+        disk.LoseWhatWasGivenUp();
+        Send(target, SynchronizeCache());
+        PullOut(target);
+
+        Assert.Equal(Sector(0x5A), ReadBack(target, 7));
+        Assert.Equal(0, target.UnflushedBytes);
     }
 
     /// <summary>
@@ -122,6 +172,7 @@ public sealed class UnflushedWriteCacheTargetTests
 
         SCSIStatusCodeName status = Send(target, SynchronizeCache());
 
+        PullOut(target);
         Assert.Equal(SCSIStatusCodeName.Good, status);
         Assert.Equal(Sector(0x5A), ReadBack(target, 7));
         Assert.Equal(0, target.UnflushedBytes);
@@ -134,13 +185,15 @@ public sealed class UnflushedWriteCacheTargetTests
     /// medium, and the loss stays counted.
     /// </summary>
     /// <remarks>
-    /// The assertion on UnflushedBytes after the drop is the one that pins the port's
-    /// definition: held plus dropped. A gauge of the cache alone would read zero here
+    /// Another step puts the device in another state, so the medium shows at once.
+    ///
+    /// The assertion on UnflushedBytes after the loss is the one that pins the port's
+    /// definition: held plus lost. A gauge of the cache alone would read zero here
     /// and a run reading it before the release would report no loss for a step that
     /// lost everything.
     /// </remarks>
     [Fact]
-    public void SwitchingToAnotherFaultDropsTheCacheWithoutCommittingIt()
+    public void SwitchingToAnotherFaultLosesTheCacheWithoutCommittingIt()
     {
         VplScsiTarget target = NewTarget();
         ArmWithholding(target);
@@ -153,39 +206,29 @@ public sealed class UnflushedWriteCacheTargetTests
         Assert.Equal(0, target.FlushedBytes);
     }
 
-    /// <summary>Disarming at teardown is the medium going away: the cache is lost.</summary>
-    [Fact]
-    public void DisarmingDropsTheCache()
-    {
-        VplScsiTarget target = NewTarget();
-        ArmWithholding(target);
-        Send(target, WriteOneBlock(7), Sector(0x5A));
-
-        target.Disarm();
-
-        Assert.Equal(Sector(0x00), ReadBack(target, 7));
-        Assert.Equal(SectorBytes, target.UnflushedBytes);
-    }
-
     /// <summary>
     /// After the period ends a write goes to the medium, and a flush request is no longer
     /// counted as the fault's.
     /// </summary>
     /// <remarks>
-    /// The order inside Arm is what this pins: the flag goes down before the cache is
-    /// dropped, so a write arriving after the switch lands on the medium rather than in
-    /// a cache about to be forgotten.
+    /// Sector 7 was held when the period ended and is written again after it: the newer bytes are on
+    /// the medium, so they are what a reader sees, before the device goes away and after.
     /// </remarks>
     [Fact]
     public void AfterThePeriodEndsWritesReachTheMediumAgain()
     {
         VplScsiTarget target = NewTarget();
         ArmWithholding(target);
+        Send(target, WriteOneBlock(7), Sector(0x11));
         target.Disarm();
 
+        Send(target, WriteOneBlock(7), Sector(0x22));
         Send(target, WriteOneBlock(9), Sector(0x5A));
         Send(target, SynchronizeCache());
+        Assert.Equal(Sector(0x22), ReadBack(target, 7));
 
+        PullOut(target);
+        Assert.Equal(Sector(0x22), ReadBack(target, 7));
         Assert.Equal(Sector(0x5A), ReadBack(target, 9));
         Assert.Equal(0, target.FlushRequests);
     }
@@ -200,6 +243,7 @@ public sealed class UnflushedWriteCacheTargetTests
 
         SCSIStatusCodeName status = Send(target, WriteOneBlock(5, forceUnitAccess: true), Sector(0x22));
 
+        PullOut(target);
         Assert.Equal(SCSIStatusCodeName.Good, status);
         Assert.Equal(Sector(0x22), ReadBack(target, 5));
 
@@ -241,6 +285,7 @@ public sealed class UnflushedWriteCacheTargetTests
         Assert.Equal(SectorBytes, target.UnflushedBytes);
 
         Send(target, SynchronizeCache());
+        PullOut(target);
 
         // The newer bytes win, which is what a cache is for.
         Assert.Equal(Sector(0x22), ReadBack(target, 4));

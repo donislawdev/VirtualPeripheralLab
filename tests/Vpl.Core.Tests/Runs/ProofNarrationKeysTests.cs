@@ -148,7 +148,7 @@ public sealed class ProofNarrationKeysTests
             ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Delay, provoked: false)),
             ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: true)),
             ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: false)),
-            ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: false) with { UnflushedBytes = 512 }),
+            ProofNarrationKeys.KeyFor(Armed(ProofEvidence.Loss, provoked: false) with { DifferingBytes = 512 }),
         ];
 
         int distinct = keys.Distinct(StringComparer.Ordinal).Count();
@@ -174,15 +174,15 @@ public sealed class ProofNarrationKeysTests
     /// <remarks>
     /// Nothing withheld sends a reader to the arming. Withheld and never committed
     /// describes a device that swallows data whatever the application does, and sends
-    /// them to the flush path. The record tells the two apart by whether bytes are
-    /// still unflushed, and a KeyFor that asked only "provoked" would answer the second
-    /// with the first - OBS-52, one shape later.
+    /// them to the flush path. The record tells the two apart by whether any bytes are
+    /// gone, and a KeyFor that asked only "provoked" would answer the second with the
+    /// first - OBS-52, one shape later.
     /// </remarks>
     [Fact]
     public void AnUnprovenLossSaysWhichHalfFailed()
     {
         FaultProof nothingWithheld = Armed(ProofEvidence.Loss, provoked: false);
-        FaultProof flushDidNotCommit = nothingWithheld with { UnflushedBytes = 4096 };
+        FaultProof flushDidNotCommit = nothingWithheld with { DifferingBytes = 4096 };
 
         Assert.Equal(ProofNarrationKeys.ArmedButNothingWithheld, ProofNarrationKeys.KeyFor(nothingWithheld));
         Assert.Equal(ProofNarrationKeys.ArmedButFlushDidNotCommit, ProofNarrationKeys.KeyFor(flushDidNotCommit));
@@ -211,54 +211,58 @@ public sealed class ProofNarrationKeysTests
     /// ALONE.
     /// </summary>
     /// <remarks>
-    /// Written, withheld and then committed is the fault. Written and never withheld is
-    /// the fault not biting. Written, withheld and still missing after a flush is a
-    /// device that swallows data - the 2026-08-17 probe, not the catalogue's fault. Each
-    /// of the three is a mutation target for the other two: a factory asking only about
-    /// the first read passes the third case, one asking only about the second passes the
-    /// second.
+    /// The later bytes gone and the flushed ones back is the fault. The later bytes still there is
+    /// the fault not biting. Both gone is a device that swallows data - the 2026-08-17 probe, not
+    /// the catalogue's fault. A factory asking about one half passes one of the two wrong cases.
     /// </remarks>
     [Fact]
-    public void ALossProofIsProvenOnlyWhenWithheldBytesComeBackOnRequest()
+    public void ALossProofIsProvenOnlyWhenTheFlushedBytesSurviveAndTheLaterOnesDoNot()
     {
-        byte[] written = [0x5A, 0x5A, 0x5A, 0x5A];
-        byte[] zeroes = [0, 0, 0, 0];
+        byte[] flushed = [0x5A, 0x5A, 0x5A, 0x5A];
+        byte[] later = [0xA5, 0xA5, 0xA5, 0xA5];
+        var counters = new FaultCounters(0, 0, 0, 0, UnflushedBytes: 4, FlushedBytes: 8, FlushRequests: 1, 0, 0);
 
-        FaultProof proven = FaultProof.FromWithheldWrite(
-            "unflushed-write-cache", written, readWhileHeld: zeroes, readAfterFlush: written,
-            ReadPath.DeviceDirect, offset: 4096, unflushedBytes: 0, flushedBytes: 4, flushRequests: 1);
+        FaultProof After(byte[] left, ReadPath path = ReadPath.DeviceDirect) => FaultProof.FromLostWrite(
+            "unflushed-write-cache", flushed, later, ReadOutcome.Success(left, path), offset: 4096, counters);
 
-        FaultProof notWithheld = FaultProof.FromWithheldWrite(
-            "unflushed-write-cache", written, readWhileHeld: written, readAfterFlush: written,
-            ReadPath.DeviceDirect, offset: 4096, unflushedBytes: 0, flushedBytes: 0, flushRequests: 1);
-
-        FaultProof swallowed = FaultProof.FromWithheldWrite(
-            "unflushed-write-cache", written, readWhileHeld: zeroes, readAfterFlush: zeroes,
-            ReadPath.DeviceDirect, offset: 4096, unflushedBytes: 4, flushedBytes: 0, flushRequests: 1);
+        FaultProof proven = After(flushed);
+        FaultProof notWithheld = After(later);
+        FaultProof swallowed = After([0, 0, 0, 0]);
 
         Assert.True(proven.Provoked);
-        Assert.Equal(4, proven.DifferingBytes);
         Assert.Equal(ProofEvidence.Loss, proven.Evidence);
         Assert.Equal(ExitCode.Ok, proven.Verdict);
         Assert.Equal(ProofNarrationKeys.ProvenByLoss, ProofNarrationKeys.KeyFor(proven));
+        Assert.Equal((4, 4096, 4), (proven.DifferingBytes, proven.ProofOffset, proven.ProofLength));
+        Assert.Equal((4, 8, 1), (proven.UnflushedBytes, proven.FlushedBytes, proven.FlushRequests));
 
         Assert.False(notWithheld.Provoked);
-        Assert.Equal(0, notWithheld.DifferingBytes);
         Assert.Equal(ExitCode.FaultNotInjected, notWithheld.Verdict);
         Assert.Equal(ProofNarrationKeys.ArmedButNothingWithheld, ProofNarrationKeys.KeyFor(notWithheld));
 
         Assert.False(swallowed.Provoked);
-        Assert.Equal(4, swallowed.DifferingBytes);
         Assert.Equal(ExitCode.FaultNotInjected, swallowed.Verdict);
         Assert.Equal(ProofNarrationKeys.ArmedButFlushDidNotCommit, ProofNarrationKeys.KeyFor(swallowed));
 
         // The route travels with the finding and it decides the exit code: a loss read
         // through the system cache would be a number that looks like evidence.
-        FaultProof buffered = FaultProof.FromWithheldWrite(
-            "unflushed-write-cache", written, readWhileHeld: zeroes, readAfterFlush: written,
-            ReadPath.SystemBuffered, offset: 4096, unflushedBytes: 0, flushedBytes: 4, flushRequests: 1);
+        Assert.Equal(ExitCode.NotEvaluable, After(flushed, ReadPath.SystemBuffered).Verdict);
+    }
 
-        Assert.Equal(ExitCode.NotEvaluable, buffered.Verdict);
+    /// <summary>
+    /// 🔴 A proof whose read failed says nothing about the fault. It used to say that every write had
+    /// reached the medium, right after the sentence that the medium could not be read.
+    /// </summary>
+    [Fact]
+    public void AProofThatCouldNotBeReadEarnsNoSentenceOfItsOwn()
+    {
+        foreach (ProofEvidence evidence in new[] { ProofEvidence.Content, ProofEvidence.Loss })
+        {
+            FaultProof unread = FaultProof.NotEvaluable("any", armed: true, 21, 0, 4096, evidence);
+
+            Assert.Null(ProofNarrationKeys.KeyFor(unread));
+            Assert.Equal(ExitCode.NotEvaluable, unread.Verdict);
+        }
     }
 
     /// <summary>The delay proof carries its own count, and says it was proven by it.</summary>

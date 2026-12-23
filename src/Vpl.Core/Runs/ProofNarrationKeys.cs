@@ -1,3 +1,5 @@
+using Vpl.Core.Devices;
+
 namespace Vpl.Core.Runs;
 
 /// <summary>
@@ -50,7 +52,7 @@ public static class ProofNarrationKeys
     public const string ArmedButNothingWithheld = "device.faultArmedButNothingWithheld";
 
     /// <summary>
-    /// Armed, the device withheld bytes, and a flush request did not bring them to the medium.
+    /// Armed, the device withheld bytes, and the ones it was asked to flush were lost as well.
     /// </summary>
     /// <remarks>
     /// 🔴 A THIRD SENTENCE FOR ONE SHAPE, WHERE EVERY OTHER SHAPE HAS TWO, and the reason
@@ -106,7 +108,8 @@ public static class ProofNarrationKeys
     /// 🔴 NULL FOR A PROOF THAT WAS NEVER ARMED, and it is a real answer rather than a
     /// missing one. A run refused before arming has already been told why, by name, one
     /// message per reason - adding "the device accepted a write anyway" on top would
-    /// describe an injection that never happened.
+    /// describe an injection that never happened. The same goes for a proof whose read
+    /// failed: nobody saw what the device did, and the failed read was said already.
     ///
     /// ⚠️ THE PAIRING IS THE POINT: every shape of evidence has BOTH a proven and an
     /// unproven sentence, and neither may borrow the other's. Saying "the device accepted
@@ -115,7 +118,7 @@ public static class ProofNarrationKeys
     /// </remarks>
     public static string? KeyFor(FaultProof proof)
     {
-        if (!proof.Armed)
+        if (!proof.Armed || proof.ProofReadPath == ReadPath.Missing)
         {
             return null;
         }
@@ -129,12 +132,12 @@ public static class ProofNarrationKeys
             (ProofEvidence.Loss, true) => ProvenByLoss,
 
             // 🔴 NOT A TWO WAY SPLIT DRESSED AS ONE. An unproven loss proof is unproven
-            // for one of two reasons, and the record can tell them apart: bytes still
-            // unflushed after a flush request means the device withheld them and never
-            // gave them back, none means it withheld nothing to begin with. Asking only
-            // "provoked" here would answer the second failure with the first sentence -
-            // the shape of mistake OBS-52 was, one shape later.
-            (ProofEvidence.Loss, false) when proof.UnflushedBytes > 0 => ArmedButFlushDidNotCommit,
+            // for one of two reasons, and the record can tell them apart: bytes that are
+            // gone mean the device withheld them and lost the flushed ones too, none gone
+            // means it withheld nothing to begin with. Asking only "provoked" here would
+            // answer the second failure with the first sentence - the shape of mistake
+            // OBS-52 was, one shape later.
+            (ProofEvidence.Loss, false) when proof.DifferingBytes > 0 => ArmedButFlushDidNotCommit,
             (ProofEvidence.Loss, false) => ArmedButNothingWithheld,
             (ProofEvidence.Space, true) => ProvenBySpace,
             (ProofEvidence.Space, false) => ArmedButSpaceNotConfirmed,

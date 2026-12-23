@@ -92,6 +92,16 @@ public sealed class GuardedDeviceExecutor : IDeviceExecutor
         return _inner.Flush(target);
     }
 
+    /// <inheritdoc/>
+    public ReadOutcome ReadAfterLoss(DeviceId target, long offset, int length)
+    {
+        TargetDecision decision = TargetGuard.Evaluate(target, _currentRun, _claims);
+
+        return decision.IsAllowed
+            ? _inner.ReadAfterLoss(target, offset, length)
+            : ReadOutcome.RefusedByGuard(decision);
+    }
+
     /// <summary>Reported straight through - a count is not an action to refuse.</summary>
     public long RefusedOperations => _inner.RefusedOperations;
 

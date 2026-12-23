@@ -173,6 +173,39 @@ public sealed class DeviceProofRunTests : IDisposable
         Assert.Null(reports.Single().FaultFreeBytes);
     }
 
+    /// <summary>
+    /// 🔴 A lost write is proven by reading after the loss: the flushed bytes are back and the later ones are
+    /// gone. A device that keeps everything, or loses everything, is not this fault and gets its own sentence.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false, ExitCode.Ok, ProofNarrationKeys.ProvenByLoss)]
+    [InlineData(false, false, ExitCode.FaultNotInjected, ProofNarrationKeys.ArmedButNothingWithheld)]
+    [InlineData(true, true, ExitCode.FaultNotInjected, ProofNarrationKeys.ArmedButFlushDidNotCommit)]
+    public void ALostWriteIsProvenByWhatIsLeftAfterTheLoss(bool holdsBack, bool swallows, ExitCode expected, string sentence)
+    {
+        executor.HoldsWritesBackOnceArmed = holdsBack;
+        executor.SwallowsFlushes = swallows;
+
+        ExitCode code = Prove(Scenarios.WriteErrorAtStart(fault: "unflushed-write-cache"));
+
+        Assert.Equal(expected, code);
+        Assert.True(narrator.Said(sentence));
+        log.RequireInOrder("executor:arm", "executor:lose", "executor:release", "report");
+    }
+
+    /// <summary>When the medium cannot be read after the loss, the run says that and claims nothing about the fault.</summary>
+    [Fact]
+    public void ALossNobodyCouldReadIsNotJudged()
+    {
+        executor.ReadAfterLossWith = ReadOutcome.Failed(21, "error.device.readFailed", ExitCode.Io);
+
+        ExitCode code = Prove(Scenarios.WriteErrorAtStart(fault: "unflushed-write-cache"));
+
+        Assert.Equal(ExitCode.NotEvaluable, code);
+        Assert.True(narrator.Said("error.device.readFailed"));
+        Assert.False(narrator.Said(ProofNarrationKeys.ArmedButNothingWithheld));
+    }
+
     [Fact]
     public void MissingPropertiesAreRefusedBeforeAnyExecutorIsAskedFor()
     {

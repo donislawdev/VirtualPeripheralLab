@@ -385,31 +385,32 @@ internal sealed class VplScsiTarget : SCSITarget
         // content. A schedule of several steps reaches this on every switch.
         _disk.SetCorruption(altersContent ? _corruptionRange : null);
 
-        // 🔴 THE END OF A WITHHOLDING PERIOD IS THE MEDIUM GOING AWAY, and it happens on
-        // every switch out of that fault - to another fault, to None at teardown, or to
-        // the same fault again, because two steps are two periods. Whatever the cache
-        // still held is lost. Nothing of it reaches the medium.
+        // 🔴 THE END OF A WITHHOLDING PERIOD LOSES WHAT IS STILL HELD, on every switch out of
+        // that fault - to another fault, to None, or to the same fault again, because two
+        // steps are two periods. Nothing of it reaches the medium.
         //
-        // ⚠️ THE FLAG GOES DOWN BEFORE THE CACHE IS DROPPED. A write arriving between the
-        // two lines then lands on the medium, which is what a write to a medium with no
-        // fault should do. The other order would put it in a cache about to be
-        // forgotten - a byte lost under a fault the report says had already ended.
+        // ⚠️ WHEN IT STOPS ANSWERING READS DEPENDS ON WHAT COMES NEXT. Another step puts the
+        // device in another state, so the medium shows at once. None ends the run's faults
+        // with the device still attached, and a device shows what it was given until it goes
+        // away - the check after reconnecting says when that is (ADR-56, ADR-75).
         //
         // Switching INTO the fault comes after, with the cache already allocated: the
-        // executor prepared it when the schedule was accepted, and SetWithholding
+        // executor prepared it when the schedule was accepted, and BeginWithholding
         // refuses to run without one rather than letting the first write fault on a
         // library thread.
-        bool withholds = FaultBehaviour.WithholdsDurability(fault);
-
         if (FaultBehaviour.WithholdsDurability(_armed.Kind))
         {
-            _disk.SetWithholding(false);
-            _disk.DropWriteBackCache();
+            _disk.EndWithholding();
+
+            if (fault != FaultKind.None)
+            {
+                _disk.LoseWhatWasGivenUp();
+            }
         }
 
-        if (withholds)
+        if (FaultBehaviour.WithholdsDurability(fault))
         {
-            _disk.SetWithholding(true);
+            _disk.BeginWithholding();
         }
 
         // 🔴 EVERYTHING THE HOT PATH READS LANDS IN ONE WRITE, LAST. A fault that takes no

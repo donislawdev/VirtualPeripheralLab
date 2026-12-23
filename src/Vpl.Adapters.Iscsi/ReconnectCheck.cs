@@ -83,6 +83,10 @@ internal static class ReconnectCheck
 
         FileMap before = VolumeFiles.Read(volume, placement, stop);
 
+        // 🔴 AFTER THE FIRST MAP AND BEFORE THE DISMOUNT. The first map is what a person saw with the device
+        // plugged in, held bytes included. From here on the medium is all there is.
+        device.Disk?.LoseWhatWasGivenUp();
+
         if (!WindowsVolume.Dismount(volume, serial))
         {
             return ReconnectReading.NotMade(MediumCheckReason.VolumeDidNotComeBack, divergence);
@@ -93,9 +97,8 @@ internal static class ReconnectCheck
 
         // Asked again as well: the volume that comes back is the one on the medium now.
         ClusterPlacement? now = WindowsVolume.PlacementOf(volume, serial, divergence.BytesPerSector, out int error);
-        FileMap? after = now is { } known ? VolumeFiles.Read(volume, known, stop)
-            : VolumeFiles.IsDamage(error) ? new FileMap([], Damaged: true, [])
-            : null;
+        FileMap? damaged = VolumeFiles.IsDamage(error) ? new FileMap([], Damaged: true, []) : null;
+        FileMap? after = now is { } known ? VolumeFiles.Read(volume, known, stop) : damaged;
 
         return new ReconnectReading(
             Needed: true, divergence, before, after, after is null ? [MediumCheckReason.VolumeDidNotComeBack] : []);

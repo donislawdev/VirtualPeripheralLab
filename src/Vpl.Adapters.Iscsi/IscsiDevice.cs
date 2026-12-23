@@ -77,13 +77,13 @@ internal sealed class IscsiDevice : IDisposable
     /// <summary>What the initiator was asked and answered while the device was being created.</summary>
     public string Transcript => _arrival.Transcript;
 
-    /// <summary>Highest sector the device was written to, or -1. For proving a write landed.</summary>
-    public long HighestSectorWritten => _disk?.HighestSectorWritten ?? -1;
-
     /// <summary>Where the medium does not hold what it was sent: right now, or as it was when the device went away.</summary>
     public MediumDivergence? Divergence => _disk?.ReadDivergence() ?? _divergenceAtTheEnd;
 
     private MediumDivergence? _divergenceAtTheEnd;
+
+    /// <summary>The bytes behind the device, or null when it holds none.</summary>
+    public VirtualDisk? Disk => _disk;
 
     /// <summary>
     /// The file system Windows reports on the created device, or null when there is

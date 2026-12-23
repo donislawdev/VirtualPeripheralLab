@@ -250,59 +250,48 @@ public readonly record struct FaultProof(
     /// The proof of a fault whose evidence is what the medium LACKS, taken in two halves.
     /// </summary>
     /// <remarks>
-    /// 🔴 TWO HALVES, AND A PROOF WITH ONLY THE FIRST IS NOT THIS FAULT. The first half is
-    /// a write the device acknowledged and a verifying read that finds the medium
-    /// unchanged - the bytes were withheld. The second is a flush request after which
-    /// the same read finds them - the flush committed. A device that passes the first
-    /// and fails the second swallows data whatever the application does, which is the
-    /// probe of 2026-08-17 and not the catalogue's fault: that one exists to expose an
-    /// application that never asked, so asking has to work. Provoked therefore needs
-    /// both, and the sentence for a half proven run names which half failed.
-    ///
-    /// ⚠️ THE FIRST READ MUST DIFFER AND THE SECOND MUST MATCH, which is the reverse of
-    /// the content proof one method up: there the fault is proven by a read that comes
-    /// back wrong, here by a read that comes back wrong ONLY until somebody asks. A
-    /// read that matched while the bytes were meant to be withheld means the write went
-    /// straight to the medium - the fault did not bite, and that is reported as such.
+    /// 🔴 TWO HALVES, AND A PROOF WITH ONLY THE FIRST IS NOT THIS FAULT. Two writes went to one
+    /// place: the first was flushed, the second was not, and then the device was taken away. The
+    /// second write has to be gone, or nothing was withheld. The first has to be back, or the flush
+    /// did not commit - a device that swallows data whatever the application does, which is the
+    /// probe of 2026-08-17 and not the catalogue's fault: that one exists to expose an application
+    /// that never asked, so asking has to work. Provoked therefore needs both, and the sentence for
+    /// a half proven run names which half failed.
     /// </remarks>
-    /// <param name="written">The bytes handed to the device while the fault was armed.</param>
-    /// <param name="readWhileHeld">What the medium returned before any flush.</param>
-    /// <param name="readAfterFlush">What the medium returned after a flush request.</param>
-    /// <param name="path">How those reads reached the device - never assumed.</param>
+    /// <param name="flushed">The bytes written first and flushed.</param>
+    /// <param name="unflushed">The bytes written over them and never flushed. Every byte differs.</param>
+    /// <param name="readAfterLoss">What the device returned once it showed the medium alone.</param>
     /// <param name="offset">Where on the device the comparison was made.</param>
-    public static FaultProof FromWithheldWrite(
+    /// <param name="counters">What the device counted by then.</param>
+    public static FaultProof FromLostWrite(
         string? faultName,
-        ReadOnlyMemory<byte> written,
-        ReadOnlyMemory<byte> readWhileHeld,
-        ReadOnlyMemory<byte> readAfterFlush,
-        ReadPath path,
+        ReadOnlyMemory<byte> flushed,
+        ReadOnlyMemory<byte> unflushed,
+        ReadOutcome readAfterLoss,
         long offset,
-        long unflushedBytes,
-        long flushedBytes,
-        long flushRequests)
+        FaultCounters counters)
     {
-        int withheld = CountDifferingBytes(written.Span, readWhileHeld.Span);
-        int stillMissingAfterFlush = CountDifferingBytes(written.Span, readAfterFlush.Span);
+        // How many of the bytes the device said it had taken are gone. Zero exactly when nothing
+        // was withheld.
+        int lost = CountDifferingBytes(unflushed.Span, readAfterLoss.Bytes.Span);
+        int flushedAndMissing = CountDifferingBytes(flushed.Span, readAfterLoss.Bytes.Span);
 
         return new FaultProof(
             faultName,
             AnyFaultRequested: true,
             Armed: true,
-            Provoked: withheld > 0 && stillMissingAfterFlush == 0,
+            Provoked: lost > 0 && flushedAndMissing == 0,
             RefusedOperations: 0,
             DeliveredErrorCode: 0,
-            path,
-            // The count reported is the loss the first read saw: how many of the bytes
-            // the device said it had taken were not on the medium. That is the number a
-            // person wants beside "withheld", and it is zero exactly when nothing was.
-            withheld,
+            readAfterLoss.Path,
+            lost,
             offset,
-            written.Length,
+            unflushed.Length,
             ProofEvidence.Loss,
             DelayedOperations: 0,
-            unflushedBytes,
-            flushedBytes,
-            flushRequests);
+            counters.UnflushedBytes,
+            counters.FlushedBytes,
+            counters.FlushRequests);
     }
 
     /// <summary>The proof of a fault whose evidence is TIME rather than an outcome.</summary>

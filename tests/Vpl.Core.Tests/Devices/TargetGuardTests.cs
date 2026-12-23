@@ -61,6 +61,14 @@ public sealed class TargetGuardTests
             return FlushOutcome.Success();
         }
 
+        public List<DeviceId> ReceivedLosses { get; } = [];
+
+        public ReadOutcome ReadAfterLoss(DeviceId target, long offset, int length)
+        {
+            ReceivedLosses.Add(target);
+            return ReadOutcome.Success(new byte[length], ReadPath.DeviceDirect);
+        }
+
         public long UnflushedBytes { get; set; }
 
         public long FlushedBytes { get; set; }
@@ -394,6 +402,25 @@ public sealed class TargetGuardTests
             inner.ReceivedFlushes.Count == 0,
             "The guard let a flush through to: "
             + string.Join(", ", inner.ReceivedFlushes.Select(device => device.Value)));
+    }
+
+    /// <summary>
+    /// 🔴 Taking away what a device holds loses data, so it reaches this run's device and nobody else's.
+    /// </summary>
+    [Fact]
+    public void ReadAfterLoss_ReachesTheExecutorOnlyForADeviceOfThisRun()
+    {
+        var inner = new RecordingExecutor();
+        GuardedDeviceExecutor guarded = Guarded(inner, new DeviceClaim(ThisRun, OurDevice));
+
+        Assert.Equal(ExitCode.UnsafeTarget, guarded.ReadAfterLoss(UsersPhysicalDisk, offset: 0, length: 512).ExitCode);
+        Assert.False(Guarded(inner).ReadAfterLoss(OurDevice, offset: 0, length: 512).Succeeded);
+        Assert.False(
+            Guarded(inner, new DeviceClaim(AnotherRun, OurDevice)).ReadAfterLoss(OurDevice, offset: 0, length: 512).Succeeded);
+        Assert.Empty(inner.ReceivedLosses);
+
+        Assert.True(guarded.ReadAfterLoss(OurDevice, offset: 0, length: 512).Succeeded);
+        Assert.Equal([OurDevice], inner.ReceivedLosses);
     }
 
     /// <summary>

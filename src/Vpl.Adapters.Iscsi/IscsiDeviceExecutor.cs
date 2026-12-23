@@ -301,6 +301,19 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
             FlushOutcome.Failed);
 
     /// <inheritdoc/>
+    public ReadOutcome ReadAfterLoss(DeviceId target, long offset, int length)
+    {
+        if (string.Equals(target.Value, _device.Serial, StringComparison.Ordinal))
+        {
+            _device.Target?.Disarm();
+            _device.Disk?.LoseWhatWasGivenUp();
+        }
+
+        // A device this executor does not hold is refused here, with the sentence every read has for it.
+        return Read(target, offset, length);
+    }
+
+    /// <inheritdoc/>
     public ReconnectReading Check(DeviceId target, CancellationToken stop) =>
         string.Equals(target.Value, _device.Serial, StringComparison.Ordinal)
             ? ReconnectCheck.Of(_device, stop)
@@ -314,7 +327,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
     public void Dispose() => _device.Dispose();
 
     /// <inheritdoc />
-    public long HighestSectorWritten => _device.HighestSectorWritten;
+    public long HighestSectorWritten => _device.Disk?.HighestSectorWritten ?? -1;
 
     /// <inheritdoc />
     public MediumDivergence? MediumDivergence => _device.Divergence;

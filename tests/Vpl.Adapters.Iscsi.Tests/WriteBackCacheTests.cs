@@ -1,9 +1,10 @@
+using Vpl.Core.Devices;
 using Xunit;
 
 namespace Vpl.Adapters.Iscsi.Tests;
 
 /// <summary>
-/// The write back cache on its own: what it holds, what a commit moves, what a drop loses.
+/// The write back cache on its own: what it holds and shows, what a commit moves, what the end of a period loses.
 /// </summary>
 /// <remarks>
 /// The target tests drive the same class through SCSI commands. These pin the
@@ -17,7 +18,16 @@ public sealed class WriteBackCacheTests
     private static (byte[] Medium, WriteBackCache Cache) NewCache(int sectors)
     {
         var medium = new byte[sectors * SectorBytes];
-        return (medium, new WriteBackCache(medium, SectorBytes, new DivergenceRegister(medium, SectorBytes)));
+        var cache = new WriteBackCache(medium, SectorBytes, new DivergenceRegister(medium, SectorBytes));
+        cache.Begin();
+        return (medium, cache);
+    }
+
+    private static byte[] Shown(WriteBackCache cache, long sector, int length)
+    {
+        var into = new byte[length];
+        Assert.True(cache.TryRead(sector, into));
+        return into;
     }
 
     private static byte[] Filled(int length, byte fill)
@@ -58,13 +68,13 @@ public sealed class WriteBackCacheTests
     }
 
     /// <summary>
-    /// 🔴 UNFLUSHED BYTES ARE HELD PLUS DROPPED, and a commit in between clears only the
+    /// 🔴 UNFLUSHED BYTES ARE HELD PLUS LOST, and a commit in between clears only the
     /// held part.
     /// </summary>
     /// <remarks>
     /// This is the port's definition, pinned where it is computed: the number a run reads
     /// before releasing has to be the loss of the whole run, and a step that ended early
-    /// contributes its drop rather than vanishing from the total.
+    /// contributes its loss rather than vanishing from the total.
     /// </remarks>
     [Fact]
     public void UnflushedBytesAreWhatIsHeldPlusWhatWasDropped()
@@ -75,10 +85,10 @@ public sealed class WriteBackCacheTests
         cache.Hold(1, Filled(SectorBytes, 0x22));
         Assert.Equal(2 * SectorBytes, cache.UnflushedBytes);
 
-        long dropped = cache.Drop();
-        Assert.Equal(2 * SectorBytes, dropped);
+        Assert.Equal(2 * SectorBytes, cache.GiveUp());
         Assert.Equal(2 * SectorBytes, cache.UnflushedBytes);
 
+        cache.Begin();
         cache.Hold(2, Filled(SectorBytes, 0x33));
         Assert.Equal(3 * SectorBytes, cache.UnflushedBytes);
 
@@ -106,13 +116,100 @@ public sealed class WriteBackCacheTests
         Assert.Equal(0, cache.Commit());
     }
 
-    /// <summary>A drop of an empty cache loses nothing and says so.</summary>
+    /// <summary>The end of a period that held nothing loses nothing, and a second end changes nothing.</summary>
     [Fact]
-    public void DroppingAnEmptyCacheLosesNothing()
+    public void EndingAPeriodCountsWhatItHeldOnce()
     {
         (_, WriteBackCache cache) = NewCache(4);
 
-        Assert.Equal(0, cache.Drop());
+        Assert.Equal(0, cache.GiveUp());
         Assert.Equal(0, cache.UnflushedBytes);
+
+        cache.Begin();
+        cache.Hold(1, Filled(SectorBytes, 0x5A));
+
+        Assert.Equal(SectorBytes, cache.GiveUp());
+        Assert.Equal(0, cache.GiveUp());
+        Assert.Equal(SectorBytes, cache.UnflushedBytes);
+    }
+
+    /// <summary>
+    /// 🔴 A device shows what it was given until it goes away: while it holds the bytes, and after the
+    /// period that lost them. Only sectors it holds are its own, the rest is the medium.
+    /// </summary>
+    [Fact]
+    public void WhatIsHeldAnswersReadsUntilItIsForgotten()
+    {
+        (byte[] medium, WriteBackCache cache) = NewCache(8);
+        Array.Fill(medium, (byte)0x11);
+        cache.Hold(3, Filled(SectorBytes, 0x5A));
+        byte[] expected = [.. Filled(SectorBytes, 0x11), .. Filled(SectorBytes, 0x5A), .. Filled(100, 0x11)];
+
+        Assert.Equal(expected, Shown(cache, 2, expected.Length));
+
+        cache.GiveUp();
+        Assert.Equal(expected, Shown(cache, 2, expected.Length));
+
+        cache.Forget();
+        Assert.False(cache.TryRead(2, new byte[SectorBytes]));
+        Assert.DoesNotContain(medium, b => b != 0x11);
+    }
+
+    /// <summary>A flush Windows sends on the way out of a run does not bring back what the period lost.</summary>
+    [Fact]
+    public void AFlushAfterThePeriodSavesNothing()
+    {
+        (byte[] medium, WriteBackCache cache) = NewCache(4);
+        cache.Hold(1, Filled(SectorBytes, 0x5A));
+        cache.GiveUp();
+
+        Assert.Equal(0, cache.Commit());
+
+        Assert.DoesNotContain(medium, b => b != 0);
+        Assert.Equal(0, cache.FlushedBytes);
+        Assert.Equal(SectorBytes, cache.UnflushedBytes);
+    }
+
+    /// <summary>
+    /// A write that was on its way in when the period ended is lost with the rest. It is shown while the device
+    /// is still there, and not once it has gone.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWriteThatComesInAfterThePeriodIsLostAsWell(bool alreadyForgotten)
+    {
+        var medium = new byte[4 * SectorBytes];
+        var register = new DivergenceRegister(medium, SectorBytes);
+        var cache = new WriteBackCache(medium, SectorBytes, register);
+        cache.Begin();
+        cache.GiveUp();
+
+        if (alreadyForgotten)
+        {
+            cache.Forget();
+        }
+
+        cache.Hold(1, Filled(SectorBytes, 0x5A));
+
+        Assert.Equal(SectorBytes, cache.UnflushedBytes);
+        Assert.Equal([new DivergentSector(1, 0)], register.Read().Sectors);
+        Assert.Equal(!alreadyForgotten, cache.TryRead(1, new byte[SectorBytes]));
+        Assert.Equal(0, cache.GiveUp());
+    }
+
+    /// <summary>A new period starts from the medium, and never brings back what an earlier one lost.</summary>
+    [Fact]
+    public void ANewPeriodStartsFromTheMedium()
+    {
+        (byte[] medium, WriteBackCache cache) = NewCache(4);
+        cache.Hold(1, Filled(SectorBytes, 0x5A));
+        cache.GiveUp();
+
+        cache.Begin();
+
+        Assert.False(cache.TryRead(1, new byte[SectorBytes]));
+        Assert.Equal(0, cache.Commit());
+        Assert.DoesNotContain(medium, b => b != 0);
     }
 }
