@@ -102,23 +102,28 @@ internal sealed class ApplicationTreeJob : IDisposable
             return null;
         }
 
-        for (int room = 64; ; room *= 2)
-        {
-            byte[] answer = new byte[BeforeTheFirstId + (room * IntPtr.Size)];
-            if (QueryInformationJobObject(this.job, ProcessIdList, answer, answer.Length, out _))
-            {
-                return IdsIn(answer);
-            }
+        int ids = 64;
+        byte[] answer = RoomFor(ids);
 
+        while (!QueryInformationJobObject(this.job, ProcessIdList, answer, answer.Length, out _))
+        {
             if (Marshal.GetLastPInvokeError() != MoreData)
             {
                 return null;
             }
+
+            ids *= 2;
+            answer = RoomFor(ids);
         }
+
+        return IdsIn(answer);
     }
 
     /// <inheritdoc/>
     public void Dispose() => this.job?.Dispose();
+
+    /// <summary>An empty JOBOBJECT_BASIC_PROCESS_ID_LIST with room for this many ids.</summary>
+    private static byte[] RoomFor(int ids) => new byte[BeforeTheFirstId + (ids * IntPtr.Size)];
 
     /// <summary>Reads JOBOBJECT_BASIC_PROCESS_ID_LIST: how many were assigned, how many are here, then the ids.</summary>
     private static List<int> IdsIn(byte[] answer)
@@ -148,10 +153,6 @@ internal sealed class ApplicationTreeJob : IDisposable
     private static extern bool QueryInformationJobObject(
         SafeJobHandle job, int kind, [Out] byte[] answer, int length, out int written);
 
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(IntPtr handle);
-
     /// <summary>The handle of a job object, closed once.</summary>
     /// <remarks>
     /// CreateJobObjectW answers NULL rather than INVALID_HANDLE_VALUE when it fails, and the base
@@ -165,5 +166,9 @@ internal sealed class ApplicationTreeJob : IDisposable
         }
 
         protected override bool ReleaseHandle() => CloseHandle(this.handle);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr handle);
     }
 }

@@ -26,6 +26,9 @@ namespace Vpl.Core.Tests.Devices;
 /// </remarks>
 public sealed class FaultBehaviourTests
 {
+    /// <summary>A device on which nothing was counted at all.</summary>
+    private static readonly FaultCounters Nothing = default;
+
     /// <summary>Both refusing faults refuse, and the faults that do not, do not.</summary>
     /// <remarks>
     /// ⚠️ THIS TEST USED TO BE CALLED "only write-error refuses writes" AND THAT NAME
@@ -159,10 +162,10 @@ public sealed class FaultBehaviourTests
     public void WriteErrorIsProvenByRefusedOperations()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.WriteError, 1, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.WriteError, new FaultCounters { RefusedOperations = 1 }, mediumReportedProtected: false));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.WriteError, 0, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.WriteError, Nothing, mediumReportedProtected: false));
     }
 
     /// <summary>silent-corruption is proven by bytes altered and by nothing else.</summary>
@@ -170,10 +173,10 @@ public sealed class FaultBehaviourTests
     public void SilentCorruptionIsProvenByAlteredBytes()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.SilentCorruption, 0, alteredBytes: 512, mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.SilentCorruption, new FaultCounters { AlteredBytes = 512 }, mediumReportedProtected: false));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.SilentCorruption, 0, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.SilentCorruption, Nothing, mediumReportedProtected: false));
     }
 
     /// <summary>latency is proven by operations held back and by nothing else.</summary>
@@ -189,25 +192,20 @@ public sealed class FaultBehaviourTests
     public void LatencyIsProvenByDelayedOperations()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.Latency, 0, alteredBytes: 0, mediumReportedProtected: false,
-            delayedOperations: 1, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.Latency, new FaultCounters { DelayedOperations = 1 }, mediumReportedProtected: false));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.Latency, 0, alteredBytes: 0, mediumReportedProtected: false,
-            delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.Latency, Nothing, mediumReportedProtected: false));
 
         // Somebody else's evidence proves nothing about this fault.
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.Latency, refusedOperations: 99, alteredBytes: 0,
-            mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.Latency, new FaultCounters { RefusedOperations = 99 }, mediumReportedProtected: false));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.Latency, 0, alteredBytes: 512, mediumReportedProtected: false,
-            delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.Latency, new FaultCounters { AlteredBytes = 512 }, mediumReportedProtected: false));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.Latency, 0, alteredBytes: 0, mediumReportedProtected: true,
-            delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.Latency, Nothing, mediumReportedProtected: true));
     }
 
     /// <summary>
@@ -231,8 +229,7 @@ public sealed class FaultBehaviourTests
         {
             Assert.False(
                 FaultBehaviour.TookEffect(
-                    other, 0, alteredBytes: 0, mediumReportedProtected: false,
-                    delayedOperations: 99, unflushedBytes: 0, flushedBytes: 0),
+                    other, new FaultCounters { DelayedOperations = 99 }, mediumReportedProtected: false),
                 $"{other} was reported as proven by a delay count.");
         }
     }
@@ -282,10 +279,10 @@ public sealed class FaultBehaviourTests
     public void WriteProtectIsProvenByTheMediumBeingProtected()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: true, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.WriteProtect, Nothing, mediumReportedProtected: true));
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.WriteProtect, 0, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.WriteProtect, Nothing, mediumReportedProtected: false));
     }
 
     /// <summary>
@@ -308,7 +305,7 @@ public sealed class FaultBehaviourTests
     {
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.WriteProtect, 100, alteredBytes: 0, mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0),
+                FaultKind.WriteProtect, new FaultCounters { RefusedOperations = 100 }, mediumReportedProtected: false),
             "write-protect was called proven by refusals, and the counter it would read "
             + "stays at zero in every measured run because Windows refuses first.");
     }
@@ -333,17 +330,17 @@ public sealed class FaultBehaviourTests
     {
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.WriteError, 0, alteredBytes: 4096, mediumReportedProtected: true, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0),
+                FaultKind.WriteError, new FaultCounters { AlteredBytes = 4096 }, mediumReportedProtected: true),
             "write-error was called proven by evidence it never produces.");
 
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.SilentCorruption, 7, alteredBytes: 0, mediumReportedProtected: true, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0),
+                FaultKind.SilentCorruption, new FaultCounters { RefusedOperations = 7 }, mediumReportedProtected: true),
             "silent-corruption was called proven by evidence it never produces.");
 
         Assert.False(
             FaultBehaviour.TookEffect(
-                FaultKind.WriteProtect, 7, alteredBytes: 4096, mediumReportedProtected: false, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0),
+                FaultKind.WriteProtect, new FaultCounters { RefusedOperations = 7, AlteredBytes = 4096 }, mediumReportedProtected: false),
             "write-protect was called proven by evidence it never produces.");
     }
 
@@ -363,24 +360,20 @@ public sealed class FaultBehaviourTests
     public void UnflushedWriteCacheIsProvenByBytesWithheldOrFlushedOnRequest()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.UnflushedWriteCache, 0, alteredBytes: 0, mediumReportedProtected: false,
-            delayedOperations: 0, unflushedBytes: 512, flushedBytes: 0));
+            FaultKind.UnflushedWriteCache, new FaultCounters { UnflushedBytes = 512 }, mediumReportedProtected: false));
 
         Assert.True(
             FaultBehaviour.TookEffect(
-                FaultKind.UnflushedWriteCache, 0, alteredBytes: 0, mediumReportedProtected: false,
-                delayedOperations: 0, unflushedBytes: 0, flushedBytes: 512),
+                FaultKind.UnflushedWriteCache, new FaultCounters { FlushedBytes = 512 }, mediumReportedProtected: false),
             "A run where every withheld byte was flushed on request is the fault working "
             + "and the application surviving it, not a fault that never fired.");
 
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.UnflushedWriteCache, 0, alteredBytes: 0, mediumReportedProtected: false,
-            delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.UnflushedWriteCache, Nothing, mediumReportedProtected: false));
 
         // Somebody else's evidence proves nothing about this fault.
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.UnflushedWriteCache, refusedOperations: 99, alteredBytes: 4096,
-            mediumReportedProtected: true, delayedOperations: 99, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.UnflushedWriteCache, new FaultCounters { RefusedOperations = 99, AlteredBytes = 4096, DelayedOperations = 99 }, mediumReportedProtected: true));
     }
 
     /// <summary>
@@ -399,8 +392,7 @@ public sealed class FaultBehaviourTests
         {
             Assert.False(
                 FaultBehaviour.TookEffect(
-                    other, 0, alteredBytes: 0, mediumReportedProtected: false,
-                    delayedOperations: 0, unflushedBytes: 4096, flushedBytes: 4096),
+                    other, new FaultCounters { UnflushedBytes = 4096, FlushedBytes = 4096 }, mediumReportedProtected: false),
                 $"{other} was reported as proven by bytes a write cache withheld.");
         }
     }
@@ -450,7 +442,7 @@ public sealed class FaultBehaviourTests
     [Fact]
     public void AFaultThisVersionCannotCarryTookNoEffect() =>
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.None, 9, alteredBytes: 9, mediumReportedProtected: true, delayedOperations: 0, unflushedBytes: 0, flushedBytes: 0));
+            FaultKind.None, new FaultCounters { RefusedOperations = 9, AlteredBytes = 9 }, mediumReportedProtected: true));
 
     /// <summary>The code a protected medium delivers is the measured one.</summary>
     /// <remarks>
@@ -471,14 +463,15 @@ public sealed class FaultBehaviourTests
     public void NoSpaceIsProvenByTheFreeSpaceReadBackAndNothingElse()
     {
         Assert.True(FaultBehaviour.TookEffect(
-            FaultKind.NoSpace, 0, 0, mediumReportedProtected: false, 0, 0, 0, faultFreeBytes: 0));
+            FaultKind.NoSpace, Nothing, mediumReportedProtected: false, faultFreeBytes: 0));
         Assert.False(FaultBehaviour.TookEffect(
-            FaultKind.NoSpace, 9, 9, mediumReportedProtected: true, 9, 9, 9, faultFreeBytes: null));
+            FaultKind.NoSpace, new FaultCounters { RefusedOperations = 9, AlteredBytes = 9, DelayedOperations = 9, UnflushedBytes = 9, FlushedBytes = 9 }, mediumReportedProtected: true, faultFreeBytes: null));
 
         foreach (FaultKind other in Enum.GetValues<FaultKind>().Where(kind => kind != FaultKind.NoSpace))
         {
             Assert.False(
-                FaultBehaviour.TookEffect(other, 0, 0, mediumReportedProtected: false, 0, 0, 0, faultFreeBytes: 0),
+                FaultBehaviour.TookEffect(
+                    other, Nothing, mediumReportedProtected: false, faultFreeBytes: 0),
                 $"{other} took effect on the strength of no-space's evidence alone.");
         }
     }

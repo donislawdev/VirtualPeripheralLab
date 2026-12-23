@@ -218,9 +218,12 @@ public sealed class MonitorEvidenceBuilder
 
         SortedSet<MonitorCoverageReason> reasons = ReasonsFor(session, run, root);
 
-        MonitorCoverage coverage = !started ? MonitorCoverage.NotStarted
-            : reasons.Count > 0 ? MonitorCoverage.Incomplete
-            : MonitorCoverage.Complete;
+        MonitorCoverage coverage = (started, reasons.Count) switch
+        {
+            (false, _) => MonitorCoverage.NotStarted,
+            (true, 0) => MonitorCoverage.Complete,
+            _ => MonitorCoverage.Incomplete,
+        };
 
         IReadOnlyList<FollowedProcess> members = root is null ? [] : TreeOf(root);
         var memberNumbers = members.Select(process => process.Start.SequenceNumber).ToHashSet();

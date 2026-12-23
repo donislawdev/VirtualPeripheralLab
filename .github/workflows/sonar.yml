@@ -42,6 +42,8 @@ jobs:
     env:
       DOTNET_NOLOGO: true
       DOTNET_CLI_TELEMETRY_OPTOUT: true
+      # On the disk of the checkout, which on these runners is a faster one than the profile's.
+      NUGET_PACKAGES: ${{ github.workspace }}\..\packages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

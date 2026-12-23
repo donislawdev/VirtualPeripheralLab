@@ -123,18 +123,18 @@ public partial class CreateDeviceWindow : Window
             // The plan and the create button under it arrive after the window opens, and the
             // window takes its size from them rather than from the status line - OBS-98.
             WindowSizing.WaitForContent(this);
-            ReadScenario(scenarioPath);
+            Dispatcher.ReportFailureOf(ReadScenarioAsync(scenarioPath));
         }
     }
 
-    private void OnPathSettled(object sender, RoutedEventArgs e)
+    private async void OnPathSettled(object sender, RoutedEventArgs e)
     {
         // The row is disabled while anything is held, so this is a second line rather than
         // the first: a plan replaced beside a device made from another one would describe
         // the wrong device.
         if (_custody.CanLoad)
         {
-            ReadScenario(PathRow.FilePath);
+            await ReadScenarioAsync(PathRow.FilePath).ConfigureAwait(true);
         }
     }
 
@@ -151,7 +151,7 @@ public partial class CreateDeviceWindow : Window
     /// The field stays open while the file is read - SettledRead says why, and what happens to
     /// an answer the field has moved on from.
     /// </remarks>
-    private async void ReadScenario(string? path)
+    private async Task ReadScenarioAsync(string? path)
     {
         IInputElement? focused = FocusReturn.Take(this);
         Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
@@ -181,7 +181,7 @@ public partial class CreateDeviceWindow : Window
 
         if (_custody.CanLoad && SettledRead.ReadAgain(outcome is not null, path, PathRow.FilePath))
         {
-            ReadScenario(PathRow.FilePath);
+            await ReadScenarioAsync(PathRow.FilePath).ConfigureAwait(true);
         }
     }
 
@@ -418,7 +418,7 @@ public partial class CreateDeviceWindow : Window
 
             case CloseAnswer.ReleaseFirst:
                 e.Cancel = true;
-                ReleaseThenClose();
+                Dispatcher.ReportFailureOf(ReleaseThenCloseAsync());
                 return;
 
             default:
@@ -432,7 +432,7 @@ public partial class CreateDeviceWindow : Window
     /// SingleRelease, which turns a throw into an outcome with the exception's words beside
     /// it, so there is nothing left that could escape and end the application.
     /// </remarks>
-    private async void ReleaseThenClose()
+    private async Task ReleaseThenCloseAsync()
     {
         Refresh();
 

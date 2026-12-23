@@ -259,13 +259,13 @@ public static class VerdictRules
         string? best = null;
         int bestDistance = int.MaxValue;
 
-        foreach (VerdictRule rule in All)
+        foreach (string name in All.Select(rule => rule.Name))
         {
-            int distance = EditDistance(typed, rule.Name);
+            int distance = EditDistance(typed, name);
             if (distance < bestDistance)
             {
                 bestDistance = distance;
-                best = rule.Name;
+                best = name;
             }
         }
 

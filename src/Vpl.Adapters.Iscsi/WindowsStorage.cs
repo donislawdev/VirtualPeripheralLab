@@ -150,19 +150,9 @@ internal static class WindowsStorage
     /// reader or a disconnected network drive, because those hold the letter just as
     /// firmly as a disk with files on it.
     /// </remarks>
-    public static bool IsDriveLetterFree(char letter)
-    {
-        foreach (DriveInfo drive in DriveInfo.GetDrives())
-        {
-            if (drive.Name.Length > 0
-                && char.ToUpperInvariant(drive.Name[0]) == char.ToUpperInvariant(letter))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    public static bool IsDriveLetterFree(char letter) =>
+        !DriveInfo.GetDrives().Any(drive => drive.Name.Length > 0
+            && char.ToUpperInvariant(drive.Name[0]) == char.ToUpperInvariant(letter));
 
     /// <summary>
     /// Gives the partition on a disk a drive letter, either a named one or any free one.

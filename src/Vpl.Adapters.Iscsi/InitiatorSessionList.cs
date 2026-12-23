@@ -139,14 +139,6 @@ public static class InitiatorSessionList
             return false;
         }
 
-        foreach (char character in value)
-        {
-            if (character != '-' && !Uri.IsHexDigit(character))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return value.All(character => character == '-' || Uri.IsHexDigit(character));
     }
 }

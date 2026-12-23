@@ -677,7 +677,10 @@ pre {
   color: var(--text-primary);
 }
 
+/* a report excerpt keeps its own line breaks on a narrow screen and scrolls */
+
 .terminal pre {
+  font-size: var(--size-meta);
   background: transparent;
 }
 
@@ -1442,10 +1445,4 @@ td code {
 
 .prose blockquote > * + * {
   margin-top: var(--space-3);
-}
-
-/* a report excerpt keeps its own line breaks on a narrow screen and scrolls */
-
-.terminal pre {
-  font-size: var(--size-meta);
 }

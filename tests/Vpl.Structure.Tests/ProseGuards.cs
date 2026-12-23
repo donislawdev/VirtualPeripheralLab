@@ -34,7 +34,8 @@ public sealed partial class ProseGuards
         "urzadzenia", "przebieg", "przebiegu", "awaria", "awarie", "zapis", "odczyt", "nosnik", "nosnika", "brak",
     };
 
-    private static readonly Lazy<ProseLine[][]> Read = new(() => [.. PublishedFiles.All().SelectMany(Prose.In)]);
+    private static readonly Lazy<ProseLine[][]> Read = new(() =>
+        [.. PublishedFiles.All().AsParallel().AsOrdered().SelectMany(Prose.In)]);
 
     [Fact]
     public void NoSentenceHoldsASemicolon()

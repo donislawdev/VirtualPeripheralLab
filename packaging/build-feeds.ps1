@@ -237,6 +237,42 @@ namespace Vpl
 }
 '@
 
+# One file out of an archive, copied by hand and counted, not by ExtractToFile, because what the .NET reader
+# does with an entry whose header lies depends on the runtime. Three answers have been measured: the entry read
+# to the end of its data whatever the header says, a refusal before the first byte (both in Better Windows
+# Services, 2026-11-03 and 2026-11-17), and only as many bytes as the header declares, without a word
+# (PowerShell 7.6.11 on .NET 10.0.16, 2026-12-21). The count bounds the bytes written, and the checksum says
+# whether they are the whole program, whichever answer this runtime gives.
+function Copy-Entry($entry, [string] $copy, [string] $program, [string] $zipName) {
+    $lied = "$zipName does not hold $program the way its header declares it"
+    $from = $null
+    $into = $null
+    try {
+        $from = $entry.Open()
+        $into = [System.IO.File]::Open($copy, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+        $buffer = [byte[]]::new(1MB)
+        $written = [long]0
+        $sum = [uint32]0
+        while (($read = $from.Read($buffer, 0, $buffer.Length)) -gt 0) {
+            $written += $read
+            if ($written -gt $entry.Length) { Stop-Render "$lied - it holds more than the $($entry.Length) bytes it declares" }
+            $into.Write($buffer, 0, $read)
+            $sum = [Vpl.ZipChecksum]::Add($sum, $buffer, $read)
+        }
+        if ($sum -ne $entry.Crc32) { Stop-Render "$lied - the $written bytes read do not match the checksum kept beside them" }
+    }
+    catch {
+        $cause = $_.Exception
+        if ($cause.InnerException) { $cause = $cause.InnerException }
+        if ($cause -is [System.IO.InvalidDataException]) { Stop-Render "$lied - $($cause.Message)" }
+        Stop-Render "$program could not be read out of $zipName`: $(Get-Reason $_)"
+    }
+    finally {
+        if ($null -ne $into) { $into.Dispose() }
+        if ($null -ne $from) { $from.Dispose() }
+    }
+}
+
 # A program has to be in its archive at that path and at the tag's version. It is copied out into the scratch
 # folder so that its signature can be asked, and the copy is returned. An archive of another release is
 # refused here and not by the person who installs it.
@@ -255,39 +291,7 @@ function Expand-Checked([string] $zip, [string] $program, [string] $version, [st
         if ($null -eq $entry) { Stop-Render "$zipName holds no $program, which the release signs" }
         if ($entry.Length -gt $ProgramCap) { Stop-Render "$zipName declares $program at $($entry.Length) bytes, and no program of ours comes near $ProgramCap" }
         $copy = Join-Path $scratch ([guid]::NewGuid().ToString('N') + [System.IO.Path]::GetExtension($program))
-        # Copied by hand and counted, not by ExtractToFile, because what the .NET reader does with an entry
-        # whose header lies depends on the runtime. Three answers have been measured: the entry read to the
-        # end of its data whatever the header says, a refusal before the first byte (both in Better Windows
-        # Services, 2026-11-03 and 2026-11-17), and only as many bytes as the header declares, without a word
-        # (PowerShell 7.6.11 on .NET 10.0.16, 2026-12-21). The count bounds the bytes written, and the checksum
-        # says whether they are the whole program, whichever answer this runtime gives.
-        $lied = "$zipName does not hold $program the way its header declares it"
-        $from = $null
-        $into = $null
-        try {
-            $from = $entry.Open()
-            $into = [System.IO.File]::Open($copy, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-            $buffer = [byte[]]::new(1MB)
-            $written = [long]0
-            $sum = [uint32]0
-            while (($read = $from.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                $written += $read
-                if ($written -gt $entry.Length) { Stop-Render "$lied - it holds more than the $($entry.Length) bytes it declares" }
-                $into.Write($buffer, 0, $read)
-                $sum = [Vpl.ZipChecksum]::Add($sum, $buffer, $read)
-            }
-            if ($sum -ne $entry.Crc32) { Stop-Render "$lied - the $written bytes read do not match the checksum kept beside them" }
-        }
-        catch {
-            $cause = $_.Exception
-            if ($cause.InnerException) { $cause = $cause.InnerException }
-            if ($cause -is [System.IO.InvalidDataException]) { Stop-Render "$lied - $($cause.Message)" }
-            Stop-Render "$program could not be read out of $zipName`: $(Get-Reason $_)"
-        }
-        finally {
-            if ($null -ne $into) { $into.Dispose() }
-            if ($null -ne $from) { $from.Dispose() }
-        }
+        Copy-Entry $entry $copy $program $zipName
     }
     finally {
         if ($null -ne $archive) { $archive.Dispose() }

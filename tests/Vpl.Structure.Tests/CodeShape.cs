@@ -179,24 +179,37 @@ internal sealed class ShapeReport
         var signatures = new List<Signature>();
         var types = new TypeTally();
 
-        foreach (var path in paths.OrderBy(path => path, StringComparer.Ordinal))
+        // Every core reads files, because most guards wait for this and a build machine has nothing else
+        // left to do by then. Put together in the order of the paths, so a message never depends on it.
+        foreach (var read in paths.OrderBy(path => path, StringComparer.Ordinal).AsParallel().AsOrdered().Select(Read))
         {
-            var name = CodeShape.NameOf(path);
-            var tree = CodeShape.TreeOf(path);
-            var root = tree.GetRoot();
-            var errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-
-            files.Add(new ShapeFile(name, CodeShape.CodeLines(root), [.. errors.Select(e => e.ToString())], [.. Escape.In(root, name)]));
-            units.AddRange(root.DescendantNodes().Where(CodeUnit.IsUnit).Select(node => CodeUnit.Of(node, name)));
-            if (root is CompilationUnitSyntax compilation && CodeUnit.HasTopLevel(compilation))
-            {
-                units.Add(CodeUnit.Of(compilation, name));
-            }
-            signatures.AddRange(root.DescendantNodes().Select(node => Signature.Of(node, name)).OfType<Signature>());
-            types.Add(root, Project(name), name);
+            files.Add(read.File);
+            units.AddRange(read.Units);
+            signatures.AddRange(read.Signatures);
+            types.Add(read.Root, Project(read.File.Name), read.File.Name);
         }
 
         return new ShapeReport(files, units, signatures, types.Rows());
+    }
+
+    private static (SyntaxNode Root, ShapeFile File, CodeUnit[] Units, Signature[] Signatures) Read(string path)
+    {
+        var name = CodeShape.NameOf(path);
+        var tree = CodeShape.TreeOf(path);
+        var root = tree.GetRoot();
+        var errors = tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        var units = root.DescendantNodes().Where(CodeUnit.IsUnit).Select(node => CodeUnit.Of(node, name)).ToList();
+
+        if (root is CompilationUnitSyntax compilation && CodeUnit.HasTopLevel(compilation))
+        {
+            units.Add(CodeUnit.Of(compilation, name));
+        }
+
+        return (
+            root,
+            new ShapeFile(name, CodeShape.CodeLines(root), [.. errors.Select(e => e.ToString())], [.. Escape.In(root, name)]),
+            [.. units],
+            [.. root.DescendantNodes().Select(node => Signature.Of(node, name)).OfType<Signature>()]);
     }
 
     /// <summary>

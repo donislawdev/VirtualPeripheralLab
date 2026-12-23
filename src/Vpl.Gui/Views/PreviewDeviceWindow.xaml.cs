@@ -63,11 +63,12 @@ public partial class PreviewDeviceWindow : Window
             // The plan arrives after the window opens, and the window takes its size from
             // it rather than from the status line standing in for it - OBS-98.
             WindowSizing.WaitForContent(this);
-            ReadScenario(scenarioPath);
+            Dispatcher.ReportFailureOf(ReadScenarioAsync(scenarioPath));
         }
     }
 
-    private void OnPathSettled(object sender, RoutedEventArgs e) => ReadScenario(PathRow.FilePath);
+    private async void OnPathSettled(object sender, RoutedEventArgs e) =>
+        await ReadScenarioAsync(PathRow.FilePath).ConfigureAwait(true);
 
     /// <summary>Reads the scenario off this thread and shows it when it arrives.</summary>
     /// <remarks>
@@ -82,7 +83,7 @@ public partial class PreviewDeviceWindow : Window
     /// The field stays open while the file is read - SettledRead says why, and what happens to
     /// an answer the field has moved on from.
     /// </remarks>
-    private async void ReadScenario(string? path)
+    private async Task ReadScenarioAsync(string? path)
     {
         IInputElement? focused = FocusReturn.Take(this);
         Task<DeviceScreenOutcome?> pending = _reading.ReadAsync(path);
@@ -110,7 +111,7 @@ public partial class PreviewDeviceWindow : Window
 
         if (SettledRead.ReadAgain(outcome is not null, path, PathRow.FilePath))
         {
-            ReadScenario(PathRow.FilePath);
+            await ReadScenarioAsync(PathRow.FilePath).ConfigureAwait(true);
         }
     }
 

@@ -56,9 +56,7 @@ public sealed class ScenarioRunTests : IDisposable
             executor.Factory(),
             launcher ?? ScriptedLauncher.EndingWith(log, 0),
             new ScriptedConsentPrompt(log, somebodyIsThere, answersYes),
-            clock,
-            runLock ?? new ScriptedRunLock(log),
-            monitor ?? new ScriptedMonitor(log));
+            new RunInstruments(clock, runLock ?? new ScriptedRunLock(log), monitor ?? new ScriptedMonitor(log)));
 
     private RequestedLaunch Launch(bool consentGivenInAdvance = true, ScenarioLoadResult? profile = null) =>
         new(new FixedProfileSource(log, profile ?? FixedProfileSource.Valid()), consentGivenInAdvance);

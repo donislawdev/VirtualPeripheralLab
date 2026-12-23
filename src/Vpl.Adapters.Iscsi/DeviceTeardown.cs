@@ -105,12 +105,15 @@ public readonly record struct DeviceTeardown(
     /// here lets a test answer it without a device, which is the same move FaultBehaviour
     /// made when a hot path defect could only be found on hardware.
     ///
+    /// Static, so that it cannot come to depend on what this run did or did not reach.
+    /// The compiler refuses the one mistake this answer has already made.
+    ///
     /// TRUE EVEN WHEN NOTHING WAS ARMED. Disarming an unarmed device is free, and a
     /// teardown that had to know whether this run armed anything would be carrying state
     /// it can get wrong - the same argument the read only attribute above settles the
     /// same way.
     /// </remarks>
-    public bool DisarmsTheFault => true;
+    public static bool DisarmsTheFault => true;
 
     /// <summary>Whether the initiator has to be told to log the session out.</summary>
     /// <remarks>

@@ -284,18 +284,19 @@ public static class JUnitReportWriter
     {
         var builder = new StringBuilder(value.Length + 16);
 
-        for (int index = 0; index < value.Length; index++)
-        {
-            char character = value[index];
+        int index = 0;
 
-            if (char.IsHighSurrogate(character) && index + 1 < value.Length && char.IsLowSurrogate(value[index + 1]))
+        while (index < value.Length)
+        {
+            if (char.IsSurrogatePair(value, index))
             {
-                AppendReference(builder, char.ConvertToUtf32(character, value[index + 1]));
-                index++;
+                AppendReference(builder, char.ConvertToUtf32(value, index));
+                index += 2;
             }
             else
             {
-                AppendEscaped(builder, character, inAttribute);
+                AppendEscaped(builder, value[index], inAttribute);
+                index++;
             }
         }
 

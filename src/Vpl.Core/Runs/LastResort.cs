@@ -224,11 +224,14 @@ public static class LastResort
             }
         }
 
-        public void Dispose()
+        public void Dispose() => End(this);
+
+        /// <summary>Closes the scope of a creation, and wakes a release that waits for it.</summary>
+        private static void End(Creation ended)
         {
             lock (Gate)
             {
-                if (ReferenceEquals(creation, this))
+                if (ReferenceEquals(creation, ended))
                 {
                     creation = null;
                 }

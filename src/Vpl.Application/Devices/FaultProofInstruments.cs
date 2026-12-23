@@ -294,11 +294,8 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         return FaultProof.FromRefusedWrite(
             carriable.FaultName,
             carriable.Kind,
-            afterInjection.Succeeded,
-            afterInjection.DeliveredErrorCode,
-            refusedBefore,
-            guarded.RefusedOperations,
-            guarded.MediumReportedProtected,
+            afterInjection,
+            new RefusalTrace(refusedBefore, guarded.RefusedOperations, guarded.MediumReportedProtected),
             range.Offset,
             range.Length);
     }

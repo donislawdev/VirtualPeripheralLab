@@ -209,13 +209,19 @@ function New-Kit([string] $into) {
         @{ Name = 'old.msi'; Tag = 'v0.0.1'; From = $original },
         @{ Name = 'new.msi'; Tag = 'v0.0.2'; From = $modified },
         @{ Name = 'same.msi'; Tag = 'v0.0.2'; From = $original })
-    foreach ($build in $builds) {
-        $out = Join-Path $into ('out-' + $build.Name)
+    # Side by side, because packing one takes half a minute on a build machine and keeps a single core
+    # busy. What each build said is printed whole, one after another.
+    $built = $builds | ForEach-Object -ThrottleLimit $builds.Count -Parallel {
+        $out = Join-Path $using:into ('out-' + $_.Name)
         New-Item -ItemType Directory -Path $out | Out-Null
-        & pwsh -NoProfile -File $buildMsi -Tag $build.Tag -Package $build.From -OutDir $out | Out-Host
-        if ($LASTEXITCODE -ne 0) { Stop-Inputs ("build-msi.ps1 refused " + $build.Name + " (exit $LASTEXITCODE)") }
-        Move-Item -LiteralPath (Join-Path $out ([string]$register.installer.file)) -Destination (Join-Path $into $build.Name)
-        Remove-Item -LiteralPath $out -Recurse -Force
+        $said = & pwsh -NoProfile -File $using:buildMsi -Tag $_.Tag -Package $_.From -OutDir $out 2>&1 | Out-String
+        [pscustomobject]@{ Name = $_.Name; Folder = $out; Code = $LASTEXITCODE; Said = $said.TrimEnd() }
+    }
+    foreach ($build in $built) { Write-Host $build.Said }
+    foreach ($build in $built) {
+        if ($build.Code -ne 0) { Stop-Inputs ("build-msi.ps1 refused " + $build.Name + " (exit $($build.Code))") }
+        Move-Item -LiteralPath (Join-Path $build.Folder ([string]$register.installer.file)) -Destination (Join-Path $into $build.Name)
+        Remove-Item -LiteralPath $build.Folder -Recurse -Force
     }
 
     $kit = [ordered]@{

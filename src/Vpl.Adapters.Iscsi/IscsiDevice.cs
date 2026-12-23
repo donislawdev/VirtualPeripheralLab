@@ -647,7 +647,7 @@ internal sealed class IscsiDevice : IDisposable
         //
         // Asked of the teardown record rather than written as an unconditional call, so
         // that the decision has somewhere a test can reach it without a device attached.
-        if (owed.DisarmsTheFault)
+        if (DeviceTeardown.DisarmsTheFault)
         {
             Target?.Disarm();
         }

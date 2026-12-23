@@ -67,13 +67,15 @@ public sealed class SourceHabitGuards
     /// <summary>
     /// Methods that are async and return nothing. A failure leaving one has no caller to reach, so
     /// it goes to the window's last handler, which releases the device, says so and ends the
-    /// program. That is an answer only in a window, so only a window may have one.
+    /// program. That is an answer only in a window, so only a window may have one, and there only a
+    /// handler, whose shape the event dictates. The rest return a task, and DispatcherPost.ReportFailureOf
+    /// takes the one a window cannot wait for.
     /// </summary>
     private static readonly Dictionary<string, string[]> AsyncVoids = new(StringComparer.Ordinal)
     {
-        [Gui + "Views/CreateDeviceWindow.xaml.cs"] = ["ReadScenario", "OnCreate", "ReleaseThenClose"],
-        [Gui + "Views/PreviewDeviceWindow.xaml.cs"] = ["ReadScenario"],
-        [Gui + "Views/RunScenarioWindow.xaml.cs"] = ["ReadScenario", "OnRun", "RequestStop", "OnSaveReport"],
+        [Gui + "Views/CreateDeviceWindow.xaml.cs"] = ["OnPathSettled", "OnCreate"],
+        [Gui + "Views/PreviewDeviceWindow.xaml.cs"] = ["OnPathSettled"],
+        [Gui + "Views/RunScenarioWindow.xaml.cs"] = ["OnScenarioPathSettled", "OnRun", "OnConfirmStop", "OnSaveReport"],
     };
 
     /// <summary>

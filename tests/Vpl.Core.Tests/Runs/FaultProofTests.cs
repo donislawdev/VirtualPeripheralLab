@@ -44,9 +44,10 @@ public sealed class FaultProofTests
     public void AFailedWriteProvesARefusalOnlyWithOurFaultsTrace(
         FaultKind kind, bool writeSucceeded, long refusedBefore, long refusedAfter, bool protectedMedium, bool provoked)
     {
+        WriteOutcome write = writeSucceeded ? WriteOutcome.Success() : WriteOutcome.Failed(19, "refused", ExitCode.Data);
+
         FaultProof proof = FaultProof.FromRefusedWrite(
-            "fault", kind, writeSucceeded, deliveredErrorCode: writeSucceeded ? 0 : 19,
-            refusedBefore, refusedAfter, protectedMedium, offset: 4096, length: 512);
+            "fault", kind, write, new RefusalTrace(refusedBefore, refusedAfter, protectedMedium), offset: 4096, length: 512);
 
         Assert.Equal(provoked, proof.Provoked);
         Assert.Equal(provoked ? ExitCode.Ok : ExitCode.FaultNotInjected, proof.Verdict);

@@ -87,7 +87,8 @@ public sealed class ProgramsLeftRunningRunTests : IDisposable
         var run = new ScenarioRun(
             this.narrator, this.interruption, this.executor.Factory(), launcher,
             new ScriptedConsentPrompt(this.log, somebodyIsThere: false, answersYes: false),
-            new SteppingClock(), new ScriptedRunLock(this.log), new ScriptedMonitor(this.log, ScriptedMonitor.Complete()));
+            new RunInstruments(
+                new SteppingClock(), new ScriptedRunLock(this.log), new ScriptedMonitor(this.log, ScriptedMonitor.Complete())));
 
         run.Execute(
             Scenarios.WriteErrorAtStart(),

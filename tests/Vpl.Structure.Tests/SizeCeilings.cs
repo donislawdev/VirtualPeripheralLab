@@ -20,10 +20,10 @@ internal static class SizeCeilings
     internal const string TestFileLength = "test file length";
 
     /// <summary>
-    /// 443 lines of code, Views/RunScenarioWindow.xaml.cs. MonitorEvidenceBuilder.cs is next at 403.
+    /// 441 lines of code, Views/RunScenarioWindow.xaml.cs. MonitorEvidenceBuilder.cs is next at 403.
     /// Down from 859 on 2026-12-22, when the device's executor and the run were split.
     /// </summary>
-    internal const int LongestShippedFile = 443;
+    internal const int LongestShippedFile = 441;
 
     /// <summary>Four at 330 lines of code or more.</summary>
     internal const int ShippedFilesNearLongest = 4;

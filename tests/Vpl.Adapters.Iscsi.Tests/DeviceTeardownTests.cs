@@ -129,32 +129,12 @@ public sealed class DeviceTeardownTests
     /// still has a target on a socket, and a target left holding operations back makes
     /// the logout itself slow.
     ///
-    /// 🔴 ALL SIXTEEN COMBINATIONS RATHER THAN A HANDFUL, because the defect being
-    /// guarded is precisely a dependency on one of these flags. Asserting the two states
-    /// somebody happened to think of is how the coincidence survived the first time.
+    /// ONE QUESTION AND NOT ONE FOR EACH STATE, because the answer is static: it cannot read
+    /// any of the flags this record carries, and the compiler is what refuses to let it.
     /// </remarks>
     [Fact]
-    public void DisarmingIsOwedWhateverElseTheRunDidOrDidNot()
-    {
-        foreach (bool service in new[] { true, false })
-        {
-            foreach (bool portal in new[] { true, false })
-            {
-                foreach (bool login in new[] { true, false })
-                {
-                    foreach (bool appeared in new[] { true, false })
-                    {
-                        var owed = new DeviceTeardown(service, portal, login, appeared);
-
-                        Assert.True(
-                            owed.DisarmsTheFault,
-                            $"service={service} portal={portal} login={login} appeared={appeared}: "
-                            + "the target would be released still behaving as a fault.");
-                    }
-                }
-            }
-        }
-    }
+    public void DisarmingIsOwedWhateverElseTheRunDidOrDidNot() => Assert.True(
+        DeviceTeardown.DisarmsTheFault, "The target would be released still behaving as a fault.");
 
     [Fact]
     public void ARunThatTouchedNothingOwesNothingAndAdmitsToNothing()

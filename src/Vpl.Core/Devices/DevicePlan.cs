@@ -88,7 +88,7 @@ public static class DevicePlan
             // the member changes what both surfaces print - the hazard RequestedDriveLetter
             // avoids by spelling its values out, carried over unchanged from the writer
             // this list replaced.
-            Text("partitionLayout", device.PartitionLayout.ToString()),
+            Text("partitionLayout", DeviceProperties.PartitionLayout.ToString()),
             Flag("removable", device.Removable),
 
             // 🔴 THE PLAN, NOT THE FACT. "auto" cannot be resolved without creating the

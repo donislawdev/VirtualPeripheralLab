@@ -288,7 +288,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// intention while the device did something slightly different, which is the shape of
     /// claim this project refuses everywhere else.
     /// </remarks>
-    public IReadOnlyList<long> FiredAtBytes => _switchboard.FiredAtBytes;
+    public IReadOnlyList<long> FiredAtBytes => _switchboard.ReadFiredAtBytes();
 
     /// <summary>Whether every scheduled switch has happened.</summary>
     public bool ScheduleIsExhausted => _switchboard.IsExhausted;
@@ -522,12 +522,9 @@ internal sealed class VplScsiTarget : SCSITarget
     {
         ArgumentNullException.ThrowIfNull(schedule);
 
-        foreach (FaultScheduleEntry entry in schedule.Entries)
+        if (!schedule.Entries.All(entry => CanCarry(entry.Kind)))
         {
-            if (!CanCarry(entry.Kind))
-            {
-                return false;
-            }
+            return false;
         }
 
         _switchboard.Load(schedule);

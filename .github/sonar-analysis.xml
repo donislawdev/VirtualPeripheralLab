@@ -24,7 +24,7 @@
   <Property Name="sonar.cpd.exclusions">src/Vpl.Cli/Messages.cs,src/Vpl.Gui/UiStrings.cs</Property>
 
   <!-- Each name in this list has its rule and its place below. -->
-  <Property Name="sonar.issue.ignore.multicriteria">root,arguments</Property>
+  <Property Name="sonar.issue.ignore.multicriteria">root,arguments,windows,caught,title,said</Property>
 
   <!-- "This image might run as root." Nothing builds these files, they only name an image, and each
        script under ci that starts one starts it as the account it runs under itself. -->
@@ -36,4 +36,24 @@
        file without their help. -->
   <Property Name="sonar.issue.ignore.multicriteria.arguments.ruleKey">pythonsecurity:S8707</Property>
   <Property Name="sonar.issue.ignore.multicriteria.arguments.resourceKey">ci/*.py</Property>
+
+  <!-- "Rename this structure." These carry the names the Windows headers give them, which is how anyone
+       finds them in Microsoft's documentation, and the layout check in the same file reports by them. -->
+  <Property Name="sonar.issue.ignore.multicriteria.windows.ruleKey">csharpsquid:S101</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.windows.resourceKey">src/Vpl.Adapters.Observation/EtwNative.cs</Property>
+
+  <!-- "Make this exception public." An exception here is hidden because the same project throws it and
+       catches it. A public one would promise callers outside something that never reaches them. -->
+  <Property Name="sonar.issue.ignore.multicriteria.caught.ruleKey">csharpsquid:S3871</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.caught.resourceKey">src/**/*.cs</Property>
+
+  <!-- "Add a title to this page." The title is in the partial this template includes. The rule reads the
+       template alone, and ci/site_check.py checks the title of every page that is really built. -->
+  <Property Name="sonar.issue.ignore.multicriteria.title.ruleKey">Web:PageWithoutTitleCheck</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.title.resourceKey">web/layouts/baseof.html</Property>
+
+  <!-- "Replace Write-Host." In these scripts it is what a person reads, and it has to stay out of what a
+       function returns: a line sent to the output becomes part of the answer its caller compares. -->
+  <Property Name="sonar.issue.ignore.multicriteria.said.ruleKey">powershelldre:S8677</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.said.resourceKey">packaging/*.ps1</Property>
 </SonarQubeAnalysisProperties>

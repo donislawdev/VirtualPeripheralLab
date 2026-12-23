@@ -55,24 +55,10 @@ public interface IApplicationLauncher
 /// </remarks>
 public sealed record LaunchOutcome
 {
-    private LaunchOutcome(
-        bool started,
-        int? applicationExitCode,
-        string? messageKey,
-        string detail,
-        ExitCode exitCode,
-        bool wasInterrupted = false,
-        string outputNotRelayed = "",
-        string treeNotEnded = "")
+    private LaunchOutcome(bool started, ExitCode exitCode)
     {
         Started = started;
-        ApplicationExitCode = applicationExitCode;
-        MessageKey = messageKey;
-        Detail = detail;
-        this.exitCode = exitCode;
-        WasInterrupted = wasInterrupted;
-        OutputNotRelayed = outputNotRelayed;
-        TreeNotEnded = treeNotEnded;
+        FailureExitCode = exitCode;
     }
 
     /// <summary>Whether the launch ended because the run was asked to stop.</summary>
@@ -80,7 +66,7 @@ public sealed record LaunchOutcome
     /// Kept apart from the exit code, because the code a killed process ends with says
     /// nothing true about the application: it is whatever ending a tree leaves behind.
     /// </remarks>
-    public bool WasInterrupted { get; }
+    public bool WasInterrupted { get; private init; }
 
     /// <summary>
     /// Why some of the application's output could not be passed on, or empty when all of it was.
@@ -93,7 +79,7 @@ public sealed record LaunchOutcome
     /// run says so once the application has finished. Losing evidence quietly would be the
     /// silence inviolable rule 1 forbids.
     /// </remarks>
-    public string OutputNotRelayed { get; }
+    public string OutputNotRelayed { get; private init; } = string.Empty;
 
     /// <summary>
     /// Why a stop may have left part of the application's tree running, in the system's own
@@ -107,7 +93,7 @@ public sealed record LaunchOutcome
     /// something is said rather than left for a person to discover as a process writing into
     /// a device that is no longer there (inviolable rule 1).
     /// </remarks>
-    public string TreeNotEnded { get; }
+    public string TreeNotEnded { get; private init; } = string.Empty;
 
     /// <summary>
     /// The programs the application started that were still running when the launch stopped waiting.
@@ -130,8 +116,6 @@ public sealed record LaunchOutcome
     /// </remarks>
     public bool OutputStillHeld { get; init; }
 
-    private readonly ExitCode exitCode;
-
     /// <summary>Whether the program was actually started.</summary>
     public bool Started { get; }
 
@@ -146,10 +130,10 @@ public sealed record LaunchOutcome
     /// <summary>
     /// The code the application ended with, or null when it never started.
     /// </summary>
-    public int? ApplicationExitCode { get; }
+    public int? ApplicationExitCode { get; private init; }
 
     /// <summary>Translation key, never the message itself.</summary>
-    public string? MessageKey { get; }
+    public string? MessageKey { get; private init; }
 
     /// <summary>
     /// What the operating system said, in its own words. Empty when it said nothing.
@@ -161,7 +145,7 @@ public sealed record LaunchOutcome
     /// file" is the system's, it is the half that tells a person what to fix, and
     /// inventing our own version of it would be inventing detail.
     /// </remarks>
-    public string Detail { get; }
+    public string Detail { get; private init; } = string.Empty;
 
     /// <summary>
     /// The code the RUN should end with when the launch itself failed.
@@ -172,12 +156,15 @@ public sealed record LaunchOutcome
     /// "the exit code of the launch" - it is the code a failure carries with it, in the
     /// same shape every other outcome in this codebase uses.
     /// </remarks>
-    public ExitCode FailureExitCode => this.exitCode;
+    public ExitCode FailureExitCode { get; }
 
     /// <summary>The application ran to completion and ended with this code.</summary>
     public static LaunchOutcome Ran(int applicationExitCode, string outputNotRelayed = "") =>
-        new(started: true, applicationExitCode, messageKey: null, string.Empty, ExitCode.Ok,
-            wasInterrupted: false, outputNotRelayed);
+        new(started: true, ExitCode.Ok)
+        {
+            ApplicationExitCode = applicationExitCode,
+            OutputNotRelayed = outputNotRelayed,
+        };
 
     /// <summary>
     /// The run was asked to stop, so the application was ended or never started.
@@ -192,15 +179,16 @@ public sealed record LaunchOutcome
     /// </remarks>
     public static LaunchOutcome Interrupted(
         bool started, int? applicationExitCode, string outputNotRelayed = "", string treeNotEnded = "") =>
-        new(
-            started,
-            applicationExitCode,
-            started ? RunMessageKeys.ApplicationEndedByInterruption : RunMessageKeys.ApplicationNotStartedByInterruption,
-            string.Empty,
-            ExitCode.Interrupted,
-            wasInterrupted: true,
-            outputNotRelayed,
-            treeNotEnded);
+        new(started, ExitCode.Interrupted)
+        {
+            ApplicationExitCode = applicationExitCode,
+            MessageKey = started
+                ? RunMessageKeys.ApplicationEndedByInterruption
+                : RunMessageKeys.ApplicationNotStartedByInterruption,
+            WasInterrupted = true,
+            OutputNotRelayed = outputNotRelayed,
+            TreeNotEnded = treeNotEnded,
+        };
 
     /// <summary>
     /// The program could not be started at all - missing, not runnable, or refused.
@@ -211,7 +199,7 @@ public sealed record LaunchOutcome
     /// table draws between the two.
     /// </remarks>
     public static LaunchOutcome CouldNotStart(string messageKey, string detail = "") =>
-        new(started: false, applicationExitCode: null, messageKey, detail, ExitCode.Data);
+        new(started: false, ExitCode.Data) { MessageKey = messageKey, Detail = detail };
 }
 
 /// <summary>The application's own process and the two moments around its life.</summary>

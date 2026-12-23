@@ -40,8 +40,8 @@ internal static class ShapeCeilings
     /// </summary>
     internal const int LongestMethod = 62;
 
-    /// <summary>Seventeen at 45 lines of code or more.</summary>
-    internal const int MethodsNearLongest = 17;
+    /// <summary>Sixteen at 45 lines of code or more.</summary>
+    internal const int MethodsNearLongest = 16;
 
     /// <summary>
     /// 19 forks, KernelFileJoin.Take - one case per kind of kernel event. FormHandover.Parse and
@@ -49,8 +49,8 @@ internal static class ShapeCeilings
     /// </summary>
     internal const int MostComplexMethod = 19;
 
-    /// <summary>Nine at 14 forks or more.</summary>
-    internal const int MethodsNearMostComplex = 9;
+    /// <summary>Eight at 14 forks or more.</summary>
+    internal const int MethodsNearMostComplex = 8;
 
     /// <summary>
     /// 5 levels, ScenarioIntakeReader.Measure - a walk over parser events, counted by their kind.
@@ -79,8 +79,8 @@ internal static class ShapeCeilings
     /// <summary>Fixed, for the reason written at <see cref="DepthNear"/>.</summary>
     internal const int WidthNear = 8;
 
-    /// <summary>Seven at 8 parameters or more.</summary>
-    internal const int SignaturesNearWidest = 7;
+    /// <summary>Three at 8 parameters or more.</summary>
+    internal const int SignaturesNearWidest = 3;
 
     /// <summary>
     /// 39 methods, VplScsiTarget - every answer of the device, and the counters behind them.
@@ -130,8 +130,8 @@ internal static class ShapeCeilings
     /// <summary>Fixed, one under the ceiling, for the reason written at <see cref="DepthNear"/>.</summary>
     internal const int TestDepthNear = 4;
 
-    /// <summary>Eight at 4 levels or more.</summary>
-    internal const int TestMethodsNearDeepest = 8;
+    /// <summary>Seven at 4 levels or more.</summary>
+    internal const int TestMethodsNearDeepest = 7;
 
     /// <summary>
     /// 7 parameters, shared by three helpers that build a test's input in one call:
