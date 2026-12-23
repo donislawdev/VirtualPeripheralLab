@@ -8,12 +8,12 @@ namespace Vpl.Adapters.Iscsi;
 /// The file that takes a volume's free space while no-space is armed - the glossary's ballast.
 /// </summary>
 /// <remarks>
-/// 🔴 EVERY CHOICE HERE IS A MEASUREMENT - catalogue 3k, probe n1, ADR-65 point 2.
+/// 🔴 EVERY CHOICE HERE IS A MEASUREMENT - catalogue 3k and 3k.2, probes n1 and n3, ADR-65 point 2.
 ///
-/// CLUSTERS ALLOCATED, END OF FILE LEFT AT ZERO. A ballast whose end of file was set and which
-/// was then closed without being deleted was ZERO FILLED over its whole length on exFAT and FAT32
-/// - 536 MB written in 6.8 s on a 512 MB device. Allocation alone has no content to fill, on any
-/// file system measured.
+/// THE END OF FILE COVERS EVERY CLUSTER IT TAKES. Clusters allocated past the end of file are
+/// only a reservation: on exFAT and FAT32 the first program that opened the volume for reading -
+/// Get-Volume, a monitoring agent - made the file system give all of them back, and the
+/// application wrote to a drive this tool called full (measured 2026-12-23).
 ///
 /// HELD OPEN FOR THE WHOLE PERIOD, DELETED ON CLOSE, SHARED WITH NOBODY. The handle is the
 /// ballast's lifetime: closing it deletes the file, and so does the system when this process
@@ -21,8 +21,12 @@ namespace Vpl.Adapters.Iscsi;
 /// - or a hidden file on one that somehow is not. No sharing means no other program can open the
 /// file and keep it alive after us.
 ///
+/// ⚠️ DELETE ON CLOSE IS WHAT KEEPS THIS CHEAP. The same file closed without being deleted is
+/// zero filled over its whole length on exFAT and FAT32 - 536 MB written in 6.8 s on a 512 MB
+/// device. Deleted, it costs metadata only.
+///
 /// HIDDEN AND SYSTEM, IN THE ROOT. An application enumerating the root with hidden files will
-/// still see it, and that is written down in ADR-65 rather than hidden.
+/// still see it, as large as the space it takes, and that is written down in ADR-65.
 ///
 /// ⚠️ NEVER ON THE HOT PATH. Creating it writes to the very device whose commands the library
 /// serves on one thread, so it is only ever laid on the deferred arming thread or on the run's
@@ -90,18 +94,18 @@ internal sealed class NoSpaceBallast : IDisposable
             return BallastLaying.Failed;
         }
 
-        long allocated = 0;
+        long taken = 0;
 
         for (int attempt = 0; attempt < MostAttempts; attempt++)
         {
-            // Down to whole clusters: an allocation that is not a whole number of them is
+            // Down to whole clusters: a length that is not a whole number of them is
             // rounded UP by the file system and would take more than the scenario gave away.
             // What stays free is therefore the wanted amount rounded up to a cluster - measured.
-            long wanted = allocated + ((free - wantedFreeBytes) / cluster * cluster);
+            long wanted = taken + ((free - wantedFreeBytes) / cluster * cluster);
 
-            if (SetFileInformationByHandle(handle, FileAllocationInfo, ref wanted, sizeof(long)))
+            if (TryTake(handle, wanted))
             {
-                allocated = wanted;
+                taken = wanted;
             }
             else if (Marshal.GetLastWin32Error() != FaultBehaviour.DiskFullErrorCode)
             {
@@ -129,6 +133,16 @@ internal sealed class NoSpaceBallast : IDisposable
         handle.Dispose();
         return BallastLaying.Failed;
     }
+
+    /// <summary>Makes the open file take this many bytes of its volume, and keep them.</summary>
+    /// <remarks>
+    /// By its END OF FILE and not by its allocation - the type's remarks say what the difference
+    /// cost. Apart from Lay so that a test can hold a small file to it: laying a real ballast fills
+    /// the volume it is laid on.
+    /// </remarks>
+    /// <returns>False with the reason in the last error, as Windows leaves it.</returns>
+    internal static bool TryTake(SafeFileHandle handle, long bytes) =>
+        SetFileInformationByHandle(handle, FileEndOfFileInfo, ref bytes, sizeof(long));
 
     /// <summary>Closes the handle, which deletes the ballast and gives the space back.</summary>
     /// <remarks>
@@ -167,8 +181,8 @@ internal sealed class NoSpaceBallast : IDisposable
     private const uint FileAttributeSystem = 0x4;
     private const uint FileFlagDeleteOnClose = 0x04000000;
 
-    /// <summary>FILE_INFO_BY_HANDLE_CLASS.FileAllocationInfo.</summary>
-    private const int FileAllocationInfo = 5;
+    /// <summary>FILE_INFO_BY_HANDLE_CLASS.FileEndOfFileInfo.</summary>
+    private const int FileEndOfFileInfo = 6;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(

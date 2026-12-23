@@ -16,6 +16,8 @@ the scenario format raises `scenarioSchema`.
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-23
+
 ### Added
 
 - **The first verdict about your application.** In a run with the fault `unflushed-write-cache` the
@@ -49,6 +51,12 @@ the scenario format raises `scenarioSchema`.
   now, and `unflushed-completion` has reasons of its own.
 
 ### Fixed
+
+- **A device filled by `no-space` now stays full.** On exFAT and FAT32 all its space came back as soon
+  as any other program looked at the drive, for example `Get-Volume` in PowerShell or a monitoring
+  tool. Your application then saved its files without an error, while the report still said that the
+  fault took effect and that 0 bytes were left. If you tested with `no-space` on such a device,
+  repeat the test with this version. NTFS was not affected.
 
 - **Files your application copies are now counted as written by it.** Since Windows 11 22H2 a copy made
   with `robocopy`, `Copy-Item`, File Explorer, `copy` or `File.Copy` in .NET is written by Windows on
@@ -189,6 +197,7 @@ The first public release.
 - **An installer and two archives.** Each comes with a bill of materials, a signed attestation of
   it and SHA-256 sums, and both programs and the installer carry an Authenticode signature.
 
-[Unreleased]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.4.0...v0.4.5
 [0.4.0]: https://github.com/donislawdev/VirtualPeripheralLab/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/donislawdev/VirtualPeripheralLab/releases/tag/v0.3.0

@@ -211,9 +211,25 @@ internal static class ProjectGraph
 
         Assert.True(found.Length > 0, $"No built assembly named {fileName} under {directory}/bin.");
 
-        // Newest wins when both configurations are present. Judging the stale one
-        // would report the state of a build nobody is running.
-        return found.OrderByDescending(File.GetLastWriteTimeUtc).First();
+        return NewestOrdinary(found);
+    }
+
+    /// <summary>The newest of these builds, leaving out one kept underneath another.</summary>
+    /// <remarks>
+    /// Newest wins when both configurations are present. Judging the stale one would report the
+    /// state of a build nobody is running. A release build is left out whatever its age: it sits in
+    /// a folder named after the runtime inside the ordinary one and carries all of .NET, so right
+    /// after the packages were built a guard read the framework as our libraries.
+    /// </remarks>
+    internal static string NewestOrdinary(IReadOnlyCollection<string> builds)
+    {
+        string[] folders = [.. builds.Select(path => Path.GetDirectoryName(path) + Path.DirectorySeparatorChar)];
+
+        return builds
+            .Where(path => !folders.Any(folder => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(folder, Path.GetDirectoryName(path) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .First();
     }
 
     private static string AssemblyNameOf(string directory, string project)
