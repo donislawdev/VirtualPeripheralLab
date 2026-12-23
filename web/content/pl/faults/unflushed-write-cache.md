@@ -5,7 +5,7 @@ seoTitle: Test utraty danych z zapisów, których nie zrzucono
 description: "Wirtualny pendrive trzyma każdy zapis w pamięci podręcznej i traci to, czego nie zrzucono, gdy znika. Znajdź zapis zgłoszony, zanim trafił na nośnik."
 lead: "Urządzenie potwierdza każdy zapis i trzyma go w pamięci podręcznej. To, czego nikt nie kazał zrzucić, przepada, gdy urządzenie znika na końcu przebiegu - jakby pendrive wyjęto zaraz po tym, jak Twoja aplikacja skończyła."
 effect: "zapisy zostają w pamięci podręcznej, która przepada bez zrzucenia"
-translatedFrom: "7a544374aa5f"
+translatedFrom: "e7aa27caa233"
 ---
 
 ## Co widzi Twoja aplikacja
@@ -17,6 +17,10 @@ Nic, póki działa. Każdy zapis się udaje, każdy odczyt zwraca to, co zapisan
 ## Gdzie widać stratę
 
 W tym, co mówi przebieg, nie na ekranie Twojej aplikacji. Reguła `unflushed-completion` jest złamana, gdy Twój program zakończył się normalnie i zostawił pliki, które zapisał, ale nie zrzucił, i podaje ich nazwy. W raporcie `bytesWrittenAfterLastFlush` mówi, ile bajtów każdego pliku to było, `faultUnflushedBytes`, ile potwierdzonych bajtów nigdy nie dotarło na nośnik, a `faultFlushRequests`, ile żądań zrzucenia dostało urządzenie.
+
+Reguła `data-integrity` mówi, ile to kosztowało: których plików nie ma po ponownym włożeniu urządzenia, które są w starszej wersji, a które straciły część treści.
+
+**Zapis przez plik tymczasowy może zgubić zmianę nazwy.** Na exFAT i FAT32 program może zapisać plik tymczasowy, zrzucić go, zmienić jego nazwę na nazwę starego i mimo to zostawić urządzenie bez nowego pliku pod tą nazwą. Zmiana nazwy to własny wpis systemu plików i nikt go nie zrzucił. `unflushed-completion` jest w takim przebiegu zachowana, bo każdy plik został zrzucony, a `data-integrity` jest złamana.
 
 **Użyj urządzenia wymiennego z exFAT albo FAT32.** Przy NTFS i na dysku stałym, który właśnie szyfruje, Windows wysyła własne żądania zrzucenia, więc dane, których aplikacja nie zrzuciła, i tak mogą być bezpieczne, a reguła mówi o tym, zamiast oceniać.
 
@@ -36,7 +40,7 @@ timeline:
 
 - Czy zrzuca to, co obiecała zachować, zanim powie użytkownikowi, że zapis jest gotowy?
 - Jeśli zapisuje przez plik tymczasowy i zmianę nazwy, czy zrzuca nowy plik, zanim zmiana nazwy zastąpi nim stary?
-- Czy po zapisie, który nazywa skończonym, przebieg mówi, że reguła `unflushed-completion` została zachowana?
+- Czy po zapisie, który nazywa skończonym, przebieg mówi, że reguły `unflushed-completion` i `data-integrity` zostały zachowane?
 
 ## Scenariusze, które jej używają
 

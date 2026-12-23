@@ -22,13 +22,24 @@ The device counts every operation it served. Windows also reads and writes on a 
 
 So the run also follows the files your program's own processes opened on the device, through a kernel event session that lasts from the moment the volume is ready to the release. That line - bytes written, files, bytes read and failed operations - leaves Windows and every other program out. When the device refused more writes than your program failed on, Windows retried and absorbed the difference, and your program was asked a smaller question than the scenario suggests. The report shows both numbers, so you can see when that happened.
 
+## What is still on the device
+
+A program can say *saved* and the file can still be missing from the device. Windows hides it, because it answers from its own memory for as long as the device is plugged in.
+
+So once your program has ended, the run makes Windows let go of the volume and read it from the device again, as it would after you unplug a pendrive and plug it in again, and compares the files. A file that is gone, is there in an older version, lost part of its content or came back after it was deleted is named in the log, in the window and in the JSON report, together with whether your program got an error while working on it. When the device kept everything it was sent, there is nothing to look for and the run skips this.
+
 ## The rules
 
 The report has nine rules: an error ignored, a retry storm, a partial file left behind, a leaked handle, no message to the user, temporary files left over, a save reported before it was flushed, data read without checking, and data that changed on the medium.
 
-One of them judges your application today: `unflushed-completion`, in a run with [`unflushed-write-cache`](/faults/unflushed-write-cache/). It is broken when your program ended normally and left files it had written and not flushed, and it names them. The other eight say they could not judge, and why - most need a threshold nobody has measured yet, and guessing one would produce false alarms.
+Two of them judge your application today:
 
-A broken rule is a warning: the run still ends with exit code `11`, because the other rules could not be judged. To make it fail the run with exit code `10`, name the rule under `assertions` in the scenario. [Honest limits](/docs/honest-limits/) says what is missing.
+- **`data-integrity`**, in every run that starts your program. It is broken when your program ended normally, a file it wrote did not survive, and no error had told your program so. When it got an error for every lost file, the rule does not apply: your program had its chance to react.
+- **`unflushed-completion`**, in a run with [`unflushed-write-cache`](/faults/unflushed-write-cache/). It is broken when your program ended normally and left files it had written and not flushed, and it names them.
+
+The other seven say they could not judge, and why - most need a threshold nobody has measured yet, and guessing one would produce false alarms.
+
+A broken rule is a warning: a run with faults still ends with exit code `11`, because the other rules could not be judged. To make it fail the run with exit code `10`, name the rule under `assertions` in the scenario. A run on a healthy device, such as `plain-pendrive`, has no other rule to judge, so it ends with `0`. [Honest limits](/docs/honest-limits/) says what is missing.
 
 ## The JSON report
 
@@ -40,6 +51,7 @@ The report is one JSON object. Among its fields:
 | `faultsRequested`, `faultsInjected` | How many faults the scenario asked for, and how many took effect |
 | `launchPerformed`, `applicationExitCode` | Whether your program was started, and the code it ended with |
 | `anythingUnexamined` | `true` when something the run should have looked at was not looked at |
+| `medium` | Whether the files were checked again after your program ended, and which of them did not survive |
 | `verdicts` | Every rule with its status and its reason |
 
 The report's format can still change until it is declared stable. Every such change is listed in the [changelog](https://github.com/donislawdev/VirtualPeripheralLab/blob/main/CHANGELOG.md).

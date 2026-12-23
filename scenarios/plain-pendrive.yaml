@@ -6,8 +6,8 @@
 #
 # Three things here are deliberate and would be wrong to "tidy up":
 #
-#   timeline: []. No step, so no fault is requested and no rule has anything to judge.
-#   The run still reports what reached the device while the application ran.
+#   timeline: []. No step, so no fault is requested. The run still reports what reached
+#   the device while the application ran, and whether the files it saved are there.
 #
 #   fileSystem: exFAT and driveLetter: auto. Without them the device has no volume a
 #   program saving files can reach.
