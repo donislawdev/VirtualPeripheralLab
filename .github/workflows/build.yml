@@ -46,6 +46,8 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: true
       # English output whatever the runner's culture, so a log reads the same on every machine.
       DOTNET_CLI_UI_LANGUAGE: en
+      # On the disk of the checkout, which on these runners is a faster one than the profile's.
+      NUGET_PACKAGES: ${{ github.workspace }}\..\packages
 
     steps:
       # Nothing here pushes, so no token is left in .git/config for later steps to inherit.

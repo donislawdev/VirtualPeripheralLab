@@ -19,7 +19,8 @@ on:
       seconds:
         description: How long to search each property, from 1 to 600 seconds
         default: '300'
-  # A short search when the search itself changes, so a broken one is found before a Sunday.
+  # Two seconds for each property when the search itself changes, so a broken one is found before a
+  # Sunday. Enough to see that every property is searched. The long search is the weekly one.
   pull_request:
     paths:
       - .github/workflows/fuzz.yml
@@ -58,5 +59,5 @@ jobs:
 
       - name: search
         env:
-          SECONDS_EACH: ${{ github.event_name == 'pull_request' && '5' || inputs.seconds || '300' }}
+          SECONDS_EACH: ${{ github.event_name == 'pull_request' && '2' || inputs.seconds || '300' }}
         run: ./ci/fuzz.ps1 -Seconds $env:SECONDS_EACH

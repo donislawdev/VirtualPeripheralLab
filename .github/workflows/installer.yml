@@ -11,8 +11,10 @@
 #
 # It creates no device: the only program it runs is `vpl --help`.
 #
-# ON A PULL REQUEST OR A PUSH TO MAIN THAT TOUCHES WHAT THE INSTALLER IS MADE OF - the packaging,
-# the programs, the version - and on request. It is not a required check of main.
+# ON A PULL REQUEST that touches how the installer is made: the packaging, the version, the packages.
+# ON MAIN also after a change of the programs or the scenarios. Those reach the installer as files it
+# copies, build.yml already packs and runs them on every pull request, and this job takes a Windows
+# runner for minutes that other pull requests wait for. Also on request. Not a required check of main.
 #
 # The runner's account is an administrator with nothing to approve, which is what installing for
 # the machine needs. The job reads the repository and writes nothing anywhere but the runner.
@@ -31,8 +33,6 @@ on:
   pull_request:
     paths:
       - 'packaging/**'
-      - 'src/**'
-      - 'scenarios/**'
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
       - '.github/workflows/installer.yml'
