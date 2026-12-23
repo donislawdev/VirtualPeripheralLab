@@ -5,6 +5,17 @@ internal sealed class FilesByName(FlushLog volumeFlushes)
 {
     private readonly Dictionary<string, FileRecord> files = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Every folder a recorded file has ever lain in, with all the folders around it.</summary>
+    /// <remarks>
+    /// 🔴 TELLS A FILE FROM A FOLDER WITHOUT LOOKING THROUGH EVERY FILE. Programs save through a temporary
+    /// file and rename it, and looking for files inside each of those made the cost grow with the square of
+    /// their number: 80 000 saves took 46 seconds of the decoder, measured 2026-12-23.
+    ///
+    /// Nothing is ever taken out. A folder that is gone costs one look through the files if its name comes
+    /// back, and taking one out would leave a folder in here without the folders around it.
+    /// </remarks>
+    private readonly HashSet<string> folders = new(StringComparer.OrdinalIgnoreCase);
+
     public IReadOnlyCollection<FileRecord> All => files.Values;
 
     /// <summary>The record of the file with this name, a new one when it was not seen before.</summary>
@@ -16,6 +27,7 @@ internal sealed class FilesByName(FlushLog volumeFlushes)
         {
             file = new FileRecord(path, volumeFlushes);
             files[path] = file;
+            RememberFoldersOf(path);
         }
 
         return file;
@@ -44,7 +56,7 @@ internal sealed class FilesByName(FlushLog volumeFlushes)
         }
 
         string from = Normalised(fromDevicePath);
-        FileRecord[] within = [.. files.Values.Where(file => IsInside(file.Path, from))];
+        FileRecord[] within = folders.Contains(from) ? [.. files.Values.Where(file => IsInside(file.Path, from))] : [];
 
         foreach (FileRecord file in within)
         {
@@ -89,7 +101,22 @@ internal sealed class FilesByName(FlushLog volumeFlushes)
 
         moved.Path = path;
         files[path] = moved;
+        RememberFoldersOf(path);
         return moved;
+    }
+
+    private void RememberFoldersOf(ReadOnlySpan<char> path)
+    {
+        HashSet<string>.AlternateLookup<ReadOnlySpan<char>> known = folders.GetAlternateLookup<ReadOnlySpan<char>>();
+
+        for (int end = path.LastIndexOf('\\'); end > 0; end = path[..end].LastIndexOf('\\'))
+        {
+            // One already here has every folder around it here as well.
+            if (!known.Add(path[..end]))
+            {
+                return;
+            }
+        }
     }
 
     /// <summary>A path from the root of our volume, as the report writes it.</summary>
