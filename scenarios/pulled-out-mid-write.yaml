@@ -1,0 +1,47 @@
+# A pendrive yanked out while the application is writing to it.
+#
+# The device behaves like any other until it has taken a megabyte. On the very write that
+# crosses that line it is gone: nothing past it is taken, and Windows is asked to look at
+# its disks again, finds this one missing and removes it with its drive letter - what it
+# does when somebody pulls the stick out without "Safely remove".
+#
+# Three things here are deliberate and would be wrong to "tidy up":
+#
+#   fileSystem: exFAT and driveLetter: auto. Without them a program that saves files has
+#   nowhere to write, and a device it never found cannot be pulled out from under it.
+#
+#   removable: true. The honest shape of the device this imitates.
+#
+#   Nothing after it. There is no device left for a later step to work on, and the tool
+#   refuses one.
+#
+# 🔴 THE THRESHOLD COUNTS BYTES THE MEDIUM ACCEPTED, NOT BYTES THE APPLICATION WROTE, as in
+# write-error-after-1mb.yaml.
+#
+# This is not pulled-out-too-early.yaml. There the application finishes its work without an
+# error and what it never flushed is lost afterwards. Here the device goes while it works.
+#
+# Run it against an application that writes more than a megabyte. The report's
+# deviceReportedGone says whether Windows stopped showing the disk.
+
+scenarioSchema: 1
+
+meta:
+  name: pulled-out-mid-write
+  description: >
+    A pendrive pulled out after the first megabyte, while the application is still writing
+    to it.
+  # Arbitrary and required: the format asks for a seed even where nothing is
+  # random, so that no scenario in a library is quietly unreproducible.
+  seed: 20261223
+
+device:
+  sizeBytes: 67108864
+  sectorSize: 512
+  fileSystem: exFAT
+  removable: true
+  driveLetter: auto
+
+timeline:
+  - on: { bytesWritten: 1048576 }
+    apply: abrupt-disconnect

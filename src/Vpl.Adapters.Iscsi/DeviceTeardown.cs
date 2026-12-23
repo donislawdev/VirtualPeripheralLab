@@ -26,11 +26,16 @@ namespace Vpl.Adapters.Iscsi;
 /// <param name="PortalAdded">Whether this run asked the initiator to add its portal.</param>
 /// <param name="LoginAttempted">Whether this run asked the initiator to log in.</param>
 /// <param name="DeviceAppeared">Whether Windows surfaced the device to this run.</param>
+/// <param name="DeviceHasGone">
+/// Whether the scenario has taken the device away since - ADR-76. Nothing is asked of a disk that is
+/// not there: the calls would fail, and the read only one would be reported as something left behind.
+/// </param>
 public readonly record struct DeviceTeardown(
     bool ServiceStarted,
     bool PortalAdded,
     bool LoginAttempted,
-    bool DeviceAppeared)
+    bool DeviceAppeared,
+    bool DeviceHasGone = false)
 {
     /// <summary>Nothing was started, so nothing is owed.</summary>
     /// <remarks>
@@ -53,7 +58,7 @@ public readonly record struct DeviceTeardown(
     /// Owed as soon as the device appeared, whether or not it was formatted: the run
     /// cannot know from its own state whether Windows mounted something.
     /// </remarks>
-    public bool LooksForAVolume => DeviceAppeared;
+    public bool LooksForAVolume => DeviceAppeared && !DeviceHasGone;
 
     /// <summary>
     /// Whether the disk's read only attribute has to be taken back off before release.
@@ -87,7 +92,7 @@ public readonly record struct DeviceTeardown(
     /// and holds a claim on, so putting it back the way it was found is inside inviolable
     /// rule 2 rather than an exception to it.
     /// </remarks>
-    public bool ClearsTheReadOnlyAttribute => DeviceAppeared;
+    public bool ClearsTheReadOnlyAttribute => DeviceAppeared && !DeviceHasGone;
 
     /// <summary>Whether the target has to be told to stop behaving as a fault.</summary>
     /// <remarks>

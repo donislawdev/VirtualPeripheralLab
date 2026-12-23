@@ -72,11 +72,11 @@ public sealed class AbsentTargetTests
     public void AWriteAfterThePullIsNotTaken()
     {
         VplScsiTarget device = NewDevice();
-        var target = new PullableTarget(device);
+        var target = new PullableTarget(device, device.Presence);
         byte[] write = [0x2A, 0, 0, 0, 0, 0, 0, 0, 1, 0];
 
         Assert.Equal(SCSIStatusCodeName.Good, target.ExecuteCommand(write, new LUNStructure(0), new byte[512], out _));
-        target.Disappear();
+        device.Presence.Leave();
         Assert.Equal(SCSIStatusCodeName.CheckCondition, target.ExecuteCommand(write, new LUNStructure(0), new byte[512], out _));
 
         Assert.Equal(512, device.MediumBytesWritten);
@@ -84,12 +84,12 @@ public sealed class AbsentTargetTests
 
     private static PullableTarget Gone()
     {
-        PullableTarget target = NewTarget();
-        target.Disappear();
-        return target;
+        VplScsiTarget device = NewDevice();
+        device.Presence.Leave();
+        return new PullableTarget(device, device.Presence);
     }
 
-    private static PullableTarget NewTarget() => new(NewDevice());
+    private static PullableTarget NewTarget() => new(NewDevice(), new DevicePresence());
 
     private static VplScsiTarget NewDevice() => new(
         new VirtualDisk(DiskBytes, 512),

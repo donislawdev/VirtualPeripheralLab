@@ -1,0 +1,214 @@
+using System.Collections;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+using ISCSI.Server;
+
+namespace Vpl.Adapters.Iscsi;
+
+/// <summary>Serves one device over loopback, and keeps serving it when the library itself fails.</summary>
+/// <remarks>
+/// 🔴 THE LIBRARY THROWS ON ITS OWN THREADS, where nobody can catch it, and that ends the process in the
+/// middle of a run. Measured 2026-12-23: one command whose logical unit number is not a plain number ended a
+/// probe, and the library had wanted that number for a line of its log. What arrives at the port is not ours
+/// to choose. Windows sends it, and any program on this machine can (threat model 5b).
+///
+/// So after a failure that is the library's own the server is made again, with the same device behind it.
+/// Windows connects to it by itself and repeats what was not answered.
+///
+/// 🔴 THE WHOLE SERVER AND NOT THE ONE CONNECTION. The library can read the first message inside the call that
+/// accepts connections, and a failure there ends the accepting too. Measured 2026-12-23 with only the
+/// connection closed: the port stayed open and nobody was ever let in again.
+///
+/// A FAILURE WITH OUR CODE ON THE STACK IS NEVER TAKEN HERE. That one is a defect of this program, and the
+/// last resort of the program releases the device and says so.
+/// </remarks>
+internal sealed class DeviceServer : IDisposable
+{
+    /// <summary>How many times the server of one device is made again before the program gives up on it.</summary>
+    /// <remarks>
+    /// A limit, because Windows repeats a command it got no answer to. If that command is the one the library
+    /// fails on, connecting again would go on for ever while the application under test waits.
+    /// </remarks>
+    private const int MostRebuilds = 5;
+
+    /// <summary>How long a server gets to finish the commands in progress, which take milliseconds, before each look.</summary>
+    private static readonly TimeSpan StopPause = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>How many looks until it is left to end by itself.</summary>
+    private const int StopLooks = 20;
+
+    private const string OurAssemblies = "Vpl.";
+
+    private static readonly Lock Gate = new();
+    private static readonly List<DeviceServer> Serving = [];
+    private static bool _handlerIsSet;
+
+    /// <summary>Held while the server is made, made again or stopped, so that nothing starts after the end.</summary>
+    private readonly Lock _making = new();
+    private readonly Func<ISCSITarget> _newTarget;
+    private readonly IPEndPoint _address;
+    private ISCSIServer? _server;
+    private int _rebuilds;
+
+    /// <param name="newTarget">
+    /// Makes what Windows logs in to. Asked again for every new server (<see cref="DeviceFront.Open"/>).
+    /// </param>
+    /// <param name="address">Where to answer.</param>
+    public DeviceServer(Func<ISCSITarget> newTarget, IPEndPoint address)
+    {
+        _newTarget = newTarget;
+        _address = address;
+    }
+
+    /// <summary>Whether the server had to be made again because the library failed on what came to it.</summary>
+    public bool WasRebuilt => Volatile.Read(ref _rebuilds) > 0;
+
+    /// <summary>Starts answering.</summary>
+    /// <exception cref="SocketException">The address is taken.</exception>
+    public void Start()
+    {
+        lock (Gate)
+        {
+            // Once in the life of the process, because the system takes only one.
+            if (!_handlerIsSet)
+            {
+                ExceptionHandling.SetUnhandledExceptionHandler(TakeOver);
+                _handlerIsSet = true;
+            }
+
+            Serving.Add(this);
+        }
+
+        lock (_making)
+        {
+            _server = NewServer();
+        }
+    }
+
+    /// <summary>Stops answering. Everything still connected is cut off.</summary>
+    public void Dispose()
+    {
+        lock (Gate)
+        {
+            _ = Serving.Remove(this);
+        }
+
+        lock (_making)
+        {
+            if (_server is not null)
+            {
+                Stop(_server);
+                _server = null;
+            }
+        }
+    }
+
+    private ISCSIServer NewServer()
+    {
+        var server = new ISCSIServer();
+        server.AddTarget(_newTarget());
+        server.Start(_address);
+        return server;
+    }
+
+    /// <summary>Asked by the system about every exception nobody caught, on the thread that threw it.</summary>
+    /// <returns><c>true</c> to go on, <c>false</c> to let the program end the way it always did.</returns>
+    private static bool TakeOver(Exception failure)
+    {
+        if (!IsTheLibrarysOwn(failure))
+        {
+            return false;
+        }
+
+        DeviceServer[] serving;
+
+        lock (Gate)
+        {
+            serving = [.. Serving];
+        }
+
+        // Which connection failed is not in the exception, and a run has one device. With none left this was
+        // a connection that ended together with its device, and nothing depends on it any more.
+        return serving.All(server => server.MayGoOn());
+    }
+
+    /// <summary>Whether the library threw this with none of our code involved.</summary>
+    private static bool IsTheLibrarysOwn(Exception failure)
+    {
+        List<Assembly> onTheStack = [.. new StackTrace(failure).GetFrames()
+            .Select(frame => frame.GetMethod()?.DeclaringType?.Assembly)
+            .OfType<Assembly>()];
+
+        return onTheStack.Contains(typeof(ISCSIServer).Assembly)
+            && !onTheStack.Exists(assembly => assembly.GetName().Name!.StartsWith(OurAssemblies, StringComparison.Ordinal));
+    }
+
+    /// <summary>Has the server made again on another thread, because this one is still inside the failed call.</summary>
+    /// <returns><c>false</c> when this has happened too often to be worth repeating.</returns>
+    private bool MayGoOn() =>
+        Interlocked.Increment(ref _rebuilds) <= MostRebuilds
+        && ThreadPool.UnsafeQueueUserWorkItem(static server => server.MakeTheServerAgain(), this, preferLocal: false);
+
+    /// <summary>Puts a new server in the place of the one that failed.</summary>
+    /// <remarks>
+    /// A port that was not given back is thrown from here, with our code on the stack, so the program ends as it
+    /// does after any failure it cannot repair, and the device is released.
+    /// </remarks>
+    private void MakeTheServerAgain()
+    {
+        lock (_making)
+        {
+            if (_server is not null)
+            {
+                Stop(_server);
+                _server = NewServer();
+            }
+        }
+    }
+
+    /// <summary>Stops a server, and does not wait for that without end.</summary>
+    /// <remarks>
+    /// 🔴 THE LIBRARY'S OWN STOP MAY NEVER RETURN. Before it closes a connection it waits for the commands in
+    /// progress, and a write whose data were still on their way leaves that wait with nothing to end it.
+    /// Measured 2026-12-23, and read in the library: it adds zero commands to its count, which takes back the
+    /// sign that there are none. The other side would then never learn that its connection is over.
+    ///
+    /// A failure of the stop is one more failure of the library, and ends where they all do.
+    /// </remarks>
+    private static void Stop(ISCSIServer server)
+    {
+        var stopping = new Thread(server.Stop) { IsBackground = true, Name = "vpl stopping a server" };
+        stopping.Start();
+
+        for (int look = 0; look < StopLooks && !stopping.Join(StopPause); look++)
+        {
+            ForgetCommandsInProgress(server);
+        }
+    }
+
+    /// <summary>Puts the sign that no command is in progress on every connection.</summary>
+    /// <remarks>
+    /// The library has no way to do it, so this goes through its private fields. Its version is fixed, and the
+    /// tests of this type fail on the day a field is not where it was.
+    /// </remarks>
+    private static void ForgetCommandsInProgress(ISCSIServer server)
+    {
+        object connections = Private(Private(server, "m_connectionManager"), "m_activeConnections");
+
+        // The list is its own lock in the library.
+        lock (connections)
+        {
+            foreach (object connection in (IEnumerable)connections)
+            {
+                ((EventWaitHandle)Private(Private(connection, "RunningSCSICommands"), "m_waitHandle")).Set();
+            }
+        }
+    }
+
+    private static object Private(object owner, string field) =>
+        owner.GetType().GetField(field, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(owner)
+        ?? throw new MissingFieldException(owner.GetType().FullName, field);
+}

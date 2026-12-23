@@ -218,6 +218,12 @@ other = "Zdrowy wirtualny pendrive jako punkt odniesienia testu"
 [scenario_plain-pendrive_description]
 other = "Wirtualny pendrive bez żadnej awarii, przez cały czas pracy aplikacji. Przebieg, z którym porównasz ten z awarią, i początek Twoich scenariuszy."
 
+[scenario_pulled-out-mid-write_title]
+other = "Symulacja pendrive'a wyrwanego w trakcie zapisu"
+
+[scenario_pulled-out-mid-write_description]
+other = "Pendrive wyrwany po pierwszym megabajcie, gdy aplikacja wciąż na nim zapisuje. Zobacz, co powie użytkownikowi i czy będzie działać dalej."
+
 [scenario_pulled-out-too-early_title]
 other = "Co traci aplikacja, gdy zapisy nie zostały zrzucone"
 
@@ -351,6 +357,10 @@ other = "Zdrowy dysk stały bez żadnej awarii, przez cały czas pracy aplikacji
 # scenarios/plain-pendrive.yaml, description
 [words_a5b7bdbb7801]
 other = "Zdrowy pendrive bez żadnej awarii, przez cały czas pracy aplikacji."
+
+# scenarios/pulled-out-mid-write.yaml, description
+[words_d1e59f016a37]
+other = "Pendrive wyrwany po pierwszym megabajcie, gdy aplikacja wciąż na nim zapisuje."
 
 # scenarios/pulled-out-too-early.yaml, description
 [words_6e782b182fc8]

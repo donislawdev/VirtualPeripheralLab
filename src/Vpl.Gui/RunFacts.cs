@@ -193,7 +193,15 @@ public static class RunFacts
 
         if (medium.Check == MediumCheck.Incomplete)
         {
-            lines.Add(UiStrings.Render(UiStrings.FactMediumPartly, culture, reasons));
+            bool pulledOut = MediumNarration.WasPulledOut(medium);
+
+            if (pulledOut && medium.Files.Count == 0)
+            {
+                lines.Add(UiStrings.Render(UiStrings.FactMediumNoneMissing, culture));
+            }
+
+            lines.Add(UiStrings.Render(
+                pulledOut ? UiStrings.FactMediumContentNotCompared : UiStrings.FactMediumPartly, culture, reasons));
         }
 
         return lines.Count == 0 ? UiStrings.Render(UiStrings.FactMediumWhole, culture) : string.Join(Environment.NewLine, lines);

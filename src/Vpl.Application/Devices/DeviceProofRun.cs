@@ -101,6 +101,11 @@ public sealed class DeviceProofRun
 
         WriteOutcome cleared = LayoutClearing.ClearLayout(guarded, created.Device, device);
 
+        // 🔴 READ BEFORE THE FAULT GOES IN, because abrupt-disconnect leaves no volume to ask - ADR-76.
+        // Both would answer "none" for a device that had them, and no other fault changes either.
+        string? createdFileSystem = readings.CreatedFileSystem;
+        char? assignedLetter = readings.AssignedDriveLetter;
+
         // 🔴 THE FAULT GOES IN AFTER THE PROVING WRITE, and the order IS the evidence.
         // The write above had to succeed. The identical write below has to fail. One
         // address, one operation, two results, and the only thing that changed between
@@ -118,16 +123,7 @@ public sealed class DeviceProofRun
         // successful run.
         long highestSectorWritten = readings.HighestSectorWritten;
 
-        // Read before the release for the same reason as the line above: releasing
-        // tears the device down, and afterwards there is no volume left to ask.
-        string? createdFileSystem = readings.CreatedFileSystem;
-
-        // Read before the release for the same reason as the two above: the release
-        // tears the partition down and the letter goes with it, so afterwards this
-        // answers "no letter" for a device that had one all run.
-        char? assignedLetter = readings.AssignedDriveLetter;
-
-        // Not read from the system here, unlike the three above. The executor measured the
+        // Not read from the system here, unlike the file system and the letter. The executor measured the
         // layout once, while the device was up, and holds that measurement - so the note it
         // may have attached and the fields below are two views of the same reading rather
         // than two readings that could disagree.
@@ -137,7 +133,7 @@ public sealed class DeviceProofRun
         // Read before the release like the three above, and for the sharpest version of
         // the same reason: a released device is no longer a disk anything can be asked
         // about, so this would answer false for a medium that was protected all run.
-        bool mediumProtected = guarded.MediumReportedProtected;
+        FaultStateReading faultState = guarded.FaultState;
 
         // Read before the release for the same reason, and it is the counter the field
         // above cannot do without. The glossary entry for mediumReportedProtected names
@@ -170,21 +166,13 @@ public sealed class DeviceProofRun
         // commands is the shape ADR-43 had to repair once already.
         string? deferredProblem = guarded.DeferredArmingProblem;
 
-        // The evidence for no-space, read here with everything else - ADR-65 point 8. The
-        // executor keeps it after the teardown gives the ballast back, but reading it beside
-        // the other numbers keeps the report one moment rather than two.
-        long? faultFreeBytes = guarded.FaultFreeBytes;
-
         _ = interruption.TryEnter(RunPhase.ReleasingDevice);
         ReleaseOutcome released = release.Release();
 
         publishReport(new CreationReport(
             created, cleared, released, highestSectorWritten, createdFileSystem, assignedLetter,
-            observed, layoutAdopted, proof, mediumProtected, servedOperations,
-            delayedOperations, mediumBytesWritten, firedAt, meta)
-        {
-            FaultFreeBytes = faultFreeBytes,
-        });
+            observed, layoutAdopted, proof, faultState, servedOperations,
+            delayedOperations, mediumBytesWritten, firedAt, meta));
 
         if (deferredProblem is not null)
         {
@@ -231,7 +219,7 @@ public sealed class DeviceProofRun
         // It answers "asked and not proven", never "armed and not proven" - a run
         // refused before arming has proved just as little.
         ExitCode faultVerdict = proof.Verdict;
-        NarrateTheProof(proof, faultFreeBytes);
+        NarrateTheProof(proof, faultState.FreeBytes);
         return faultVerdict;
     }
 

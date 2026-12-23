@@ -221,6 +221,12 @@ other = "A healthy virtual USB stick for a baseline test run"
 [scenario_plain-pendrive_description]
 other = "A virtual pendrive with nothing wrong with it, for as long as your app runs. The run to compare a failing one against, and a start for your own."
 
+[scenario_pulled-out-mid-write_title]
+other = "Simulate a USB drive pulled out in the middle of a write"
+
+[scenario_pulled-out-mid-write_description]
+other = "A pendrive yanked out after the first megabyte, while your app is still writing to it. See what it tells the user, and whether it keeps running."
+
 [scenario_pulled-out-too-early_title]
 other = "Test what your app loses when writes are not flushed"
 

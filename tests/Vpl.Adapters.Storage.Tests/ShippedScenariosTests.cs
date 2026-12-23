@@ -50,6 +50,7 @@ public sealed class ShippedScenariosTests
         "no-space-after-1mb.yaml",
         "plain-disk.yaml",
         "plain-pendrive.yaml",
+        "pulled-out-mid-write.yaml",
         "pulled-out-too-early.yaml",
         "slow-pendrive.yaml",
         "write-error-after-1mb.yaml",

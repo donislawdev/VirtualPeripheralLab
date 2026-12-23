@@ -48,8 +48,9 @@ public static class FaultStepEffect
                 Invariant(counters.UnflushedBytes),
                 Invariant(counters.FlushedBytes),
                 Invariant(counters.FlushRequests)),
-            ProofEvidence.Space when hold.FaultFreeBytes is { } free =>
+            ProofEvidence.Space when hold.FaultState.FreeBytes is { } free =>
                 NarratorLine.Of(RunMessageKeys.StepEffectFreeSpace, Invariant(free)),
+            ProofEvidence.Absence => NarratorLine.Of(RunMessageKeys.StepEffectGone),
             _ => NarratorLine.Of(RunMessageKeys.StepEffectUnnamed),
         };
 

@@ -155,7 +155,7 @@ public sealed class DeviceProofRunTests : IDisposable
         Assert.False(narrator.Said(ApplicationMessageKeys.FaultCannotBeProvenHere));
 
         CreationReport report = reports.Single();
-        Assert.Equal(0, report.FaultFreeBytes);
+        Assert.Equal(0, report.FaultState.FreeBytes);
         Assert.Equal(ProofEvidence.Space, report.Proof.Evidence);
         Assert.True(report.Proof.Provoked);
     }
@@ -170,7 +170,30 @@ public sealed class DeviceProofRunTests : IDisposable
 
         Assert.Equal(ExitCode.FaultNotInjected, code);
         Assert.True(narrator.Said(ProofNarrationKeys.ArmedButSpaceNotConfirmed));
-        Assert.Null(reports.Single().FaultFreeBytes);
+        Assert.Null(reports.Single().FaultState.FreeBytes);
+    }
+
+    /// <summary>
+    /// ADR-76: a device pulled out is proven by Windows no longer showing its disk, on a formatted device
+    /// too, and the report still says which letter and file system that device had.
+    /// </summary>
+    [Theory]
+    [InlineData(true, ExitCode.Ok, ProofNarrationKeys.ProvenByAbsence)]
+    [InlineData(false, ExitCode.FaultNotInjected, ProofNarrationKeys.ArmedButStillThere)]
+    public void ADevicePulledOutIsProvenByItsDiskBeingGone(bool gone, ExitCode expected, string sentence)
+    {
+        executor.GoesAwayOnceArmed = gone;
+        executor.CreatedFileSystem = "exFAT";
+
+        ExitCode code = Prove(Scenarios.WriteErrorAtStart(Scenarios.Device(fileSystem: "exFAT"), fault: "abrupt-disconnect"));
+
+        Assert.Equal(expected, code);
+        Assert.True(narrator.Said(sentence));
+
+        CreationReport report = reports.Single();
+        Assert.Equal(gone, report.FaultState.DiskGone);
+        Assert.Equal('T', report.AssignedDriveLetter);
+        Assert.Equal("exFAT", report.CreatedFileSystem);
     }
 
     /// <summary>

@@ -411,6 +411,25 @@ public sealed class RunScreenModelTests
                 new MediumEvidence(MediumCheck.NotMade, [MediumCheckReason.VolumeDidNotComeBack], 512, []), "en"));
     }
 
+    /// <summary>After the device was pulled out the card says which files are gone, and that nobody read the others - ADR-76.</summary>
+    [Fact]
+    public void TheRowAboutTheFilesOfAPulledOutDeviceDoesNotCallThemWhole()
+    {
+        var gone = new MediumFile("report.docx", MediumFileState.Missing, null, true, false);
+        string notCompared = En(UiStrings.FactMediumContentNotCompared, "pulledOut");
+
+        Assert.Equal(
+            string.Join(
+                Environment.NewLine,
+                En(UiStrings.FactMediumChanged, "1"),
+                En(ApplicationMessageKeys.MediumFileMissing, "report.docx"),
+                notCompared),
+            RunFacts.Medium(new MediumEvidence(MediumCheck.Incomplete, [MediumCheckReason.PulledOut], 0, [gone]), "en"));
+        Assert.Equal(
+            En(UiStrings.FactMediumNoneMissing) + Environment.NewLine + notCompared,
+            RunFacts.Medium(new MediumEvidence(MediumCheck.Incomplete, [MediumCheckReason.PulledOut], 0, []), "en"));
+    }
+
     /// <summary>The card names a handful of files and gives the whole count - the report lists the rest.</summary>
     [Fact]
     public void ManyLostFilesDoNotBuryTheCard()

@@ -36,9 +36,10 @@ finds out it exists.
 - **Make a device Windows believes in** - a disk with a drive letter, exFAT, NTFS or FAT,
   removable like a pendrive or fixed like a disk, up to 2 GB. Your application finds it the way it
   finds any drive, and no part of your application has to know it is being tested.
-- **Break it on cue** - six faults, at the start or after a given number of bytes, alone or one
+- **Break it on cue** - at the start or after a given number of bytes, with one fault or a few, one
   after another: a write error, a medium that turns read only, slow operations, a full volume, a
-  write cache that loses what was not flushed, and reads that return other bytes than were stored.
+  write cache that loses what was not flushed, reads that return other bytes than were stored, and a
+  device pulled out in the middle of a write.
 - **Give your application the real error** - a locked memory card gives it `ERROR_WRITE_PROTECT`
   19, a full pendrive `ERROR_DISK_FULL` 112, a failing write `ERROR_IO_DEVICE` 1117. The faults
   happen inside the device, so they travel the whole way up through Windows, as a real failure does.
@@ -306,8 +307,8 @@ timeline:
   it holds - more, like a fake high-capacity stick, or less.
 - **`timeline`** - steps in order. Each one starts `on: { start: true }` or
   `on: { bytesWritten: N }`, counting the bytes the device has taken. Nothing can follow
-  `write-protect` or `no-space`, because a medium that takes no more bytes would never reach a
-  later threshold.
+  `write-protect`, `no-space` or `abrupt-disconnect`, because a medium that takes no more bytes
+  would never reach a later threshold.
 - **`meta`** - a name, a description saying which real problem it reproduces, and a seed, so that
   nothing random in a scenario is ever unrepeatable.
 
@@ -322,6 +323,7 @@ a failure, and can never run anything.
 | `dying-pendrive` | A pendrive wearing out while the application writes: slow, then failing writes, then read only |
 | `locked-memory-card` | A memory card with its lock switch on - every write is refused as write protected |
 | `no-space-after-1mb` | A pendrive that fills up in the middle of the application's work |
+| `pulled-out-mid-write` | A pendrive pulled out while the application is still writing to it |
 | `pulled-out-too-early` | Writes acknowledged but kept in a cache, and lost if the application did not flush them |
 | `slow-pendrive` | Every operation a quarter of a second late - saving a small file takes seconds |
 | `write-error-after-1mb` | The first megabyte goes through, then every write is refused |
@@ -338,6 +340,7 @@ a failure, and can never run anything.
 | `write-protect` | The medium is read only - `ERROR_WRITE_PROTECT` 19 when it starts that way | - |
 | `latency` | Every operation is slow | `delayMs`, and `frequency` like `write-error` |
 | `no-space` | The volume is full - `ERROR_DISK_FULL` 112 | `freeBytes` left free |
+| `abrupt-disconnect` | The device disappears in the middle of a write - `ERROR_IO_DEVICE` 1117, and once Windows has removed the disk, `ERROR_PATH_NOT_FOUND` 3 | - |
 | `unflushed-write-cache` | Writes succeed, and whatever was not flushed is gone when the device goes away | - |
 | `silent-corruption` | Reads from one part of the device return other bytes than were written, with no error at all | - |
 
@@ -413,11 +416,9 @@ A tool that quietly fails to cover something is worse than one that says what it
   has measured yet, and guessing one would produce false alarms. Every fault reaches at least one of
   them, so a run with faults ends with exit code `11` even when the first two were judged, unless the
   scenario raises a rule to an assertion and your application breaks it.
-- **No pulled-out device and no slow motion yet.** `abrupt-disconnect` - the stick yanked out in the
-  middle of a write - and `slow-motion` - every operation stretched, so you can watch the progress
-  bar and the Cancel button your application otherwise shows for a split second - are planned.
-  Until then, `pulled-out-too-early` covers the data that was never flushed, and `latency` slows
-  every operation by a fixed delay.
+- **No slow motion yet.** `slow-motion` - every operation stretched, so you can watch the progress
+  bar and the Cancel button your application otherwise shows for a split second - is planned. Until
+  then, `latency` slows every operation by a fixed delay.
 - **Storage only.** Keyboards, mice and serial ports are not in this version.
 - **Formats can still change.** The scenario format, the JSON report, the exit codes and the
   command line may change in a way that breaks existing files and scripts until each is declared
@@ -636,10 +637,10 @@ endorsed by or sponsored by Microsoft. Windows is a trademark of the Microsoft g
 ## Where this is
 
 **Working end to end:** virtual pendrives and disks with a file system and a drive letter or folder,
-six faults on a timeline, starting your application with consent shown first, what each fault did and
+faults on a timeline, starting your application with consent shown first, what each fault did and
 what your application's own processes did, the JSON and JUnit XML reports, exit codes, one run at a
-time on a machine, the window in English and Polish and the command line, and eight scenarios in the
-library.
+time on a machine, the window in English and Polish and the command line, and a library of ready
+scenarios.
 
 **Not there yet:** everything under [Honest limits](#honest-limits), above all the other seven verdicts.
 

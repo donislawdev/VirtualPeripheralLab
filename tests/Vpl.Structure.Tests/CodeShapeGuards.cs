@@ -63,7 +63,7 @@ public sealed class CodeShapeGuards
         new(ShapeCeilings.ShippedTypeState, "fields",
             "ShapeCeilings." + nameof(ShapeCeilings.MostStateInType), ShapeCeilings.MostStateInType,
             "ShapeCeilings." + nameof(ShapeCeilings.TypesNearMostState), ShapeCeilings.TypesNearMostState,
-            ShapeAxis.Share(ShapeCeilings.MostStateInType, ShapeCeilings.NearShare),
+            ShapeAxis.AtLeast(ShapeCeilings.StateNear),
             "Move the state that changes together into a type of its own",
             () => CodeShape.Shipped.Types.Select(type => new ShapeItem(type.Key, type.Where, type.State))),
         new(ShapeCeilings.TestLength, "lines of code",

@@ -48,9 +48,9 @@ public sealed record ReleaseReport(
     string FailureDetail,
     IReadOnlyList<string> ResidueKeys)
 {
-    /// <summary>That the device had to be pulled out and because of which program, or null when it left in order.</summary>
-    /// <remarks>A line and not a key, because the program's name goes into the sentence (ADR-68).</remarks>
-    public NarratorLine? PulledOut { get; init; }
+    /// <summary>What was unusual about holding the device and letting it go. Empty when it left in order.</summary>
+    /// <remarks>Lines and not keys, because a program's name can go into the sentence (ADR-68).</remarks>
+    public IReadOnlyList<NarratorLine> HowItWent { get; init; } = [];
 
     /// <summary>The sentences about the release itself, before any residue.</summary>
     /// <remarks>
@@ -82,7 +82,7 @@ public sealed record ReleaseReport(
     /// rendered sentences the way the window used to.
     /// </remarks>
     public bool NothingToRead =>
-        this.Succeeded && this.ResidueKeys.Count == 0 && this.FailureDetail.Length == 0 && this.PulledOut is null;
+        this.Succeeded && this.ResidueKeys.Count == 0 && this.FailureDetail.Length == 0 && this.HowItWent.Count == 0;
 }
 
 /// <summary>
@@ -298,7 +298,7 @@ public sealed class DeviceCustody
             single.FailureDetail,
             outcome.ResidueMessageKeys)
         {
-            PulledOut = outcome.SurpriseRemoval is { } pulled ? DeviceRelease.LineAbout(pulled) : null,
+            HowItWent = DeviceRelease.HowItWent(outcome),
         };
     }
 
@@ -313,11 +313,7 @@ public sealed class DeviceCustody
         var sentences = new List<string>();
         sentences.AddRange(report.LineKeys.Select(key => this.render(NarratorLine.Of(key))));
 
-        if (report.PulledOut is { } pulled)
-        {
-            sentences.Add(this.render(pulled));
-        }
-
+        sentences.AddRange(report.HowItWent.Select(line => this.render(line)));
         sentences.AddRange(report.ResidueKeys.Select(key => this.render(NarratorLine.Of(key))));
 
         if (report.FailureDetail.Length > 0)

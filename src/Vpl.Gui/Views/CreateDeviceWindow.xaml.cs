@@ -454,10 +454,7 @@ public partial class CreateDeviceWindow : Window
             report.ResidueKeys.Count > 0 ? report.ResidueKeys.Select(Text).ToList() : null;
 
         var lines = report.LineKeys.Select(Text).ToList();
-        if (report.PulledOut is { } pulled)
-        {
-            lines.Add(ScreenNarrator.Render(pulled, _culture));
-        }
+        lines.AddRange(report.HowItWent.Select(line => ScreenNarrator.Render(line, _culture)));
 
         if (report.FailureDetail.Length > 0)
         {

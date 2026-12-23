@@ -147,6 +147,29 @@ public sealed class MediumRunTests : IDisposable
     }
 
     /// <summary>
+    /// A device the scenario pulled out: a file that is gone and nobody told the application about breaks the
+    /// rule. With every file there the rule is not judged, because nobody compared what they hold - ADR-76.
+    /// </summary>
+    [Theory]
+    [InlineData("report.docx", VerdictStatus.Blocked, VerdictReasons.MediumNotChecked, ApplicationMessageKeys.MediumNoneMissing)]
+    [InlineData("other.docx", VerdictStatus.Failed, VerdictReasons.MediumDiffersFromWhatWasWritten, ApplicationMessageKeys.MediumFilesChanged)]
+    public void AfterThePullTheRunSaysWhichFilesAreGoneAndThatTheRestWasNotCompared(
+        string found, VerdictStatus status, string reason, string sentence)
+    {
+        executor.CheckWith = _ => ReconnectReading.AfterThePull(
+            Sectors(0, 0), new FileMap([new MappedFile(found, 4096, [new SectorRun(100, 8)])], Damaged: false, []));
+
+        RunResult result = Execute(Scenarios.WriteErrorAtStart(), Wrote("report.docx"));
+
+        Assert.Equal((status, reason), VerdictOn("data-integrity", result));
+        Assert.True(narrator.Said(sentence));
+        Assert.Equal("pulledOut", narrator.The(ApplicationMessageKeys.MediumContentNotCompared).Arguments[0]);
+        Assert.False(narrator.Said(ApplicationMessageKeys.MediumWhole));
+        Assert.False(narrator.Said(ApplicationMessageKeys.MediumPartlyChecked));
+        log.RequireInOrder("say:" + sentence, "say:" + ApplicationMessageKeys.MediumContentNotCompared);
+    }
+
+    /// <summary>
     /// ADR-57: somebody who stops the run is not made to wait for the check, so it is handed the request, and
     /// the run still ends with the code of a stopped run.
     /// </summary>

@@ -205,6 +205,8 @@ public static class UiStrings
     public const string FactMediumWhole = "gui.run.fact.mediumWhole";
     public const string FactMediumChanged = "gui.run.fact.mediumChanged";
     public const string FactMediumPartly = "gui.run.fact.mediumPartly";
+    public const string FactMediumNoneMissing = "gui.run.fact.mediumNoneMissing";
+    public const string FactMediumContentNotCompared = "gui.run.fact.mediumContentNotCompared";
     public const string FactMediumNotChecked = "gui.run.fact.mediumNotChecked";
 
     /// <summary>The headline of a finished run and the sentence under it, one pair per way it can end.</summary>
@@ -403,6 +405,11 @@ public static class UiStrings
         [RunMessageKeys.ReleaseThrew] =
             "The release stopped with an error partway through, so the device may still be "
             + "attached. The error follows.",
+        [RunMessageKeys.ConnectionRebuilt] =
+            "While the device existed, a message arrived that this tool could not read. It closed the "
+            + "connection between Windows and the device, and Windows had to connect again. The "
+            + "application may have waited a few seconds for the device at that moment. That wait came "
+            + "from this tool, not from the scenario.",
         [RunMessageKeys.SurpriseRemoval] =
             "Windows would not remove the device while {0} still had it open, so it was pulled out "
             + "the way a cable is pulled. The device is gone. Windows may log the disk as removed by "
@@ -573,6 +580,10 @@ public static class UiStrings
             "The volume on this run's device could not be filled, so no-space is not armed. Its free "
             + "space could not be read, a file named vpl-no-space.ballast was already in its root, or "
             + "another program kept changing the free space while this tool was taking it.",
+        [AdapterMessageKeys.DiskStayedAfterTheDeviceWent] =
+            "The device was pulled out, but Windows went on showing its disk. That is not what happens to "
+            + "a real device, so abrupt-disconnect does not count as injected and this run proves nothing "
+            + "about the application, which may still have met read and write errors.",
         [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
             "This machine could not give unflushed-write-cache a write cache the size of the device. Nothing was injected.",
         [AdapterMessageKeys.FlushFailed] =
@@ -645,6 +656,8 @@ public static class UiStrings
         [FactMediumWhole] = "Every file is as the application left it",
         [FactMediumChanged] = "Files that are not as the application left them: {0}",
         [FactMediumPartly] = "Not every file could be checked ({0})",
+        [FactMediumNoneMissing] = "None of the application's files is missing",
+        [FactMediumContentNotCompared] = "What the files hold was not compared ({0})",
         [FactMediumNotChecked] = "The files were not checked ({0}), so some of them may be lost",
         [FactApplicationFiles] = "The application's own files",
         [FactApplicationFilesValue] =
@@ -893,6 +906,13 @@ public static class UiStrings
         [ApplicationMessageKeys.DeviceHeldForApplication] =
             "The virtual device {0} exists and stays for exactly as long as the application does. "
             + "It is released when the application ends, however it ends.",
+        [ApplicationMessageKeys.DeviceHeldUntilPulledOut] =
+            "The virtual device {0} exists. The scenario pulls it out while the application runs, the "
+            + "way somebody pulls out a USB stick without ejecting it, so errors after that moment are "
+            + "what this run is about.",
+        [ApplicationMessageKeys.DeviceGoneBeforeApplication] =
+            "The virtual device {0} was created and then pulled out, as the scenario asks from the "
+            + "start. The application starts without it.",
 
         // Also under the scenario row, before anything runs (ScenarioSummary) - one sentence for
         // both places, so the warning cannot say one thing there and another in the log.
@@ -930,7 +950,7 @@ public static class UiStrings
             + "numbers alone do not show that the application used it.",
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "A fault took effect on the device: it refused, delayed, altered or withheld operations "
-            + "it served, or reported the medium read only, as a step asked. Those operations come "
+            + "it served, reported the medium read only, or was gone, as a step asked. Those operations come "
             + "from every program that used the device: the application under test, the file "
             + "system and Windows itself.",
         [ApplicationMessageKeys.LaunchStarting] =
@@ -985,6 +1005,12 @@ public static class UiStrings
             + "it in. Every file is as it was when the application ended.",
         [ApplicationMessageKeys.MediumPartlyChecked] =
             "Not every file on the device could be checked ({0}), so more of them may be lost.",
+        [ApplicationMessageKeys.MediumNoneMissing] =
+            "The scenario had pulled the device out, so it was plugged in again to look for the "
+            + "application's files. None of them is missing.",
+        [ApplicationMessageKeys.MediumContentNotCompared] =
+            "What the files hold was not compared ({0}). A file that was being written when the "
+            + "device went away can be shorter than it should be, or empty.",
         [ApplicationMessageKeys.MediumNotChecked] =
             "The files on the device were not checked after the application ended ({0}), so this run "
             + "cannot say whether any of them is lost.",
@@ -1058,6 +1084,7 @@ public static class UiStrings
         [RunMessageKeys.StepEffectDelayed] = "delayed operations: {0}",
         [RunMessageKeys.StepEffectWithheld] = "bytes not kept: {0}, kept on request: {1}, flush requests: {2}",
         [RunMessageKeys.StepEffectFreeSpace] = "free bytes left: {0}",
+        [RunMessageKeys.StepEffectGone] = "Windows no longer shows the device's disk",
         [RunMessageKeys.StepEffectUnnamed] = "no counter names what it did",
         [RunMessageKeys.StepEffectWithStrikes] = "{0}, strikes: {1} of {2} judged operations",
         [RunMessageKeys.VolumeWasAlreadyFuller] =
@@ -1107,10 +1134,11 @@ public static class UiStrings
             + "when the earlier one arrives and would replace it before the earlier one was ever the "
             + "device's state.",
         [TimelineRefusalKeys.StepAfterScheduleEnd] =
-            "Step {0}: comes after 'write-protect' or 'no-space', and nothing can follow either of "
-            + "them in this version. Under 'write-protect' the medium accepts no bytes, and under "
-            + "'no-space' only the file system's own, so the byte count this step waits for cannot be "
-            + "relied on. Put this step before that fault or remove it.",
+            "Step {0}: comes after 'write-protect', 'no-space' or 'abrupt-disconnect', and nothing can "
+            + "follow any of them in this version. Under 'write-protect' the medium accepts no bytes, "
+            + "under 'no-space' only the file system's own, and after 'abrupt-disconnect' there is no "
+            + "device, so the byte count this step waits for cannot be relied on. Put this step before "
+            + "that fault or remove it.",
         [TimelineRefusalKeys.FaultNeedsAFileSystem] =
             "Step {0}: '{1}' fills the device's volume, and this device will have none. Set "
             + "'device.fileSystem' to a file system other than RAW, for example exFAT.",
@@ -1201,7 +1229,7 @@ public static class UiStrings
             "it is not known which program wrote the data. Windows does not say it for a file mapped "
             + "into memory or opened under a second name.",
         [VerdictReasons.MediumNotChecked] =
-            "the files on the device were not checked after the run, or not all of them were. If the "
+            "the files on the device were not checked after the run, or not in full. If the "
             + "application ran on a device, the report says why, under 'medium'.",
         [VerdictReasons.MediumMatchesWhatWasWritten] =
             "every file the application left on the device is still there, whole, after the device is "
@@ -1300,6 +1328,11 @@ public static class UiStrings
         [RunMessageKeys.ReleaseThrew] =
             "Zwalnianie zatrzymało się w połowie na błędzie, więc urządzenie może być nadal "
             + "podpięte. Treść błędu stoi niżej.",
+        [RunMessageKeys.ConnectionRebuilt] =
+            "W czasie działania urządzenia przyszedł komunikat, którego program nie umiał odczytać. "
+            + "Zerwał więc połączenie między Windowsem a urządzeniem i Windows musiał połączyć się "
+            + "ponownie. Aplikacja mogła wtedy czekać na urządzenie kilka sekund. To czekanie wzięło "
+            + "się z tego programu, a nie ze scenariusza.",
         [RunMessageKeys.SurpriseRemoval] =
             "Windows nie chciał usunąć urządzenia, bo miał je jeszcze otwarte program {0}, więc "
             + "zostało wyciągnięte tak, jak wyciąga się kabel. Urządzenia już nie ma. Windows może "
@@ -1464,6 +1497,11 @@ public static class UiStrings
             "Nie udało się zapełnić woluminu na urządzeniu tego przebiegu, więc no-space nie została "
             + "uzbrojona. Nie dało się odczytać wolnego miejsca, w katalogu głównym był już plik "
             + "vpl-no-space.ballast albo inny program zmieniał wolne miejsce, gdy narzędzie je zajmowało.",
+        [AdapterMessageKeys.DiskStayedAfterTheDeviceWent] =
+            "Urządzenie zostało wyciągnięte, ale Windows dalej pokazywał jego dysk. Z prawdziwym "
+            + "urządzeniem tak się nie dzieje, więc abrupt-disconnect nie liczy się jako wstrzyknięta, a "
+            + "ten przebieg niczego nie dowodzi o aplikacji, choć mogła ona trafić na błędy odczytu i "
+            + "zapisu.",
         [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
             "Ta maszyna nie dała awarii unflushed-write-cache bufora zapisu wielkości urządzenia. Nic nie zostało wstrzyknięte.",
         [AdapterMessageKeys.FlushFailed] =
@@ -1536,6 +1574,8 @@ public static class UiStrings
         [FactMediumWhole] = "Każdy plik jest taki, jak zostawiła go aplikacja",
         [FactMediumChanged] = "Pliki inne, niż zostawiła je aplikacja: {0}",
         [FactMediumPartly] = "Nie każdy plik dało się sprawdzić ({0})",
+        [FactMediumNoneMissing] = "Nie brakuje żadnego pliku aplikacji",
+        [FactMediumContentNotCompared] = "Zawartości plików nie porównano ({0})",
         [FactMediumNotChecked] = "Plików nie sprawdzono ({0}), więc któryś mógł przepaść",
         [FactApplicationFiles] = "Pliki samej aplikacji",
         [FactApplicationFilesValue] =
@@ -1789,6 +1829,13 @@ public static class UiStrings
         [ApplicationMessageKeys.DeviceHeldForApplication] =
             "Urządzenie wirtualne {0} istnieje i zostaje dokładnie tak długo jak aplikacja. Zostanie "
             + "zwolnione, gdy aplikacja się zakończy, jakkolwiek się zakończy.",
+        [ApplicationMessageKeys.DeviceHeldUntilPulledOut] =
+            "Urządzenie wirtualne {0} istnieje. Scenariusz wyciągnie je w trakcie pracy aplikacji, tak "
+            + "jak ktoś wyciąga pendrive bez bezpiecznego usuwania, więc błędy po tej chwili są tym, co "
+            + "ten przebieg sprawdza.",
+        [ApplicationMessageKeys.DeviceGoneBeforeApplication] =
+            "Urządzenie wirtualne {0} powstało i od razu zostało wyciągnięte, bo scenariusz każe to "
+            + "zrobić na starcie. Aplikacja uruchomi się bez niego.",
         [ApplicationMessageKeys.DeviceWithoutVolume] =
             "Urządzenie nie dostanie systemu plików, więc nie będzie miało litery dysku ani folderu. "
             + "Program, który zapisuje pliki, go nie znajdzie i będzie zapisywał gdzie indziej, więc "
@@ -1821,8 +1868,8 @@ public static class UiStrings
             + "liczby nie pokazują, że aplikacja go użyła.",
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "Awaria zadziałała na urządzeniu: odmawiało, opóźniało, przekłamywało albo wstrzymywało "
-            + "obsługiwane operacje albo zgłaszało nośnik tylko do odczytu, tak jak kazał krok. Te "
-            + "operacje pochodzą od każdego programu, który korzystał z urządzenia: testowanej "
+            + "obsługiwane operacje, zgłaszało nośnik tylko do odczytu albo zniknęło, tak jak kazał krok. "
+            + "Te operacje pochodzą od każdego programu, który korzystał z urządzenia: testowanej "
             + "aplikacji, systemu plików i samego Windows.",
         [ApplicationMessageKeys.LaunchStarting] =
             "Uruchamiam aplikację. Wszystko, co wypisze, pojawi się w sekcji Wyjście aplikacji.",
@@ -1875,6 +1922,12 @@ public static class UiStrings
             + "włożeniu. Każdy plik jest taki, jak na koniec pracy aplikacji.",
         [ApplicationMessageKeys.MediumPartlyChecked] =
             "Nie każdy plik na urządzeniu dało się sprawdzić ({0}), więc straconych może być więcej.",
+        [ApplicationMessageKeys.MediumNoneMissing] =
+            "Scenariusz odłączył urządzenie, więc zostało podłączone jeszcze raz, żeby poszukać plików "
+            + "aplikacji. Żadnego nie brakuje.",
+        [ApplicationMessageKeys.MediumContentNotCompared] =
+            "Zawartości plików nie porównano ({0}). Plik, który był zapisywany w chwili odłączenia, "
+            + "może być krótszy, niż powinien, albo pusty.",
         [ApplicationMessageKeys.MediumNotChecked] =
             "Plików na urządzeniu nie sprawdzono po zakończeniu aplikacji ({0}), więc ten przebieg nie "
             + "powie, czy któryś z nich przepadł.",
@@ -1949,6 +2002,7 @@ public static class UiStrings
         [RunMessageKeys.StepEffectDelayed] = "opóźnione operacje: {0}",
         [RunMessageKeys.StepEffectWithheld] = "bajty niezachowane: {0}, zachowane na żądanie: {1}, żądania zrzutu: {2}",
         [RunMessageKeys.StepEffectFreeSpace] = "zostawione wolne bajty: {0}",
+        [RunMessageKeys.StepEffectGone] = "Windows nie pokazuje już dysku urządzenia",
         [RunMessageKeys.StepEffectUnnamed] = "żaden licznik nie mówi, co zrobił",
         [RunMessageKeys.StepEffectWithStrikes] = "{0}, trafienia: {1}, ocenione operacje: {2}",
         [RunMessageKeys.VolumeWasAlreadyFuller] =
@@ -1999,10 +2053,11 @@ public static class UiStrings
             + "gdy nadejdzie wcześniejszy, i zastąpiłby go, zanim wcześniejszy w ogóle stałby się "
             + "stanem urządzenia.",
         [TimelineRefusalKeys.StepAfterScheduleEnd] =
-            "Krok {0}: stoi po 'write-protect' albo 'no-space', a w tej wersji po żadnej z nich nic "
-            + "nie może nastąpić. Pod 'write-protect' nośnik nie przyjmuje bajtów, a pod 'no-space' "
-            + "tylko te systemu plików, więc na liczbie bajtów, na którą czeka ten krok, nie da się "
-            + "polegać. Przenieś ten krok przed tę awarię albo go usuń.",
+            "Krok {0}: stoi po 'write-protect', 'no-space' albo 'abrupt-disconnect', a w tej wersji po "
+            + "żadnej z nich nic nie może nastąpić. Pod 'write-protect' nośnik nie przyjmuje bajtów, pod "
+            + "'no-space' przyjmuje tylko te systemu plików, a po 'abrupt-disconnect' urządzenia już nie "
+            + "ma, więc na liczbie bajtów, na którą czeka ten krok, nie da się polegać. Przenieś ten "
+            + "krok przed tę awarię albo go usuń.",
         [TimelineRefusalKeys.FaultNeedsAFileSystem] =
             "Krok {0}: '{1}' zapełnia wolumin urządzenia, a to urządzenie nie będzie go miało. "
             + "Ustaw 'device.fileSystem' na system plików inny niż RAW, na przykład exFAT.",
@@ -2092,7 +2147,7 @@ public static class UiStrings
             "nie wiadomo, który program zapisał te dane. Windows nie podaje tego dla pliku "
             + "zmapowanego w pamięci ani otwartego pod drugą nazwą.",
         [VerdictReasons.MediumNotChecked] =
-            "plików na urządzeniu nie sprawdzono po przebiegu albo sprawdzono tylko część. Jeśli "
+            "plików na urządzeniu nie sprawdzono po przebiegu albo nie sprawdzono ich do końca. Jeśli "
             + "aplikacja działała na urządzeniu, powód jest w raporcie, pod 'medium'.",
         [VerdictReasons.MediumMatchesWhatWasWritten] =
             "każdy plik, który aplikacja zostawiła na urządzeniu, jest na nim dalej, cały, po wyjęciu "

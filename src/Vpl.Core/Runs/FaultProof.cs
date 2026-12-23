@@ -155,7 +155,7 @@ public readonly record struct FaultProof(
         bool oursRefused = FaultBehaviour.TookEffect(
             kind,
             new FaultCounters { RefusedOperations = trace.RefusedAfter - trace.RefusedBefore },
-            trace.MediumReportedProtected);
+            trace.State);
 
         return new FaultProof(
             faultName,
@@ -235,6 +235,7 @@ public readonly record struct FaultProof(
         FaultKind.Latency => ProofEvidence.Delay,
         FaultKind.UnflushedWriteCache => ProofEvidence.Loss,
         FaultKind.NoSpace => ProofEvidence.Space,
+        FaultKind.AbruptDisconnect => ProofEvidence.Absence,
 
         // A fault with no branch answers None rather than guessing, and None earns the
         // sentence that names no instrument. Under claiming, which is the safe side.
@@ -323,32 +324,30 @@ public readonly record struct FaultProof(
             ProofEvidence.Delay,
             delayedOperations);
 
-    /// <summary>The proof of a fault whose evidence is the free space left on the volume.</summary>
+    /// <summary>The proof of a fault this tool's own writes and reads cannot show anything about.</summary>
     /// <remarks>
-    /// 🔴 THE FIFTH SHAPE, AND THE FIRST WHERE THIS TOOL'S OWN WRITES PROVE NOTHING - ADR-65
-    /// point 8. Every other proof writes to the device raw, around the file system. The
-    /// ballast exists only in the file system, so a raw write would land whatever the volume
-    /// believes. What proves the fault is the system's own account of the volume once the
-    /// ballast stands, read back - the same footing write-protect's proof has.
+    /// 🔴 EVERY OTHER PROOF READS OR WRITES THE DEVICE RAW, AROUND THE FILE SYSTEM - ADR-65 point 8. A full
+    /// volume exists only in the file system, so a raw write would land whatever the volume believes,
+    /// and a device that was pulled out has nothing left to write to (ADR-76). What proves these two is
+    /// the system's own account once the fault stands, read back.
     ///
     /// The route is NotNeeded: no content is compared, so no read of the medium is owed, and
     /// Missing would earn code 11 for a question nobody asked.
     /// </remarks>
-    /// <param name="faultFreeBytes">The free space the executor read back, or null when arming did not complete.</param>
-    public static FaultProof FromFreeSpace(string? faultName, long? faultFreeBytes) =>
+    /// <param name="state">What the system said, asked back after the arming.</param>
+    public static FaultProof FromState(string? faultName, FaultKind kind, FaultStateReading state) =>
         new(
             faultName,
             AnyFaultRequested: true,
             Armed: true,
-            Provoked: FaultBehaviour.TookEffect(
-                FaultKind.NoSpace, default, mediumReportedProtected: false, faultFreeBytes),
+            Provoked: FaultBehaviour.TookEffect(kind, default, state),
             RefusedOperations: 0,
             DeliveredErrorCode: 0,
             ReadPath.NotNeeded,
             DifferingBytes: 0,
             ProofOffset: 0,
             ProofLength: 0,
-            ProofEvidence.Space);
+            EvidenceFor(kind));
 
     /// <summary>How far two buffers differ, counting a length mismatch as difference.</summary>
     /// <remarks>
@@ -407,8 +406,8 @@ public readonly record struct FaultProof(
 /// <summary>What a fault that refuses writes leaves behind around the one write that proves it.</summary>
 /// <param name="RefusedBefore">The target's refusal count just before the write.</param>
 /// <param name="RefusedAfter">The same count just after it.</param>
-/// <param name="MediumReportedProtected">Whether the system, asked back, said the medium is read only.</param>
-public readonly record struct RefusalTrace(long RefusedBefore, long RefusedAfter, bool MediumReportedProtected);
+/// <param name="State">What the system said, asked back, once the write had failed.</param>
+public readonly record struct RefusalTrace(long RefusedBefore, long RefusedAfter, FaultStateReading State);
 
 /// <summary>What a proof rests on, which decides the sentence a person reads.</summary>
 /// <remarks>
@@ -452,4 +451,8 @@ public enum ProofEvidence
     /// about the volume - ADR-65.
     /// </remarks>
     Space = 5,
+
+    /// <summary>The system no longer shows the device's disk. The state is the finding.</summary>
+    /// <remarks>The sixth shape, and the only one with no device left to ask - ADR-76.</remarks>
+    Absence = 6,
 }

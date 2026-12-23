@@ -79,8 +79,12 @@ internal sealed class VplScsiTarget : SCSITarget
             ?? throw new ArgumentException("Removability is required to create a device.", nameof(properties));
         AdvertisesWriteCache = properties.AdvertisesWriteCache;
 
-        _switchboard = new FaultSwitchboard(ArmUnderSwitchboard, () => MediumBytesWritten, ReadCounters);
+        _switchboard = new FaultSwitchboard(
+            ArmUnderSwitchboard, Presence.Leave, () => MediumBytesWritten, ReadCounters);
     }
+
+    /// <summary>Whether the device is there. What answers in its place when it is not is <see cref="PullableTarget"/>'s.</summary>
+    internal DevicePresence Presence { get; } = new();
 
     /// <summary>Every counter a step's effect can rest on, read in one place.</summary>
     /// <remarks>

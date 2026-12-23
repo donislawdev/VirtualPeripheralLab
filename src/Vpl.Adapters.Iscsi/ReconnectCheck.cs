@@ -24,8 +24,13 @@ internal static class ReconnectCheck
         {
             stop.ThrowIfCancellationRequested();
 
+            if (device.Target is { Presence.IsGone: true } gone)
+            {
+                return PulledDevice.PutBackAndRead(device, gone, stop);
+            }
+
             // The last fault went with the evidence, and what it did to the disk itself goes here.
-            bool faultsAreOff = device.LetTheMediumTakeWrites();
+            bool faultsAreOff = device.Arming.LetTheMediumTakeWrites(device.Target);
             string? volume = device.Volume;
             bool written = volume is null || WindowsVolume.Flush(volume, device.Drive.Serial);
             divergence = device.Divergence;

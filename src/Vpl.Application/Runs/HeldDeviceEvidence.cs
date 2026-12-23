@@ -11,8 +11,7 @@ internal sealed record HeldDeviceEvidence(
     RunInstant ClosedAt,
     IReadOnlyList<FaultStepEvidence> Steps,
     ApplicationPeriod? Period,
-    char? DriveLetter,
-    string? MountPath)
+    DevicePlace Place)
 {
     /// <summary>The step last in force, so the report names the fault the device was behaving as.</summary>
     /// <remarks>
@@ -51,7 +50,7 @@ internal sealed record HeldDeviceEvidence(
             counters.RefusedOperations,
             counters.ServedOperations,
             counters.AlteredBytes,
-            Closed.MediumReportedProtected,
+            Closed.FaultState,
             counters.DelayedOperations,
             counters.FrequencyCandidates,
             counters.FrequencyStrikes,
@@ -63,11 +62,10 @@ internal sealed record HeldDeviceEvidence(
             FiredSwitches: Fired,
             FiredAtBytes: Closed.FiredAtBytes,
             Steps,
-            DriveLetter,
+            Place.DriveLetter,
             Released: false)
         {
-            MountPath = MountPath,
-            FaultFreeBytes = Closed.FaultFreeBytes,
+            MountPath = Place.MountPath,
             ApplicationPeriod = Period,
             EvidenceClosedAt = ClosedAt,
         };

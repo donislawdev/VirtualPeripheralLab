@@ -70,6 +70,23 @@ public sealed class DeviceDepartureTests
         Assert.True(departure.Answer(diskIsStillThere: false, []).Succeeded);
     }
 
+    /// <summary>
+    /// ADR-76: a scenario that pulled the device out itself is not told that the release had to do it,
+    /// with a program named as the one that held it.
+    /// </summary>
+    [Fact]
+    public void ADeviceTheScenarioHadPulledOutIsNotReportedAsPulledOutByTheRelease()
+    {
+        DeviceDeparture departure = After(SessionEnd.Gone, pulled: true);
+        Assert.NotNull(departure.Answer(diskIsStillThere: false, []).SurpriseRemoval);
+
+        departure.WasGoneAlready = true;
+
+        ReleaseOutcome answer = departure.Answer(diskIsStillThere: false, []);
+        Assert.True(answer.Succeeded);
+        Assert.Null(answer.SurpriseRemoval);
+    }
+
     private static DeviceDeparture After(SessionEnd end, bool pulled = false)
     {
         DeviceDeparture departure = New();
@@ -77,13 +94,6 @@ public sealed class DeviceDepartureTests
         return departure;
     }
 
-    private static DeviceDeparture New()
-    {
-        var device = new VplScsiTarget(
-            new VirtualDisk(1024 * 1024, 512),
-            new DeviceProperties { SizeBytes = 1024 * 1024, SectorSize = SectorSizeKind.Native512, Removable = true },
-            "VPLTESTSERIAL01");
-
-        return new DeviceDeparture(new PullableTarget(device), "iqn.2026-08.dev.vpl:vpltestserial01", "VPLTESTSERIAL01");
-    }
+    private static DeviceDeparture New() =>
+        new(new DevicePresence(), "iqn.2026-08.dev.vpl:vpltestserial01", "VPLTESTSERIAL01");
 }

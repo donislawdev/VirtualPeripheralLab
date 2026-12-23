@@ -47,7 +47,7 @@ public sealed class FaultProofTests
         WriteOutcome write = writeSucceeded ? WriteOutcome.Success() : WriteOutcome.Failed(19, "refused", ExitCode.Data);
 
         FaultProof proof = FaultProof.FromRefusedWrite(
-            "fault", kind, write, new RefusalTrace(refusedBefore, refusedAfter, protectedMedium), offset: 4096, length: 512);
+            "fault", kind, write, new RefusalTrace(refusedBefore, refusedAfter, new FaultStateReading(protectedMedium)), offset: 4096, length: 512);
 
         Assert.Equal(provoked, proof.Provoked);
         Assert.Equal(provoked ? ExitCode.Ok : ExitCode.FaultNotInjected, proof.Verdict);

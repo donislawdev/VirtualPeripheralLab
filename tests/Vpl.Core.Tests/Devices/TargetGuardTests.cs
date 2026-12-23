@@ -81,9 +81,7 @@ public sealed class TargetGuardTests
 
         public long AlteredBytes { get; set; }
 
-        public bool MediumReportedProtected { get; set; }
-
-        public long? FaultFreeBytes { get; set; }
+        public FaultStateReading FaultState { get; set; }
 
         public long DelayedOperations { get; set; }
 

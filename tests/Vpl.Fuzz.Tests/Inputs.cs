@@ -23,7 +23,8 @@ internal static class Inputs
         "99999999999999999999999999999999", "[]", "{}", "[1, 2]", "{ a: b }", "[[[[[[]]]]]]", "{ start: true }", "{ bytesWritten: 0 }",
         "{ bytesWritten: 9223372036854775807 }", "{ oneIn: 0 }", "{ oneIn: 1 }", "{ frequency: { oneIn: 2147483647 } }",
         "\"\\0\"", "\"\\u202E\"", "'", "\"", "|", ">", "&a 1", "*a", "!!int 5", "? x", "2026-12-22", "\uFF11", "\uD800",
-        "write-error", "write-protect", "silent-corruption", "latency", "no-space", "unflushed-write-cache", "fake-capacity",
+        "write-error", "write-protect", "silent-corruption", "latency", "no-space", "unflushed-write-cache",
+        "abrupt-disconnect", "fake-capacity",
     ];
 
     /// <summary>One character: usually one that matters, sometimes any at all, halves of a pair included.</summary>

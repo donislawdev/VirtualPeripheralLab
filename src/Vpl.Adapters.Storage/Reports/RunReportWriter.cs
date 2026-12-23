@@ -153,13 +153,17 @@ public static class RunReportWriter
         // did not take, which is a different finding from an application that never
         // wrote - and read BACK from the system rather than remembered from the request.
         output.WriteLine(
-            $"  \"mediumReportedProtected\": {Lower(hold.MediumReportedProtected)},");
+            $"  \"mediumReportedProtected\": {Lower(hold.FaultState.MediumReadOnly)},");
 
         // 🔴 THE EVIDENCE FOR no-space, THE SECOND FAULT THAT MOVES NO COUNTER - ADR-65 point 7.
         // A full volume turns writes away in the file system. Null unless no-space was armed:
         // zero is a reading - nothing left free - and must never stand in for "not asked".
         output.WriteLine(
-            $"  \"faultFreeBytes\": {hold.FaultFreeBytes?.ToString(CultureInfo.InvariantCulture) ?? "null"},");
+            $"  \"faultFreeBytes\": {hold.FaultState.FreeBytes?.ToString(CultureInfo.InvariantCulture) ?? "null"},");
+
+        // The evidence for abrupt-disconnect, the third fault that moves no counter - ADR-76. Read back
+        // from the system's list of disks. False beside a step of that fault says the disk stayed.
+        output.WriteLine($"  \"deviceReportedGone\": {Lower(hold.FaultState.DiskGone)},");
 
         // 🔴 THE NUMBER THAT SEPARATES TWO FINDINGS NOTHING ELSE CAN. Zero refusals on a
         // device the application never opened is not the same as zero refusals on a

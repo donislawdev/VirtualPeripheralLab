@@ -1,8 +1,12 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using CsCheck;
 using SCSI;
 using Vpl.Adapters.Iscsi;
 using Vpl.Core.Devices;
+using Vpl.Tests;
 using Xunit;
 
 namespace Vpl.Fuzz.Tests;
@@ -38,6 +42,72 @@ public sealed class DeviceFuzzTests
                     Assert.Equal(written, read);
                 },
                 drawn => $"command {drawn.Item1:X2}{Inputs.Show(drawn.Item2)} with {drawn.Item3.Length} bytes to unit {drawn.Item4}");
+
+    /// <summary>
+    /// Whatever another program on this machine sends to the port, whoever uses the device goes on using it, at
+    /// most after connecting again. The library reads these messages, and one it failed on used to end the program.
+    /// </summary>
+    /// <remarks>
+    /// The other program may ask to be let in first. It is refused, because the device admits one at a time.
+    ///
+    /// The length a command announces stays small. The library sets that much memory aside at once, so a
+    /// random length would measure the memory of this machine.
+    /// </remarks>
+    [Fact]
+    public void AnyMessageAtThePortLeavesTheDeviceToWhoeverUsesIt()
+    {
+        VplScsiTarget device = NewTarget();
+
+        Gen.Select(Gen.Bool, Gen.Select(Gen.OneOf(Gen.OneOf(KnownMessages), Gen.Byte), Gen.Byte.Array[RawInitiator.HeaderBytes - 1], Gen.Byte.Array[0, 64], Gen.UInt[0, 1 << 16]).Array[1, 4])
+            .Holds(
+                60,
+                drawn =>
+                {
+                    int port = RawInitiator.FreePort();
+                    using var server = new DeviceServer(new DeviceFront(ServedName, device).Open, new IPEndPoint(IPAddress.Loopback, port));
+                    server.Start();
+                    using var user = new RawInitiator(port);
+                    Assert.True(RawInitiator.LetsIn(user.LogIn(ServedName)));
+
+                    Send(port, drawn.Item1, drawn.Item2);
+
+                    Assert.True(user.IsAnswered() || RawInitiator.IsServed(port, ServedName), "The device answers nobody any more.");
+                },
+                drawn => $"asked to be let in {drawn.Item1}: {string.Join(" then ", drawn.Item2.Select(sent => $"{sent.Item1:X2}{Inputs.Show(sent.Item2)} announcing {sent.Item4} with {Inputs.Show(sent.Item3)}"))}");
+    }
+
+    private const string ServedName = "iqn.2026-08.dev.vpl.tests:fuzz";
+
+    /// <summary>The kinds of message an initiator sends: ping, command, task, login, text, data, logout.</summary>
+    private static readonly byte[] KnownMessages = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x40, 0x41, 0x43, 0x44, 0x46];
+
+    private static void Send(int port, bool asksToBeLetIn, (byte Kind, byte[] Fields, byte[] Data, uint Announced)[] messages)
+    {
+        try
+        {
+            using var initiator = new RawInitiator(port);
+
+            if (asksToBeLetIn)
+            {
+                _ = initiator.LogIn(ServedName);
+            }
+
+            for (int index = 0; index < messages.Length; index++)
+            {
+                byte[] header = [messages[index].Kind, .. messages[index].Fields];
+                header[4] = 0;
+                BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(20), messages[index].Announced);
+                BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(24), (uint)index);
+                initiator.Send(header, messages[index].Data);
+            }
+
+            initiator.Finish(milliseconds: 100);
+        }
+        catch (Exception closed) when (closed is IOException or SocketException)
+        {
+            // Closed by the server in the middle, which is one of the right answers.
+        }
+    }
 
     /// <summary>The device against the simplest thing it could be: an array, and a list of what was held back.</summary>
     [Fact]

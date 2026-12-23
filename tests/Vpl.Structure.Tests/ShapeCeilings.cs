@@ -92,11 +92,17 @@ internal static class ShapeCeilings
     internal const int TypesNearMostMethods = 3;
 
     /// <summary>
-    /// 29 fields, DeviceHold - what one run reports about its device. The native structures of
+    /// 28 fields, DeviceHold - what one run reports about its device. The native structures of
     /// EtwNative count here too, field by field, because their layout is
     /// Windows' and the measure does not know that.
     /// </summary>
-    internal const int MostStateInType = 29;
+    internal const int MostStateInType = 28;
+
+    /// <summary>
+    /// Fixed where it stood under the ceiling of 29, for the reason written at <see cref="DepthNear"/>:
+    /// a share would have slid to 20 with the ceiling and counted a native structure nobody touched.
+    /// </summary>
+    internal const int StateNear = 21;
 
     /// <summary>One at 21 fields or more: DeviceHold.</summary>
     internal const int TypesNearMostState = 1;

@@ -97,7 +97,8 @@ public static class MediumWords
         MediumCheckReason.TooManyFiles => "tooManyFiles",
         MediumCheckReason.FilesUnreadable => "filesUnreadable",
         MediumCheckReason.FileGoneBeforeCheck => "fileGoneBeforeCheck",
-        _ => "tooManyPlaces",
+        MediumCheckReason.TooManyPlaces => "tooManyPlaces",
+        _ => "pulledOut",
     };
 
     /// <summary>What became of a file, as the report spells it.</summary>

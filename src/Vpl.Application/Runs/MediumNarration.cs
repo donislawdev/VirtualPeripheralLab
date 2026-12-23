@@ -1,5 +1,6 @@
 using System.Globalization;
 using Vpl.Application.Narration;
+using Vpl.Core.Devices;
 using Vpl.Core.Observation;
 
 namespace Vpl.Application.Runs;
@@ -40,11 +41,25 @@ public static class MediumNarration
         {
             narrator.Say(NarratorLine.Of(ApplicationMessageKeys.MediumWhole));
         }
+        else if (WasPulledOut(medium))
+        {
+            narrator.Say(NarratorLine.Of(ApplicationMessageKeys.MediumNoneMissing));
+        }
 
         if (medium.Check == MediumCheck.Incomplete)
         {
-            narrator.Say(NarratorLine.Of(ApplicationMessageKeys.MediumPartlyChecked, reasons));
+            narrator.Say(NarratorLine.Of(
+                WasPulledOut(medium) ? ApplicationMessageKeys.MediumContentNotCompared : ApplicationMessageKeys.MediumPartlyChecked,
+                reasons));
         }
+    }
+
+    /// <summary>Whether the scenario pulled the device out, so that only missing files could be looked for - ADR-76.</summary>
+    public static bool WasPulledOut(MediumEvidence medium)
+    {
+        ArgumentNullException.ThrowIfNull(medium);
+
+        return medium.CheckReasons.Contains(MediumCheckReason.PulledOut);
     }
 
     /// <summary>What became of one file, in a sentence of its own.</summary>

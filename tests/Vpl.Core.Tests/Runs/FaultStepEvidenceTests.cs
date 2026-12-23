@@ -40,7 +40,7 @@ public sealed class FaultStepEvidenceTests
         FaultCounters[] atSwitch,
         bool mediumProtected = false,
         string? problem = null) =>
-        new(atClose, bytesWritten, firedAt, atSwitch, mediumProtected, problem);
+        new(atClose, bytesWritten, firedAt, atSwitch, new FaultStateReading(mediumProtected), problem);
 
     /// <summary>The signature preset, every step working, counts three - not one.</summary>
     /// <remarks>

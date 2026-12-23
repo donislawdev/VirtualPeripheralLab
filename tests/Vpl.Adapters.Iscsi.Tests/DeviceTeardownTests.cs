@@ -119,6 +119,25 @@ public sealed class DeviceTeardownTests
     }
 
     /// <summary>
+    /// ADR-76: once the scenario has pulled the device out there is no volume to put down and no disk to
+    /// ask, and the session it leaves behind is still owed a logout.
+    /// </summary>
+    [Fact]
+    public void ADeviceThatHasGoneOwesOnlyWhatIsNotOnIt()
+    {
+        var there = new DeviceTeardown(
+            ServiceStarted: true, PortalAdded: true, LoginAttempted: true, DeviceAppeared: true);
+        DeviceTeardown gone = there with { DeviceHasGone = true };
+
+        Assert.True(there.LooksForAVolume);
+        Assert.False(gone.LooksForAVolume);
+        Assert.False(gone.ClearsTheReadOnlyAttribute);
+        Assert.True(gone.LogsOut);
+        Assert.True(gone.RemovesThePortal);
+        Assert.Equal(there.Residue, gone.Residue);
+    }
+
+    /// <summary>
     /// 🔴 DISARMING IS OWED IN EVERY STATE THIS RECORD CAN BE IN.
     /// </summary>
     /// <remarks>

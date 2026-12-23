@@ -88,9 +88,21 @@ public static class FaultBehaviour
     /// ballast is made through the file system, a file system call writes to this very
     /// device, and the library serves the device's commands on the one thread the trigger
     /// fired on. Made there, the call would wait for itself (ADR-65 point 3).
+    ///
+    /// abrupt-disconnect is the third, for its second half only: Windows has to be asked to look for
+    /// its disks again. The first half happens on the path itself - <see cref="TakesTheDeviceAway"/>.
     /// </remarks>
     public static bool NeedsDeferredArming(FaultKind fault) =>
-        fault is FaultKind.WriteProtect or FaultKind.NoSpace;
+        fault is FaultKind.WriteProtect or FaultKind.NoSpace or FaultKind.AbruptDisconnect;
+
+    /// <summary>Whether the device is no longer there from the moment this fault is due.</summary>
+    /// <remarks>
+    /// 🔴 ASKED WHEN THE THRESHOLD IS CROSSED, NOT WHEN THE ARMING IS FINISHED, and that is what keeps
+    /// the cut in the same place on every machine (D24). The two other deferred faults are lit only
+    /// after their system call came back, and until then the device takes bytes: 2.3 MB of them,
+    /// measured under write-protect (catalogue 3h.6). A stick pulled out of a port takes none.
+    /// </remarks>
+    public static bool TakesTheDeviceAway(FaultKind fault) => fault == FaultKind.AbruptDisconnect;
 
     /// <summary>Whether nothing may follow this fault in a schedule.</summary>
     /// <remarks>
@@ -118,9 +130,11 @@ public static class FaultBehaviour
     /// but a later threshold would depend on whether the application frees anything, and
     /// lifting the ballast mid run would be a second deferred call. The owner chose the
     /// narrow contract while widening it later is still free.
+    ///
+    /// abrupt-disconnect is here for the plainest reason of the three: there is no device left.
     /// </remarks>
     public static bool EndsTheSchedule(FaultKind fault) =>
-        fault is FaultKind.WriteProtect or FaultKind.NoSpace;
+        fault is FaultKind.WriteProtect or FaultKind.NoSpace or FaultKind.AbruptDisconnect;
 
     /// <summary>Whether this fault can only exist on a device that carries a file system.</summary>
     /// <remarks>
@@ -169,6 +183,9 @@ public static class FaultBehaviour
     ///   five and committed the rest would be a device the catalogue does not describe.
     ///   The proof would suffer as well: "unflushed bytes" is only readable when every
     ///   acknowledged write went the same way.
+    ///
+    ///   no-space and abrupt-disconnect - out PERMANENTLY, states as well. A device that is gone
+    ///   for one operation in five is a loose plug, which is another fault.
     ///
     /// 🔴 REFUSED RATHER THAN IGNORED IN BOTH CASES. Accepting the modifier and doing
     /// nothing with it would run a different experiment under the name the scenario gave
@@ -268,19 +285,8 @@ public static class FaultBehaviour
     /// </remarks>
     /// <param name="fault">The fault that was armed.</param>
     /// <param name="seen">What the device counted while it was armed.</param>
-    /// <param name="mediumReportedProtected">
-    /// Whether the system confirmed, when asked back, that the medium is read only.
-    /// </param>
-    /// <param name="faultFreeBytes">
-    /// The free space the system reported once no-space was armed, or null when it never
-    /// was. Defaulted because only one fault is proven by it, and every other call site
-    /// would otherwise have to spell out a null it does not care about.
-    /// </param>
-    public static bool TookEffect(
-        FaultKind fault,
-        FaultCounters seen,
-        bool mediumReportedProtected,
-        long? faultFreeBytes = null) => fault switch
+    /// <param name="state">What the system said, asked back, about the faults that move no counter.</param>
+    public static bool TookEffect(FaultKind fault, FaultCounters seen, FaultStateReading state) => fault switch
         {
             FaultKind.WriteError => seen.RefusedOperations > 0,
             FaultKind.SilentCorruption => seen.AlteredBytes > 0,
@@ -327,7 +333,7 @@ public static class FaultBehaviour
             // make the flag stronger and make it unreachable in the launch path, where
             // the tool performs no writes of its own - a fault that can never report
             // taking effect is worse than one that reports a state.
-            FaultKind.WriteProtect => mediumReportedProtected,
+            FaultKind.WriteProtect => state.MediumReadOnly,
 
             // 🔴 EITHER HALF, AND THE SUM IS THE POINT. The device took effect the moment
             // it acknowledged a byte it had not committed - whether that byte was later
@@ -356,7 +362,13 @@ public static class FaultBehaviour
             // ⚠️ THE SAME HONEST WEAKNESS AS write-protect: a run whose application never
             // wrote still says the fault took effect. deviceServedOperations beside it tells
             // the two apart.
-            FaultKind.NoSpace => faultFreeBytes is not null,
+            FaultKind.NoSpace => state.FreeBytes is not null,
+
+            // A STATE FOR THE THIRD TIME, and here no counter could even exist: the target is
+            // what counts, and the point of this fault is that it is no longer there. What a
+            // command meets after that is not counted as refused, because refusing is something
+            // a device does. The evidence is the system's own list of disks, read by serial.
+            FaultKind.AbruptDisconnect => state.DiskGone,
 
             // A fault this version cannot carry answers false rather than throwing, and
             // so does one added to the enum without a branch here. False means nothing

@@ -20,6 +20,9 @@ public static class RunMessageKeys
     /// <summary>The same, when Windows did not say which program held it.</summary>
     public const string SurpriseRemovalHolderUnknown = "run.surpriseRemovalHolderUnknown";
 
+    /// <summary>The connection between Windows and the device was closed on the way and made again.</summary>
+    public const string ConnectionRebuilt = "run.connectionRebuilt";
+
     /// <summary>Interrupted before any device existed. Nothing to release, no report.</summary>
     public const string InterruptedBeforeDevice = "run.interrupted.beforeDevice";
 
@@ -103,6 +106,9 @@ public static class RunMessageKeys
 
     /// <summary>What no-space did: the free space left once it was armed. Takes the byte count.</summary>
     public const string StepEffectFreeSpace = "run.step.effect.freeSpace";
+
+    /// <summary>What abrupt-disconnect did: the system stopped showing the disk. Takes nothing.</summary>
+    public const string StepEffectGone = "run.step.effect.gone";
 
     /// <summary>A step took effect and no instrument names what it did. Takes nothing.</summary>
     public const string StepEffectUnnamed = "run.step.effect.unnamed";

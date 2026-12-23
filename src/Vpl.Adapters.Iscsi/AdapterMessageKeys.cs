@@ -185,12 +185,24 @@ public static class AdapterMessageKeys
     /// </remarks>
     public const string VolumeCouldNotBeFilled = "error.device.volumeCouldNotBeFilled";
 
+    /// <summary>The device went away and Windows still listed its disk, so abrupt-disconnect did not take place.</summary>
+    /// <remarks>
+    /// ADR-76. Windows could not be asked to look at its disks again, or it was asked and kept the disk
+    /// longer than <see cref="DiskRemoval"/> waits. The device answers nothing by then, so an
+    /// application may have met errors a pulled out device does not give.
+    /// </remarks>
+    public const string DiskStayedAfterTheDeviceWent = "error.device.diskStayedAfterTheDeviceWent";
+
     /// <summary>The sentence for a deferred switch whose system call threw, by the fault it owed.</summary>
     /// <remarks>
-    /// Asked by the fault rather than fixed, because the loop that catches the throw serves two
-    /// faults since ADR-65 and a write-protect sentence about a volume that would not fill sends
-    /// the reader to the wrong place.
+    /// Asked by the fault rather than fixed, because the loop that catches the throw serves several
+    /// faults and a write-protect sentence about a volume that would not fill sends the reader to
+    /// the wrong place.
     /// </remarks>
-    public static string DeferredArmingFailed(FaultKind owed) =>
-        owed == FaultKind.NoSpace ? VolumeCouldNotBeFilled : MediumCouldNotBeProtected;
+    public static string DeferredArmingFailed(FaultKind owed) => owed switch
+    {
+        FaultKind.NoSpace => VolumeCouldNotBeFilled,
+        FaultKind.AbruptDisconnect => DiskStayedAfterTheDeviceWent,
+        _ => MediumCouldNotBeProtected,
+    };
 }

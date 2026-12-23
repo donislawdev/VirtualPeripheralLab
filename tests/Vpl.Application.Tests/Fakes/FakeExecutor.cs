@@ -69,6 +69,9 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     /// <summary>The instant every armed step switched at, as the evidence closes with it - ADR-67.</summary>
     public RunInstant? FiredAt { get; set; }
 
+    /// <summary>When true, the device is gone once something is armed, and Windows shows no disk - ADR-76.</summary>
+    public bool GoesAwayOnceArmed { get; set; }
+
     /// <summary>The free space a no-space arming reads back, once something is armed - ADR-65.</summary>
     public long? FreeBytesOnceArmed { get; set; }
 
@@ -162,7 +165,7 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
         if (armed is null)
         {
-            return new ClosedEvidence(CountersAtClose, MediumBytesAtClose, [], [], false, null);
+            return new ClosedEvidence(CountersAtClose, MediumBytesAtClose, [], [], default, null);
         }
 
         return new ClosedEvidence(
@@ -170,9 +173,8 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
             MediumBytesAtClose,
             [.. armed.Entries.Select(_ => 0L)],
             [.. armed.Entries.Select(_ => default(FaultCounters))],
-            false,
-            null,
-            FaultFreeBytes)
+            FaultState,
+            null)
         {
             FiredAt = [.. armed.Entries.Select(_ => FiredAt)],
         };
@@ -186,9 +188,9 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     public long AlteredBytes => CountersNow.AlteredBytes;
 
-    public bool MediumReportedProtected => false;
-
-    public long? FaultFreeBytes => armed is null ? null : FreeBytesOnceArmed;
+    public FaultStateReading FaultState => armed is null
+        ? default
+        : new(FreeBytes: FreeBytesOnceArmed, DiskGone: GoesAwayOnceArmed);
 
     public long DelayedOperations => CountersNow.DelayedOperations;
 
@@ -211,13 +213,17 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     // ----- IDeviceReadings -------------------------------------------------
 
     /// <summary>The letter the partition is read to carry. Settable for a letter asked for and not there.</summary>
-    public char? AssignedDriveLetter { get; set; } = 'T';
+    public char? AssignedDriveLetter
+    {
+        get => FaultState.DiskGone ? null : field;
+        set;
+    } = 'T';
 
     /// <summary>The properties the last Create was handed, so a test can see what reached the executor.</summary>
     public DeviceProperties? CreatedWith { get; private set; }
 
     /// <summary>The folder asked for, echoed as though the mount had worked - the real executor reads it back.</summary>
-    public string? MountPath => CreatedWith?.MountPath;
+    public string? MountPath => FaultState.DiskGone ? null : CreatedWith?.MountPath;
 
     public string? VolumeDeviceName { get; set; } = @"\Device\HarddiskVolume9";
 
@@ -225,7 +231,12 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     public MediumDivergence? MediumDivergence { get; set; }
 
-    public string? CreatedFileSystem => null;
+    /// <summary>The file system the volume is read to carry, while there is a volume to ask.</summary>
+    public string? CreatedFileSystem
+    {
+        get => FaultState.DiskGone ? null : field;
+        set;
+    }
 
     public ObservedLayout ObservedLayout => ObservedLayout.Read("MBR", 1048576, 15728640);
 

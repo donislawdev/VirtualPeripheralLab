@@ -119,6 +119,12 @@ public static class ApplicationMessageKeys
     /// <summary>The device exists and will stay for as long as the application does.</summary>
     public const string DeviceHeldForApplication = "device.heldForApplication";
 
+    /// <summary>The device exists, and the scenario takes it away while the application runs - ADR-76.</summary>
+    public const string DeviceHeldUntilPulledOut = "device.heldUntilPulledOut";
+
+    /// <summary>The scenario took the device away at the start, so the application starts without it - ADR-76.</summary>
+    public const string DeviceGoneBeforeApplication = "device.goneBeforeApplication";
+
     /// <summary>
     /// Said before creation: the device will have no file system, so no program saving files
     /// can find it - VolumeReach.NoVolume.
@@ -216,6 +222,12 @@ public static class ApplicationMessageKeys
 
     /// <summary>Some files could not be compared. Argument: the reasons as the report spells them.</summary>
     public const string MediumPartlyChecked = "medium.partlyChecked";
+
+    /// <summary>The scenario pulled the device out, and none of the application's files is missing from it.</summary>
+    public const string MediumNoneMissing = "medium.noneMissing";
+
+    /// <summary>What the files hold was not compared, because the scenario pulled the device out.</summary>
+    public const string MediumContentNotCompared = "medium.contentNotCompared";
 
     /// <summary>The device was not read again, so nobody can say whether a file is lost. Argument: the reasons as the report spells them.</summary>
     public const string MediumNotChecked = "medium.notChecked";

@@ -110,14 +110,17 @@ public static class CreationReportWriter
         // faultArmed true, faultRefusedOperations 0, faultDeliveredErrorCode 19. Without
         // this line a reader has the zero and nothing to read it against.
         output.WriteLine(
-            $"  \"mediumReportedProtected\": {Lower(report.MediumReportedProtected)},");
+            $"  \"mediumReportedProtected\": {Lower(report.FaultState.MediumReadOnly)},");
 
         // 🔴 THE EVIDENCE FOR no-space, ON BOTH REPORTS IN ONE BREATH - ADR-65 point 7, and for
         // the reason the next comment tells: a field living on one of the two goes missing from
         // the other for weeks. Placed where the run report has it. Null unless no-space was
         // armed, because zero is a reading.
         output.WriteLine(
-            $"  \"faultFreeBytes\": {report.FaultFreeBytes?.ToString(CultureInfo.InvariantCulture) ?? "null"},");
+            $"  \"faultFreeBytes\": {report.FaultState.FreeBytes?.ToString(CultureInfo.InvariantCulture) ?? "null"},");
+
+        // The evidence for abrupt-disconnect, on both reports for the reason above - ADR-76.
+        output.WriteLine($"  \"deviceReportedGone\": {Lower(report.FaultState.DiskGone)},");
 
         // 🔴 THE NEIGHBOUR THE LINE ABOVE CANNOT BE READ WITHOUT, and it was missing from
         // THIS report while standing on the run report all along. The glossary entry for

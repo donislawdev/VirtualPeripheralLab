@@ -59,7 +59,7 @@ public static class DeviceRelease
 
     /// <summary>What a person has to know about a release, whichever way it went, in order.</summary>
     /// <remarks>
-    /// First that the device was pulled out, because it explains what Windows may say about the disk.
+    /// First how the device was held and how it went, because it explains what a person may have seen.
     /// Then what stayed on the machine. The words of an exception come last: a release that threw
     /// names itself among the leftovers, and only the exception knows the rest.
     /// </remarks>
@@ -68,12 +68,7 @@ public static class DeviceRelease
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(failureDetail);
 
-        var lines = new List<NarratorLine>();
-
-        if (outcome.SurpriseRemoval is { } pulled)
-        {
-            lines.Add(LineAbout(pulled));
-        }
+        var lines = new List<NarratorLine>(HowItWent(outcome));
 
         lines.AddRange(outcome.ResidueMessageKeys.Select(residue => NarratorLine.Of(residue)));
 
@@ -85,8 +80,28 @@ public static class DeviceRelease
         return lines;
     }
 
+    /// <summary>What was unusual about holding the device and letting it go. Empty after an ordinary run.</summary>
+    public static IReadOnlyList<NarratorLine> HowItWent(ReleaseOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        var lines = new List<NarratorLine>();
+
+        if (outcome.ConnectionWasRebuilt)
+        {
+            lines.Add(NarratorLine.Of(RunMessageKeys.ConnectionRebuilt));
+        }
+
+        if (outcome.SurpriseRemoval is { } pulled)
+        {
+            lines.Add(LineAbout(pulled));
+        }
+
+        return lines;
+    }
+
     /// <summary>That the device was pulled out, and because of which program when that is known.</summary>
-    public static NarratorLine LineAbout(SurpriseRemoval pulled)
+    private static NarratorLine LineAbout(SurpriseRemoval pulled)
     {
         ArgumentNullException.ThrowIfNull(pulled);
 
