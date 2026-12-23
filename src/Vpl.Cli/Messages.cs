@@ -105,6 +105,7 @@ internal static class Messages
     public const string UsageUnknownOption = "usage.unknownOption";
     public const string UsageTooManyArguments = "usage.tooManyArguments";
     public const string ScenarioFileNotFound = "error.scenario.fileNotFound";
+    public const string ScenarioFileUnreadable = "error.scenario.fileUnreadable";
     public const string ScenarioNotParseable = "error.scenario.notParseable";
     public const string ScenarioKeyNotSupported = "error.scenario.keyNotSupported";
     public const string ScenarioHasSeveralDocuments = "error.scenario.severalDocuments";
@@ -686,6 +687,9 @@ internal static class Messages
             "Missing or empty argument. Usage: {0}",
         [ScenarioFileNotFound] =
             "Scenario file not found: {0}",
+        [ScenarioFileUnreadable] =
+            "The scenario file is there and could not be read: {0}. Another program may have "
+            + "it open, or this account may not be allowed to read it.",
         [ScenarioNotParseable] =
             "Scenario file is not valid YAML at line {1}, column {2}: {0}",
         [ScenarioHasSeveralDocuments] =

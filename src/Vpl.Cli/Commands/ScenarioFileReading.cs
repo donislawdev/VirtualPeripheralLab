@@ -66,9 +66,7 @@ internal static class ScenarioFileReading
     {
         ScenarioLoadFailure.NotFound => [NarratorLine.Of(Messages.ScenarioFileNotFound, path)],
 
-        // Reading failed on the file itself. The operating system already said why
-        // on its own channel, and repeating a guess here would be inventing detail.
-        ScenarioLoadFailure.Unreadable => [],
+        ScenarioLoadFailure.Unreadable => [NarratorLine.Of(Messages.ScenarioFileUnreadable, path)],
 
         ScenarioLoadFailure.Refused => [IntakeRefusal(path, result)],
 
