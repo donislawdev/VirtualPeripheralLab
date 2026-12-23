@@ -267,16 +267,10 @@ public static class FaultBehaviour
     /// missing one.
     /// </remarks>
     /// <param name="fault">The fault that was armed.</param>
-    /// <param name="refusedOperations">Operations the device refused because of it.</param>
-    /// <param name="alteredBytes">Bytes it changed in what the device returned.</param>
+    /// <param name="seen">What the device counted while it was armed.</param>
     /// <param name="mediumReportedProtected">
     /// Whether the system confirmed, when asked back, that the medium is read only.
     /// </param>
-    /// <param name="delayedOperations">Operations it held back before serving them.</param>
-    /// <param name="unflushedBytes">
-    /// Bytes it acknowledged that the medium does not hold - cached now, or discarded.
-    /// </param>
-    /// <param name="flushedBytes">Bytes it committed to the medium on flush requests.</param>
     /// <param name="faultFreeBytes">
     /// The free space the system reported once no-space was armed, or null when it never
     /// was. Defaulted because only one fault is proven by it, and every other call site
@@ -284,16 +278,12 @@ public static class FaultBehaviour
     /// </param>
     public static bool TookEffect(
         FaultKind fault,
-        long refusedOperations,
-        long alteredBytes,
+        FaultCounters seen,
         bool mediumReportedProtected,
-        long delayedOperations,
-        long unflushedBytes,
-        long flushedBytes,
         long? faultFreeBytes = null) => fault switch
         {
-            FaultKind.WriteError => refusedOperations > 0,
-            FaultKind.SilentCorruption => alteredBytes > 0,
+            FaultKind.WriteError => seen.RefusedOperations > 0,
+            FaultKind.SilentCorruption => seen.AlteredBytes > 0,
 
             // 🔴 A FOURTH COUNTER RATHER THAN A REUSED ONE, and the argument for reusing
             // is worth answering because it is tempting. This fault refuses nothing and
@@ -314,9 +304,9 @@ public static class FaultBehaviour
             // The variant rejected: requiring elapsed time above some threshold. It
             // would make the flag depend on the clock of the machine running the
             // scenario, which is what D24 forbids and what ADR-23 refused for input.
-            FaultKind.Latency => delayedOperations > 0,
+            FaultKind.Latency => seen.DelayedOperations > 0,
 
-            // 🔴 NOT refusedOperations, AND THAT IS THE THIRD TIME THIS TYPE HAS HAD TO
+            // 🔴 NOT THE REFUSALS, AND THAT IS THE THIRD TIME THIS TYPE HAS HAD TO
             // SAY SO. Windows refuses a write to a read only disk before the command is
             // ever sent, so the target's counter stays at zero however hard an
             // application pushes - measured, twelve writes before arming and twelve
@@ -342,7 +332,7 @@ public static class FaultBehaviour
             // 🔴 EITHER HALF, AND THE SUM IS THE POINT. The device took effect the moment
             // it acknowledged a byte it had not committed - whether that byte was later
             // flushed onto the medium or lost with the cache. An application that wrote
-            // and flushed everything leaves unflushedBytes at zero and flushedBytes above
+            // and flushed everything leaves UnflushedBytes at zero and FlushedBytes above
             // it, and that is the fault WORKING and the application surviving it: the
             // same split write-protect made between "the medium was protected" and "the
             // application ran into it". Asking only about lost bytes here would report
@@ -354,7 +344,7 @@ public static class FaultBehaviour
             // tells "the application never came near" apart from "the arming did not
             // take" - measured 2026-09-22, a four second hold with no application wrote
             // nothing on its own.
-            FaultKind.UnflushedWriteCache => unflushedBytes + flushedBytes > 0,
+            FaultKind.UnflushedWriteCache => seen.UnflushedBytes + seen.FlushedBytes > 0,
 
             // 🔴 A STATE, LIKE write-protect, AND FOR THE SAME REASON - ADR-65 point 7. A
             // write that meets a full volume is turned away by the file system before any

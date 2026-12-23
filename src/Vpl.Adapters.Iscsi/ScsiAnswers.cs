@@ -419,19 +419,16 @@ public static class ScsiAnswers
                 + $"describe more than {MostCharactersInASerial} characters.");
         }
 
-        foreach (char character in serial)
+        // Encoding.ASCII replaces anything above 0x7F with a question mark and says
+        // nothing, so a serial containing one would be reported back as a different
+        // serial - and identity is the whole basis of the rule 17 guard.
+        if (serial.Any(character => character > MostAsciiCharacter))
         {
-            // Encoding.ASCII replaces anything above 0x7F with a question mark and says
-            // nothing, so a serial containing one would be reported back as a different
-            // serial - and identity is the whole basis of the rule 17 guard.
-            if (character > MostAsciiCharacter)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(serial),
-                    serial,
-                    "The unit serial number page is defined as ASCII, and this carries a "
-                    + "character outside it. Encoding would silently replace it.");
-            }
+            throw new ArgumentOutOfRangeException(
+                nameof(serial),
+                serial,
+                "The unit serial number page is defined as ASCII, and this carries a "
+                + "character outside it. Encoding would silently replace it.");
         }
 
         byte[] ascii = Encoding.ASCII.GetBytes(serial);

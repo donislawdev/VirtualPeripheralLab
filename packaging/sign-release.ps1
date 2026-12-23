@@ -230,26 +230,22 @@ function Read-Release([string] $Fields, [string] $While, [string] $Then = '', [i
     throw $message
 }
 
-# Step 8, a function of its own so that -CheckDraft can run it alone. It reads the release and the
-# files it is given, and nothing else.
-function Confirm-Draft([string[]] $Files) {
-    Write-Host "`n[8/8] confirming the draft is complete"
+# The assets of the draft once every one of them is there, with a bundle for each of the attested files.
+# Phase C adds the last of them, so this waits for it, up to -Wait seconds.
+function Wait-CompleteDraft([string[]] $Attested) {
     $again = ('Nothing has been published, and the assets that were uploaded are still on the draft. Once the ' +
         "release reads again, this step alone is: ./packaging/sign-release.ps1 $Tag -CheckDraft")
     $deadline = (Get-Date).AddSeconds([Math]::Max(0, $Wait))
-    $signedDigests = @{}
-    foreach ($file in $Files) { $signedDigests[(Split-Path -Leaf $file)] = Get-Sha256 $file }
     # One bundle per attested file, by NAME: a count would let a bundle nobody expects stand in for one
     # that is missing.
-    $expectedBundles = @($Files | ForEach-Object { (Split-Path -Leaf $_) + '.sigstore.json' })
-    $names = @()
+    $expectedBundles = @($Attested | ForEach-Object { $_ + '.sigstore.json' })
     while ($true) {
         $view = Read-Release 'assets,isDraft' 'while waiting for phase C' $again
         if (-not $view.isDraft) { throw "sign-release: $Tag is NOT a draft any more - it is already public" }
         $names = @($view.assets | ForEach-Object { $_.name })
         $missing = @($EXPECTED_ASSETS | Where-Object { $names -notcontains $_ })
         $missingBundles = @($expectedBundles | Where-Object { $names -notcontains $_ })
-        if (-not $missing -and -not $missingBundles) { break }
+        if (-not $missing -and -not $missingBundles) { return $view.assets }
         if ((Get-Date) -gt $deadline) {
             Write-Host "  waited $Wait s and the draft is still incomplete."
             if ($missing) { Write-Host "  missing: $($missing -join ', ')" }
@@ -261,10 +257,10 @@ function Confirm-Draft([string[]] $Files) {
         }
         Start-Sleep -Seconds 5
     }
+}
 
-    # The digests are checked against what the RELEASE carries, each on the line of its own name.
-    $confirm = Join-Path $workspace 'confirm'
-    New-Item -ItemType Directory -Path $confirm -Force | Out-Null
+# The digests of what was signed against SHA256SUMS on the release, each on the line of its own name.
+function Assert-PublishedSums([hashtable] $signedDigests, [string] $confirm) {
     Invoke-Step @('gh', 'release', 'download', $Tag, '--repo', $repo, '--pattern', 'SHA256SUMS', '--dir', $confirm, '--clobber') | Out-Null
     $published = Get-Content -Raw -LiteralPath (Join-Path $confirm 'SHA256SUMS')
     $sums = @{}
@@ -277,12 +273,14 @@ function Confirm-Draft([string[]] $Files) {
                 "  signed:    $($signedDigests[$name])`n  published: $published")
         }
     }
+}
 
-    # And the files themselves: SHA256SUMS is one more asset, and it names the right digests even when
-    # a file beside it was replaced. GitHub gives every asset a digest of its own bytes. An asset
-    # without one is downloaded and hashed, so a missing field is never taken as a match.
+# And the files themselves: SHA256SUMS is one more asset, and it names the right digests even when
+# a file beside it was replaced. GitHub gives every asset a digest of its own bytes. An asset
+# without one is downloaded and hashed, so a missing field is never taken as a match.
+function Assert-PublishedFiles([hashtable] $signedDigests, [object[]] $assets, [string] $confirm) {
     foreach ($name in $signedDigests.Keys) {
-        $asset = @($view.assets | Where-Object { $_.name -eq $name })[0]
+        $asset = @($assets | Where-Object { $_.name -eq $name })[0]
         $digest = if ($asset.PSObject.Properties['digest'] -and $asset.digest) { ([string]$asset.digest) -replace '^sha256:', '' } else { '' }
         if (-not $digest) {
             Invoke-Step @('gh', 'release', 'download', $Tag, '--repo', $repo, '--pattern', $name, '--dir', $confirm, '--clobber') | Out-Null
@@ -293,11 +291,25 @@ function Confirm-Draft([string[]] $Files) {
                 "  signed:    $($signedDigests[$name])`n  on the release: $digest")
         }
     }
+}
+
+# Step 8, a function of its own so that -CheckDraft can run it alone. It reads the release and the
+# files it is given, and nothing else.
+function Confirm-Draft([string[]] $Files) {
+    Write-Host "`n[8/8] confirming the draft is complete"
+    $signedDigests = @{}
+    foreach ($file in $Files) { $signedDigests[(Split-Path -Leaf $file)] = Get-Sha256 $file }
+    $assets = @(Wait-CompleteDraft @($Files | Split-Path -Leaf))
+
+    $confirm = Join-Path $workspace 'confirm'
+    New-Item -ItemType Directory -Path $confirm -Force | Out-Null
+    Assert-PublishedSums $signedDigests $confirm
+    Assert-PublishedFiles $signedDigests $assets $confirm
     $state = Read-Release 'isDraft' 'to say whether it is still a draft'
     if (-not $state.isDraft) { throw "sign-release: $Tag is NOT a draft any more - it is already public" }
 
     Write-Host ''
-    foreach ($name in ($names | Sort-Object)) { Write-Host "  asset  $name" }
+    foreach ($name in ($assets.name | Sort-Object)) { Write-Host "  asset  $name" }
     Write-Host '  PASS: every expected asset is there, its bytes and the published checksums are the ones we signed, still a draft'
     Write-Host ''
     Write-Host 'Done. The release is still a DRAFT.'

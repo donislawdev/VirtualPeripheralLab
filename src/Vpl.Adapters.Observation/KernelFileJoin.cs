@@ -345,10 +345,15 @@ internal sealed class KernelFileJoin
     }
 
     /// <summary>How a read or write reaches the volume, from its request's flags.</summary>
-    private static IoRoute RouteOf(uint flags) =>
-        (flags & PagingIo) != 0 ? IoRoute.Paging
-        : (flags & NoCache) != 0 ? IoRoute.Uncached
-        : IoRoute.Cached;
+    private static IoRoute RouteOf(uint flags)
+    {
+        if ((flags & PagingIo) != 0)
+        {
+            return IoRoute.Paging;
+        }
+
+        return (flags & NoCache) != 0 ? IoRoute.Uncached : IoRoute.Cached;
+    }
 
     private static IoOperation OperationOf(KernelEventKind kind) => kind switch
     {

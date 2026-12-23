@@ -63,77 +63,77 @@ public sealed record FaultStepEvidence(
         var steps = new List<FaultStepEvidence>(timeline.Count);
         int entry = 0;
 
-        for (int index = 0; index < timeline.Count; index++)
+        foreach (TimelineStep step in timeline)
         {
-            TimelineStep step = timeline[index];
-            int number = index + 1;
-            long? threshold = step.Trigger?.ThresholdBytes;
+            int number = steps.Count + 1;
 
             if (!step.IsCarriable)
             {
-                steps.Add(new(number, step.FaultName, step.Kind, threshold, null, default, FaultStepFinding.RefusedByReader));
+                steps.Add(NeverSwitched(number, step, FaultStepFinding.RefusedByReader));
                 continue;
             }
 
-            int own = entry++;
-
-            if (evidence is null)
-            {
-                steps.Add(new(number, step.FaultName, step.Kind, threshold, null, default, FaultStepFinding.NoDevice));
-                continue;
-            }
-
-            // A device existed and holds no record for this entry: the schedule was refused, or
-            // never handed over because laying the device out failed first. The run printed why.
-            if (own >= evidence.FiredAtBytes.Count || own >= evidence.CountersAtSwitch.Count)
-            {
-                steps.Add(new(number, step.FaultName, step.Kind, threshold, null, default, FaultStepFinding.NotArmed));
-                continue;
-            }
-
-            long firedAt = evidence.FiredAtBytes[own];
-
-            if (firedAt < 0)
-            {
-                // 🔴 TWO REASONS A STEP NEVER SWITCHED, AND THEY SEND THE READER TO DIFFERENT
-                // PLACES. Below its threshold the application simply wrote less than the file
-                // expected. At or past it the switch was due and did not complete - a system call
-                // that failed, or one still in flight when the evidence closed.
-                FaultStepFinding missed = threshold is { } due && evidence.MediumBytesWritten >= due
-                    ? FaultStepFinding.SwitchNotCompleted
-                    : FaultStepFinding.ThresholdNotReached;
-
-                steps.Add(new(number, step.FaultName, step.Kind, threshold, null, default, missed));
-                continue;
-            }
-
-            // Entries switch in order, so the step after this one either switched and ended this
-            // one's period, or never switched and this one lasted until the evidence closed.
-            bool replaced = own + 1 < evidence.FiredAtBytes.Count && evidence.FiredAtBytes[own + 1] >= 0;
-            FaultCounters end = replaced ? evidence.CountersAtSwitch[own + 1] : evidence.Counters;
-            FaultCounters period = end.Since(evidence.CountersAtSwitch[own]);
-
-            bool tookEffect = FaultBehaviour.TookEffect(
-                step.Kind,
-                period.RefusedOperations,
-                period.AlteredBytes,
-                evidence.MediumReportedProtected,
-                period.DelayedOperations,
-                period.UnflushedBytes,
-                period.FlushedBytes,
-                evidence.FaultFreeBytes);
-
-            FaultStepFinding finding = tookEffect ? FaultStepFinding.TookEffect
-                : replaced && !period.AnyOperation ? FaultStepFinding.ReplacedBeforeAnyOperation
-                : FaultStepFinding.NoEffect;
-
-            steps.Add(new(number, step.FaultName, step.Kind, threshold, firedAt, period, finding)
-            {
-                FiredAt = own < evidence.FiredAt.Count ? evidence.FiredAt[own] : null,
-            });
+            steps.Add(evidence is null
+                ? NeverSwitched(number, step, FaultStepFinding.NoDevice)
+                : OfEntry(number, step, entry, evidence));
+            entry++;
         }
 
         return steps;
+    }
+
+    /// <summary>A step that never switched, so it has no counters of its own.</summary>
+    private static FaultStepEvidence NeverSwitched(int number, TimelineStep step, FaultStepFinding reason) =>
+        new(number, step.FaultName, step.Kind, step.Trigger?.ThresholdBytes, null, default, reason);
+
+    /// <summary>One step judged by the entry of the schedule it became.</summary>
+    private static FaultStepEvidence OfEntry(int number, TimelineStep step, int own, ClosedEvidence evidence)
+    {
+        // A device existed and holds no record for this entry: the schedule was refused, or
+        // never handed over because laying the device out failed first. The run printed why.
+        if (own >= evidence.FiredAtBytes.Count || own >= evidence.CountersAtSwitch.Count)
+        {
+            return NeverSwitched(number, step, FaultStepFinding.NotArmed);
+        }
+
+        long? threshold = step.Trigger?.ThresholdBytes;
+        long firedAt = evidence.FiredAtBytes[own];
+
+        if (firedAt < 0)
+        {
+            // 🔴 TWO REASONS A STEP NEVER SWITCHED, AND THEY SEND THE READER TO DIFFERENT
+            // PLACES. Below its threshold the application simply wrote less than the file
+            // expected. At or past it the switch was due and did not complete - a system call
+            // that failed, or one still in flight when the evidence closed.
+            return NeverSwitched(number, step, threshold is { } due && evidence.MediumBytesWritten >= due
+                ? FaultStepFinding.SwitchNotCompleted
+                : FaultStepFinding.ThresholdNotReached);
+        }
+
+        // Entries switch in order, so the step after this one either switched and ended this
+        // one's period, or never switched and this one lasted until the evidence closed.
+        bool replaced = own + 1 < evidence.FiredAtBytes.Count && evidence.FiredAtBytes[own + 1] >= 0;
+        FaultCounters end = replaced ? evidence.CountersAtSwitch[own + 1] : evidence.Counters;
+        FaultCounters period = end.Since(evidence.CountersAtSwitch[own]);
+
+        return new(
+            number, step.FaultName, step.Kind, threshold, firedAt, period, FindingOf(step.Kind, period, replaced, evidence))
+        {
+            FiredAt = own < evidence.FiredAt.Count ? evidence.FiredAt[own] : null,
+        };
+    }
+
+    /// <summary>What a step that switched did in its own period.</summary>
+    private static FaultStepFinding FindingOf(FaultKind fault, FaultCounters period, bool replaced, ClosedEvidence evidence)
+    {
+        if (FaultBehaviour.TookEffect(fault, period, evidence.MediumReportedProtected, evidence.FaultFreeBytes))
+        {
+            return FaultStepFinding.TookEffect;
+        }
+
+        return replaced && !period.AnyOperation
+            ? FaultStepFinding.ReplacedBeforeAnyOperation
+            : FaultStepFinding.NoEffect;
     }
 }
 

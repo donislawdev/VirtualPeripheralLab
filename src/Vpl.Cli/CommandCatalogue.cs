@@ -115,15 +115,7 @@ internal static class CommandCatalogue
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
-        foreach (CommandEntry entry in LongestFirst)
-        {
-            if (Starts(arguments, entry.Words))
-            {
-                return entry;
-            }
-        }
-
-        return null;
+        return LongestFirst.FirstOrDefault(entry => Starts(arguments, entry.Words));
     }
 
     /// <summary>

@@ -4,7 +4,7 @@
   Shown only when there is another language to go to.
 */ -}}
 {{- if gt (len .AllTranslations) 1 }}
-<div class="languages" role="navigation" aria-label="{{ T "language" }}">
+<nav class="languages" aria-label="{{ T "language" }}">
   {{- range .AllTranslations }}
   {{- if eq .Language.Lang site.Language.Lang }}
   <span aria-current="true">{{ upper .Language.Lang }}</span>
@@ -12,5 +12,5 @@
   <a href="{{ .RelPermalink }}" hreflang="{{ .Language.Locale }}" lang="{{ .Language.Locale }}" title="{{ .Language.Label }}">{{ upper .Language.Lang }}</a>
   {{- end }}
   {{- end }}
-</div>
+</nav>
 {{- end }}

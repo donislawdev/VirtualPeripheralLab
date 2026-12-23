@@ -3,7 +3,6 @@ using Vpl.Application.Devices;
 using Vpl.Application.Narration;
 using Vpl.Core;
 using Vpl.Core.Devices;
-using Vpl.Core.Observation;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 using Vpl.Core.Verdicts;
@@ -32,9 +31,7 @@ public sealed class ScenarioRun
     private readonly DeviceLifetime lifetime;
     private readonly LaunchPreparation preparation;
     private readonly ApplicationStart applicationStart;
-    private readonly IRunClock clock;
-    private readonly IRunLock runLock;
-    private readonly IIoMonitor monitor;
+    private readonly RunInstruments instruments;
 
     public ScenarioRun(
         INarrator narrator,
@@ -42,25 +39,19 @@ public sealed class ScenarioRun
         Func<ExecutorHandle> executors,
         IApplicationLauncher launcher,
         IConsentPrompt consent,
-        IRunClock clock,
-        IRunLock runLock,
-        IIoMonitor monitor)
+        RunInstruments instruments)
     {
         ArgumentNullException.ThrowIfNull(narrator);
         ArgumentNullException.ThrowIfNull(interruption);
         ArgumentNullException.ThrowIfNull(executors);
         ArgumentNullException.ThrowIfNull(launcher);
         ArgumentNullException.ThrowIfNull(consent);
-        ArgumentNullException.ThrowIfNull(clock);
-        ArgumentNullException.ThrowIfNull(runLock);
-        ArgumentNullException.ThrowIfNull(monitor);
+        ArgumentNullException.ThrowIfNull(instruments);
 
         this.narrator = narrator;
         this.interruption = interruption;
-        this.clock = clock;
-        this.runLock = runLock;
-        this.monitor = monitor;
-        this.lifetime = new DeviceLifetime(narrator, interruption, executors, runLock);
+        this.instruments = instruments;
+        this.lifetime = new DeviceLifetime(narrator, interruption, executors, instruments.MachineLock);
         this.preparation = new LaunchPreparation(narrator, consent);
         this.applicationStart = new ApplicationStart(narrator, launcher, interruption);
     }
@@ -184,7 +175,7 @@ public sealed class ScenarioRun
 
         // The answer binds nothing: the lock is taken for real just before the device is created, and a
         // run that gets in between is refused there with the same sentence.
-        RunLockTaking asked = runLock.Ask();
+        RunLockTaking asked = instruments.MachineLock.Ask();
 
         if (!asked.MayGoOn)
         {
@@ -247,7 +238,7 @@ public sealed class ScenarioRun
 
         return lifetime.Hold<HeldDeviceRun, (DeviceHold, LaunchStep, RunClockAnchor?)>(
             device,
-            openBeside: () => new HeldDeviceRun(narrator, interruption, applicationStart, clock, monitor),
+            openBeside: () => new HeldDeviceRun(narrator, interruption, applicationStart, instruments.Clock, instruments.Monitor),
             use: (held, run) =>
             {
                 (DeviceHold hold, LaunchStep launch) = run.Use(held, device, profile, timeline, schedule);

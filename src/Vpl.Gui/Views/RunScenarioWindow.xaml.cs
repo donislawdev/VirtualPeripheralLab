@@ -154,17 +154,17 @@ public partial class RunScenarioWindow : Window
             // The status under the row arrives after the window opens, and the window takes its
             // size from the answer rather than from "reading" - OBS-98.
             WindowSizing.WaitForContent(this);
-            ReadScenario(scenarioPath);
+            Dispatcher.ReportFailureOf(ReadScenarioAsync(scenarioPath));
         }
     }
 
-    private void OnScenarioPathSettled(object sender, RoutedEventArgs e)
+    private async void OnScenarioPathSettled(object sender, RoutedEventArgs e)
     {
         // The row is inert during a run, so this is a second line rather than the first: a
         // scenario replaced under a run would leave its result describing another file.
         if (_active is null)
         {
-            ReadScenario(ScenarioRow.FilePath);
+            await ReadScenarioAsync(ScenarioRow.FilePath).ConfigureAwait(true);
         }
     }
 
@@ -187,7 +187,7 @@ public partial class RunScenarioWindow : Window
     /// typing and they may not have stopped. SettledRead says what happens to an answer the field
     /// has moved on from.
     /// </remarks>
-    private async void ReadScenario(string? path)
+    private async Task ReadScenarioAsync(string? path)
     {
         IInputElement? focused = FocusReturn.Take(this);
         Task<RunScenarioOutcome?> pending = _reading.ReadAsync(path);
@@ -215,7 +215,7 @@ public partial class RunScenarioWindow : Window
 
         if (_active is null && SettledRead.ReadAgain(outcome is not null, path, ScenarioRow.FilePath))
         {
-            ReadScenario(ScenarioRow.FilePath);
+            await ReadScenarioAsync(ScenarioRow.FilePath).ConfigureAwait(true);
         }
     }
 
@@ -308,9 +308,7 @@ public partial class RunScenarioWindow : Window
             DeviceExecutors.Create,
             new ProcessLauncher(active.Output),
             new WindowConsentPrompt(this, _culture, active.Interruption.StopRequested),
-            new PerformanceCounterClock(),
-            new MachineRunLock(),
-            new EtwIoMonitor());
+            new RunInstruments(new PerformanceCounterClock(), new MachineRunLock(), new EtwIoMonitor()));
     }
 
     private void SayTheRunThrew(Exception failure)
@@ -362,10 +360,10 @@ public partial class RunScenarioWindow : Window
     private static bool OffersStop(ActiveRun? active) => active is { } run
         && RunScreenModel.OffersStop(running: true, run.WithApplication, run.StopRequested, run.Interruption.Phase);
 
-    private void OnConfirmStop(object sender, RoutedEventArgs e)
+    private async void OnConfirmStop(object sender, RoutedEventArgs e)
     {
         HideStopConfirmation();
-        RequestStop();
+        await RequestStopAsync().ConfigureAwait(true);
     }
 
     private void OnKeepRunning(object sender, RoutedEventArgs e)
@@ -384,7 +382,7 @@ public partial class RunScenarioWindow : Window
     /// on the thread that asks (the launcher's cancellation callback), and a tree that takes its
     /// time to die would hold the screen for as long.
     /// </remarks>
-    private async void RequestStop()
+    private async Task RequestStopAsync()
     {
         if (_active is not { StopRequested: false } active)
         {
@@ -542,8 +540,8 @@ public partial class RunScenarioWindow : Window
     private string StatusOfTheRun() => _active is null && _handoverNotice is { } notice ? notice : Text(_active switch
     {
         null => _runStatusKey,
-        { StopRequested: true } => _closeWhenStopped ? UiStrings.RunWillClose : UiStrings.RunStopping,
-        { WithApplication: false } when _closeWhenStopped => UiStrings.RunWillClose,
+        { StopRequested: true } or { WithApplication: false } when _closeWhenStopped => UiStrings.RunWillClose,
+        { StopRequested: true } => UiStrings.RunStopping,
         { } active => PhaseKey(active),
     });
 

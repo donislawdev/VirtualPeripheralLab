@@ -59,7 +59,7 @@ public sealed class MediumRunTests : IDisposable
         new ScenarioRun(
             narrator, interruption, executor.Factory(), launcher ?? ScriptedLauncher.EndingWith(log, 0),
             new ScriptedConsentPrompt(log, somebodyIsThere: false, answersYes: false),
-            new SteppingClock(), new ScriptedRunLock(log), new ScriptedMonitor(log, seen))
+            new RunInstruments(new SteppingClock(), new ScriptedRunLock(log), new ScriptedMonitor(log, seen)))
         .Execute(
             scenario,
             Scenarios.Meta,

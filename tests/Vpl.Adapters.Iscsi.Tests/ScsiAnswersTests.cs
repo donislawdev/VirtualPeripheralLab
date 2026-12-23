@@ -450,7 +450,7 @@ public sealed class WriteProtectAnswerTests
     /// <summary>A missing answer is not a crash.</summary>
     [Fact]
     public void ANullAnswerIsRefusedRatherThanThrown() =>
-        ScsiAnswers.MarkWriteProtected(null, ScsiAnswers.ModeSense6Opcode);
+        Assert.Null(Record.Exception(() => ScsiAnswers.MarkWriteProtected(null, ScsiAnswers.ModeSense6Opcode)));
 }
 
 /// <summary>

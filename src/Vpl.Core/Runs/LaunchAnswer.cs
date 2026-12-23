@@ -46,14 +46,6 @@ public static class LaunchAnswer
         // Ordinal, case insensitive, and never culture aware. D24 pins invariant
         // globalization, so a culture aware comparison here would be asking a question
         // of a table this build does not carry.
-        foreach (string word in Yes)
-        {
-            if (string.Equals(trimmed, word, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        return Yes.Contains(trimmed, StringComparer.OrdinalIgnoreCase);
     }
 }

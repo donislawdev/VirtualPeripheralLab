@@ -50,7 +50,7 @@ public sealed class UnflushedRunTests : IDisposable
         var run = new ScenarioRun(
             narrator, interruption, executor.Factory(), ScriptedLauncher.EndingWith(log, 0),
             new ScriptedConsentPrompt(log, somebodyIsThere: false, answersYes: false),
-            new SteppingClock(), new ScriptedRunLock(log), monitor);
+            new RunInstruments(new SteppingClock(), new ScriptedRunLock(log), monitor));
 
         RunResult result = run.Execute(
             Scenarios.UnflushedAtStart(raised),

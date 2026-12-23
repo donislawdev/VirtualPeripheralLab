@@ -57,10 +57,20 @@ public sealed record ReleaseReport(
     /// The executor's reason is left out when the residue already names it - a device
     /// still attached comes back as both, and the window used to say it twice.
     /// </remarks>
-    public IReadOnlyList<string> LineKeys =>
-        !this.Succeeded && this.FailureKey is { } failure && !this.ResidueKeys.Contains(failure)
-            ? [UiStrings.ReleaseFailed, failure]
-            : [this.Succeeded ? UiStrings.ReleaseSucceeded : UiStrings.ReleaseFailed];
+    public IReadOnlyList<string> LineKeys
+    {
+        get
+        {
+            if (this.Succeeded)
+            {
+                return [UiStrings.ReleaseSucceeded];
+            }
+
+            return this.FailureKey is { } failure && !this.ResidueKeys.Contains(failure)
+                ? [UiStrings.ReleaseFailed, failure]
+                : [UiStrings.ReleaseFailed];
+        }
+    }
 
     /// <summary>Whether there is nothing a person needs to read.</summary>
     /// <remarks>

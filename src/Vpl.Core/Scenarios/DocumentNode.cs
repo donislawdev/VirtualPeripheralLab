@@ -8,8 +8,16 @@ namespace Vpl.Core.Scenarios;
 /// library. The shape guard has to inspect a document before the loader gives it
 /// meaning, and a model tied to either side would move that inspection after the
 /// point where it still helps.
+///
+/// The three kinds below are all there are. The constructor keeps it so: a fourth kind
+/// declared somewhere else would be a value no reader of the format has a branch for.
 /// </remarks>
-public abstract record DocumentNode;
+public abstract record DocumentNode
+{
+    private protected DocumentNode()
+    {
+    }
+}
 
 /// <summary>A mapping of field names to values.</summary>
 /// <remarks>

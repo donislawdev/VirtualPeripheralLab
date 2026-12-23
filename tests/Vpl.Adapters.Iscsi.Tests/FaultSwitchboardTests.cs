@@ -120,7 +120,7 @@ public sealed class FaultSwitchboardTests
 
         Assert.True(await Settled(Task.WhenAll(first, second), Patience), "The switches never finished.");
         Assert.Equal(new[] { FaultKind.Latency, FaultKind.WriteError }, rig.Armed.ToArray());
-        Assert.Equal(new long[] { 150, 250 }, rig.Switchboard.FiredAtBytes);
+        Assert.Equal(new long[] { 150, 250 }, rig.Switchboard.ReadFiredAtBytes());
         Assert.True(rig.Switchboard.IsExhausted);
     }
 
@@ -206,7 +206,7 @@ public sealed class FaultSwitchboardTests
         rig.Switchboard.Load(FaultSchedule.Of([At(0, FaultKind.Latency)]));
 
         Assert.Equal(new[] { FaultKind.None, FaultKind.Latency }, rig.Armed.ToArray());
-        Assert.Equal(new long[] { 0 }, rig.Switchboard.FiredAtBytes);
+        Assert.Equal(new long[] { 0 }, rig.Switchboard.ReadFiredAtBytes());
     }
 
     /// <summary>A write that crosses nothing arms nothing and leaves the threshold where it was.</summary>
@@ -220,7 +220,7 @@ public sealed class FaultSwitchboardTests
 
         Assert.Empty(rig.Armed);
         Assert.Equal(100, rig.Switchboard.NextThreshold);
-        Assert.Equal(new long[] { -1 }, rig.Switchboard.FiredAtBytes);
+        Assert.Equal(new long[] { -1 }, rig.Switchboard.ReadFiredAtBytes());
     }
 
     /// <summary>Each switch records the device's counters as they stood just before its arming.</summary>
@@ -285,7 +285,7 @@ public sealed class FaultSwitchboardTests
 
         Assert.Equal(new[] { FaultKind.WriteError, FaultKind.None }, rig.Armed.ToArray());
         Assert.Equal(new long[] { 150, -1 }, record.FiredAtBytes);
-        Assert.Equal(new long[] { 150, -1 }, rig.Switchboard.FiredAtBytes);
+        Assert.Equal(new long[] { 150, -1 }, rig.Switchboard.ReadFiredAtBytes());
         Assert.Equal(Served(2), record.Counters);
     }
 
@@ -302,7 +302,7 @@ public sealed class FaultSwitchboardTests
 
         Assert.Equal(new[] { FaultKind.None }, rig.Armed.ToArray());
         Assert.Equal(new long[] { -1 }, record.FiredAtBytes);
-        Assert.Equal(new long[] { -1 }, rig.Switchboard.FiredAtBytes);
+        Assert.Equal(new long[] { -1 }, rig.Switchboard.ReadFiredAtBytes());
     }
 
     /// <summary>The switch positions handed out are a copy, not the array the switchboard writes.</summary>
@@ -312,10 +312,10 @@ public sealed class FaultSwitchboardTests
         var rig = new Rig(blockOn: null);
         rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteError)]));
 
-        IReadOnlyList<long> seen = rig.Switchboard.FiredAtBytes;
+        IReadOnlyList<long> seen = rig.Switchboard.ReadFiredAtBytes();
         rig.Switchboard.Advance(150);
 
         Assert.Equal(new long[] { -1 }, seen);
-        Assert.Equal(new long[] { 150 }, rig.Switchboard.FiredAtBytes);
+        Assert.Equal(new long[] { 150 }, rig.Switchboard.ReadFiredAtBytes());
     }
 }

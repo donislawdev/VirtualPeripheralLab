@@ -55,7 +55,6 @@ public partial class FilePathRow : UserControl
     private string _captionKey = UiStrings.ScenarioFileLabel;
     private string _browseFilterKey = UiStrings.ScenarioFileFilter;
     private bool _picksAFolder;
-    private bool _opensInTheLibrary = true;
     private string? _chosenFolder;
 
     public FilePathRow()
@@ -136,11 +135,7 @@ public partial class FilePathRow : UserControl
 
     /// <summary>Whether the file picker first opens in the scenario library - true for the scenario rows.</summary>
     /// <remarks>A row for another kind of file sets it false and leaves its first folder to Windows.</remarks>
-    public bool OpensInTheLibrary
-    {
-        get => _opensInTheLibrary;
-        set => _opensInTheLibrary = value;
-    }
+    public bool OpensInTheLibrary { get; set; } = true;
 
     /// <summary>The automation handle of the field. Stable across languages.</summary>
     public string FieldAutomationId
@@ -218,7 +213,7 @@ public partial class FilePathRow : UserControl
             Multiselect = false,
         };
 
-        string? library = _opensInTheLibrary ? PickerStartFolder.Library : null;
+        string? library = OpensInTheLibrary ? PickerStartFolder.Library : null;
         if (PickerStartFolder.Choose(_chosenFolder, library, Directory.Exists) is { } start)
         {
             picker.InitialDirectory = start;

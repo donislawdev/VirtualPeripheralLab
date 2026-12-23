@@ -224,17 +224,20 @@ public static class LastResort
             }
         }
 
-        public void Dispose()
-        {
-            lock (Gate)
-            {
-                if (ReferenceEquals(creation, this))
-                {
-                    creation = null;
-                }
+        public void Dispose() => End(this);
+    }
 
-                Monitor.PulseAll(Gate);
+    /// <summary>Closes the scope of a creation, and wakes a release that waits for it.</summary>
+    private static void End(Creation ended)
+    {
+        lock (Gate)
+        {
+            if (ReferenceEquals(creation, ended))
+            {
+                creation = null;
             }
+
+            Monitor.PulseAll(Gate);
         }
     }
 

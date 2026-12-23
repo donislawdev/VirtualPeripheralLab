@@ -130,7 +130,7 @@ internal sealed class FaultSwitchboard
     /// the switches in one moment and print them in another, with a switch landing in between.
     /// Read a few times per run, so the allocation costs nothing that matters.
     /// </remarks>
-    public IReadOnlyList<long> FiredAtBytes => [.. Volatile.Read(ref _firedAtBytes)];
+    public IReadOnlyList<long> ReadFiredAtBytes() => [.. Volatile.Read(ref _firedAtBytes)];
 
     /// <summary>Whether every switch has happened.</summary>
     public bool IsExhausted => Volatile.Read(ref _nextEntry) >= Volatile.Read(ref _entries).Length;
@@ -170,17 +170,7 @@ internal sealed class FaultSwitchboard
     {
         ArgumentNullException.ThrowIfNull(schedule);
 
-        int owed = 0;
-
-        foreach (FaultScheduleEntry entry in schedule.Entries)
-        {
-            if (FaultBehaviour.NeedsDeferredArming(entry.Kind))
-            {
-                owed++;
-            }
-        }
-
-        return owed;
+        return schedule.Entries.Count(entry => FaultBehaviour.NeedsDeferredArming(entry.Kind));
     }
 
     /// <summary>Takes a schedule and applies every switch the counter has already reached.</summary>
@@ -383,7 +373,7 @@ internal sealed class FaultSwitchboard
     /// finished before this - and is cleared by the line below - or arrives after and finds
     /// the schedule stopped.
     ///
-    /// ⚠️ IT DOES NOT UNDO WHAT ALREADY HAPPENED. FiredAtBytes keeps its record, because the run
+    /// ⚠️ IT DOES NOT UNDO WHAT ALREADY HAPPENED. ReadFiredAtBytes keeps its record, because the run
     /// reads that as evidence after the device is released.
     /// </remarks>
     public void Stop()

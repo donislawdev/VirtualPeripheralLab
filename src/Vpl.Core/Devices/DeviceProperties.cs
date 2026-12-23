@@ -148,14 +148,14 @@ public sealed record DeviceProperties
     /// DERIVED, never read from the scenario, and that is ADR-25 rather than an
     /// omission. The format carries no field for a partition table, and v1 offers one
     /// layout, so a field here would be a choice with a single value - ceremony rather
-    /// than a decision. It becomes a real property the day a second scheme is measured,
-    /// and widening a contract then is safe where narrowing it now would not be.
+    /// than a decision. It becomes a property of each device the day a second scheme is
+    /// measured, and widening a contract then is safe where narrowing it now would not be.
     ///
     /// A property rather than a constant inside the adapter, because the plan preview
     /// has to be able to show it. The user should learn how their device will be laid
     /// out BEFORE it exists, not from what Windows reports afterwards.
     /// </remarks>
-    public PartitionLayout PartitionLayout => PartitionLayout.SinglePrimaryMbr;
+    public static PartitionLayout PartitionLayout => PartitionLayout.SinglePrimaryMbr;
 
     /// <summary>Whether creating this device will put a file system on it.</summary>
     /// <remarks>
@@ -172,9 +172,18 @@ public sealed record DeviceProperties
     /// The folder counts only once the run has copied it in from the launch profile, so a screen
     /// asking before that passes the folder it knows of itself.
     /// </remarks>
-    public VolumeReach VolumeReach => !WillCarryAFileSystem
-        ? VolumeReach.NoVolume
-        : WantsADriveLetter || !string.IsNullOrWhiteSpace(MountPath) ? VolumeReach.ByPath : VolumeReach.NoPath;
+    public VolumeReach VolumeReach
+    {
+        get
+        {
+            if (!WillCarryAFileSystem)
+            {
+                return VolumeReach.NoVolume;
+            }
+
+            return WantsADriveLetter || !string.IsNullOrWhiteSpace(MountPath) ? VolumeReach.ByPath : VolumeReach.NoPath;
+        }
+    }
 
     /// <summary>Capacity the device reports, which is the real one unless the scenario says otherwise.</summary>
     public long? ReportedSizeBytes => DeclaredSizeBytes ?? SizeBytes;

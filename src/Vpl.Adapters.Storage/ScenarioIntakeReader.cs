@@ -45,17 +45,8 @@ public static class ScenarioIntakeReader
         {
             while (parser.MoveNext())
             {
-                switch (parser.Current)
-                {
-                    case MappingStart or SequenceStart:
-                        depth++;
-                        maxDepth = Math.Max(maxDepth, depth);
-                        break;
-
-                    case MappingEnd or SequenceEnd:
-                        depth--;
-                        break;
-                }
+                depth += LevelsOpenedBy(parser.Current);
+                maxDepth = Math.Max(maxDepth, depth);
 
                 switch (parser.Current)
                 {
@@ -105,4 +96,12 @@ public static class ScenarioIntakeReader
             WalkWasCutShort = cutShort,
         };
     }
+
+    /// <summary>One level down for the start of a block or a list, one back up for its end, none for the rest.</summary>
+    private static int LevelsOpenedBy(ParsingEvent? seen) => seen switch
+    {
+        MappingStart or SequenceStart => 1,
+        MappingEnd or SequenceEnd => -1,
+        _ => 0,
+    };
 }

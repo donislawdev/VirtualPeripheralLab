@@ -215,19 +215,9 @@ public static class DeviceSection
     /// ignores them so that a file written for a later version still reads here, and a
     /// later version may well give a new field a list.
     /// </remarks>
-    private static string? FirstFieldThatIsNotASingleValue(DocumentMap device)
-    {
-        foreach (DocumentField field in device.Fields)
-        {
-            if (field.Value is not DocumentScalar
-                && SingleValueFields.Contains(field.Name, StringComparer.Ordinal))
-            {
-                return field.Name;
-            }
-        }
-
-        return null;
-    }
+    private static string? FirstFieldThatIsNotASingleValue(DocumentMap device) =>
+        device.Fields.FirstOrDefault(field => field.Value is not DocumentScalar
+            && SingleValueFields.Contains(field.Name, StringComparer.Ordinal))?.Name;
 
     /// <summary>Reads the values of one device block, and keeps the first one that could not be understood.</summary>
     /// <remarks>

@@ -140,35 +140,30 @@ public readonly record struct FaultProof(
     ///
     /// A fault with no refusal shape answers not provoked, which under claims - the safe side.
     /// </remarks>
-    /// <param name="refusedBefore">The target's refusal count just before the proving write.</param>
-    /// <param name="refusedAfter">The same count just after it.</param>
+    /// <param name="write">What became of the proving write.</param>
+    /// <param name="trace">What the fault left behind around it.</param>
     public static FaultProof FromRefusedWrite(
         string? faultName,
         FaultKind kind,
-        bool writeSucceeded,
-        int deliveredErrorCode,
-        long refusedBefore,
-        long refusedAfter,
-        bool mediumReportedProtected,
+        WriteOutcome write,
+        RefusalTrace trace,
         long offset,
         long length)
     {
+        ArgumentNullException.ThrowIfNull(write);
+
         bool oursRefused = FaultBehaviour.TookEffect(
             kind,
-            refusedAfter - refusedBefore,
-            alteredBytes: 0,
-            mediumReportedProtected,
-            delayedOperations: 0,
-            unflushedBytes: 0,
-            flushedBytes: 0);
+            new FaultCounters { RefusedOperations = trace.RefusedAfter - trace.RefusedBefore },
+            trace.MediumReportedProtected);
 
         return new FaultProof(
             faultName,
             AnyFaultRequested: true,
             Armed: true,
-            Provoked: !writeSucceeded && oursRefused,
-            refusedAfter,
-            deliveredErrorCode,
+            Provoked: !write.Succeeded && oursRefused,
+            trace.RefusedAfter,
+            write.DeliveredErrorCode,
             // No read is owed. The error code IS the evidence, and marking this Missing
             // would send an answered question to the not evaluable pile.
             ReadPath.NotNeeded,
@@ -346,14 +341,7 @@ public readonly record struct FaultProof(
             AnyFaultRequested: true,
             Armed: true,
             Provoked: FaultBehaviour.TookEffect(
-                FaultKind.NoSpace,
-                refusedOperations: 0,
-                alteredBytes: 0,
-                mediumReportedProtected: false,
-                delayedOperations: 0,
-                unflushedBytes: 0,
-                flushedBytes: 0,
-                faultFreeBytes),
+                FaultKind.NoSpace, default, mediumReportedProtected: false, faultFreeBytes),
             RefusedOperations: 0,
             DeliveredErrorCode: 0,
             ReadPath.NotNeeded,
@@ -407,12 +395,20 @@ public readonly record struct FaultProof(
     /// only fires when somebody has already made the mistake is the only kind worth
     /// having.
     /// </remarks>
-    public ExitCode Verdict =>
-        !AnyFaultRequested ? ExitCode.Ok
-        : ProofReadPath is ReadPath.Missing or ReadPath.SystemBuffered ? ExitCode.NotEvaluable
-        : Provoked ? ExitCode.Ok
-        : ExitCode.FaultNotInjected;
+    public ExitCode Verdict => this switch
+    {
+        { AnyFaultRequested: false } => ExitCode.Ok,
+        { ProofReadPath: ReadPath.Missing or ReadPath.SystemBuffered } => ExitCode.NotEvaluable,
+        { Provoked: true } => ExitCode.Ok,
+        _ => ExitCode.FaultNotInjected,
+    };
 }
+
+/// <summary>What a fault that refuses writes leaves behind around the one write that proves it.</summary>
+/// <param name="RefusedBefore">The target's refusal count just before the write.</param>
+/// <param name="RefusedAfter">The same count just after it.</param>
+/// <param name="MediumReportedProtected">Whether the system, asked back, said the medium is read only.</param>
+public readonly record struct RefusalTrace(long RefusedBefore, long RefusedAfter, bool MediumReportedProtected);
 
 /// <summary>What a proof rests on, which decides the sentence a person reads.</summary>
 /// <remarks>
