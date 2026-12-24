@@ -29,13 +29,25 @@ internal sealed class CommandQueue(PullableTarget device) : SCSITargetInterface
 
     /// <inheritdoc/>
     /// <remarks>Never raised. <see cref="VplScsiTarget"/> gives the identity itself, from the scenario.</remarks>
-    event EventHandler<StandardInquiryEventArgs> SCSITargetInterface.OnStandardInquiry { add { } remove { } }
+    event EventHandler<StandardInquiryEventArgs> SCSITargetInterface.OnStandardInquiry
+    {
+        add { /* never raised, so nobody is remembered */ }
+        remove { /* nobody was remembered */ }
+    }
 
     /// <inheritdoc/>
-    event EventHandler<UnitSerialNumberInquiryEventArgs> SCSITargetInterface.OnUnitSerialNumberInquiry { add { } remove { } }
+    event EventHandler<UnitSerialNumberInquiryEventArgs> SCSITargetInterface.OnUnitSerialNumberInquiry
+    {
+        add { /* never raised, so nobody is remembered */ }
+        remove { /* nobody was remembered */ }
+    }
 
     /// <inheritdoc/>
-    event EventHandler<DeviceIdentificationInquiryEventArgs> SCSITargetInterface.OnDeviceIdentificationInquiry { add { } remove { } }
+    event EventHandler<DeviceIdentificationInquiryEventArgs> SCSITargetInterface.OnDeviceIdentificationInquiry
+    {
+        add { /* never raised, so nobody is remembered */ }
+        remove { /* nobody was remembered */ }
+    }
 
     /// <summary>Begins to carry out what comes.</summary>
     /// <param name="cannotAnswer">

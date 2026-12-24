@@ -232,7 +232,7 @@ public sealed class DeviceServerTests : IDisposable
 
     /// <summary>A busy Windows reads the last answer a moment after the connection has been closed behind it.</summary>
     [Fact]
-    public void TheAnswerToALogoutWaitsForWhoeverReadsItLate()
+    public async Task TheAnswerToALogoutWaitsForWhoeverReadsItLate()
     {
         using var user = new RawInitiator(_port);
         Assert.True(RawInitiator.LetsIn(user.LogIn(Name)));
@@ -240,7 +240,7 @@ public sealed class DeviceServerTests : IDisposable
         byte[] logout = RawInitiator.Command(0, [], []);
         logout[0] = 0x46;
         user.Send(logout);
-        Thread.Sleep(60);
+        await Task.Delay(60, TestContext.Current.CancellationToken);
 
         Assert.Equal(0x26, user.Answer()![0]);
         Assert.Null(user.Answer());
