@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using Vpl.Core.Devices;
 using Vpl.Tests;
 using Xunit;
@@ -179,6 +180,51 @@ public sealed class DeviceServerTests : IDisposable
         await Task.Run(_server.Dispose, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
     }
 
+    /// <summary>
+    /// The window makes one device after another in the same process, each with all its bytes in memory. The first
+    /// here lives through a failure of the library, so it has had two servers.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADeviceLeavesTheMemoryWithItsServer(bool afterAFailure)
+    {
+        WeakReference disk = ServeOnceAndDispose(afterAFailure);
+
+        Assert.True(
+            SpinWait.SpinUntil(
+                () =>
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    Thread.Sleep(20);
+                    return !disk.IsAlive;
+                },
+                TimeSpan.FromSeconds(20)),
+            "The bytes of a released device are still held.");
+    }
+
+    /// <summary>Apart from the test, so that no variable of it keeps the device.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference ServeOnceAndDispose(bool afterAFailure)
+    {
+        int port = RawInitiator.FreePort();
+        var disk = new VirtualDisk(DiskBytes, SectorBytes);
+        using var server = new DeviceServer(new DeviceFront(Name, NewDevice(disk)).Open, new IPEndPoint(IPAddress.Loopback, port));
+        server.Start();
+
+        if (afterAFailure)
+        {
+            using var broken = new RawInitiator(port);
+            Assert.True(RawInitiator.LetsIn(broken.LogIn(Name)));
+            Failing["a command to a unit that is not a plain number"](broken);
+            Assert.Null(broken.Answer());
+        }
+
+        Assert.True(RawInitiator.IsServed(port, Name));
+        return new WeakReference(disk);
+    }
+
     [Fact]
     public void AnOrdinaryConnectionIsNotCalledRebuilt()
     {
@@ -199,8 +245,8 @@ public sealed class DeviceServerTests : IDisposable
         Assert.False(departure.Answer(diskIsStillThere: false, []).ConnectionWasRebuilt);
     }
 
-    private static VplScsiTarget NewDevice() => new(
-        new VirtualDisk(DiskBytes, SectorBytes),
+    private static VplScsiTarget NewDevice(VirtualDisk? disk = null) => new(
+        disk ?? new VirtualDisk(DiskBytes, SectorBytes),
         new DeviceProperties { SizeBytes = DiskBytes, SectorSize = SectorSizeKind.Native512, Removable = true },
         "VPLTESTSERIAL07");
 

@@ -64,6 +64,9 @@ the scenario format raises `scenarioSchema`.
 - **A scenario file that cannot be read is named.** When another program held the file open, `vpl run`
   and `vpl device preview` ended with code 5 and printed nothing.
 
+- **The window gives back the memory of a device when a run ends.** It used to keep every device in memory until
+  you closed it, so after a few runs with a large device the next one could fail to start.
+
 - **An application that never ends its line no longer fills the memory.** A line longer than 16,384
   characters is shown as several.
 

@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using ISCSI.Server;
+using SCSI;
 
 namespace Vpl.Adapters.Iscsi;
 
@@ -69,6 +70,9 @@ internal sealed class DeviceServer : IDisposable
     private readonly TimeSpan _loginTime;
     private volatile ISCSIServer? _server;
 
+    /// <summary>What <see cref="_server"/> serves.</summary>
+    private ISCSITarget? _target;
+
     /// <summary>The last server that failed, so that a second failure of the same one is not counted again.</summary>
     private ISCSIServer? _failed;
     private int _rebuilds;
@@ -129,6 +133,7 @@ internal sealed class DeviceServer : IDisposable
             {
                 Stop(_server);
                 _server = null;
+                EndCommands((SCSITarget)_target!.SCSITarget);
             }
         }
     }
@@ -141,7 +146,8 @@ internal sealed class DeviceServer : IDisposable
 
         try
         {
-            server.AddTarget(_newTarget());
+            _target = _newTarget();
+            server.AddTarget(_target);
             server.Start(_address);
         }
         finally
@@ -219,6 +225,7 @@ internal sealed class DeviceServer : IDisposable
             {
                 LetNobodyMoreIn(_server);
                 Stop(_server);
+                EndCommands((SCSITarget)_target!.SCSITarget);
                 _server = NewServer();
             }
         }
@@ -277,7 +284,23 @@ internal sealed class DeviceServer : IDisposable
         }
     }
 
-    private static object Private(object owner, string field) =>
-        owner.GetType().GetField(field, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(owner)
-        ?? throw new MissingFieldException(owner.GetType().FullName, field);
+    /// <summary>Ends the thread that carries out what is sent to a target, and drops what still waits for it.</summary>
+    /// <remarks>
+    /// 🔴 THE LIBRARY STARTS ONE FOR EVERY TARGET AND NEVER ENDS IT, and the thread holds the target with every byte
+    /// of the device. Measured 2026-12-24: after five runs in one process all five devices were still in memory. The
+    /// window is such a process.
+    /// </remarks>
+    public static void EndCommands(SCSITarget target)
+    {
+        object waiting = Private(target, "m_commandQueue", typeof(SCSITarget));
+        MethodInfo abort = waiting.GetType().GetMethod("Abort") ?? throw new MissingMethodException(waiting.GetType().FullName, "Abort");
+        _ = abort.Invoke(waiting, null);
+    }
+
+    /// <param name="owner">What holds the field.</param>
+    /// <param name="field">Its name in the library.</param>
+    /// <param name="declaredBy">The type that declares it, when that is not the type of <paramref name="owner"/>.</param>
+    private static object Private(object owner, string field, Type? declaredBy = null) =>
+        (declaredBy ?? owner.GetType()).GetField(field, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(owner)
+        ?? throw new MissingFieldException((declaredBy ?? owner.GetType()).FullName, field);
 }

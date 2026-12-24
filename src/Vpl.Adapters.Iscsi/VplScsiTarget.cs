@@ -44,6 +44,11 @@ internal sealed class VplScsiTarget : SCSITarget
 
         _inner = new VirtualSCSITarget([disk]);
         _disk = disk;
+
+        // Commands come to these two by a call, from the thread of the target in front of them. A thread of their
+        // own would do nothing but keep the device in memory after the run.
+        DeviceServer.EndCommands(_inner);
+        DeviceServer.EndCommands(this);
         _properties = properties;
 
         SectorSizeKind sectorSize = properties.SectorSize
