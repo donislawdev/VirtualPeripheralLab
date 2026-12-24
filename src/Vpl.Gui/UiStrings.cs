@@ -582,8 +582,8 @@ public static class UiStrings
             + "another program kept changing the free space while this tool was taking it.",
         [AdapterMessageKeys.DiskStayedAfterTheDeviceWent] =
             "The device was pulled out, but Windows went on showing its disk. That is not what happens to "
-            + "a real device, so abrupt-disconnect does not count as injected and this run proves nothing "
-            + "about the application, which may still have met read and write errors.",
+            + "a real device, so abrupt-disconnect was not complete and this run proves nothing about the "
+            + "application, which may still have met read and write errors. Run the scenario again.",
         [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
             "This machine could not give unflushed-write-cache a write cache the size of the device. Nothing was injected.",
         [AdapterMessageKeys.FlushFailed] =
@@ -1499,9 +1499,9 @@ public static class UiStrings
             + "vpl-no-space.ballast albo inny program zmieniał wolne miejsce, gdy narzędzie je zajmowało.",
         [AdapterMessageKeys.DiskStayedAfterTheDeviceWent] =
             "Urządzenie zostało wyciągnięte, ale Windows dalej pokazywał jego dysk. Z prawdziwym "
-            + "urządzeniem tak się nie dzieje, więc abrupt-disconnect nie liczy się jako wstrzyknięta, a "
+            + "urządzeniem tak się nie dzieje, więc awaria abrupt-disconnect nie zadziałała do końca, a "
             + "ten przebieg niczego nie dowodzi o aplikacji, choć mogła ona trafić na błędy odczytu i "
-            + "zapisu.",
+            + "zapisu. Uruchom scenariusz jeszcze raz.",
         [AdapterMessageKeys.WriteBackCacheNotAllocatable] =
             "Ta maszyna nie dała awarii unflushed-write-cache bufora zapisu wielkości urządzenia. Nic nie zostało wstrzyknięte.",
         [AdapterMessageKeys.FlushFailed] =
@@ -1923,10 +1923,10 @@ public static class UiStrings
         [ApplicationMessageKeys.MediumPartlyChecked] =
             "Nie każdy plik na urządzeniu dało się sprawdzić ({0}), więc straconych może być więcej.",
         [ApplicationMessageKeys.MediumNoneMissing] =
-            "Scenariusz odłączył urządzenie, więc zostało podłączone jeszcze raz, żeby poszukać plików "
+            "Scenariusz wyciągnął urządzenie, więc zostało podłączone jeszcze raz, żeby poszukać plików "
             + "aplikacji. Żadnego nie brakuje.",
         [ApplicationMessageKeys.MediumContentNotCompared] =
-            "Zawartości plików nie porównano ({0}). Plik, który był zapisywany w chwili odłączenia, "
+            "Zawartości plików nie porównano ({0}). Plik, który był zapisywany w chwili wyciągnięcia, "
             + "może być krótszy, niż powinien, albo pusty.",
         [ApplicationMessageKeys.MediumNotChecked] =
             "Plików na urządzeniu nie sprawdzono po zakończeniu aplikacji ({0}), więc ten przebieg nie "

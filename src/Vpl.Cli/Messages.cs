@@ -922,9 +922,9 @@ internal static class Messages
             + "another program kept changing the free space while this tool was taking it.",
         [AdapterMessageKeys.DiskStayedAfterTheDeviceWent] =
             "The device was pulled out, but Windows went on showing its disk. That is not what "
-            + "happens to a real device, so abrupt-disconnect does not count as injected and this "
-            + "run proves nothing about the application, which may still have met read and write "
-            + "errors.",
+            + "happens to a real device, so abrupt-disconnect was not complete and this run proves "
+            + "nothing about the application, which may still have met read and write errors. Run the "
+            + "scenario again.",
         [AdapterMessageKeys.EarlierDeviceRemoved] =
             "An earlier run was interrupted and left its device on this machine. It was removed before "
             + "this device was created.",
