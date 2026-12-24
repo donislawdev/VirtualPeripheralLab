@@ -113,6 +113,58 @@ public sealed class DeviceServerTests : IDisposable
         ANewConnectionIsServed();
     }
 
+    /// <summary>
+    /// The failure arrives without a word about whose it is, and one that comes late finds the server of the next
+    /// run in place. Rebuilding that one would cut off somebody who had nothing to do with it.
+    /// </summary>
+    [Fact]
+    public void AFailureCostsOnlyTheServerItHappenedIn()
+    {
+        int elsewhere = RawInitiator.FreePort();
+        using var other = new DeviceServer(new DeviceFront(Name, NewDevice()).Open, new IPEndPoint(IPAddress.Loopback, elsewhere));
+        other.Start();
+        using var user = new RawInitiator(elsewhere);
+        Assert.True(RawInitiator.LetsIn(user.LogIn(Name)));
+
+        foreach (Action<RawInitiator> fails in Failing.Values)
+        {
+            using var broken = new RawInitiator(_port);
+            Assert.True(RawInitiator.LetsIn(broken.LogIn(Name, "MaxRecvDataSegmentLength=-1")));
+            fails(broken);
+            Assert.Null(broken.Answer());
+            ANewConnectionIsServed();
+        }
+
+        Assert.True(_server.WasRebuilt);
+        Assert.False(other.WasRebuilt);
+        Assert.True(user.IsAnswered());
+    }
+
+    /// <summary>
+    /// Whoever is logging in at the moment somebody else's message breaks the server is answered or cut off. Left
+    /// with neither, Windows would wait for its own limit, and the application under test with it.
+    /// </summary>
+    [Fact]
+    public void WhoeverIsLoggingInWhenTheServerFailsIsNotLeftWaiting()
+    {
+        int port = RawInitiator.FreePort();
+        using var server = new DeviceServer(
+            new DeviceFront(Name, NewDevice()).Open, new IPEndPoint(IPAddress.Loopback, port), loginTime: TimeSpan.FromSeconds(2));
+        server.Start();
+
+        using var broken = new RawInitiator(port);
+        Assert.True(RawInitiator.LetsIn(broken.LogIn(Name)));
+        using var user = new RawInitiator(port);
+
+        Failing["a command to a unit that is not a plain number"](broken);
+        Assert.True(SpinWait.SpinUntil(() => server.WasRebuilt, TimeSpan.FromSeconds(10)));
+        user.SendLogin(Name);
+
+        // Throws when neither comes. Null is a closed connection.
+        _ = user.Answer();
+        Assert.True(RawInitiator.IsServed(port, Name));
+    }
+
     /// <summary>The library waits without end for a write whose data never came. The release does not.</summary>
     [Fact]
     public async Task AWriteCutOffHalfWayDoesNotHoldTheRelease()

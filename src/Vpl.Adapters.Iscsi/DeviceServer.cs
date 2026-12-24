@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using ISCSI.Server;
 
@@ -40,7 +41,22 @@ internal sealed class DeviceServer : IDisposable
     /// <summary>How many looks until it is left to end by itself.</summary>
     private const int StopLooks = 20;
 
+    /// <summary>How long whoever is logging in gets to finish, which takes milliseconds, before a failed server is stopped.</summary>
+    private static readonly TimeSpan UsualLoginTime = TimeSpan.FromMilliseconds(100);
+
     private const string OurAssemblies = "Vpl.";
+
+    /// <summary>
+    /// The library's server this code runs in. The library's threads and callbacks inherit it from the call that
+    /// started them.
+    /// </summary>
+    private static readonly AsyncLocal<ISCSIServer?> RunningIn = new();
+
+    /// <summary>
+    /// Which server an exception was thrown in, noted at the throw. By the time nobody has caught it the thread no
+    /// longer knows.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Exception, ISCSIServer> ThrownIn = [];
 
     private static readonly Lock Gate = new();
     private static readonly List<DeviceServer> Serving = [];
@@ -50,17 +66,23 @@ internal sealed class DeviceServer : IDisposable
     private readonly Lock _making = new();
     private readonly Func<ISCSITarget> _newTarget;
     private readonly IPEndPoint _address;
-    private ISCSIServer? _server;
+    private readonly TimeSpan _loginTime;
+    private volatile ISCSIServer? _server;
+
+    /// <summary>The last server that failed, so that a second failure of the same one is not counted again.</summary>
+    private ISCSIServer? _failed;
     private int _rebuilds;
 
     /// <param name="newTarget">
     /// Makes what Windows logs in to. Asked again for every new server (<see cref="DeviceFront.Open"/>).
     /// </param>
     /// <param name="address">Where to answer.</param>
-    public DeviceServer(Func<ISCSITarget> newTarget, IPEndPoint address)
+    /// <param name="loginTime">For a test, which cannot count on a busy machine answering in the usual time.</param>
+    public DeviceServer(Func<ISCSITarget> newTarget, IPEndPoint address, TimeSpan? loginTime = null)
     {
         _newTarget = newTarget;
         _address = address;
+        _loginTime = loginTime ?? UsualLoginTime;
     }
 
     /// <summary>Whether the server had to be made again because the library failed on what came to it.</summary>
@@ -72,19 +94,24 @@ internal sealed class DeviceServer : IDisposable
     {
         lock (Gate)
         {
-            // Once in the life of the process, because the system takes only one.
-            if (!_handlerIsSet)
-            {
-                ExceptionHandling.SetUnhandledExceptionHandler(TakeOver);
-                _handlerIsSet = true;
-            }
-
+            WatchForFailures();
             Serving.Add(this);
         }
 
         lock (_making)
         {
             _server = NewServer();
+        }
+    }
+
+    /// <summary>Asks to hear of every failure nobody catches. Once in the life of the process, because the system takes only one.</summary>
+    private static void WatchForFailures()
+    {
+        if (!_handlerIsSet)
+        {
+            AppDomain.CurrentDomain.FirstChanceException += static (_, thrown) => NoteWhereItWasThrown(thrown.Exception);
+            ExceptionHandling.SetUnhandledExceptionHandler(TakeOver);
+            _handlerIsSet = true;
         }
     }
 
@@ -109,9 +136,28 @@ internal sealed class DeviceServer : IDisposable
     private ISCSIServer NewServer()
     {
         var server = new ISCSIServer();
-        server.AddTarget(_newTarget());
-        server.Start(_address);
+        ISCSIServer? outside = RunningIn.Value;
+        RunningIn.Value = server;
+
+        try
+        {
+            server.AddTarget(_newTarget());
+            server.Start(_address);
+        }
+        finally
+        {
+            RunningIn.Value = outside;
+        }
+
         return server;
+    }
+
+    private static void NoteWhereItWasThrown(Exception thrown)
+    {
+        if (RunningIn.Value is { } server)
+        {
+            _ = ThrownIn.TryAdd(thrown, server);
+        }
     }
 
     /// <summary>Asked by the system about every exception nobody caught, on the thread that threw it.</summary>
@@ -130,9 +176,15 @@ internal sealed class DeviceServer : IDisposable
             serving = [.. Serving];
         }
 
-        // Which connection failed is not in the exception, and a run has one device. With none left this was
-        // a connection that ended together with its device, and nothing depends on it any more.
-        return serving.All(server => server.MayGoOn());
+        if (!ThrownIn.TryGetValue(failure, out ISCSIServer? origin))
+        {
+            return serving.All(server => server.MayGoOn(server._server));
+        }
+
+        // 🔴 ONLY THE SERVER IT WAS THROWN IN. A failure can come after its server has been given up, when the one
+        // of the next run answers already. Until 2026-12-23 that one was made again in its place, and whoever was
+        // logging in to it was cut off. With nobody serving from the origin nothing depends on it any more.
+        return Array.Find(serving, server => ReferenceEquals(server._server, origin)) is not { } owner || owner.MayGoOn(origin);
     }
 
     /// <summary>Whether the library threw this with none of our code involved.</summary>
@@ -147,10 +199,12 @@ internal sealed class DeviceServer : IDisposable
     }
 
     /// <summary>Has the server made again on another thread, because this one is still inside the failed call.</summary>
+    /// <param name="failed">The server that failed.</param>
     /// <returns><c>false</c> when this has happened too often to be worth repeating.</returns>
-    private bool MayGoOn() =>
-        Interlocked.Increment(ref _rebuilds) <= MostRebuilds
-        && ThreadPool.UnsafeQueueUserWorkItem(static server => server.MakeTheServerAgain(), this, preferLocal: false);
+    private bool MayGoOn(ISCSIServer? failed) =>
+        ReferenceEquals(Interlocked.Exchange(ref _failed, failed), failed)
+        || (Interlocked.Increment(ref _rebuilds) <= MostRebuilds
+            && ThreadPool.UnsafeQueueUserWorkItem(static server => server.MakeTheServerAgain(), this, preferLocal: false));
 
     /// <summary>Puts a new server in the place of the one that failed.</summary>
     /// <remarks>
@@ -163,6 +217,7 @@ internal sealed class DeviceServer : IDisposable
         {
             if (_server is not null)
             {
+                LetNobodyMoreIn(_server);
                 Stop(_server);
                 _server = NewServer();
             }
@@ -187,6 +242,20 @@ internal sealed class DeviceServer : IDisposable
         {
             ForgetCommandsInProgress(server);
         }
+    }
+
+    /// <summary>Accepts no more connections, and gives whoever is logging in the time to finish.</summary>
+    /// <remarks>
+    /// 🔴 THE LIBRARY FORGETS THEM. Its stop closes the connections that are logged in and reads nothing more from
+    /// the others, which then get neither an answer nor an end. Measured 2026-12-23. If that is Windows, it waits
+    /// for its own limit, and the application under test waits with it.
+    ///
+    /// Only before a server is made again. At the release Windows has logged out, and nobody is on the way in.
+    /// </remarks>
+    private void LetNobodyMoreIn(ISCSIServer server)
+    {
+        ((IDisposable)Private(server, "m_listenerSocket")).Dispose();
+        Thread.Sleep(_loginTime);
     }
 
     /// <summary>Puts the sign that no command is in progress on every connection.</summary>

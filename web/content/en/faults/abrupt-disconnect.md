@@ -1,7 +1,7 @@
 ---
 title: abrupt-disconnect
 codeTitle: true
-seoTitle: "Simulate a USB drive pulled out in the middle of a write"
+seoTitle: "Test an app when its USB drive is unplugged: errors 1117, 3"
 description: "Pull a virtual USB drive out while your app is writing to it. See how it handles errors 1117 and 3, which files are gone afterwards, and whether it says so."
 lead: "The drive is pulled out while your application is still writing. On the write that crosses the threshold the device is gone, and a moment later Windows removes the disk together with its drive letter."
 effect: "the device disappears in the middle of a write"

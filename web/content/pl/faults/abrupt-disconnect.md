@@ -5,7 +5,7 @@ seoTitle: "Symulacja pendrive'a wyrwanego w połowie zapisu"
 description: "Wyrwij wirtualny pendrive, gdy aplikacja na nim zapisuje. Zobacz, co zrobi z błędami 1117 i 3, których plików potem brakuje i czy o tym powie."
 lead: "Ktoś wyrywa pendrive, gdy Twoja aplikacja jeszcze na nim zapisuje. Przy zapisie, który przekracza próg, urządzenia już nie ma, a chwilę później Windows usuwa dysk razem z jego literą."
 effect: "urządzenie znika w połowie zapisu"
-translatedFrom: "1d5122c1dd01"
+translatedFrom: "a82b03700e17"
 messages:
   - from: "ERROR_IO_DEVICE · 1117 · 0x8007045D"
     text: "Nie można wykonać żądania z powodu błędu urządzenia We/Wy."

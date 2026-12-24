@@ -63,9 +63,7 @@ public sealed class DeviceFuzzTests
                 60,
                 drawn =>
                 {
-                    int port = RawInitiator.FreePort();
-                    using var server = new DeviceServer(new DeviceFront(ServedName, device).Open, new IPEndPoint(IPAddress.Loopback, port));
-                    server.Start();
+                    using DeviceServer server = Serve(device, out int port);
                     using var user = new RawInitiator(port);
                     Assert.True(RawInitiator.LetsIn(user.LogIn(ServedName)));
 
@@ -74,6 +72,26 @@ public sealed class DeviceFuzzTests
                     Assert.True(user.IsAnswered() || RawInitiator.IsServed(port, ServedName), "The device answers nobody any more.");
                 },
                 drawn => $"asked to be let in {drawn.Item1}: {string.Join(" then ", drawn.Item2.Select(sent => $"{sent.Item1:X2}{Inputs.Show(sent.Item2)} announcing {sent.Item4} with {Inputs.Show(sent.Item3)}"))}");
+    }
+
+    /// <summary>Serves on a port that was free, and takes another when somebody was faster. The long search does this on every core.</summary>
+    private static DeviceServer Serve(VplScsiTarget device, out int port)
+    {
+        for (int left = 20; ; left--)
+        {
+            port = RawInitiator.FreePort();
+            var server = new DeviceServer(new DeviceFront(ServedName, device).Open, new IPEndPoint(IPAddress.Loopback, port));
+
+            try
+            {
+                server.Start();
+                return server;
+            }
+            catch (SocketException) when (left > 0)
+            {
+                server.Dispose();
+            }
+        }
     }
 
     private const string ServedName = "iqn.2026-08.dev.vpl.tests:fuzz";
