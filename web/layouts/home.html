@@ -71,11 +71,15 @@
   </div>
 </section>
 
-{{- /* A card for every fault the program knows, and one for every scenario in the library. */ -}}
+{{- /* A card for every fault the program knows, one for every scenario in the library and one for every guide. */ -}}
 {{- $faults := slice }}
 {{- range hugo.Data.facts.vpl.faults }}{{ $faults = $faults | append (partial "find-page.html" (printf "/faults/%s" .)) }}{{ end }}
-{{- $scenarios := (partial "find-page.html" "/scenarios").RegularPages.ByLinkTitle }}
-{{- range slice (dict "words" $p.faults "pages" $faults "more" "/faults") (dict "words" $p.scenarios "pages" $scenarios "more" "/scenarios") }}
+{{- $parts := slice (dict "words" $p.faults "pages" $faults "more" "/faults") }}
+{{- range $name := slice "scenarios" "guides" }}
+  {{- $path := printf "/%s" $name }}
+  {{- $parts = $parts | append (dict "words" (index $p $name) "pages" (partial "section-cards.html" (partial "find-page.html" $path)) "more" $path) }}
+{{- end }}
+{{- range $parts }}
 <section class="section">
   <div class="container">
     <div class="section-head">

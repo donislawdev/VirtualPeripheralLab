@@ -17,6 +17,10 @@ A flush request commits the cache to the medium. In Windows that is `FlushFileBu
 
 In what the run says, not on the screen of your application. The rule `unflushed-completion` is broken when your program ended normally and left files it had written and not flushed, and it names them. In the report, `bytesWrittenAfterLastFlush` says how much of each file that was, `faultUnflushedBytes` how many acknowledged bytes never reached the medium, and `faultFlushRequests` how many flushes the device received.
 
+{{< not-in "0.4.5" >}}
+**The rule `data-integrity`, described next, is not in version 0.4.5**, the one to download today. It comes with the next release. On some builds of Windows 11, version 0.4.5 also cannot see your program's files, and then it says that `unflushed-completion` could not be judged.
+{{< /not-in >}}
+
 The rule `data-integrity` says what it cost: which files are gone once the device is plugged in again, which are there in an older version, and which lost part of their content.
 
 **A save through a temporary file can lose the rename.** On exFAT and FAT32 a program can write a temporary file, flush it, rename it over the old one, and still leave the device without the new file under its name. The rename is the file system's own record, and nobody flushed that. `unflushed-completion` is kept in such a run, because every file was flushed, and `data-integrity` is broken.

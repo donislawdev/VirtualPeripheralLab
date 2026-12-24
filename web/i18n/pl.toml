@@ -27,6 +27,9 @@ other = "Awarie"
 [nav_scenarios]
 other = "Scenariusze"
 
+[nav_guides]
+other = "Poradniki"
+
 [nav_download]
 other = "Pobierz"
 
@@ -69,6 +72,9 @@ other = "Awarie"
 [footer_scenarios]
 other = "Scenariusze"
 
+[footer_guides]
+other = "Poradniki"
+
 [footer_project]
 other = "Projekt"
 
@@ -96,6 +102,10 @@ other = "Tu nie ma żadnej strony"
 [not_found_text]
 other = "Adres może mieć literówkę albo strona się przeniosła. Zacznij od strony głównej w swoim języku."
 
+# A page about something the last release does not have yet says so first.
+[not_in_version]
+other = "**Tego nie ma w wersji {{ .Version }}**, czyli tej, którą dziś pobierzesz. Będzie w następnym wydaniu."
+
 # ---- the documentation's menu -----------------------------------------------
 
 [side_start]
@@ -109,6 +119,9 @@ other = "Awarie"
 
 [side_scenarios]
 other = "Biblioteka scenariuszy"
+
+[side_guides]
+other = "Poradniki"
 
 [side_reference]
 other = "Informacje"

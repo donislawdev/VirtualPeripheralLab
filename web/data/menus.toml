@@ -11,7 +11,8 @@
 #             data/facts/vpl.json, so a fault the core gains stops the build
 #             until it has a page in every language,
 #   section - that section's page and then every page under it, by title, so a
-#             scenario added to scenarios/ appears by itself.
+#             scenario added to scenarios/ appears by itself. A section that
+#             names its pages under cards has them in that order.
 
 [[main]]
 key = "nav_docs"
@@ -24,6 +25,10 @@ page = "/faults"
 [[main]]
 key = "nav_scenarios"
 page = "/scenarios"
+
+[[main]]
+key = "nav_guides"
+page = "/guides"
 
 [[main]]
 key = "nav_download"
@@ -48,6 +53,10 @@ key = "side_scenarios"
 section = "/scenarios"
 
 [[sidebar]]
+key = "side_guides"
+section = "/guides"
+
+[[sidebar]]
 key = "side_reference"
 pages = ["/docs/cli", "/docs/exit-codes", "/docs/honest-limits", "/docs/safety", "/faq"]
 
@@ -62,6 +71,10 @@ faults = true
 [[footer]]
 key = "footer_scenarios"
 section = "/scenarios"
+
+[[footer]]
+key = "footer_guides"
+section = "/guides"
 
 # Links out of the site, to the repository.
 [[project]]

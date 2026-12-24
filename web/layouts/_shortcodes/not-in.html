@@ -1,0 +1,7 @@
+{{- /*
+  A remark about something the version named does not have yet, shown while
+  that is the version to download. Takes: the version. Inside: the remark.
+*/ -}}
+{{- if partial "not-in.html" (.Get 0) }}
+<div class="notice">{{ .Inner | .Page.RenderString (dict "display" "block") }}</div>
+{{- end }}

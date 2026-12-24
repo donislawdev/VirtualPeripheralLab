@@ -14,12 +14,7 @@
     <p class="lead">{{ . | markdownify }}</p>
     {{- end }}
     {{ .Content }}
-    {{- $cards := .RegularPages.ByLinkTitle }}
-    {{- with .Params.cards }}
-      {{- $cards = slice }}
-      {{- range . }}{{ $cards = $cards | append (partial "find-page.html" .) }}{{ end }}
-    {{- end }}
-    {{- with $cards }}
+    {{- with partial "section-cards.html" . }}
     <div class="grid two">
       {{- range . }}
       {{- $page := . }}

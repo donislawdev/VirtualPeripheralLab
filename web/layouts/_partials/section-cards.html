@@ -1,0 +1,12 @@
+{{- /*
+  The pages a section shows, in its order: the ones its front matter names
+  under cards, or every page under it by title when it names none. The
+  section's own page, the menus and the home page read it, so the order is
+  written once. Takes: the section's page.
+*/ -}}
+{{- $pages := .RegularPages.ByLinkTitle }}
+{{- with .Params.cards }}
+  {{- $pages = slice }}
+  {{- range . }}{{ $pages = $pages | append (partial "find-page.html" .) }}{{ end }}
+{{- end }}
+{{- return $pages }}

@@ -1,7 +1,9 @@
 {{- /*
   A page of the documentation: the menu, the page, and what is on it. A page
   about a fault shows what Windows says first, word for word, because that is
-  what the reader searched for.
+  what the reader searched for. A page about something the last release does
+  not have names that release under notIn, and says so while it is the one to
+  download.
 */ -}}
 {{ define "main" }}
 <div class="container docs">
@@ -18,6 +20,9 @@
       <div class="message"><span class="from">{{ .from }}</span><code>{{ .text }}</code></div>
       {{- end }}
     </div>
+    {{- end }}
+    {{- if partial "not-in.html" .Params.notIn }}
+    <div class="notice"><p>{{ .RenderString (T "not_in_version" (dict "Version" .Params.notIn)) }}</p></div>
     {{- end }}
     {{ .Content }}
     {{ partial "pager.html" . }}
