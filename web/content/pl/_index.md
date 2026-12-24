@@ -2,7 +2,7 @@
 title: Virtual Peripheral Lab
 seoTitle: "Virtual Peripheral Lab - symulacja psującego się pendrive'a"
 description: "Wirtualny pendrive albo dysk, który psuje się na zawołanie - zwalnia, zapełnia się, blokuje zapis albo odrzuca zapisy - i to, co zrobi wtedy Twoja aplikacja."
-translatedFrom: "3ec4c9f69173"
+translatedFrom: "d68ff5068f2e"
 hero:
   eyebrow: "Okno i wiersz poleceń · Windows 11"
   title: Twoja aplikacja zapisuje bez problemu.
@@ -40,6 +40,11 @@ scenarios:
   title: Scenariusze gotowe do uruchomienia
   text: "Każdy odtwarza prawdziwy problem z nośnikiem. Uruchom go takim, jaki jest, albo skopiuj i zmień liczby."
   more: Cała biblioteka
+guides:
+  eyebrow: Poradniki
+  title: Jak to sprawdzić?
+  text: "Wszystkie znane nam sposoby na wolny, pełny albo wyjęty pendrive w Windows, z tym narzędziem włącznie, i co który z nich pokazuje."
+  more: Wszystkie poradniki
 pipeline:
   eyebrow: W CI
   title: Własny kod wyjścia dla każdego zakończenia

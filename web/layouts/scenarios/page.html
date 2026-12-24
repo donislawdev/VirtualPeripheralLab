@@ -20,6 +20,16 @@
     <h1>{{ .Title }}</h1>
     <p class="lead">{{ partial "words.html" (trim $s.meta.description " \n") }}</p>
 
+    {{- /* A scenario is not in a release that lacks one of its faults, and the fault's page knows. */ -}}
+    {{- $missing := "" }}
+    {{- range $s.timeline }}
+      {{- $version := (partial "find-page.html" (printf "/faults/%s" .apply)).Params.notIn }}
+      {{- if partial "not-in.html" $version }}{{ $missing = $version }}{{ end }}
+    {{- end }}
+    {{- with $missing }}
+    <div class="notice"><p>{{ $.RenderString (T "not_in_version" (dict "Version" .)) }}</p></div>
+    {{- end }}
+
     <h2 id="what-happens">{{ T "scenario_what_happens" }}</h2>
     {{- $kind := cond $device.removable (T "scenario_device_removable") (T "scenario_device_fixed") }}
     {{- $size := lang.FormatNumber 0 (div $device.sizeBytes 1048576) }}

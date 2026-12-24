@@ -18,7 +18,13 @@
 {{- with .section }}
   {{- $section := partial "find-page.html" . }}
   {{- $pages = $pages | append $section }}
-  {{- range $section.RegularPages.ByLinkTitle }}
+  {{- $under := partial "section-cards.html" $section }}
+  {{- range $section.RegularPages }}
+    {{- if not (in $under .) }}
+      {{- errorf "%s is not among the cards of %s, so no menu would lead to it" .Path $section.Path }}
+    {{- end }}
+  {{- end }}
+  {{- range $under }}
     {{- $pages = $pages | append . }}
   {{- end }}
 {{- end }}

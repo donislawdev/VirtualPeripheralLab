@@ -7,6 +7,10 @@ lead: "A tool that quietly fails to cover something is worse than one that says 
 
 ## Not built yet
 
+{{< not-in "0.4.5" >}}
+**Version 0.4.5, the one to download today, does less than this page says.** It has one rule that judges your application, `unflushed-completion`, and on some builds of Windows 11 that rule cannot judge either, because the run does not see your program's files. The rule `data-integrity` and the fault [`abrupt-disconnect`](/faults/abrupt-disconnect/) come with the next release.
+{{< /not-in >}}
+
 - **Two rules of nine judge your application.** `data-integrity` says whether every file it saved is still there, whole, after the device is unplugged and plugged in again. `unflushed-completion` says whether your application flushed what it saved, in a run with [`unflushed-write-cache`](/faults/unflushed-write-cache/). The other seven - an error ignored, a retry storm, a partial file left behind, a leaked handle, no message to the user, temporary files left over and data read without checking - neither pass nor fail yet. Each one the faults reach says it could not judge, and why: most need a threshold nobody has measured yet, and guessing one would produce false alarms. Every fault reaches at least one of them, so a run with faults ends with exit code `11` even when the first two were judged, unless the scenario raises a rule to an assertion and your application breaks it.
 - **No slow motion yet.** `slow-motion` - every operation stretched, so you can watch the progress bar and the Cancel button your application otherwise shows for a split second - is planned. Until then, [`latency`](/faults/latency/) slows every operation by a fixed delay.
 - **Storage only.** Keyboards, mice and serial ports are not in this version.

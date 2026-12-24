@@ -5,7 +5,7 @@ seoTitle: Test utraty danych z zapisów, których nie zrzucono
 description: "Wirtualny pendrive trzyma każdy zapis w pamięci podręcznej i traci to, czego nie zrzucono, gdy znika. Znajdź zapis zgłoszony, zanim trafił na nośnik."
 lead: "Urządzenie potwierdza każdy zapis i trzyma go w pamięci podręcznej. To, czego nikt nie kazał zrzucić, przepada, gdy urządzenie znika na końcu przebiegu - jakby pendrive wyjęto zaraz po tym, jak Twoja aplikacja skończyła."
 effect: "zapisy zostają w pamięci podręcznej, która przepada bez zrzucenia"
-translatedFrom: "e7aa27caa233"
+translatedFrom: "e462412e55d9"
 ---
 
 ## Co widzi Twoja aplikacja
@@ -17,6 +17,10 @@ Nic, póki działa. Każdy zapis się udaje, każdy odczyt zwraca to, co zapisan
 ## Gdzie widać stratę
 
 W tym, co mówi przebieg, nie na ekranie Twojej aplikacji. Reguła `unflushed-completion` jest złamana, gdy Twój program zakończył się normalnie i zostawił pliki, które zapisał, ale nie zrzucił, i podaje ich nazwy. W raporcie `bytesWrittenAfterLastFlush` mówi, ile bajtów każdego pliku to było, `faultUnflushedBytes`, ile potwierdzonych bajtów nigdy nie dotarło na nośnik, a `faultFlushRequests`, ile żądań zrzucenia dostało urządzenie.
+
+{{< not-in "0.4.5" >}}
+**Reguły `data-integrity`, opisanej niżej, nie ma w wersji 0.4.5**, czyli tej, którą dziś pobierzesz. Będzie w następnym wydaniu. W niektórych kompilacjach Windows 11 wersja 0.4.5 nie widzi też plików Twojego programu i mówi wtedy, że `unflushed-completion` nie dało się ocenić.
+{{< /not-in >}}
 
 Reguła `data-integrity` mówi, ile to kosztowało: których plików nie ma po ponownym włożeniu urządzenia, które są w starszej wersji, a które straciły część treści.
 

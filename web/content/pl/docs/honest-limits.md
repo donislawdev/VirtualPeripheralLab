@@ -4,10 +4,14 @@ slug: ograniczenia
 seoTitle: Uczciwe ograniczenia - czego narzędzie jeszcze nie umie
 description: "Czego jeszcze nie zbudowano, co ograniczono z założenia i co Windows robi sam: siedem z dziewięciu reguł nie ocenia, brak zwolnionego tempa, tylko nośniki."
 lead: "Narzędzie, które po cichu czegoś nie obejmuje, jest gorsze od takiego, które mówi, czego nie umie. Oto lista."
-translatedFrom: "6d27ee9699f5"
+translatedFrom: "eaafe4c0fe87"
 ---
 
 ## Jeszcze nie zbudowane
+
+{{< not-in "0.4.5" >}}
+**Wersja 0.4.5, czyli ta, którą dziś pobierzesz, umie mniej, niż mówi ta strona.** Twoją aplikację ocenia w niej jedna reguła, `unflushed-completion`, a w niektórych kompilacjach Windows 11 i ona nie może orzec, bo przebieg nie widzi plików Twojego programu. Reguła `data-integrity` i awaria [`abrupt-disconnect`](/faults/abrupt-disconnect/) będą w następnym wydaniu.
+{{< /not-in >}}
 
 - **Dwie reguły z dziewięciu oceniają Twoją aplikację.** `data-integrity` mówi, czy każdy plik, który aplikacja zapisała, jest dalej na urządzeniu, cały, po jego wyjęciu i ponownym włożeniu. `unflushed-completion` mówi, czy aplikacja zrzuciła to, co zapisała, w przebiegu z [`unflushed-write-cache`](/faults/unflushed-write-cache/). Pozostałe siedem - zignorowany błąd, burza ponowień, porzucony niepełny plik, wyciek uchwytu, brak komunikatu dla użytkownika, pozostawione pliki tymczasowe i dane odczytane bez sprawdzenia - jeszcze nie przechodzi ani nie pada. Każda z nich, do której dochodzą awarie, mówi, że nie mogła ocenić, i dlaczego: większość potrzebuje progu, którego nikt jeszcze nie zmierzył, a zgadnięty dawałby fałszywe alarmy. Każda awaria dochodzi do co najmniej jednej z nich, więc przebieg z awariami kończy się kodem wyjścia `11` także wtedy, gdy pierwsze dwie zostały ocenione, chyba że scenariusz podnosi regułę do asercji, a Twoja aplikacja ją złamie.
 - **Jeszcze bez zwolnionego tempa.** `slow-motion` - każda operacja rozciągnięta, żeby dało się obejrzeć pasek postępu i przycisk Anuluj, które Twoja aplikacja pokazuje zwykle przez ułamek sekundy - jest w planach. Do tego czasu [`latency`](/faults/latency/) spowalnia każdą operację o stałe opóźnienie.

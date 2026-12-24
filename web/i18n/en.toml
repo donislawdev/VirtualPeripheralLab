@@ -25,6 +25,9 @@ other = "Faults"
 [nav_scenarios]
 other = "Scenarios"
 
+[nav_guides]
+other = "Guides"
+
 [nav_download]
 other = "Download"
 
@@ -67,6 +70,9 @@ other = "Faults"
 [footer_scenarios]
 other = "Scenarios"
 
+[footer_guides]
+other = "Guides"
+
 [footer_project]
 other = "Project"
 
@@ -94,6 +100,10 @@ other = "There is no page here"
 [not_found_text]
 other = "The address may be mistyped, or the page has moved. Start from the home page in your language."
 
+# A page about something the last release does not have yet says so first.
+[not_in_version]
+other = "**This is not in version {{ .Version }}**, the one to download today. It comes with the next release."
+
 # ---- the documentation's menu -----------------------------------------------
 
 [side_start]
@@ -107,6 +117,9 @@ other = "Faults"
 
 [side_scenarios]
 other = "Scenario library"
+
+[side_guides]
+other = "Guides"
 
 [side_reference]
 other = "Reference"

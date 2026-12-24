@@ -866,6 +866,14 @@ pre .stderr {
   .sidebar-wide {
     display: block;
   }
+
+  /* The list is longer than the screen, so it opens at the page being read.
+     A browser that does not know the property opens it at the top. Only here,
+     where the list scrolls by itself: elsewhere it would move the page. */
+  .sidebar-wide a[aria-current] {
+    scroll-initial-target: nearest;
+    scroll-snap-align: center;
+  }
 }
 
 .sidebar-groups {
@@ -1432,9 +1440,10 @@ td code {
   list-style: none;
 }
 
-/* a remark set apart from the text around it */
+/* a remark set apart from the text around it, and one the reader has to know first */
 
-.prose blockquote {
+.prose blockquote,
+.prose .notice {
   margin: var(--space-5) 0 0;
   padding: var(--space-3) var(--space-4);
   border-left: var(--rule) solid var(--accent-line);
@@ -1443,6 +1452,12 @@ td code {
   color: var(--text-secondary);
 }
 
-.prose blockquote > * + * {
+.prose .notice {
+  border-left-color: var(--warn);
+  color: var(--text-primary);
+}
+
+.prose blockquote > * + *,
+.prose .notice > * + * {
   margin-top: var(--space-3);
 }

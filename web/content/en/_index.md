@@ -39,6 +39,11 @@ scenarios:
   title: Scenarios ready to run
   text: "Each one reproduces a real storage problem. Run it as it is, or copy it and change the numbers."
   more: The whole library
+guides:
+  eyebrow: Guides
+  title: How do you test for that?
+  text: "Every way we know to get a slow, full or unplugged drive on Windows, this tool among them, and what each one shows you."
+  more: All the guides
 pipeline:
   eyebrow: In CI
   title: An exit code for every ending

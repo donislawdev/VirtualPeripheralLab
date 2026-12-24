@@ -5,7 +5,7 @@ slug: raporty
 seoTitle: Co mówi przebieg - raport JSON i JUnit XML
 description: "Co zrobiła każda awaria, co własne procesy Twojego programu zrobiły na urządzeniu i dlaczego reguła mogła albo nie mogła ocenić: dziennik, JSON i JUnit XML."
 lead: "Przebieg podaje osobno trzy rzeczy: co każda awaria zrobiła na urządzeniu, co zrobił Twój program i czego to dowodzi. Mówi to na ekranie, w raporcie JSON i w JUnit XML."
-translatedFrom: "5915e64bf4e5"
+translatedFrom: "cc16aae417d4"
 ---
 
 ## Dwa kanały
@@ -25,6 +25,10 @@ Urządzenie liczy każdą operację, którą obsłużyło. Windows sam też czyt
 Dlatego przebieg śledzi też pliki, które własne procesy Twojego programu otworzyły na urządzeniu, przez sesję zdarzeń jądra trwającą od chwili, gdy wolumin jest gotowy, aż do zwolnienia. Ten wiersz - zapisane bajty, pliki, odczytane bajty i nieudane operacje - pomija Windows i każdy inny program. Gdy urządzenie odrzuciło więcej zapisów, niż nie udało się Twojemu programowi, Windows ponowił je i wchłonął różnicę, a Twój program dostał mniejsze pytanie, niż sugeruje scenariusz. Raport pokazuje obie liczby, więc widać, kiedy tak się stało.
 
 ## Co zostało na urządzeniu
+
+{{< not-in "0.4.5" >}}
+**Tego sprawdzenia nie ma w wersji 0.4.5**, czyli tej, którą dziś pobierzesz. Będzie w następnym wydaniu, razem z regułą `data-integrity` i polem `medium`, o których mowa niżej.
+{{< /not-in >}}
 
 Program może powiedzieć *zapisane*, a pliku i tak nie ma na urządzeniu. Windows to ukrywa, bo dopóki urządzenie jest włożone, odpowiada z własnej pamięci.
 

@@ -1,0 +1,10 @@
+{{- /*
+  Whether the program people download today still lacks something the site
+  describes. The site is published from main and the program from a release,
+  so between two releases a page can lead a reader to a fault their download
+  does not have. Such a page, or a part of it, names the last version without
+  it, and says so for as long as that is the version of the program
+  (data/facts/vpl.json). When the version goes up, the remark goes away by
+  itself. Takes: that version, or nothing. Returns: true or false.
+*/ -}}
+{{- return (and . (eq . hugo.Data.facts.vpl.version)) }}

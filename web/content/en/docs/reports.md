@@ -24,6 +24,10 @@ So the run also follows the files your program's own processes opened on the dev
 
 ## What is still on the device
 
+{{< not-in "0.4.5" >}}
+**This check is not in version 0.4.5**, the one to download today. It comes with the next release, and so do the rule `data-integrity` and the field `medium` below.
+{{< /not-in >}}
+
 A program can say *saved* and the file can still be missing from the device. Windows hides it, because it answers from its own memory for as long as the device is plugged in.
 
 So once your program has ended, the run makes Windows let go of the volume and read it from the device again, as it would after you unplug a pendrive and plug it in again, and compares the files. A file that is gone, is there in an older version, lost part of its content or came back after it was deleted is named in the log, in the window and in the JSON report, together with whether your program got an error while working on it. When the device kept everything it was sent, there is nothing to look for and the run skips this.
