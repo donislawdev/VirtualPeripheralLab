@@ -133,7 +133,7 @@ internal sealed class RawInitiator : IDisposable
         header[8] = 0x40;
         BinaryPrimitives.WriteUInt16BigEndian(header.AsSpan(12), _number);
         string[] settings = ["InitiatorName=iqn.2026-08.dev.vpl.tests:raw", .. targetName is null ? (string[])["SessionType=Discovery"] : ["SessionType=Normal", "TargetName=" + targetName],
-            "DefaultTime2Wait=0", "DefaultTime2Retain=0", .. more];
+            .. more, "DefaultTime2Wait=0", "DefaultTime2Retain=0"];
 
         Send(header, Encoding.ASCII.GetBytes(string.Join('\0', settings) + '\0'));
     }
@@ -165,6 +165,9 @@ internal sealed class RawInitiator : IDisposable
         _stream.Write(message);
     }
 
+    /// <summary>Sends several messages without data in one go, so that they arrive together.</summary>
+    public void SendTogether(params byte[][] headers) => _stream.Write([.. headers.SelectMany(header => header)]);
+
     /// <summary>The header of the next answer, or null when the server closed the connection.</summary>
     public byte[]? Answer()
     {
@@ -178,7 +181,13 @@ internal sealed class RawInitiator : IDisposable
             }
 
             int data = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(DataLengthAt)) & 0xFFFFFF;
-            _stream.ReadExactly(new byte[(data + 3) & ~3]);
+
+            // Asking for nothing is not nothing: on a connection that has just been closed it fails.
+            if (data > 0)
+            {
+                _stream.ReadExactly(new byte[(data + 3) & ~3]);
+            }
+
             return header;
         }
         catch (IOException failure) when (failure.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset or SocketError.ConnectionAborted })

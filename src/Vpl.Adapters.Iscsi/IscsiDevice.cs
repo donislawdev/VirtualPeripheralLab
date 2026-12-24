@@ -309,7 +309,7 @@ internal sealed class IscsiDevice : IDisposable
     {
         // 🔴 Loopback only. A routable address here would publish a writable block
         // device to the network, which is the one thing this surface may never do.
-        _server = new DeviceServer(new DeviceFront(targetName, target).Open, new IPEndPoint(IPAddress.Loopback, PortalPort));
+        _server = new DeviceServer(targetName, target, new IPEndPoint(IPAddress.Loopback, PortalPort));
         _server.Start();
     }
 
@@ -590,7 +590,7 @@ internal sealed class IscsiDevice : IDisposable
         // After the dismount, when Windows has sent everything it still held for this volume, and before
         // the medium goes with the disk below.
         _divergenceAtTheEnd = _disk?.ReadDivergence();
-        _departure?.ConnectionWasRebuilt = _server is { WasRebuilt: true };
+        _departure?.ConnectionWasRebuilt = _server is { ConnectionWasRebuilt: true };
         Dispose();
 
         // After the logout, so that whatever the partition did not give back is a dead mount point

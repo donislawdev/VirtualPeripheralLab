@@ -44,21 +44,16 @@ public sealed class DeviceFuzzTests
                 drawn => $"command {drawn.Item1:X2}{Inputs.Show(drawn.Item2)} with {drawn.Item3.Length} bytes to unit {drawn.Item4}");
 
     /// <summary>
-    /// Whatever another program on this machine sends to the port, whoever uses the device goes on using it, at
-    /// most after connecting again. The library reads these messages, and one it failed on used to end the program.
+    /// Whatever another program on this machine sends to the port, whoever uses the device goes on using it over the
+    /// same connection. The library reads these messages, and one it failed on used to end the program.
     /// </summary>
-    /// <remarks>
-    /// The other program may ask to be let in first. It is refused, because the device admits one at a time.
-    ///
-    /// The length a command announces stays small. The library sets that much memory aside at once, so a
-    /// random length would measure the memory of this machine.
-    /// </remarks>
+    /// <remarks>The other program may ask to be let in first. It is refused, because the device admits one at a time.</remarks>
     [Fact]
     public void AnyMessageAtThePortLeavesTheDeviceToWhoeverUsesIt()
     {
         VplScsiTarget device = NewTarget();
 
-        Gen.Select(Gen.Bool, Gen.Select(Gen.OneOf(Gen.OneOf(KnownMessages), Gen.Byte), Gen.Byte.Array[RawInitiator.HeaderBytes - 1], Gen.Byte.Array[0, 64], Gen.UInt[0, 1 << 16]).Array[1, 4])
+        Gen.Select(Gen.Bool, Messages)
             .Holds(
                 60,
                 drawn =>
@@ -69,10 +64,44 @@ public sealed class DeviceFuzzTests
 
                     Send(port, drawn.Item1, drawn.Item2);
 
-                    Assert.True(user.IsAnswered() || RawInitiator.IsServed(port, ServedName), "The device answers nobody any more.");
+                    Assert.True(user.IsAnswered(), "Whoever uses the device was cut off by somebody else's message.");
                 },
-                drawn => $"asked to be let in {drawn.Item1}: {string.Join(" then ", drawn.Item2.Select(sent => $"{sent.Item1:X2}{Inputs.Show(sent.Item2)} announcing {sent.Item4} with {Inputs.Show(sent.Item3)}"))}");
+                drawn => $"asked to be let in {drawn.Item1}: {Show(drawn.Item2)}");
     }
+
+    /// <summary>
+    /// Whatever the user of the device sends, which is Windows, the next connection is served. Windows does send
+    /// messages the library cannot read: the rest of a write to a device that has just gone.
+    /// </summary>
+    [Fact]
+    public void AnyMessageFromWhoeverUsesTheDeviceCostsAtMostTheConnection()
+    {
+        VplScsiTarget device = NewTarget();
+
+        Messages.Holds(
+            60,
+            drawn =>
+            {
+                using DeviceServer server = Serve(device, out int port);
+                Send(port, asksToBeLetIn: true, drawn);
+                Assert.True(RawInitiator.IsServed(port, ServedName), "The device answers nobody any more.");
+            },
+            Show);
+    }
+
+    /// <summary>The kinds of message an initiator sends: ping, command, task, login, text, data, logout.</summary>
+    private static readonly byte[] KnownMessages = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x40, 0x41, 0x43, 0x44, 0x46];
+
+    /// <summary>One to four messages, half of them of a kind that means something.</summary>
+    /// <remarks>
+    /// The length a command announces stays small. The library sets that much memory aside at once, so a
+    /// random length would measure the memory of this machine.
+    /// </remarks>
+    private static Gen<(byte Kind, byte[] Fields, byte[] Data, uint Announced)[]> Messages { get; } =
+        Gen.Select(Gen.OneOf(Gen.OneOf(KnownMessages), Gen.Byte), Gen.Byte.Array[RawInitiator.HeaderBytes - 1], Gen.Byte.Array[0, 64], Gen.UInt[0, 1 << 16]).Array[1, 4];
+
+    private static string Show((byte Kind, byte[] Fields, byte[] Data, uint Announced)[] messages) =>
+        string.Join(" then ", messages.Select(sent => $"{sent.Kind:X2}{Inputs.Show(sent.Fields)} announcing {sent.Announced} with {Inputs.Show(sent.Data)}"));
 
     /// <summary>Serves on a port that was free, and takes another when somebody was faster. The long search does this on every core.</summary>
     private static DeviceServer Serve(VplScsiTarget device, out int port)
@@ -80,7 +109,7 @@ public sealed class DeviceFuzzTests
         for (int left = 20; ; left--)
         {
             port = RawInitiator.FreePort();
-            var server = new DeviceServer(new DeviceFront(ServedName, device).Open, new IPEndPoint(IPAddress.Loopback, port));
+            var server = new DeviceServer(ServedName, device, new IPEndPoint(IPAddress.Loopback, port));
 
             try
             {
@@ -95,9 +124,6 @@ public sealed class DeviceFuzzTests
     }
 
     private const string ServedName = "iqn.2026-08.dev.vpl.tests:fuzz";
-
-    /// <summary>The kinds of message an initiator sends: ping, command, task, login, text, data, logout.</summary>
-    private static readonly byte[] KnownMessages = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x40, 0x41, 0x43, 0x44, 0x46];
 
     private static void Send(int port, bool asksToBeLetIn, (byte Kind, byte[] Fields, byte[] Data, uint Announced)[] messages)
     {

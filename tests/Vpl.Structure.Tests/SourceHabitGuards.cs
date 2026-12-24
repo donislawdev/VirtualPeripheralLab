@@ -30,8 +30,11 @@ public sealed class SourceHabitGuards
     /// <summary>Catches that neither throw nor read what they caught, counted file by file.</summary>
     private static readonly Dictionary<string, int> SilentCatches = new(StringComparer.Ordinal)
     {
+        [Iscsi + "CommandQueue.cs"] = 1,
         [Iscsi + "DeferredArmingLoop.cs"] = 1,
+        [Iscsi + "DeviceConnection.cs"] = 1,
         [Iscsi + "DeviceMountFolder.cs"] = 3,
+        [Iscsi + "DeviceServer.cs"] = 1,
         [Iscsi + "IscsiDevice.cs"] = 3,
         [Iscsi + "IscsiDeviceExecutor.cs"] = 2,
         [Iscsi + "MountFolders.cs"] = 1,
@@ -84,13 +87,15 @@ public sealed class SourceHabitGuards
     /// </summary>
     private static readonly Dictionary<string, string> Threads = new(StringComparer.Ordinal)
     {
+        [Iscsi + "CommandQueue.cs"] = "commands come from every connection and are carried out on one thread, which a release ends",
         [Iscsi + "DeviceAdmission.cs"] = "the library asks for a session and ends one on threads of its own",
+        [Iscsi + "DeviceConnection.cs"] = "one thread reads a connection, another answers on it, and a release or a failed answer closes it from a third",
         [Iscsi + "DevicePresence.cs"] = "a scenario or a release takes the device away while the library's threads still serve commands",
-        [Iscsi + "DeviceServer.cs"] = "a failure on a thread of the library has the server made again while the run may be ending the device",
+        [Iscsi + "DeviceServer.cs"] = "connections begin and end on threads of their own while the run may be ending the device",
         [Iscsi + "DivergenceRegister.cs"] = "a write reaches the medium on the library's thread while the run's thread gives up the write cache",
         [Iscsi + "FaultArming.cs"] = "a switch that needs a system call is made on a thread of its own, never on the one serving the device",
         [Iscsi + "FaultSwitchboard.cs"] = "writes move the schedule on the library's threads while the run arms, reads and stops it",
-        [Iscsi + "PullableTarget.cs"] = "a way in is closed while the library's thread may still carry out what waits in it",
+        [Iscsi + "LibraryInternals.cs"] = "the count of commands in progress goes up on the thread reading a connection and down on the one carrying them out",
         [Iscsi + "VirtualDisk.cs"] = "the device serves reads and writes on the library's threads while the run turns faults on and reads the counters",
         [Iscsi + "VolumeBallast.cs"] = "the thread that finishes a switch lays the ballast while the run may already be giving it back",
         [Iscsi + "VplScsiTarget.cs"] = "commands arrive on the library's threads and the run reads their counters",

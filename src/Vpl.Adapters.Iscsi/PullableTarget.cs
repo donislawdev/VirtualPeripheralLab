@@ -11,24 +11,27 @@ namespace Vpl.Adapters.Iscsi;
 ///
 /// It stands in front of <see cref="VplScsiTarget"/> rather than inside it, because what a device does
 /// and whether it is there are two questions. Two things take it away: the release, when Windows
-/// keeps refusing, and abrupt-disconnect (ADR-76). On the hot path it costs two reads of a field and
+/// keeps refusing, and abrupt-disconnect (ADR-76). On the hot path it costs the reads of two fields and
 /// one call.
 /// </remarks>
 /// <param name="device">What answers while the device is there.</param>
 /// <param name="presence">Whether it is.</param>
-internal sealed class PullableTarget(SCSITarget device, DevicePresence presence) : SCSITarget
+internal sealed class PullableTarget(VplScsiTarget device, DevicePresence presence)
 {
-    private volatile bool _closed;
-
-    /// <summary>Passes nothing on from now on, because Windows has another way in (<see cref="DeviceFront"/>).</summary>
-    public void Close() => _closed = true;
-
-    /// <inheritdoc/>
-    public override SCSIStatusCodeName ExecuteCommand(
+    /// <summary>Carries one command out, or answers that there is nothing to carry it out.</summary>
+    /// <remarks>
+    /// There is one unit, number 0. Any other gets the answer of a device that is gone, because the one here must
+    /// not do what somebody asked of another (<see cref="MessageHeader"/>). Only the list of units is the same
+    /// whichever unit is asked for it.
+    /// </remarks>
+    public SCSIStatusCodeName ExecuteCommand(
         byte[] commandBytes, LUNStructure lun, byte[] data, out byte[] response) =>
-        presence.IsGone || _closed
+        presence.IsGone || IsForAnother(commandBytes, lun)
             ? AnswerAsAbsent(commandBytes, out response)
             : device.ExecuteCommand(commandBytes, lun, data, out response);
+
+    private static bool IsForAnother(byte[] commandBytes, LUNStructure lun) =>
+        lun is not { IsSingleLevelLUN: true, SingleLevelLUN: 0 } && commandBytes is not [ScsiAnswers.ReportLunsOpcode, ..];
 
     /// <summary>What a device that is gone answers.</summary>
     /// <remarks>

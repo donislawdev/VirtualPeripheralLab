@@ -169,16 +169,13 @@ public sealed class LoopbackBindingTests
             + "would mean neither.");
     }
 
-    /// <summary>
-    /// The library's server is made by <see cref="DeviceServer"/> alone, which keeps a failure of the library
-    /// from ending the program. A second place that made one would work, and would be without it.
-    /// </summary>
+    /// <summary>One socket listens, and it is the one whose address the other tests here hold.</summary>
     [Fact]
-    public void OnlyTheGuardedServerMakesTheLibrarysOne() =>
+    public void OnlyTheServerOpensASocket() =>
         Assert.Equal(
             ["DeviceServer.cs"],
             AdapterSources()
-                .Where(source => Regex.IsMatch(source.Text, @"ISCSIServer\??\s+\w+|new\s+ISCSIServer", RegexOptions.None, RegexLimit.Time))
+                .Where(source => Regex.IsMatch(source.Text, @"new\s+Socket\(|Socket\s+\w+\s*=\s*new", RegexOptions.None, RegexLimit.Time))
                 .Select(source => source.File));
 
     private static List<(string File, string Text)> AdapterSources()

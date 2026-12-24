@@ -82,6 +82,40 @@ public sealed class AbsentTargetTests
         Assert.Equal(512, device.MediumBytesWritten);
     }
 
+    /// <summary>
+    /// The unit here does not answer in the name of another. It gives its identity and refuses writes itself,
+    /// before the library looks at the number, so the library cannot be left to say this.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(255)]
+    public void AUnitThatIsNotHereAnswersAsOneThatIsGone(byte number)
+    {
+        VplScsiTarget device = NewDevice();
+        device.Arm(FaultKind.WriteError, FaultParameters.None);
+        var target = new PullableTarget(device, device.Presence);
+        var another = new LUNStructure(number);
+
+        Assert.Equal(SCSIStatusCodeName.Good, target.ExecuteCommand(Inquiry, another, [], out byte[] identity));
+        Assert.Equal(0x7F, identity[0]);
+
+        byte[] write = [0x2A, 0, 0, 0, 0, 0, 0, 0, 1, 0];
+        Assert.Equal(SCSIStatusCodeName.CheckCondition, target.ExecuteCommand(write, another, new byte[512], out byte[] sense));
+        Assert.Equal(0x25, sense[12]);
+        Assert.Equal(0, device.RefusedOperations);
+    }
+
+    /// <summary>It is a question about the whole device, and an empty list would say that there is no disk.</summary>
+    [Fact]
+    public void TheListOfUnitsIsTheSameWhicheverUnitIsAsked()
+    {
+        PullableTarget target = NewTarget();
+        Send(target, ReportLuns, out byte[] asked);
+
+        Assert.Equal(SCSIStatusCodeName.Good, target.ExecuteCommand(ReportLuns, new LUNStructure(255), [], out byte[] askedOfAnother));
+        Assert.Equal(asked, askedOfAnother);
+    }
+
     private static PullableTarget Gone()
     {
         VplScsiTarget device = NewDevice();
