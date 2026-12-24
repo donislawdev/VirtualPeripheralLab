@@ -200,7 +200,6 @@ public sealed class DeviceServerTests : IDisposable
                 {
                     GC.Collect();
                     GC.WaitForPendingFinalizers();
-                    Thread.Sleep(20);
                     return !disk.IsAlive;
                 },
                 TimeSpan.FromSeconds(20)),
