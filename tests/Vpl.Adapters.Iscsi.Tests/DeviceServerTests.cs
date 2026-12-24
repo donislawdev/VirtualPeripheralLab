@@ -130,8 +130,7 @@ public sealed class DeviceServerTests : IDisposable
 
         foreach (Action<RawInitiator> fails in Failing.Values)
         {
-            using var broken = new RawInitiator(_port);
-            Assert.True(RawInitiator.LetsIn(broken.LogIn(Name, "MaxRecvDataSegmentLength=-1")));
+            using RawInitiator broken = RawInitiator.LetIn(_port, Name, "MaxRecvDataSegmentLength=-1");
             fails(broken);
             Assert.Null(broken.Answer());
             ANewConnectionIsServed();

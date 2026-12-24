@@ -41,21 +41,38 @@ internal sealed class RawInitiator : IDisposable
         return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 
-    /// <summary>
-    /// Whether a new connection gets in and a command on it is answered. A few tries, because the server may be
-    /// giving an old one up at that moment.
-    /// </summary>
+    /// <summary>Whether a new connection gets in and a command on it is answered.</summary>
     public static bool IsServed(int port, string targetName)
+    {
+        using RawInitiator? next = GetIn(port, targetName, static inside => inside.IsAnswered());
+        return next is not null;
+    }
+
+    /// <summary>A new connection that is let in.</summary>
+    /// <param name="port">Where the device answers.</param>
+    /// <param name="targetName">The device.</param>
+    /// <param name="more">Further settings, each written as name=value.</param>
+    public static RawInitiator LetIn(int port, string targetName, params string[] more) =>
+        GetIn(port, targetName, static _ => true, more) ?? throw new TimeoutException("The device let nobody in.");
+
+    /// <summary>
+    /// Tries until it is let in. The device takes one user at a time, and for a moment whoever has just left still
+    /// counts as inside: measured, 27 of 400 were turned away that way. The server may also be giving an old
+    /// connection up.
+    /// </summary>
+    private static RawInitiator? GetIn(int port, string targetName, Func<RawInitiator, bool> suits, params string[] more)
     {
         for (long started = Environment.TickCount64; Environment.TickCount64 - started < 15_000;)
         {
+            RawInitiator? next = null;
+
             try
             {
-                using var next = new RawInitiator(port);
+                next = new RawInitiator(port);
 
-                if (LetsIn(next.LogIn(targetName)) && next.IsAnswered())
+                if (LetsIn(next.LogIn(targetName, more)) && suits(next))
                 {
-                    return true;
+                    return next;
                 }
             }
             catch (Exception notNow) when (notNow is SocketException or IOException)
@@ -63,10 +80,11 @@ internal sealed class RawInitiator : IDisposable
                 // Nobody listens at this moment, or whoever did has just been stopped.
             }
 
+            next?.Dispose();
             Thread.Sleep(50);
         }
 
-        return false;
+        return null;
     }
 
     /// <summary>Whether the first command on this connection, after logging in, is carried out.</summary>
