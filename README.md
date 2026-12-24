@@ -52,7 +52,7 @@ finds out it exists.
   in memory, and it goes away when the run ends, however your application ends.
 - **Fit into CI** - a JSON report on standard output, a JUnit XML report for the test tab of your
   CI system, and an exit code for every way a run can end.
-- **Come with a library** - eight ready scenarios, from a dying pendrive to a locked memory card.
+- **Come with a library** - ready scenarios, from a dying pendrive to a locked memory card.
   A window and a command line over one engine, offline, GPL-3.0.
 
 ![Three windows side by side during a run of the write-error-after-1mb scenario. On the left Virtual Peripheral Lab with the scenario loaded, a pendrive that takes the first megabyte and then refuses every write. In the middle Testing Files Generator, set to write into F:, says another run is already writing there. On the right Explorer shows the pendrive F: empty, then two half-written files appear, are selected and deleted, the generator is started again and stops after 0 files because its lock file is in use, and Explorer shows the deleted files back beside the lock file.](.github/readme/write-error-run.gif)

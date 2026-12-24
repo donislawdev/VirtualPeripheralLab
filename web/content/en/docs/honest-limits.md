@@ -1,7 +1,7 @@
 ---
 title: Honest limits
 seoTitle: Honest limits - what Virtual Peripheral Lab cannot do yet
-description: "What is not built yet, what is limited by design and what Windows does by itself: seven of nine rules not judging yet, two faults still planned, storage only."
+description: "What is not built yet, what is limited by design and what Windows does by itself: seven of nine rules not judging yet, no slow motion yet, storage only."
 lead: "A tool that quietly fails to cover something is worse than one that says what it cannot do. This is the list."
 ---
 
