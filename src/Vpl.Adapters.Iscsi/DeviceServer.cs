@@ -104,7 +104,7 @@ internal sealed class DeviceServer : IDisposable
 
         lock (_making)
         {
-            _server = NewServer();
+            Serve();
         }
     }
 
@@ -138,7 +138,8 @@ internal sealed class DeviceServer : IDisposable
         }
     }
 
-    private ISCSIServer NewServer()
+    /// <summary>Makes a server and has it answer.</summary>
+    private void Serve()
     {
         var server = new ISCSIServer();
         ISCSIServer? outside = RunningIn.Value;
@@ -147,15 +148,23 @@ internal sealed class DeviceServer : IDisposable
         try
         {
             _target = _newTarget();
+
+            // Before it answers, because it can fail on the first message, and a failure of a server nobody knows
+            // is not repaired.
+            _server = server;
             server.AddTarget(_target);
             server.Start(_address);
+        }
+        catch (SocketException)
+        {
+            _server = null;
+            EndCommands((SCSITarget)_target!.SCSITarget);
+            throw;
         }
         finally
         {
             RunningIn.Value = outside;
         }
-
-        return server;
     }
 
     private static void NoteWhereItWasThrown(Exception thrown)
@@ -226,7 +235,7 @@ internal sealed class DeviceServer : IDisposable
                 LetNobodyMoreIn(_server);
                 Stop(_server);
                 EndCommands((SCSITarget)_target!.SCSITarget);
-                _server = NewServer();
+                Serve();
             }
         }
     }

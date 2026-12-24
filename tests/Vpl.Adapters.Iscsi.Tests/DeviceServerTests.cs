@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using Vpl.Core.Devices;
 using Vpl.Tests;
@@ -187,10 +188,13 @@ public sealed class DeviceServerTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void ADeviceLeavesTheMemoryWithItsServer(bool afterAFailure)
-    {
-        WeakReference disk = ServeOnceAndDispose(afterAFailure);
+    public void ADeviceLeavesTheMemoryWithItsServer(bool afterAFailure) => LeavesTheMemory(ServeOnceAndDispose(afterAFailure));
 
+    /// <summary>Somebody who tries again until the port is free would otherwise keep a device for every try.</summary>
+    [Fact]
+    public void ADeviceLeavesTheMemoryWhenItsPortIsTaken() => LeavesTheMemory(FailToStartAndDispose());
+
+    private static void LeavesTheMemory(WeakReference disk) =>
         Assert.True(
             SpinWait.SpinUntil(
                 () =>
@@ -202,7 +206,6 @@ public sealed class DeviceServerTests : IDisposable
                 },
                 TimeSpan.FromSeconds(20)),
             "The bytes of a released device are still held.");
-    }
 
     /// <summary>Apart from the test, so that no variable of it keeps the device.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -222,6 +225,17 @@ public sealed class DeviceServerTests : IDisposable
         }
 
         Assert.True(RawInitiator.IsServed(port, Name));
+        return new WeakReference(disk);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference FailToStartAndDispose()
+    {
+        using var taken = new TcpListener(IPAddress.Loopback, 0);
+        taken.Start();
+        var disk = new VirtualDisk(DiskBytes, SectorBytes);
+        using var server = new DeviceServer(new DeviceFront(Name, NewDevice(disk)).Open, (IPEndPoint)taken.LocalEndpoint);
+        _ = Assert.Throws<SocketException>(server.Start);
         return new WeakReference(disk);
     }
 
