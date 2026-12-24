@@ -28,11 +28,24 @@ public static class MediumComparison
         var reasons = new SortedSet<MediumCheckReason>(reading.Problems);
         long notKept = reading.Divergence is { } lost ? (long)lost.Sectors.Count * lost.BytesPerSector : 0;
 
-        if (reading.Divergence is not { } divergence || reading.Before is not { } before || reading.After is not { } after)
+        return reading switch
         {
-            return new MediumEvidence(MediumCheck.NotMade, [.. reasons], notKept, []);
-        }
+            { Before: { } before, After: { } after, Divergence: { } divergence } =>
+                Compare(before, after, divergence, monitor, reasons, notKept),
+            { Before: null, After: { } left } => LookForWhatIsGone(left, monitor, reasons, notKept),
+            _ => new MediumEvidence(MediumCheck.NotMade, [.. reasons], notKept, []),
+        };
+    }
 
+    /// <summary>What two maps of the files say, one from before the reconnection and one from after it.</summary>
+    private static MediumEvidence Compare(
+        FileMap before,
+        FileMap after,
+        MediumDivergence divergence,
+        MonitorEvidence? monitor,
+        SortedSet<MediumCheckReason> reasons,
+        long notKept)
+    {
         reasons.UnionWith(before.Gaps);
         reasons.UnionWith(after.Gaps);
 
@@ -68,6 +81,39 @@ public static class MediumComparison
 
         return new MediumEvidence(
             reasons.Count == 0 ? MediumCheck.Complete : MediumCheck.Incomplete, [.. reasons], notKept, files);
+    }
+
+    /// <summary>What one map says about a device the scenario pulled out: which of the application's files are gone - ADR-76.</summary>
+    /// <remarks>
+    /// 🔴 THE MONITOR STANDS IN FOR THE FIRST MAP, and only for names: it knows which files the application
+    /// wrote and did not delete, never what they held. So a file that is gone is named, and one that is
+    /// there is not called whole - the reason beside the list says that.
+    ///
+    /// No answer at all when the monitor missed events, because it may have missed the file being deleted,
+    /// or when the map is cut short, because the file may be in the part nobody read. An empty list would
+    /// read as "none is missing".
+    /// </remarks>
+    private static MediumEvidence LookForWhatIsGone(
+        FileMap left, MonitorEvidence? monitor, SortedSet<MediumCheckReason> reasons, long notKept)
+    {
+        reasons.UnionWith(left.Gaps);
+
+        if (monitor is not { Coverage: MonitorCoverage.Complete } || left.Gaps.Count > 0)
+        {
+            return new MediumEvidence(MediumCheck.NotMade, [.. reasons], notKept, []);
+        }
+
+        Dictionary<string, MappedFile> now = ByPath(left);
+
+        MediumFile[] gone = WrittenByTheApplication(monitor).Values
+            .Where(file => !now.ContainsKey(WithoutStream(file.Path)))
+            .Select(file => WithItsWriter(
+                new MediumFile(file.Path, MediumFileState.Missing, null, null, null), file, sawEverything: true, ofOthers: false))
+            .OrderByDescending(file => file.WrittenByApplication == true)
+            .ThenBy(file => file.Path, StringComparer.Ordinal)
+            .ToArray();
+
+        return new MediumEvidence(MediumCheck.Incomplete, [.. reasons], notKept, gone);
     }
 
     /// <summary>Every file that is not what it was, without saying whose it is.</summary>

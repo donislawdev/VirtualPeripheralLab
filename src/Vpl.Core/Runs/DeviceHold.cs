@@ -1,3 +1,5 @@
+using Vpl.Core.Devices;
+
 namespace Vpl.Core.Runs;
 
 /// <summary>What the run did with a device while the application was alive.</summary>
@@ -22,15 +24,13 @@ public readonly record struct DeviceHold(
     long ServedOperations,
     long AlteredBytes,
 
-    // Whether the system says the medium this run held is read only.
+    // What the system said about a fault that is a state, taken when the evidence closed.
     //
-    // 🔴 IT IS THE EVIDENCE FOR write-protect AND NOTHING ELSE CARRIES IT. That
-    // fault refuses nothing at the device and alters nothing, because Windows turns
-    // a write to a read only disk away before any command is sent - so a report
-    // showing faultTookEffect true beside three counters at zero would be asserting
-    // something with nothing behind it, which is the silence inviolable rule 1
-    // forbids.
-    bool MediumReportedProtected,
+    // 🔴 NOTHING ELSE HERE CARRIES THAT EVIDENCE. write-protect, no-space and abrupt-disconnect
+    // move no counter on the device, so a report showing faultTookEffect true beside three
+    // counters at zero would be asserting something with nothing behind it, which is the
+    // silence inviolable rule 1 forbids.
+    FaultStateReading FaultState,
 
     // How many operations an armed delay held back before serving them.
     //
@@ -135,16 +135,6 @@ public readonly record struct DeviceHold(
     /// <remarks>Not positional, so the many places that build a hold without a device do not have to say so.</remarks>
     public string? MountPath { get; init; }
 
-    /// <summary>The free space the system reported once no-space was armed, or null when it never was - ADR-65.</summary>
-    /// <remarks>
-    /// 🔴 THE EVIDENCE FOR no-space AND NOTHING ELSE CARRIES IT, the same position
-    /// MediumReportedProtected holds for write-protect: a full volume turns writes away in the
-    /// file system, so no counter on the device moves for them. Taken at the moment the
-    /// evidence closed, which for a fault that ends the schedule is the moment it was armed.
-    /// Not positional, for the reason MountPath gives.
-    /// </remarks>
-    public long? FaultFreeBytes { get; init; }
-
     /// <summary>What the device did while the application ran, or null when no application ran - ADR-66.</summary>
     /// <remarks>
     /// 🔴 NULL AND ZERO ARE TWO ANSWERS. Null is an application that was never started - refused,
@@ -168,7 +158,7 @@ public readonly record struct DeviceHold(
 
     /// <summary>No device was asked for, so none was created and none is owed.</summary>
     public static DeviceHold None =>
-        new(false, string.Empty, false, null, false, false, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],
+        new(false, string.Empty, false, null, false, false, 0, 0, 0, default, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [],
             null, false);
 
     /// <summary>How many timeline steps took effect on the device.</summary>

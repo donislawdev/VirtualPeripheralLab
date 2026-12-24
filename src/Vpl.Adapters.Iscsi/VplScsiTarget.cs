@@ -44,6 +44,11 @@ internal sealed class VplScsiTarget : SCSITarget
 
         _inner = new VirtualSCSITarget([disk]);
         _disk = disk;
+
+        // Commands come to these two by a call, from the thread of the target in front of them. A thread of their
+        // own would do nothing but keep the device in memory after the run.
+        DeviceServer.EndCommands(_inner);
+        DeviceServer.EndCommands(this);
         _properties = properties;
 
         SectorSizeKind sectorSize = properties.SectorSize
@@ -79,8 +84,12 @@ internal sealed class VplScsiTarget : SCSITarget
             ?? throw new ArgumentException("Removability is required to create a device.", nameof(properties));
         AdvertisesWriteCache = properties.AdvertisesWriteCache;
 
-        _switchboard = new FaultSwitchboard(ArmUnderSwitchboard, () => MediumBytesWritten, ReadCounters);
+        _switchboard = new FaultSwitchboard(
+            ArmUnderSwitchboard, Presence.Leave, () => MediumBytesWritten, ReadCounters);
     }
+
+    /// <summary>Whether the device is there. What answers in its place when it is not is <see cref="PullableTarget"/>'s.</summary>
+    internal DevicePresence Presence { get; } = new();
 
     /// <summary>Every counter a step's effect can rest on, read in one place.</summary>
     /// <remarks>

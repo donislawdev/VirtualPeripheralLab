@@ -138,13 +138,13 @@ internal sealed class FaultProofInstruments(INarrator narrator)
             return FaultProof.AskedAndFailed(carriable.FaultName);
         }
 
-        // 🔴 BEFORE THE WRITABLE RANGE IS ASKED FOR, BECAUSE THIS PROOF NEEDS NONE - ADR-65 point 8.
+        // 🔴 BEFORE THE WRITABLE RANGE IS ASKED FOR, BECAUSE THESE PROOFS NEED NONE - ADR-65 point 8.
         // no-space lives in the file system, so its device is always formatted and has no cleared
-        // range, and a raw write of ours would land whatever the volume believes. Its evidence is
-        // the system's account of the volume once the ballast stands.
-        if (carriable.Kind == FaultKind.NoSpace)
+        // range, and a raw write of ours would land whatever the volume believes. After
+        // abrupt-disconnect there is no device to write to (ADR-76).
+        if (carriable.Kind is FaultKind.NoSpace or FaultKind.AbruptDisconnect)
         {
-            return ProveByFreeSpace(guarded, target, carriable);
+            return ProveByState(guarded, target, carriable);
         }
 
         // Nothing to write into means nothing to prove with. A formatted device has no
@@ -257,22 +257,16 @@ internal sealed class FaultProofInstruments(INarrator narrator)
         return FaultProof.AskedAndFailed(carriable.FaultName);
     }
 
-    /// <summary>Proves a fault whose evidence is the free space left on the volume.</summary>
+    /// <summary>Proves a fault whose evidence is what the system says once it stands.</summary>
     /// <remarks>
-    /// Arming does the work: the executor lays the ballast and reads the free space back before
-    /// it answers, and a read back that does not show the volume as full as asked leaves the
-    /// fault unarmed. So what is left here is to take that number as the proof - with no write
-    /// of ours before it, unlike every other instrument, because none could show anything.
+    /// Arming does the work: the executor lays the ballast or takes the device away, asks the system
+    /// back before it answers, and leaves the fault unarmed when the answer is not what the scenario
+    /// asked for. So what is left here is to take that answer as the proof - with no write of ours
+    /// before it, unlike every other instrument, because none could show anything.
     /// </remarks>
-    private FaultProof ProveByFreeSpace(IDeviceExecutor guarded, DeviceId target, TimelineStep carriable)
-    {
-        if (RefusalToArm(guarded, target, carriable) is { } notArmed)
-        {
-            return notArmed;
-        }
-
-        return FaultProof.FromFreeSpace(carriable.FaultName, guarded.FaultFreeBytes);
-    }
+    private FaultProof ProveByState(IDeviceExecutor guarded, DeviceId target, TimelineStep carriable) =>
+        RefusalToArm(guarded, target, carriable)
+        ?? FaultProof.FromState(carriable.FaultName, carriable.Kind, guarded.FaultState);
 
     /// <summary>Proves a fault whose evidence is an operation the device refuses.</summary>
     private FaultProof ProveByRefusedWrite(
@@ -295,7 +289,7 @@ internal sealed class FaultProofInstruments(INarrator narrator)
             carriable.FaultName,
             carriable.Kind,
             afterInjection,
-            new RefusalTrace(refusedBefore, guarded.RefusedOperations, guarded.MediumReportedProtected),
+            new RefusalTrace(refusedBefore, guarded.RefusedOperations, guarded.FaultState),
             range.Offset,
             range.Length);
     }

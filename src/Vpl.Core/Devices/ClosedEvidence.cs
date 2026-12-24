@@ -25,20 +25,15 @@ namespace Vpl.Core.Devices;
 /// The counters recorded at the moment of each switch, one per schedule entry. An entry that
 /// never switched carries zeroes, and FiredAtBytes says which those are.
 /// </param>
-/// <param name="MediumReportedProtected">Whether the system, asked back, holds the medium read only.</param>
+/// <param name="FaultState">What the system said, asked back, about a fault that is a state.</param>
 /// <param name="DeferredArmingProblem">What stopped a switch that owed a system call, if anything.</param>
-/// <param name="FaultFreeBytes">
-/// The free space the system reported once no-space was armed, or null when it never was - ADR-65.
-/// Last and defaulted, because every evidence that never held that fault has nothing to say here.
-/// </param>
 public sealed record ClosedEvidence(
     FaultCounters Counters,
     long MediumBytesWritten,
     IReadOnlyList<long> FiredAtBytes,
     IReadOnlyList<FaultCounters> CountersAtSwitch,
-    bool MediumReportedProtected,
-    string? DeferredArmingProblem,
-    long? FaultFreeBytes = null)
+    FaultStateReading FaultState,
+    string? DeferredArmingProblem)
 {
     /// <summary>The run instant of each scheduled switch, or null where it did not happen - one per schedule entry.</summary>
     /// <remarks>
@@ -50,5 +45,5 @@ public sealed record ClosedEvidence(
     public IReadOnlyList<RunInstant?> FiredAt { get; init; } = [];
 
     /// <summary>The evidence of an executor that holds no device.</summary>
-    public static ClosedEvidence Nothing { get; } = new(default, 0, [], [], false, null);
+    public static ClosedEvidence Nothing { get; } = new(default, 0, [], [], default, null);
 }

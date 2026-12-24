@@ -126,7 +126,7 @@ public sealed record FaultStepEvidence(
     /// <summary>What a step that switched did in its own period.</summary>
     private static FaultStepFinding FindingOf(FaultKind fault, FaultCounters period, bool replaced, ClosedEvidence evidence)
     {
-        if (FaultBehaviour.TookEffect(fault, period, evidence.MediumReportedProtected, evidence.FaultFreeBytes))
+        if (FaultBehaviour.TookEffect(fault, period, evidence.FaultState))
         {
             return FaultStepFinding.TookEffect;
         }

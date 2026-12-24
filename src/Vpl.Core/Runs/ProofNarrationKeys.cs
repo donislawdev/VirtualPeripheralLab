@@ -71,6 +71,12 @@ public static class ProofNarrationKeys
     /// <summary>Armed, and the free space could not be confirmed afterwards.</summary>
     public const string ArmedButSpaceNotConfirmed = "device.faultArmedButSpaceNotConfirmed";
 
+    /// <summary>Armed, and the system no longer shows the device's disk.</summary>
+    public const string ProvenByAbsence = "device.faultProvenByAbsence";
+
+    /// <summary>Armed, and the system went on showing the device's disk.</summary>
+    public const string ArmedButStillThere = "device.faultArmedButStillThere";
+
     /// <summary>What every proof sentence is filled with, by position.</summary>
     /// <remarks>
     /// 🔴 ONE LIST FOR EVERY SENTENCE, AND IT LIVES BESIDE THE KEYS SO THAT A GUARD CAN USE IT.
@@ -141,6 +147,8 @@ public static class ProofNarrationKeys
             (ProofEvidence.Loss, false) => ArmedButNothingWithheld,
             (ProofEvidence.Space, true) => ProvenBySpace,
             (ProofEvidence.Space, false) => ArmedButSpaceNotConfirmed,
+            (ProofEvidence.Absence, true) => ProvenByAbsence,
+            (ProofEvidence.Absence, false) => ArmedButStillThere,
 
             // Refusal is the default arm, so a fault added to the enum without a shape
             // of its own gets the sentence that names an error code. That fails toward

@@ -6,7 +6,8 @@ namespace Vpl.Adapters.Iscsi;
 /// <summary>Arms the faults of one device, and makes the system calls that some of them owe.</summary>
 /// <remarks>
 /// One per attempt to create a device. The schedule itself runs inside the target. Here is what the
-/// target cannot do on its own path: ask Windows to hold the medium read only, and fill the volume.
+/// target cannot do on its own path: ask Windows to hold the medium read only, fill the volume, and
+/// make Windows notice that the device has gone.
 /// </remarks>
 /// <param name="drive">This run's disk at the moment of asking.</param>
 /// <param name="ballast">What fills the volume for no-space.</param>
@@ -22,6 +23,10 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     /// cannot exhaust. Expiring here prints a sentence about a broken machine.
     /// </remarks>
     private const int DeferredArmingShutdownMs = 30_000;
+
+    /// <summary>How long the evidence waits for Windows to answer about a device that has gone.</summary>
+    /// <remarks>Longer than <see cref="DiskRemoval"/> itself waits, so that running out means a call that hangs.</remarks>
+    private static readonly TimeSpan RemovalPatience = TimeSpan.FromSeconds(15);
 
     /// <summary>The thread that makes the system calls a hot path may not make.</summary>
     /// <remarks>
@@ -53,6 +58,9 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
 
     private volatile bool _askedToProtect;
 
+    /// <summary>The answer behind <see cref="DeviceReportedGone"/>, volatile for the reason above.</summary>
+    private volatile bool _deviceReportedGone;
+
     /// <summary>
     /// Whether Windows was ever asked to hold the medium read only, so it may do so still - also when the
     /// answer said no, or never came.
@@ -70,6 +78,9 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     /// to ask and every question answers as though the run had done nothing.
     /// </remarks>
     public bool MediumReportedProtected => _mediumReportedProtected;
+
+    /// <summary>Whether the system, asked back, no longer showed this run's disk once abrupt-disconnect was due.</summary>
+    public bool DeviceReportedGone => _deviceReportedGone;
 
     /// <summary>Arms every fault of the schedule, or says which reason stopped it.</summary>
     public InjectOutcome ArmSchedule(VplScsiTarget target, FaultSchedule schedule)
@@ -160,7 +171,8 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     /// <summary>The faults this adapter carries out.</summary>
     private static bool CanBeInjected(FaultKind kind) => kind is
         FaultKind.WriteError or FaultKind.SilentCorruption or FaultKind.WriteProtect
-        or FaultKind.Latency or FaultKind.UnflushedWriteCache or FaultKind.NoSpace;
+        or FaultKind.Latency or FaultKind.UnflushedWriteCache or FaultKind.NoSpace
+        or FaultKind.AbruptDisconnect;
 
     private void StartDeferredArming(VplScsiTarget target)
     {
@@ -171,6 +183,34 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
         };
 
         _deferredArming.Start();
+    }
+
+    /// <summary>Waits until Windows has answered about a device that has gone. A device that is there is not waited for.</summary>
+    /// <remarks>
+    /// 🔴 THE ONE SYSTEM CALL THE EVIDENCE WAITS FOR - ADR-76. An application that ends on its first error
+    /// ends in the same moment Windows takes the disk away, before this tool has asked whether it did.
+    /// Without the wait, whether the step counts would depend on which of the two came first. With it no
+    /// number moves: a device that is not there takes no bytes and counts nothing.
+    /// </remarks>
+    public static void WaitForTheRemoval(VplScsiTarget target)
+    {
+        if (target.Presence.IsGone)
+        {
+            _ = SpinWait.SpinUntil(() => target.PendingDeferredFault != FaultKind.AbruptDisconnect, RemovalPatience);
+        }
+    }
+
+    /// <summary>Takes every fault off a device that stays, so that Windows can write out what it still holds.</summary>
+    /// <remarks>
+    /// For the check after reconnecting. The schedule stopped with the evidence, and what is left is the
+    /// read only state write-protect gave the disk, which the teardown would only take off later.
+    /// </remarks>
+    /// <returns>False when a fault may still be in force.</returns>
+    public bool LetTheMediumTakeWrites(VplScsiTarget? target)
+    {
+        target?.Disarm();
+
+        return WaitUntilStopped() && (!MediumMayBeProtected || WindowsStorage.SetDiskReadOnly(drive(), false));
     }
 
     /// <summary>Waits until no system call of a switch can still be in flight, or says that one is.</summary>
@@ -209,8 +249,8 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
 
     /// <summary>Makes the system call one waiting switch owes, and tells the target.</summary>
     /// <remarks>
-    /// 🔴 THE KIND IS CHECKED RATHER THAN TAKEN FOR GRANTED. Two faults defer since ADR-65
-    /// and FaultBehaviour.NeedsDeferredArming is the single place that says which - a third
+    /// 🔴 THE KIND IS CHECKED RATHER THAN TAKEN FOR GRANTED. Three faults defer since ADR-76
+    /// and FaultBehaviour.NeedsDeferredArming is the single place that says which - a fourth
     /// one added there without a branch here would silently have write-protect's system
     /// call made on its behalf, and the run would report a fault it never armed. Refusing
     /// by name costs three lines and removes a defect with a delayed fuse.
@@ -224,6 +264,13 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
             InjectOutcome filled = ballast.Lay(noSpace.Parameters.FreeBytes);
             target.CompleteDeferredArming(filled.Armed);
             return filled;
+        }
+
+        if (target.PendingDeferredFault == FaultKind.AbruptDisconnect)
+        {
+            InjectOutcome gone = ConfirmTheDeviceIsGone();
+            target.CompleteDeferredArming(gone.Armed);
+            return gone;
         }
 
         if (target.PendingDeferredFault != FaultKind.WriteProtect)
@@ -289,5 +336,21 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
         return _mediumReportedProtected
             ? InjectOutcome.Success()
             : InjectOutcome.NotSupported(AdapterMessageKeys.MediumCouldNotBeProtected);
+    }
+
+    /// <summary>Makes Windows notice that the device has gone, and checks that it did.</summary>
+    /// <remarks>
+    /// The device itself went away on the write that crossed the threshold (ADR-76). A disk that stays
+    /// on the list after that is not the fault the scenario asked for: programs would go on seeing a
+    /// disk that answers nothing, which no stick pulled out of a port looks like.
+    /// </remarks>
+    private InjectOutcome ConfirmTheDeviceIsGone()
+    {
+        OurDrive ours = drive();
+        _deviceReportedGone = ours.Appeared && DiskRemoval.Confirm(ours.Serial, ours.Number);
+
+        return _deviceReportedGone
+            ? InjectOutcome.Success()
+            : InjectOutcome.NotSupported(AdapterMessageKeys.DiskStayedAfterTheDeviceWent);
     }
 }

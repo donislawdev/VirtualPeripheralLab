@@ -272,6 +272,74 @@ public sealed class MediumComparisonTests
             Read(map, map, Lost((9, 0))), monitor with { Coverage = MonitorCoverage.Incomplete }).CheckReasons);
     }
 
+    /// <summary>
+    /// A device the scenario pulled out has one map only, so the monitor says which files to look for. A file
+    /// that is there is not called whole, and one nobody was told about is named - ADR-76.
+    /// </summary>
+    [Fact]
+    public void AfterThePullOnlyTheFilesThatAreGoneAreNamed()
+    {
+        FileMap left = Map(File("KEPT.bin", 0), File("somebody-elses.bin", 512, new SectorRun(4, 1)));
+        MonitorEvidence monitor = Watched(
+            new ApplicationFile("kept.bin", FileWriter.Ended, WasTold: true),
+            new ApplicationFile("kept.bin:notes", FileWriter.Ended, WasTold: false),
+            new ApplicationFile("z-untold.bin", FileWriter.Ended, WasTold: false),
+            new ApplicationFile("told.bin", FileWriter.StillRunning, WasTold: true),
+            new ApplicationFile("a-mapped.db", FileWriter.Unknown, WasTold: false));
+
+        MediumEvidence medium = MediumComparison.Conclude(ReconnectReading.AfterThePull(Lost((9, 0)), left), monitor);
+
+        Assert.Equal((MediumCheck.Incomplete, 512L), (medium.Check, medium.BytesNotKept));
+        Assert.Equal([MediumCheckReason.PulledOut], medium.CheckReasons);
+        Assert.All(medium.Files, file => Assert.Equal((MediumFileState.Missing, (long?)null), (file.State, file.FirstLostByte)));
+        Assert.Equal(
+            [
+                ("told.bin", FileWriter.StillRunning, true, true),
+                ("z-untold.bin", FileWriter.Ended, true, false),
+                ("a-mapped.db", FileWriter.Unknown, (bool?)null, (bool?)false),
+            ],
+            medium.Files.Select(file => (file.Path, file.Writer, file.WrittenByApplication, file.ApplicationWasTold)));
+    }
+
+    /// <summary>A volume that came back unreadable holds none of the files, which is the finding and not a gap.</summary>
+    [Fact]
+    public void AfterThePullAVolumeThatCannotBeReadHasLostEveryFile()
+    {
+        MediumEvidence medium = MediumComparison.Conclude(
+            ReconnectReading.AfterThePull(Lost(), new FileMap([], Damaged: true, [])),
+            Watched(new ApplicationFile("report.docx", FileWriter.Ended, WasTold: false)));
+
+        Assert.Equal(("report.docx", MediumFileState.Missing, (long?)null), Only(medium));
+    }
+
+    /// <summary>
+    /// 🔴 "None is missing" is a sentence the run has to be able to stand behind. With events missed, no monitor
+    /// at all, or a map cut short, the check is one that was not made.
+    /// </summary>
+    [Fact]
+    public void AfterThePullNothingIsSaidAboutFilesNobodyCouldCount()
+    {
+        MonitorEvidence monitor = Watched(new ApplicationFile("report.docx", FileWriter.Ended, WasTold: false));
+        FileMap whole = Map();
+        FileMap cut = whole with { Gaps = [MediumCheckReason.TooManyFiles] };
+
+        MediumEvidence[] unknown =
+        [
+            MediumComparison.Conclude(ReconnectReading.AfterThePull(Lost(), whole), null),
+            MediumComparison.Conclude(
+                ReconnectReading.AfterThePull(Lost(), whole), monitor with { Coverage = MonitorCoverage.Incomplete }),
+            MediumComparison.Conclude(ReconnectReading.AfterThePull(Lost(), cut), monitor),
+        ];
+
+        Assert.All(unknown, medium =>
+        {
+            Assert.Equal(MediumCheck.NotMade, medium.Check);
+            Assert.Empty(medium.Files);
+            Assert.Contains(MediumCheckReason.PulledOut, medium.CheckReasons);
+        });
+        Assert.Equal([MediumCheckReason.TooManyFiles, MediumCheckReason.PulledOut], unknown[^1].CheckReasons);
+    }
+
     /// <summary>Every word the report uses, written out, so none changes because an enum was renamed.</summary>
     [Fact]
     public void TheWordsOfTheReportAreTheseAndEachIsItsOwn()
@@ -280,7 +348,10 @@ public sealed class MediumComparisonTests
             ["notNeeded", "complete", "incomplete", "notMade"],
             Enum.GetValues<MediumCheck>().Select(MediumWords.Of));
         Assert.Equal(
-            ["runInterrupted", "noFileSystem", "volumeDidNotComeBack", "tooManyFiles", "filesUnreadable", "fileGoneBeforeCheck", "tooManyPlaces"],
+            [
+                "runInterrupted", "noFileSystem", "volumeDidNotComeBack", "tooManyFiles", "filesUnreadable",
+                "fileGoneBeforeCheck", "tooManyPlaces", "pulledOut",
+            ],
             Enum.GetValues<MediumCheckReason>().Select(MediumWords.Of));
         Assert.Equal(
             ["missing", "otherVersion", "damaged", "cameBack"],

@@ -229,40 +229,9 @@ public interface IDeviceExecutor
     /// </remarks>
     long AlteredBytes { get; }
 
-    /// <summary>
-    /// Whether the system, asked back, says the medium this run holds is read only.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 THE EVIDENCE FOR THE ONE FAULT THAT REFUSES NOTHING AND ALTERS NOTHING. A
-    /// write meeting a protected medium is turned away by Windows before any command
-    /// leaves the machine, so neither counter above moves however hard an application
-    /// pushes - measured, twelve writes before arming and twelve after.
-    ///
-    /// 🔴 READ BACK, NEVER REMEMBERED. Arming sets an attribute and gets a return code,
-    /// and a report resting on that would be describing the tool's own intention - the
-    /// exact shape of defect this project already paid for once, where a release said
-    /// it had succeeded without asking. This asks the system what it now believes,
-    /// which is a different question from what we told it.
-    ///
-    /// False when nothing was armed, and false is the honest answer there: an ordinary
-    /// medium is not protected. An executor holding no device answers false too.
-    /// </remarks>
-    bool MediumReportedProtected { get; }
-
-    /// <summary>
-    /// The free space the system reported on this device's volume once no-space was armed,
-    /// or null when it never was.
-    /// </summary>
-    /// <remarks>
-    /// 🔴 THE EVIDENCE FOR THE SECOND FAULT THAT IS A STATE RATHER THAN AN EVENT - ADR-65. A
-    /// write that meets a full volume is turned away by the file system before any command
-    /// reaches the device, so no counter here moves for it, exactly as for write-protect.
-    ///
-    /// 🔴 READ BACK, NEVER COMPUTED. The ballast's size says what the tool asked for, this says
-    /// what the system reported afterwards, and arming counts as done only when it agrees with
-    /// the scenario. Null therefore means "not armed", never "zero bytes free".
-    /// </remarks>
-    long? FaultFreeBytes { get; }
+    /// <summary>What the system said, asked back, about a fault that is a state rather than an event.</summary>
+    /// <remarks>An executor holding no device answers the default, like one that armed no such fault.</remarks>
+    FaultStateReading FaultState { get; }
 
     /// <summary>How many operations an armed fault has held back before serving them.</summary>
     /// <remarks>
@@ -472,6 +441,13 @@ public sealed record ReleaseOutcome
     /// without a word about it a person would blame the application under test.
     /// </remarks>
     public SurpriseRemoval? SurpriseRemoval { get; init; }
+
+    /// <summary>Whether the connection between Windows and the device was closed on the way and made again.</summary>
+    /// <remarks>
+    /// Said although nothing was lost: the application may have waited for the device at that moment, and
+    /// without a word about it a person would look for the reason in the scenario.
+    /// </remarks>
+    public bool ConnectionWasRebuilt { get; init; }
 
     public static ReleaseOutcome Success(IReadOnlyList<string>? residue = null) =>
         new(true, null, ExitCode.Ok, residue ?? []);

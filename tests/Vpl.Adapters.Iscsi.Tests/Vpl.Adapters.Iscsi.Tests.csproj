@@ -22,4 +22,9 @@
     <Compile Include="..\RegexLimit.cs" Link="RegexLimit.cs" />
   </ItemGroup>
 
+  <!-- One way for tests to say to our server what no initiator would, written once for both projects that do. -->
+  <ItemGroup>
+    <Compile Include="..\RawInitiator.cs" Link="RawInitiator.cs" />
+  </ItemGroup>
+
 </Project>

@@ -22,13 +22,13 @@ public sealed record CreationReport(
     bool? LayoutAdopted,
     FaultProof Proof,
 
-    // Whether the system reports the medium read only.
+    // What the system said about a fault that is a state.
     //
     // Carried beside the proof rather than folded into it, and the choice is deliberate.
     // FaultProof is read by the verdict engine, and widening a type the rules consume in
     // order to print one line would hand them a field nothing asks them to judge. This is
     // evidence the REPORT carries, so the report is what receives it.
-    bool MediumReportedProtected,
+    FaultStateReading FaultState,
 
     // Operations the device served.
     //
@@ -47,15 +47,4 @@ public sealed record CreationReport(
     IReadOnlyList<long> FiredAtBytes,
 
     // The seed - ADR-52. A report that cannot name it describes a run nobody can repeat.
-    ScenarioMeta? Meta)
-{
-    /// <summary>The free space the system reported once no-space was armed, or null when it never was.</summary>
-    /// <remarks>
-    /// ADR-65 point 7 puts the field on BOTH reports, for the reason ADR-43 put the served
-    /// count on both: the report where the proof happens must carry the number the proof
-    /// rests on. Carried beside the proof rather than inside it, for the reason
-    /// MediumReportedProtected above gives. Not positional, so a report built without the
-    /// fault does not have to name its absence.
-    /// </remarks>
-    public long? FaultFreeBytes { get; init; }
-}
+    ScenarioMeta? Meta);

@@ -42,12 +42,8 @@ internal static class HeldDeviceNarration
     /// folder, was named a moment ago, before the device existed. A letter or a folder that was asked
     /// for and is not there is said, because it is a surprise.
     /// </remarks>
-    public static NarratorLine? WhereTheDeviceStands(DeviceProperties device, IDeviceReadings readings)
-    {
-        char? letter = readings.AssignedDriveLetter;
-        string? folder = readings.MountPath;
-
-        return (letter, folder) switch
+    public static NarratorLine? WhereTheDeviceStands(DeviceProperties device, DevicePlace place) =>
+        (place.DriveLetter, place.MountPath) switch
         {
             ({ } drive, { } path) => NarratorLine.Of(
                 ApplicationMessageKeys.DeviceFoundAtLetterAndInFolder, drive, path),
@@ -56,6 +52,25 @@ internal static class HeldDeviceNarration
             _ when device.VolumeReach == VolumeReach.ByPath => NarratorLine.Of(ApplicationMessageKeys.DeviceFoundNowhere),
             _ => null,
         };
+
+    /// <summary>Which sentence says how long the application has the device for.</summary>
+    /// <remarks>
+    /// "It stays as long as the application does" is what every scenario promises except one that pulls
+    /// the device out - ADR-76. There the sentence has to come before the errors do, or a person
+    /// watching the run takes them for a fault of the tool.
+    /// </remarks>
+    /// <param name="schedule">What the scenario does to the device.</param>
+    /// <param name="alreadyGone">Whether it was pulled out before the application starts.</param>
+    public static string HowLongTheDeviceStays(FaultSchedule schedule, bool alreadyGone)
+    {
+        if (alreadyGone)
+        {
+            return ApplicationMessageKeys.DeviceGoneBeforeApplication;
+        }
+
+        return schedule.Entries.Any(entry => FaultBehaviour.TakesTheDeviceAway(entry.Kind))
+            ? ApplicationMessageKeys.DeviceHeldUntilPulledOut
+            : ApplicationMessageKeys.DeviceHeldForApplication;
     }
 
     /// <summary>Says that the volume was already fuller than the scenario asked - ADR-65 point 5.</summary>
@@ -68,7 +83,7 @@ internal static class HeldDeviceNarration
     public static void VolumeFullerThanAsked(
         INarrator narrator, ClosedEvidence closed, IReadOnlyList<TimelineStep> timeline)
     {
-        if (closed.FaultFreeBytes is { } free
+        if (closed.FaultState.FreeBytes is { } free
             && timeline.LastOrDefault(step => step.IsCarriable && step.Kind == FaultKind.NoSpace) is { } noSpace
             && free < noSpace.Parameters.FreeBytes)
         {

@@ -269,7 +269,7 @@ internal static class Messages
             + "mapped into memory or opened under a second name.",
 
         [VerdictReasons.MediumNotChecked] =
-            "the files on the device were not checked after the run, or not all of them were. "
+            "the files on the device were not checked after the run, or not in full. "
             + "If the application ran on a device, the report says why, under 'medium'.",
 
         [VerdictReasons.MediumMatchesWhatWasWritten] =
@@ -306,10 +306,11 @@ internal static class Messages
             + "would already be due when the earlier one arrives and would replace it "
             + "without ever having been the device's state.",
         [TimelineRefusalKeys.StepAfterScheduleEnd] =
-            "  step {0}: comes after 'write-protect' or 'no-space', and nothing can follow "
-            + "either of them in this version. Under 'write-protect' the medium accepts no "
-            + "bytes, and under 'no-space' only the file system's own, so the byte count this "
-            + "step waits for cannot be relied on. Put this step before that fault or remove it.",
+            "  step {0}: comes after 'write-protect', 'no-space' or 'abrupt-disconnect', and "
+            + "nothing can follow any of them in this version. Under 'write-protect' the medium "
+            + "accepts no bytes, under 'no-space' only the file system's own, and after "
+            + "'abrupt-disconnect' there is no device, so the byte count this step waits for "
+            + "cannot be relied on. Put this step before that fault or remove it.",
         [TimelineRefusalKeys.FaultNeedsAFileSystem] =
             "  step {0}: '{1}' fills the device's volume, and this device will have none. "
             + "Set 'device.fileSystem' to a file system other than RAW, for example exFAT.",
@@ -469,6 +470,12 @@ internal static class Messages
         [ProofNarrationKeys.ArmedButSpaceNotConfirmed] =
             "The fault '{0}' was armed, but the free space on the volume could not be "
             + "confirmed afterwards. This run proved nothing about the application.",
+        [ProofNarrationKeys.ProvenByAbsence] =
+            "The fault '{0}' was armed: the device was pulled out, and Windows no longer "
+            + "shows its disk.",
+        [ProofNarrationKeys.ArmedButStillThere] =
+            "The fault '{0}' was armed, but Windows went on showing the device's disk. This run "
+            + "proved nothing about the application.",
         [LaunchProfilePathMissing] =
             "The option '--launch-profile' needs a path after it, and the next word was "
             + "empty, was another option, or was not there at all. Nothing was read, and the "
@@ -591,6 +598,13 @@ internal static class Messages
             "The virtual device {0} exists and stays for exactly as long as the "
             + "application does. It is released when the application ends, however it "
             + "ends.",
+        [ApplicationMessageKeys.DeviceHeldUntilPulledOut] =
+            "The virtual device {0} exists. The scenario pulls it out while the application "
+            + "runs, the way somebody pulls out a USB stick without ejecting it, so errors "
+            + "after that moment are what this run is about.",
+        [ApplicationMessageKeys.DeviceGoneBeforeApplication] =
+            "The virtual device {0} was created and then pulled out, as the scenario asks from "
+            + "the start. The application starts without it.",
 
         // 🔴 Said before the device exists and said, never refused: a program that writes to
         // the disk directly is a real target, and a program that saves files would otherwise
@@ -629,7 +643,7 @@ internal static class Messages
             + "so these numbers alone do not show that the application used it.",
         [ApplicationMessageKeys.FaultTookEffectOnTheDevice] =
             "A fault took effect on the device: it refused, delayed, altered or withheld "
-            + "operations it served, or reported the medium read only, as a step asked. "
+            + "operations it served, reported the medium read only, or was gone, as a step asked. "
             + "Those operations come from every program that used the device: the application "
             + "under test, the file system and Windows itself.",
         [ApplicationMessageKeys.LaunchStarting] =
@@ -906,6 +920,11 @@ internal static class Messages
             + "and this run proves nothing about the application. Either its free space could "
             + "not be read, a file named vpl-no-space.ballast was already in its root, or "
             + "another program kept changing the free space while this tool was taking it.",
+        [AdapterMessageKeys.DiskStayedAfterTheDeviceWent] =
+            "The device was pulled out, but Windows went on showing its disk. That is not what "
+            + "happens to a real device, so abrupt-disconnect was not complete and this run proves "
+            + "nothing about the application, which may still have met read and write errors. Run the "
+            + "scenario again.",
         [AdapterMessageKeys.EarlierDeviceRemoved] =
             "An earlier run was interrupted and left its device on this machine. It was removed before "
             + "this device was created.",
@@ -964,6 +983,12 @@ internal static class Messages
             + "and plugging it in. Every file is as it was when the application ended.",
         [ApplicationMessageKeys.MediumPartlyChecked] =
             "Not every file on the device could be checked ({0}), so more of them may be lost.",
+        [ApplicationMessageKeys.MediumNoneMissing] =
+            "The scenario had pulled the device out, so it was plugged in again to look for the "
+            + "application's files. None of them is missing.",
+        [ApplicationMessageKeys.MediumContentNotCompared] =
+            "What the files hold was not compared ({0}). A file that was being written when the "
+            + "device went away can be shorter than it should be, or empty.",
         [ApplicationMessageKeys.MediumNotChecked] =
             "The files on the device were not checked after the application ended ({0}), so this "
             + "run cannot say whether any of them is lost.",
@@ -1009,6 +1034,11 @@ internal static class Messages
         [RunMessageKeys.ReleaseThrew] =
             "The release stopped with an error partway through, so the device may still be "
             + "attached. The error follows.",
+        [RunMessageKeys.ConnectionRebuilt] =
+            "While the device existed, a message arrived that this tool could not read. It closed the "
+            + "connection between Windows and the device, and Windows had to connect again. The "
+            + "application may have waited a few seconds for the device at that moment. That wait came "
+            + "from this tool, not from the scenario.",
         [RunMessageKeys.SurpriseRemoval] =
             "Windows would not remove the device while {0} still had it open, so this run pulled "
             + "it out the way a cable is pulled. The device is gone. Windows may log the disk as "
@@ -1061,6 +1091,7 @@ internal static class Messages
         [RunMessageKeys.StepEffectWithheld] =
             "bytes not kept: {0}, kept on request: {1}, flush requests: {2}",
         [RunMessageKeys.StepEffectFreeSpace] = "free bytes left: {0}",
+        [RunMessageKeys.StepEffectGone] = "Windows no longer shows the device's disk",
         [RunMessageKeys.StepEffectUnnamed] = "no counter names what it did",
         [RunMessageKeys.StepEffectWithStrikes] = "{0}, strikes: {1} of {2} judged operations",
         [RunMessageKeys.VolumeWasAlreadyFuller] =

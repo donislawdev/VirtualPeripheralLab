@@ -17,7 +17,7 @@ only for a public repository.
 
 | On the picture | Comes from |
 |---|---|
-| 6 faults | the fault names the core can inject, `src/Vpl.Core/Devices/FaultNames.cs` |
+| 7 faults | the fault names the core can inject, `src/Vpl.Core/Devices/FaultNames.cs` |
 | after 1 MB, 4 MB and 8 MB, `latency`, `write-error`, `write-protect` | the steps of `scenarios/dying-pendrive.yaml` |
 | 242 operations delayed, 87 writes refused, turned read only, 7.6 MB, 77 and 7 | the real run the main README quotes, under Two minutes with it |
 | 19, 112 and 1117 | the error codes in the main README, under The faults |

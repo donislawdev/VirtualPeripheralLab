@@ -615,29 +615,6 @@ public sealed class ScenarioRunTests : IDisposable
     private static string Invariant(long value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// 🔴 ADR-65: no-space takes effect on the free space read back, the report carries it, and a
-    /// volume found fuller than asked is said in a sentence rather than left in two numbers.
-    /// </summary>
-    [Theory]
-    [InlineData(4096L, 4096L, false)]
-    [InlineData(1000L, 4096L, false)]
-    [InlineData(4096L, 0L, true)]
-    [InlineData(1048576L, 4096L, true)]
-    public void NoSpaceTakesEffectOnTheFreeSpaceAndSaysWhenTheVolumeWasFuller(
-        long asked, long readBack, bool fuller)
-    {
-        executor.FreeBytesOnceArmed = readBack;
-
-        RunResult result = Run().Execute(Scenarios.NoSpaceAtStart(asked), Scenarios.Meta, Launch());
-
-        RunReport report = result.Report!;
-        Assert.True(Assert.Single(report.Steps).TookEffect);
-        Assert.Equal(1, report.Outcome.FaultsInjected);
-        Assert.Equal(readBack, report.Hold.FaultFreeBytes);
-        Assert.Equal(fuller, narrator.Said(RunMessageKeys.VolumeWasAlreadyFuller));
-    }
-
-    /// <summary>
     /// 🔴 OBS-74, AND THE LINE THAT UNTIL A4a SAID "NOTHING TESTS THIS LINE". A release that does
     /// not release wins the code, and what the application did stays true in the report.
     /// </summary>

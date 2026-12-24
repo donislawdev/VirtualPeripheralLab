@@ -181,4 +181,23 @@ public enum FaultKind
     /// stands, which the report carries as faultFreeBytes.
     /// </remarks>
     NoSpace = 6,
+
+    /// <summary>
+    /// The device is gone, the way a stick is gone when it is pulled out without being ejected.
+    /// Catalogue name: abrupt-disconnect.
+    /// </summary>
+    /// <remarks>
+    /// 🔴 THE FIRST FAULT AFTER WHICH THERE IS NO DEVICE, so nothing can follow it and nothing can be
+    /// read back from it. What it leaves behind is a state, like write-protect: the system, asked by
+    /// serial number, no longer shows this run's disk.
+    ///
+    /// It has two halves, and they come in the opposite order to write-protect's (ADR-76). The device
+    /// stops being there on the very write that crossed the threshold, which is one field set on the
+    /// path that serves commands, so not a byte past the threshold is taken however fast the machine
+    /// is. Making Windows look again is a system call and is deferred.
+    ///
+    /// NOT <see cref="SurpriseRemoval"/>, which shares the mechanism (ADR-68): that one is how a
+    /// release ends when Windows keeps refusing, after the application has finished.
+    /// </remarks>
+    AbruptDisconnect = 7,
 }

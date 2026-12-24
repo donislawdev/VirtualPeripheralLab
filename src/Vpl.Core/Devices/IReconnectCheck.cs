@@ -14,7 +14,8 @@ public interface IReconnectCheck
 {
     /// <summary>
     /// Writes out what Windows still holds, and when the device did not keep everything it was given, maps the
-    /// files, dismounts the volume, lets Windows mount it again and maps them once more.
+    /// files, dismounts the volume, lets Windows mount it again and maps them once more. A device the
+    /// scenario pulled out is put back first, and its files are mapped once.
     /// </summary>
     /// <param name="target">The device to check.</param>
     /// <param name="stop">Ends the check early. The reading then says it was not made.</param>
@@ -26,7 +27,9 @@ public interface IReconnectCheck
 /// False when the device kept every byte it was given and turned no write away, so there was nothing to look for.
 /// </param>
 /// <param name="Divergence">Where the medium did not hold what it was sent, or null when nobody asked it.</param>
-/// <param name="Before">The files before the dismount, or null when the check did not get that far.</param>
+/// <param name="Before">
+/// The files before the dismount, or null when the check did not get that far or the device had been pulled out.
+/// </param>
 /// <param name="After">The files after Windows mounted the volume again, or null when the check did not get that far.</param>
 /// <param name="Problems">What kept the check from being made or from being whole. Empty when nothing did.</param>
 public sealed record ReconnectReading(
@@ -38,6 +41,11 @@ public sealed record ReconnectReading(
 {
     /// <summary>A device that kept everything, so there was nothing to check.</summary>
     public static ReconnectReading NotNeeded { get; } = new(false, null, null, null, []);
+
+    /// <summary>The files on a device the scenario had pulled out, once it was put back - ADR-76.</summary>
+    /// <remarks>There is no first map: nobody can read the files of a device that is about to disappear.</remarks>
+    public static ReconnectReading AfterThePull(MediumDivergence? divergence, FileMap after) =>
+        new(true, divergence, null, after, [MediumCheckReason.PulledOut]);
 
     /// <summary>A check that was needed and not made.</summary>
     public static ReconnectReading NotMade(MediumCheckReason why, MediumDivergence? divergence = null) =>
@@ -72,6 +80,13 @@ public enum MediumCheckReason
 
     /// <summary>The device lost data in more places than could be remembered.</summary>
     TooManyPlaces,
+
+    /// <summary>The scenario pulled the device out, so what its files held just before that was never read.</summary>
+    /// <remarks>
+    /// A file the application wrote and that is gone can still be named (ADR-76). Whether one that is there
+    /// holds all it should cannot be told.
+    /// </remarks>
+    PulledOut,
 }
 
 /// <summary>Lets the check reach the device this run created and no other.</summary>

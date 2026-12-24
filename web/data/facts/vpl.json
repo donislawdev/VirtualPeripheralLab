@@ -97,6 +97,7 @@
     }
   ],
   "faults": [
+    "abrupt-disconnect",
     "latency",
     "no-space",
     "silent-corruption",

@@ -5,7 +5,7 @@ slug: format-scenariusza
 seoTitle: Napisz scenariusz - awaria nośnika jako plik YAML
 description: "Scenariusz to plik YAML z trzema częściami: jakie jest urządzenie, co się psuje i kiedy. Każde pole, co robi i czego scenariusz nigdy nie może zawierać."
 lead: "Scenariusz to plik YAML z trzema częściami: jakie jest urządzenie, co się psuje i kiedy. Tester pisze go raz, a każdy może uruchomić go ponownie - na następnej wersji, na innej maszynie, w CI."
-translatedFrom: "dcc982e403a7"
+translatedFrom: "04b376688f6f"
 ---
 
 ## Cały scenariusz
@@ -47,7 +47,7 @@ timeline:
 - **`with`** - ustawienia samej awarii, na przykład `delayMs` dla `latency` albo `freeBytes` dla `no-space`. Strona każdej awarii je wymienia.
 - **`modifiers`** - `frequency: { oneIn: N }` sprawia, że awaria trafia jedną operację na N, a nie każdą.
 
-Po `write-protect` i `no-space` nie może stać nic, bo nośnik, który nie przyjmuje już bajtów, nigdy nie dojdzie do kolejnego progu. Scenariusz bez żadnych kroków to zdrowe urządzenie, punkt odniesienia, z którym porównasz przebieg z awarią.
+Po `write-protect`, `no-space` i `abrupt-disconnect` nie może stać nic, bo nośnik, który nie przyjmuje już bajtów, nigdy nie dojdzie do kolejnego progu. Scenariusz bez żadnych kroków to zdrowe urządzenie, punkt odniesienia, z którym porównasz przebieg z awarią.
 
 ## Blok meta
 

@@ -173,8 +173,9 @@ public sealed class DeviceCustodyTests : IDisposable
 
         Assert.True(report.Succeeded);
         Assert.False(report.NothingToRead);
-        Assert.Equal(RunMessageKeys.SurpriseRemoval, report.PulledOut!.Value.Key);
-        Assert.Contains("Taskmgr.exe", Assert.IsType<string>(Assert.Single(report.PulledOut.Value.Arguments)), StringComparison.Ordinal);
+        NarratorLine said = Assert.Single(report.HowItWent);
+        Assert.Equal(RunMessageKeys.SurpriseRemoval, said.Key);
+        Assert.Contains("Taskmgr.exe", Assert.IsType<string>(Assert.Single(said.Arguments)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -202,7 +203,7 @@ public sealed class DeviceCustodyTests : IDisposable
 
         Assert.Equal(CustodyPhase.Spent, custody.Phase);
         Assert.Equal(CloseAnswer.LetThrough, custody.AnswerClose());
-        Assert.Equal(first, second);
+        Assert.Equivalent(first, second, strict: true);
         Assert.Equal(1, releases);
     }
 

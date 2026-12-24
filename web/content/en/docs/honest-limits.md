@@ -1,14 +1,14 @@
 ---
 title: Honest limits
 seoTitle: Honest limits - what Virtual Peripheral Lab cannot do yet
-description: "What is not built yet, what is limited by design and what Windows does by itself: seven of nine rules not judging yet, two faults still planned, storage only."
+description: "What is not built yet, what is limited by design and what Windows does by itself: seven of nine rules not judging yet, no slow motion yet, storage only."
 lead: "A tool that quietly fails to cover something is worse than one that says what it cannot do. This is the list."
 ---
 
 ## Not built yet
 
 - **Two rules of nine judge your application.** `data-integrity` says whether every file it saved is still there, whole, after the device is unplugged and plugged in again. `unflushed-completion` says whether your application flushed what it saved, in a run with [`unflushed-write-cache`](/faults/unflushed-write-cache/). The other seven - an error ignored, a retry storm, a partial file left behind, a leaked handle, no message to the user, temporary files left over and data read without checking - neither pass nor fail yet. Each one the faults reach says it could not judge, and why: most need a threshold nobody has measured yet, and guessing one would produce false alarms. Every fault reaches at least one of them, so a run with faults ends with exit code `11` even when the first two were judged, unless the scenario raises a rule to an assertion and your application breaks it.
-- **No pulled-out device and no slow motion yet.** `abrupt-disconnect` - the stick yanked out in the middle of a write - and `slow-motion` - every operation stretched, so you can watch the progress bar and the Cancel button your application otherwise shows for a split second - are planned. Until then, [`unflushed-write-cache`](/faults/unflushed-write-cache/) covers the data that was never flushed, and [`latency`](/faults/latency/) slows every operation by a fixed delay.
+- **No slow motion yet.** `slow-motion` - every operation stretched, so you can watch the progress bar and the Cancel button your application otherwise shows for a split second - is planned. Until then, [`latency`](/faults/latency/) slows every operation by a fixed delay.
 - **Storage only.** Keyboards, mice and serial ports are not in this version.
 - **Formats can still change.** The scenario format, the JSON report, the exit codes and the command line may change in a way that breaks existing files and scripts until each is declared stable. Every such change is listed in the [changelog](https://github.com/donislawdev/VirtualPeripheralLab/blob/main/CHANGELOG.md), and a change to the scenario format raises `scenarioSchema`, so an old program refuses a newer file with exit code `6` rather than misreading it.
 

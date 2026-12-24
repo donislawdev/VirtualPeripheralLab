@@ -52,14 +52,14 @@ public sealed class FaultNamesTests
     /// 🔴 A PROGRESS MARKER, AND IT IS MEANT TO GO RED. Each name here is a real catalogue
     /// entry from the mandatory seven that this version refuses, and the day one of them
     /// is delivered this test reddens on purpose - the row comes out, and the slice that
-    /// delivered it says so. unflushed-write-cache came out on 2026-09-22. A test whose
+    /// delivered it says so. unflushed-write-cache came out on 2026-09-22, abrupt-disconnect
+    /// on 2026-12-23. A test whose
     /// fixture expires by design is honest only when its name says so. The timeline test
     /// that asked the same question with the same borrowed name has moved to a fixture
     /// that cannot expire, because its property is a different one.
     /// </remarks>
     [Theory]
     [InlineData("slow-motion")]
-    [InlineData("abrupt-disconnect")]
     public void AMandatoryFaultThisVersionStillDoesNotInjectIsRefused(string name)
     {
         // These are real catalogue entries, not nonsense. A version that cannot deliver
@@ -67,6 +67,14 @@ public sealed class FaultNamesTests
         // that skipped the work look like a run where nothing was asked of it.
         Assert.False(FaultNames.TryResolve(name, out FaultKind kind));
         Assert.Equal(FaultKind.None, kind);
+    }
+
+    /// <summary>The name in a scenario reaches the fault that takes the device away, and no other.</summary>
+    [Fact]
+    public void AbruptDisconnectResolvesToItsOwnKind()
+    {
+        Assert.True(FaultNames.TryResolve("abrupt-disconnect", out FaultKind kind));
+        Assert.Equal(FaultKind.AbruptDisconnect, kind);
     }
 
     /// <summary>The fifth name resolves, to a kind of its own.</summary>

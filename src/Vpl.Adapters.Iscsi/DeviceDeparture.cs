@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.Versioning;
 using Vpl.Core;
 using Vpl.Core.Devices;
@@ -12,10 +11,10 @@ namespace Vpl.Adapters.Iscsi;
 /// <see cref="SessionLogout"/>'s. Here is what each step does to this machine, and what follows from
 /// how it went.
 /// </remarks>
-/// <param name="target">The device as the initiator sees it.</param>
+/// <param name="presence">Whether the device is there, for the last resort of taking it away.</param>
 /// <param name="targetName">The iSCSI name of this run's device, which carries this run's serial.</param>
 /// <param name="serial">This run's serial, which is how its disk is told from every other one.</param>
-internal sealed class DeviceDeparture(PullableTarget target, string targetName, string serial)
+internal sealed class DeviceDeparture(DevicePresence presence, string targetName, string serial)
 {
     /// <summary>How long the logout goes on before the release reports the device attached - OBS-107.</summary>
     /// <remarks>
@@ -25,13 +24,13 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
     /// </remarks>
     private static readonly TimeSpan LogoutPatience = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long Windows gets to take away a disk that has disappeared.</summary>
-    /// <remarks>Measured 2026-12-22: 0.06 to 1.03 s after the rescan.</remarks>
-    private static readonly TimeSpan DisappearTimeout = TimeSpan.FromSeconds(5);
-
-    private static readonly TimeSpan DisappearPollStep = TimeSpan.FromMilliseconds(100);
-
     private string? _heldBy;
+
+    /// <summary>Whether the scenario had taken the device away before the release began - ADR-76.</summary>
+    internal bool WasGoneAlready { get; set; }
+
+    /// <summary>Whether the connection to Windows was lost on the way and made again - <see cref="DeviceServer"/>.</summary>
+    internal bool ConnectionWasRebuilt { get; set; }
 
     /// <summary>How the logout went. A device that never logged in has no session to leave behind.</summary>
     internal SessionLogoutResult Logout { get; set; }
@@ -45,7 +44,9 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
     /// <param name="driveNumber">Where the disk was last seen, as a hint for finding it.</param>
     /// <param name="putTheVolumeDown">Writes the volume out and dismounts it, when there is one.</param>
     [SupportedOSPlatform("windows")]
-    public void LogOut(int driveNumber, Action putTheVolumeDown) =>
+    public void LogOut(int driveNumber, Action putTheVolumeDown)
+    {
+        WasGoneAlready = presence.IsGone;
         Logout = new SessionLogout(
             find: () => Initiator.FindSession(targetName),
             logOut: session => Initiator.LogOut(session),
@@ -53,6 +54,7 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
             takeTheDeviceOut: () => PullOut(driveNumber),
             pause: Thread.Sleep,
             clock: TimeProvider.System).Run(LogoutPatience);
+    }
 
     /// <summary>What a failed creation has to add about the device it put down again, or null.</summary>
     /// <remarks>
@@ -74,7 +76,10 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
     /// </remarks>
     /// <param name="diskIsStillThere">Whether this run's disk can still be found.</param>
     /// <param name="residue">What the teardown could not clean up.</param>
-    public ReleaseOutcome Answer(bool diskIsStillThere, IReadOnlyList<string> residue)
+    public ReleaseOutcome Answer(bool diskIsStillThere, IReadOnlyList<string> residue) =>
+        HowItEnded(diskIsStillThere, residue) with { ConnectionWasRebuilt = ConnectionWasRebuilt };
+
+    private ReleaseOutcome HowItEnded(bool diskIsStillThere, IReadOnlyList<string> residue)
     {
         if (diskIsStillThere || Logout.End == SessionEnd.StillThere)
         {
@@ -90,7 +95,7 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
 
         return ReleaseOutcome.Success(residue) with
         {
-            SurpriseRemoval = Logout.TookTheDeviceOut ? new SurpriseRemoval(_heldBy) : null,
+            SurpriseRemoval = Logout.TookTheDeviceOut && !WasGoneAlready ? new SurpriseRemoval(_heldBy) : null,
         };
     }
 
@@ -103,17 +108,7 @@ internal sealed class DeviceDeparture(PullableTarget target, string targetName, 
     private void PullOut(int driveNumber)
     {
         _heldBy = RemovalBlocker.Ask();
-        target.Disappear();
-
-        if (!StorageRescan.Ask())
-        {
-            return;
-        }
-
-        Stopwatch elapsed = Stopwatch.StartNew();
-        while (elapsed.Elapsed < DisappearTimeout && PhysicalDrive.FindBySerial(serial, driveNumber) >= 0)
-        {
-            Thread.Sleep(DisappearPollStep);
-        }
+        presence.Leave();
+        _ = DiskRemoval.Confirm(serial, driveNumber);
     }
 }

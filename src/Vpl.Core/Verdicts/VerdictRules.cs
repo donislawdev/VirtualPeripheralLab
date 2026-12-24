@@ -116,7 +116,13 @@ public static class VerdictRules
             Name = IgnoredError,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect, FaultNames.NoSpace],
+            FedBy =
+            [
+                FaultNames.WriteError,
+                FaultNames.WriteProtect,
+                FaultNames.NoSpace,
+                FaultNames.AbruptDisconnect,
+            ],
             NeedsAThreshold = true,
         },
         new()
@@ -132,19 +138,22 @@ public static class VerdictRules
             Name = PartialFileLeft,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [FaultNames.WriteError, FaultNames.UnflushedWriteCache, FaultNames.NoSpace],
+            FedBy =
+            [
+                FaultNames.WriteError,
+                FaultNames.UnflushedWriteCache,
+                FaultNames.NoSpace,
+                FaultNames.AbruptDisconnect,
+            ],
             NeedsAThreshold = true,
         },
         new()
         {
-            // Fed by eject-request and abrupt-disconnect, neither of which this version
-            // injects, so the list is empty of names this version knows. It is written
-            // as a fed rule rather than an always-applying one because it IS one - the
-            // difference decides between notApplicable and a real judgement later.
+            // Fed by eject-request as well, which this version does not inject.
             Name = HandleLeak,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Hard,
-            FedBy = [],
+            FedBy = [FaultNames.AbruptDisconnect],
             NeedsAThreshold = true,
         },
         new()
@@ -155,7 +164,13 @@ public static class VerdictRules
             Name = NoUserMessage,
             AlwaysApplies = false,
             Certainty = RuleCertainty.Soft,
-            FedBy = [FaultNames.WriteError, FaultNames.WriteProtect, FaultNames.NoSpace],
+            FedBy =
+            [
+                FaultNames.WriteError,
+                FaultNames.WriteProtect,
+                FaultNames.NoSpace,
+                FaultNames.AbruptDisconnect,
+            ],
             NeedsAThreshold = true,
         },
         new()
@@ -174,6 +189,7 @@ public static class VerdictRules
                 FaultNames.Latency,
                 FaultNames.UnflushedWriteCache,
                 FaultNames.NoSpace,
+                FaultNames.AbruptDisconnect,
             ],
             NeedsAThreshold = true,
         },

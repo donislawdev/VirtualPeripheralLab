@@ -169,6 +169,18 @@ public sealed class LoopbackBindingTests
             + "would mean neither.");
     }
 
+    /// <summary>
+    /// The library's server is made by <see cref="DeviceServer"/> alone, which keeps a failure of the library
+    /// from ending the program. A second place that made one would work, and would be without it.
+    /// </summary>
+    [Fact]
+    public void OnlyTheGuardedServerMakesTheLibrarysOne() =>
+        Assert.Equal(
+            ["DeviceServer.cs"],
+            AdapterSources()
+                .Where(source => Regex.IsMatch(source.Text, @"ISCSIServer\??\s+\w+|new\s+ISCSIServer", RegexOptions.None, RegexLimit.Time))
+                .Select(source => source.File));
+
     private static List<(string File, string Text)> AdapterSources()
     {
         string directory = Path.Combine(RepositoryRoot(), "src", "Vpl.Adapters.Iscsi");

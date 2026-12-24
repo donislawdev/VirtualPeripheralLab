@@ -60,6 +60,13 @@ public static class FaultNames
     /// </remarks>
     public const string NoSpace = "no-space";
 
+    /// <summary>The catalogue name of the fault that takes the device away in the middle of the work.</summary>
+    /// <remarks>
+    /// The sixth of the seven D11 faults and the seventh name here. Measured on the real mechanism -
+    /// catalogue section 3l, ADR-76.
+    /// </remarks>
+    public const string AbruptDisconnect = "abrupt-disconnect";
+
     /// <summary>Resolves a catalogue name to a fault this version can carry out.</summary>
     /// <returns><c>true</c> when the name is one this version knows how to inject.</returns>
     public static bool TryResolve(string? catalogueName, out FaultKind kind)
@@ -100,6 +107,12 @@ public static class FaultNames
         if (string.Equals(catalogueName, NoSpace, StringComparison.Ordinal))
         {
             kind = FaultKind.NoSpace;
+            return true;
+        }
+
+        if (string.Equals(catalogueName, AbruptDisconnect, StringComparison.Ordinal))
+        {
+            kind = FaultKind.AbruptDisconnect;
             return true;
         }
 

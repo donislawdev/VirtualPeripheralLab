@@ -123,6 +123,9 @@ internal sealed class HeldDeviceRun : IDisposable
         // refused halfway would leave its other steps biting an application whose report said nothing
         // was armed. The code is the refusal's own: 12 for a fault that cannot be carried out here, as
         // the create command answers it, 20 for the guard.
+        // Before the arming: a scenario may pull the device out at once, and it has no letter after that.
+        var place = DevicePlace.ReadFrom(held.Readings);
+
         if (!schedule.IsEmpty)
         {
             InjectOutcome injected = held.Guarded.ArmSchedule(held.Created.Device, schedule);
@@ -136,9 +139,10 @@ internal sealed class HeldDeviceRun : IDisposable
         }
 
         narrator.Say(NarratorLine.Of(
-            ApplicationMessageKeys.DeviceHeldForApplication, held.Created.Device.Value));
+            HeldDeviceNarration.HowLongTheDeviceStays(schedule, held.Guarded.FaultState.DiskGone),
+            held.Created.Device.Value));
 
-        if (HeldDeviceNarration.WhereTheDeviceStands(device, held.Readings) is { } where)
+        if (HeldDeviceNarration.WhereTheDeviceStands(device, place) is { } where)
         {
             narrator.Say(where);
         }
@@ -149,7 +153,7 @@ internal sealed class HeldDeviceRun : IDisposable
         var countersAtStart = FaultCounters.ReadFrom(held.Guarded);
         long bytesAtStart = held.Guarded.MediumBytesWritten;
 
-        return new(applicationStart.Start(profile), countersAtStart, bytesAtStart);
+        return new(applicationStart.Start(profile), countersAtStart, bytesAtStart, place);
     }
 
     /// <summary>Copies every number the report needs, in one moment, while the device is still there to ask.</summary>
@@ -161,20 +165,21 @@ internal sealed class HeldDeviceRun : IDisposable
     /// ⚠️ BEFORE THE RELEASE. Afterwards there is no target left to ask and every number answers zero,
     /// which reads as an application that never came near the device (OBS-62). The letter and the
     /// folder go with the partition, so this is the last moment for them too, and they are what the
-    /// application was pointed at.
+    /// application was pointed at. A device the scenario pulled out has no partition by now, so there
+    /// it is what was read before the arming.
     /// </remarks>
     private HeldDeviceEvidence CloseTheEvidence(
         HeldDevice held, IReadOnlyList<TimelineStep> timeline, StartedApplication started)
     {
         ClosedEvidence closed = held.Guarded.CloseEvidence();
+        DevicePlace place = closed.FaultState.DiskGone ? started.PlaceAtStart : DevicePlace.ReadFrom(held.Readings);
 
         return new HeldDeviceEvidence(
             closed,
             ClosedAt: clock.Now(),
             Steps: FaultStepEvidence.Judge(timeline, closed),
             Period: started.PeriodUntil(closed),
-            held.Readings.AssignedDriveLetter,
-            held.Readings.MountPath);
+            place);
     }
 
     /// <summary>Releases the device, stops the monitor, says what the release left, and writes the hold down.</summary>
@@ -223,8 +228,12 @@ internal sealed class HeldDeviceRun : IDisposable
 
     /// <summary>How the application was started, and what the device's counters said just before it.</summary>
     /// <param name="CountersAtStart">Null when the application was never started, so it has no period - ADR-66.</param>
+    /// <param name="PlaceAtStart">Where the device stood before the first fault was armed.</param>
     private readonly record struct StartedApplication(
-        LaunchStep Launch, FaultCounters? CountersAtStart = null, long BytesAtStart = 0)
+        LaunchStep Launch,
+        FaultCounters? CountersAtStart = null,
+        long BytesAtStart = 0,
+        DevicePlace PlaceAtStart = default)
     {
         /// <summary>What the device did while the application ran, or null when no application ran.</summary>
         /// <remarks>

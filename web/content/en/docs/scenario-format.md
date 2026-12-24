@@ -45,7 +45,7 @@ timeline:
 - **`with`** - the fault's own settings, such as `delayMs` for `latency` or `freeBytes` for `no-space`. Each fault's page lists them.
 - **`modifiers`** - `frequency: { oneIn: N }` makes the fault hit one operation in N rather than every one.
 
-Nothing can follow `write-protect` or `no-space`, because a medium that takes no more bytes would never reach a later threshold. A scenario with no steps at all is a healthy device, a baseline to compare a failing run against.
+Nothing can follow `write-protect`, `no-space` or `abrupt-disconnect`, because a medium that takes no more bytes would never reach a later threshold. A scenario with no steps at all is a healthy device, a baseline to compare a failing run against.
 
 ## The meta block
 

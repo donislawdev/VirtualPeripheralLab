@@ -207,7 +207,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
     /// facts kept here - whether the system holds the medium read only, and what stopped a
     /// deferred switch - are read right after it, once.
     ///
-    /// ⚠️ A SYSTEM CALL STILL IN FLIGHT WHEN THE EVIDENCE CLOSES IS NOT WAITED FOR. It may come
+    /// ⚠️ A SYSTEM CALL STILL IN FLIGHT WHEN THE EVIDENCE CLOSES IS NOT WAITED FOR, with one exception
+    /// that <see cref="FaultArming.WaitForTheRemoval"/> explains. It may come
     /// back later and set either fact, but its switch can no longer complete - the schedule is
     /// stopped - so the record says that step reached its threshold and did not switch, which is
     /// what happened before the evidence closed. Waiting instead would make the moment the
@@ -220,6 +221,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
             return ClosedEvidence.Nothing;
         }
 
+        FaultArming.WaitForTheRemoval(target);
         SwitchboardRecord record = target.CloseSchedule();
 
         var evidence = new ClosedEvidence(
@@ -227,9 +229,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
             record.MediumBytesWritten,
             record.FiredAtBytes,
             record.CountersAtSwitch,
-            MediumReportedProtected,
-            DeferredArmingProblem,
-            FaultFreeBytes)
+            FaultState,
+            DeferredArmingProblem)
         {
             FiredAt = [.. record.FiredAtTicks.Select(ticks => ticks < 0 ? (RunInstant?)null : new RunInstant(ticks))],
         };
@@ -260,10 +261,8 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
     public string? DeferredArmingProblem => _device.Arming.DeferredArmingProblem;
 
     /// <inheritdoc />
-    public bool MediumReportedProtected => _device.Arming.MediumReportedProtected;
-
-    /// <inheritdoc />
-    public long? FaultFreeBytes => _device.Ballast.FreeBytes;
+    public FaultStateReading FaultState => new(
+        _device.Arming.MediumReportedProtected, _device.Ballast.FreeBytes, _device.Arming.DeviceReportedGone);
 
     /// <summary>Reads bytes back from the device, bypassing the system cache.</summary>
     /// <remarks>

@@ -49,10 +49,13 @@ public sealed class FaultSwitchboardTests
         {
             _blockOn = blockOn;
             BytesWritten = bytesWritten;
-            Switchboard = new FaultSwitchboard(Arm, () => BytesWritten, () => Counters);
+            Switchboard = new FaultSwitchboard(Arm, () => TimesTakenAway++, () => BytesWritten, () => Counters);
         }
 
         public FaultSwitchboard Switchboard { get; }
+
+        /// <summary>How many times the switchboard took the device away.</summary>
+        public int TimesTakenAway { get; private set; }
 
         /// <summary>What the device's byte count answers when the switchboard asks.</summary>
         public long BytesWritten { get; set; }

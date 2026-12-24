@@ -30,12 +30,21 @@ internal static class AttachWait
     /// </remarks>
     private static readonly TimeSpan AttachPollStep = TimeSpan.FromMilliseconds(100);
 
+    /// <summary>How long to wait for a device that was there before, and for its volume.</summary>
+    /// <remarks>
+    /// Measured 2026-12-23: 0.06 to 0.25 s for both together. Shorter than for a new device, because this
+    /// is spent between the end of the application and the release.
+    /// </remarks>
+    public static readonly TimeSpan ReturnTimeout = TimeSpan.FromSeconds(5);
+
     /// <summary>The number of the disk carrying this serial once it appears, or -1.</summary>
-    public static int ForOurDrive(string serial)
+    /// <param name="serial">This run's serial.</param>
+    /// <param name="patience">How long to wait, or null for as long as a new device may take.</param>
+    public static int ForOurDrive(string serial, TimeSpan? patience = null)
     {
         Stopwatch elapsed = Stopwatch.StartNew();
 
-        while (elapsed.Elapsed < AttachTimeout)
+        while (elapsed.Elapsed < (patience ?? AttachTimeout))
         {
             int number = PhysicalDrive.FindBySerial(serial);
             if (number >= 0)
@@ -55,11 +64,13 @@ internal static class AttachWait
     /// letter of a device left unformatted (W18). Null when the attach limit ran out or
     /// volumes cannot be listed at all.
     /// </remarks>
-    public static string? ForOurVolume(OurDrive drive)
+    /// <param name="drive">This run's disk.</param>
+    /// <param name="patience">How long to wait, or null for as long as a new device may take.</param>
+    public static string? ForOurVolume(OurDrive drive, TimeSpan? patience = null)
     {
         Stopwatch elapsed = Stopwatch.StartNew();
 
-        while (elapsed.Elapsed < AttachTimeout)
+        while (elapsed.Elapsed < (patience ?? AttachTimeout))
         {
             if (WindowsVolume.FindPath(drive, out bool cannotList) is { } volume)
             {

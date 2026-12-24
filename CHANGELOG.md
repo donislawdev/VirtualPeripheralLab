@@ -18,6 +18,16 @@ the scenario format raises `scenarioSchema`.
 
 ### Added
 
+- **The fault `abrupt-disconnect` pulls the device out while your application is writing.** On the write
+  that crosses the threshold the device is gone, and a moment later Windows removes the disk with its
+  drive letter. Your application gets error 1117 first and error 3 once the disk is gone. After it ends,
+  the run plugs the device in again for a moment and names the files that are missing. The new scenario
+  `pulled-out-mid-write` shows it.
+
+- **The JSON report says whether a pulled out device was really gone.** The new field
+  `deviceReportedGone` says whether Windows stopped showing the disk. In `medium`, the reason `pulledOut`
+  says that missing files were looked for and the content of the others was not compared.
+
 - **The run tells you which files did not survive.** After your application ends, the run looks at the
   device again the way you would find it after unplugging it and plugging it in, and compares the
   files. A file that is gone, is there in an older version, lost part of its content or came back
@@ -35,6 +45,11 @@ the scenario format raises `scenarioSchema`.
 
 ### Fixed
 
+- **A message the tool cannot read no longer ends the run.** The virtual device answers on a port that only
+  programs on this computer can reach, and one malformed message from any of them made the whole tool
+  close in the middle of a run. Now the tool closes that connection, Windows connects to the device again
+  by itself, your application goes on, and the run says that it happened.
+
 - **The run sees your application's programs on every build of Windows 11.** On some builds Windows
   stopped delivering the events the run used to follow them. The device and its faults worked, but
   the run could not say which files were your application's, and `unflushed-completion` ended as "could
@@ -48,6 +63,9 @@ the scenario format raises `scenarioSchema`.
 
 - **A scenario file that cannot be read is named.** When another program held the file open, `vpl run`
   and `vpl device preview` ended with code 5 and printed nothing.
+
+- **The window gives back the memory of a device when a run ends.** It used to keep every device in memory until
+  you closed it, so after a few runs with a large device the next one could fail to start.
 
 - **An application that never ends its line no longer fills the memory.** A line longer than 16,384
   characters is shown as several.

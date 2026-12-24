@@ -1,9 +1,9 @@
 using System.Net;
 using System.Runtime.Versioning;
 using System.Security.Principal;
-using ISCSI.Server;
 using Vpl.Core;
 using Vpl.Core.Devices;
+using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
 
 namespace Vpl.Adapters.Iscsi;
@@ -34,7 +34,7 @@ internal sealed class IscsiDevice : IDisposable
     /// <summary>How this device leaves, and how that went. Set with the device, read after its teardown.</summary>
     private DeviceDeparture? _departure;
 
-    private ISCSIServer? _server;
+    private DeviceServer? _server;
     private VirtualDisk? _disk;
     private int _driveNumber = -1;
     private TeardownProgress _teardown;
@@ -57,6 +57,10 @@ internal sealed class IscsiDevice : IDisposable
     /// (<see cref="DriveIdentity"/>), so an operation that arrives later refuses - W16.
     /// </remarks>
     public OurDrive Drive => new(_driveNumber, Serial ?? string.Empty);
+
+    /// <summary>Remembers where Windows shows the disk now that it has come back - ADR-76.</summary>
+    /// <remarks>Windows gives a disk a number when it finds it, and need not give the same one twice.</remarks>
+    public void FoundAgainAt(int driveNumber) => _driveNumber = driveNumber;
 
     /// <summary>The path of the volume on this device right now, or null.</summary>
     public string? Volume =>
@@ -268,12 +272,11 @@ internal sealed class IscsiDevice : IDisposable
     {
         string serial = Serial!;
         string targetName = DeviceNaming.TargetName(serial);
-        var pullable = new PullableTarget(Target!);
-        _departure = new DeviceDeparture(pullable, targetName, serial);
+        _departure = new DeviceDeparture(Target!.Presence, targetName, serial);
 
         try
         {
-            StartTheServer(targetName, pullable);
+            StartTheServer(targetName, Target);
         }
         catch (Exception exception) when (exception is System.Net.Sockets.SocketException or IOException)
         {
@@ -302,32 +305,12 @@ internal sealed class IscsiDevice : IDisposable
     }
 
     /// <summary>Serves the target to one initiator on this machine, and to nobody else.</summary>
-    private void StartTheServer(string targetName, PullableTarget pullable)
+    private void StartTheServer(string targetName, VplScsiTarget target)
     {
-        _server = new ISCSIServer();
-
-        // ONE SESSION PER DEVICE (ADR-28). Not authentication - D30 settled that the
-        // target authenticates nobody, because the library has no CHAP and adding it
-        // would mean forking. This closes the likeliest case instead: the tool logs in
-        // straight away, so for almost the whole life of the device a session already
-        // exists, and a comer who learned the target name from discovery is turned
-        // away. Discovery DOES hand out that name - measured 2026-08-29.
-        var iscsiTarget = new ISCSITarget(targetName, pullable);
-
-        // 🔴 THE HANDLERS HOLD THE ADMISSION ITSELF, NEVER A FIELD. A field would be
-        // read AT THE MOMENT THE EVENT ARRIVES, and putting the device down would have
-        // set it to null by then. Logging a session out is a deliberate step of the
-        // teardown, so a session termination event is not merely possible in that
-        // window - it is provoked there. The null it would find ends the process,
-        // because the event runs on one of the library's threads.
-        var admission = new DeviceAdmission();
-        iscsiTarget.OnAuthorizationRequest += (_, e) => e.Accept = admission.Admit(e.ISID);
-        iscsiTarget.OnSessionTermination += (_, e) => admission.Release(e.ISID);
-        _server.AddTarget(iscsiTarget);
-
         // 🔴 Loopback only. A routable address here would publish a writable block
         // device to the network, which is the one thing this surface may never do.
-        _server.Start(new IPEndPoint(IPAddress.Loopback, PortalPort));
+        _server = new DeviceServer(new DeviceFront(targetName, target).Open, new IPEndPoint(IPAddress.Loopback, PortalPort));
+        _server.Start();
     }
 
     /// <summary>Puts the file system on the volume that the scenario asked for, if it asked for one.</summary>
@@ -596,7 +579,8 @@ internal sealed class IscsiDevice : IDisposable
             ServiceStarted: _arrival.ServiceStarted,
             PortalAdded: _arrival.PortalAdded,
             LoginAttempted: _arrival.LoginAttempted,
-            DeviceAppeared: Drive.Appeared);
+            DeviceAppeared: Drive.Appeared,
+            DeviceHasGone: Target is { Presence.IsGone: true });
 
         var residue = new List<string>(3);
 
@@ -606,6 +590,7 @@ internal sealed class IscsiDevice : IDisposable
         // After the dismount, when Windows has sent everything it still held for this volume, and before
         // the medium goes with the disk below.
         _divergenceAtTheEnd = _disk?.ReadDivergence();
+        _departure?.ConnectionWasRebuilt = _server is { WasRebuilt: true };
         Dispose();
 
         // After the logout, so that whatever the partition did not give back is a dead mount point
@@ -707,20 +692,6 @@ internal sealed class IscsiDevice : IDisposable
         }
     }
 
-    /// <summary>Takes every fault off a device that stays, so that Windows can write out what it still holds.</summary>
-    /// <remarks>
-    /// For the check after reconnecting. The schedule stopped with the evidence, and what is left is the
-    /// read only state write-protect gave the disk, which the teardown would only take off later.
-    /// </remarks>
-    /// <returns>False when a fault may still be in force.</returns>
-    public bool LetTheMediumTakeWrites()
-    {
-        Target?.Disarm();
-
-        return Arming.WaitUntilStopped()
-            && (!Arming.MediumMayBeProtected || WindowsStorage.SetDiskReadOnly(Drive, false));
-    }
-
     /// <summary>Lets go of the volume, logs the session out and takes the portal away, in that order.</summary>
     /// <param name="owed">What this run has to undo.</param>
     private void TakeTheDeviceOffTheMachine(DeviceTeardown owed)
@@ -772,6 +743,11 @@ internal sealed class IscsiDevice : IDisposable
             _notes.Add(said);
         }
 
+        if (_departure is { ConnectionWasRebuilt: true })
+        {
+            _notes.Add(RunMessageKeys.ConnectionRebuilt);
+        }
+
         _departure = null;
     }
 
@@ -794,7 +770,7 @@ internal sealed class IscsiDevice : IDisposable
         // gave the ballast back in the teardown already, and this finds nothing then.
         Ballast.GiveBack();
 
-        _server?.Stop();
+        _server?.Dispose();
         _server = null;
         _disk = null;
         Target = null;

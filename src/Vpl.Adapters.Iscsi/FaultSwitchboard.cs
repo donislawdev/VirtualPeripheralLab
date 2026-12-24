@@ -37,6 +37,7 @@ namespace Vpl.Adapters.Iscsi;
 internal sealed class FaultSwitchboard
 {
     private readonly Func<FaultScheduleEntry, bool> _arm;
+    private readonly Action _takeTheDeviceAway;
     private readonly Func<long> _bytesWritten;
     private readonly Func<FaultCounters> _counters;
     private readonly Lock _gate = new();
@@ -99,22 +100,33 @@ internal sealed class FaultSwitchboard
     /// <summary>The entry waiting for a system call to be made for it, or -1.</summary>
     private int _deferredEntry = -1;
 
+    /// <summary>When the device went away on the waiting entry's account, or null when that entry does not take it away.</summary>
+    private long? _goneAtTicks;
+
     /// <summary>Set once the device is on its way out, so nothing switches after it.</summary>
     private volatile bool _stopped;
 
     /// <param name="arm">
     /// Makes the device behave as one entry. Called under the lock, and only from here.
     /// </param>
+    /// <param name="takeTheDeviceAway">
+    /// Makes the device absent. Called under the lock, on the write that crossed the threshold.
+    /// </param>
     /// <param name="bytesWritten">The medium's accepted byte count, read at the moment of effect.</param>
     /// <param name="counters">The device's cumulative counters, read at the moment of effect.</param>
     public FaultSwitchboard(
-        Func<FaultScheduleEntry, bool> arm, Func<long> bytesWritten, Func<FaultCounters> counters)
+        Func<FaultScheduleEntry, bool> arm,
+        Action takeTheDeviceAway,
+        Func<long> bytesWritten,
+        Func<FaultCounters> counters)
     {
         ArgumentNullException.ThrowIfNull(arm);
+        ArgumentNullException.ThrowIfNull(takeTheDeviceAway);
         ArgumentNullException.ThrowIfNull(bytesWritten);
         ArgumentNullException.ThrowIfNull(counters);
 
         _arm = arm;
+        _takeTheDeviceAway = takeTheDeviceAway;
         _bytesWritten = bytesWritten;
         _counters = counters;
     }
@@ -257,8 +269,21 @@ internal sealed class FaultSwitchboard
                 //
                 // Nothing is armed and no count is recorded: this entry has not fired yet, and
                 // saying that it has is exactly what it must not do.
+                //
+                // 🔴 EXCEPT THAT A DEVICE TO BE PULLED OUT IS GONE FROM HERE ON - ADR-76. The write
+                // that crossed the threshold is the last one taken, on a fast machine and on a slow
+                // one. What waits is Windows noticing, and it is marked as waiting first, so nobody
+                // can see the device gone with nothing waiting (FaultArming.WaitForTheRemoval).
+                _goneAtTicks = null;
                 Volatile.Write(ref _nextThreshold, long.MaxValue);
                 Volatile.Write(ref _deferredEntry, next);
+
+                if (FaultBehaviour.TakesTheDeviceAway(entry.Kind))
+                {
+                    _takeTheDeviceAway();
+                    _goneAtTicks = Stopwatch.GetTimestamp();
+                }
+
                 _deferredDue.Set();
                 return;
             }
@@ -340,7 +365,7 @@ internal sealed class FaultSwitchboard
             {
                 Volatile.Write(ref _firedAtBytes[waiting], _bytesWritten());
                 _countersAtSwitch[waiting] = _counters();
-                _firedAtTicks[waiting] = Stopwatch.GetTimestamp();
+                _firedAtTicks[waiting] = _goneAtTicks ?? Stopwatch.GetTimestamp();
                 _arm(_entries[waiting]);
             }
 

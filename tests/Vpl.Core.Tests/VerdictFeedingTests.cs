@@ -59,6 +59,17 @@ public sealed class VerdictFeedingTests
             VerdictRules.NoUserMessage,
             VerdictRules.TempLitter,
         ],
+
+        // Named in the fields of ignored-error, partial-file-left and handle-leak, and an error the
+        // application gets, so the two collective ones as well (ADR-76).
+        [FaultNames.AbruptDisconnect] =
+        [
+            VerdictRules.IgnoredError,
+            VerdictRules.PartialFileLeft,
+            VerdictRules.HandleLeak,
+            VerdictRules.NoUserMessage,
+            VerdictRules.TempLitter,
+        ],
     };
 
     [Fact]
