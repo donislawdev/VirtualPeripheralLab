@@ -23,6 +23,9 @@ public sealed class DeviceServerTests : IDisposable
 
     private const int DiskBytes = 64 * SectorBytes;
 
+    /// <summary>For what takes milliseconds, on a machine that is busy with something else.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
+
     /// <summary>The well known unit a storage standard names for listing units. Not a plain number.</summary>
     private static readonly byte[] WellKnownUnit = [0xC1, 0x01, 0, 0, 0, 0, 0, 0];
 
@@ -84,17 +87,20 @@ public sealed class DeviceServerTests : IDisposable
 
     /// <summary>
     /// A login that cannot be read is often the first message of a connection, and the library reads that one
-    /// while it accepts connections. Several, because whether it does depends on how soon the message comes.
+    /// while it accepts connections. Several, because whether it does depends on how soon the message comes. Each has
+    /// a server of its own, because the one before may still be closing its port.
     /// </summary>
     [Fact]
     public void AfterALoginTheLibraryCannotReadTheNextOneIsServed()
     {
         for (int attempt = 0; attempt < 4; attempt++)
         {
-            using var broken = new RawInitiator(_port);
+            using DeviceServer server = Serve(out int port);
+            using var broken = new RawInitiator(port);
             broken.SendLogin(Name, "MaxRecvDataSegmentLength=a lot");
 
-            ANewConnectionIsServed();
+            Assert.True(SpinWait.SpinUntil(() => server.WasRebuilt, Patience));
+            Assert.True(RawInitiator.IsServed(port, Name));
         }
     }
 
@@ -111,7 +117,7 @@ public sealed class DeviceServerTests : IDisposable
         using var stranger = new RawInitiator(_port);
         stranger.SendLogin(targetName: null, "MaxRecvDataSegmentLength=a lot");
 
-        Assert.True(SpinWait.SpinUntil(() => _server.WasRebuilt, TimeSpan.FromSeconds(10)));
+        Assert.True(SpinWait.SpinUntil(() => _server.WasRebuilt, Patience));
         ANewConnectionIsServed();
     }
 
@@ -122,9 +128,7 @@ public sealed class DeviceServerTests : IDisposable
     [Fact]
     public void AFailureCostsOnlyTheServerItHappenedIn()
     {
-        int elsewhere = RawInitiator.FreePort();
-        using var other = new DeviceServer(new DeviceFront(Name, NewDevice()).Open, new IPEndPoint(IPAddress.Loopback, elsewhere));
-        other.Start();
+        using DeviceServer other = Serve(out int elsewhere);
         using var user = new RawInitiator(elsewhere);
         Assert.True(RawInitiator.LetsIn(user.LogIn(Name)));
 
@@ -145,24 +149,32 @@ public sealed class DeviceServerTests : IDisposable
     /// Whoever is logging in at the moment somebody else's message breaks the server is answered or cut off. Left
     /// with neither, Windows would wait for its own limit, and the application under test with it.
     /// </summary>
+    /// <remarks>
+    /// Nothing here depends on how fast the machine is. The library takes connections one after another, so once the
+    /// second is let in it reads from the first. And the server waits for this test, not for a time.
+    /// </remarks>
     [Fact]
     public void WhoeverIsLoggingInWhenTheServerFailsIsNotLeftWaiting()
     {
-        int port = RawInitiator.FreePort();
-        using var server = new DeviceServer(
-            new DeviceFront(Name, NewDevice()).Open, new IPEndPoint(IPAddress.Loopback, port), loginTime: TimeSpan.FromSeconds(2));
-        server.Start();
+        using var portIsClosed = new ManualResetEventSlim();
+        using var userKnows = new ManualResetEventSlim();
+        using DeviceServer server = Serve(out int port, () =>
+        {
+            portIsClosed.Set();
+            _ = SpinWait.SpinUntil(() => userKnows.IsSet, Patience);
+        });
 
+        using var user = new RawInitiator(port);
         using var broken = new RawInitiator(port);
         Assert.True(RawInitiator.LetsIn(broken.LogIn(Name)));
-        using var user = new RawInitiator(port);
 
         Failing["a command to a unit that is not a plain number"](broken);
-        Assert.True(SpinWait.SpinUntil(() => server.WasRebuilt, TimeSpan.FromSeconds(10)));
+        Assert.True(SpinWait.SpinUntil(() => portIsClosed.IsSet, Patience));
         user.SendLogin(Name);
 
         // Throws when neither comes. Null is a closed connection.
         _ = user.Answer();
+        userKnows.Set();
         Assert.True(RawInitiator.IsServed(port, Name));
     }
 
@@ -255,6 +267,15 @@ public sealed class DeviceServerTests : IDisposable
 
         departure.ConnectionWasRebuilt = false;
         Assert.False(departure.Answer(diskIsStillThere: false, []).ConnectionWasRebuilt);
+    }
+
+    /// <summary>A server for one test only, beside the one they all have.</summary>
+    private static DeviceServer Serve(out int port, Action? waitForLogins = null)
+    {
+        port = RawInitiator.FreePort();
+        var server = new DeviceServer(new DeviceFront(Name, NewDevice()).Open, new IPEndPoint(IPAddress.Loopback, port), waitForLogins);
+        server.Start();
+        return server;
     }
 
     private static VplScsiTarget NewDevice(VirtualDisk? disk = null) => new(

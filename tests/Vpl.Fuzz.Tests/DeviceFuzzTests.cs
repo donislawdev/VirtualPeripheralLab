@@ -87,7 +87,7 @@ public sealed class DeviceFuzzTests
                 server.Start();
                 return server;
             }
-            catch (SocketException) when (left > 0)
+            catch (SocketException taken) when (left > 0 && taken.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
             {
                 server.Dispose();
             }
