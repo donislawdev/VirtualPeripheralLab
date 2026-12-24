@@ -38,17 +38,22 @@ internal static class OutboundRegisters
     /// </summary>
     /// <remarks>
     /// The iSCSI adapter is the only one, because it is the only part of the product with a socket
-    /// at all (ADR-9, ADR-10, docs/model-zagrozen.md section 5b, W7). It names an address and an
-    /// endpoint to give the target to listen on, and the exception a failed bind throws. It never
-    /// names a socket, a client or a resolver - the listening socket is the library's.
+    /// at all (ADR-9, ADR-10, docs/model-zagrozen.md section 5b, W7). It listens at an address of
+    /// this machine and reads what comes, because the library that did both ended the program on a
+    /// message it could not read. It never names a client or a resolver.
     /// </remarks>
     public static readonly IReadOnlyDictionary<string, string[]> OwnNetworkTypes = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
         ["Vpl.Adapters.Iscsi"] =
         [
+            "System.Net.EndPoint",
             "System.Net.IPAddress",
             "System.Net.IPEndPoint",
+            "System.Net.Sockets.AddressFamily",
+            "System.Net.Sockets.ProtocolType",
+            "System.Net.Sockets.Socket",
             "System.Net.Sockets.SocketException",
+            "System.Net.Sockets.SocketType",
         ],
     };
 
@@ -62,6 +67,9 @@ internal static class OutboundRegisters
     /// category B). LoopbackBindingTests holds the same rule over the source text, and this
     /// holds it over what the compiler built, so a name assembled in a way the text scan cannot
     /// read still shows up here as a member nobody allowed.
+    ///
+    /// 🔴 OF A SOCKET, WHAT WAITS FOR SOMEBODY TO COME AND NOTHING THAT GOES TO ANYBODY. Connect is
+    /// not here, and neither is any way of sending: the library answers on the connection it was given.
     /// </remarks>
     public static readonly IReadOnlyDictionary<string, string[]> OwnNetworkMembers = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
@@ -69,6 +77,13 @@ internal static class OutboundRegisters
         [
             "System.Net.IPAddress::Loopback",
             "System.Net.IPEndPoint::.ctor(System.Net.IPAddress,System.Int32)",
+            "System.Net.Sockets.Socket::.ctor(System.Net.Sockets.AddressFamily,System.Net.Sockets.SocketType,System.Net.Sockets.ProtocolType)",
+            "System.Net.Sockets.Socket::Accept()",
+            "System.Net.Sockets.Socket::Bind(System.Net.EndPoint)",
+            "System.Net.Sockets.Socket::Dispose()",
+            "System.Net.Sockets.Socket::Listen(System.Int32)",
+            "System.Net.Sockets.Socket::Receive(System.Span`1<System.Byte>)",
+            "System.Net.Sockets.Socket::set_NoDelay(System.Boolean)",
         ],
     };
 
@@ -182,7 +197,7 @@ internal static class OutboundRegisters
     ];
 
     /// <summary>
-    /// The library that listens, what of it our code may use, and the part of it that connects.
+    /// The library that understands iSCSI, and the two parts of it our code never uses.
     /// </summary>
     /// <remarks>
     /// 🔴 MEASURED 2026-12-21 AND THE REASON THESE TWO ENTRIES EXIST. ISCSI 1.5.6 carries a client
@@ -190,16 +205,13 @@ internal static class OutboundRegisters
     /// outgoing connection, and it ships inside both programs. It is allowed in the library only
     /// because our code never names anything in that namespace, and that is checked here.
     ///
-    /// The server has four ways to start. Start() and Start(int) bind to IPAddress.Any inside the
-    /// library - one edit to the adapter would put the device on the network without any address
-    /// in our source changing, which is what a text scan looks for (OutboundGuards says what that
-    /// was measured to miss). So our code may call the one overload that takes an endpoint, and
-    /// the endpoint is held to loopback above and in LoopbackBindingTests.
+    /// The server has four ways to start listening, and our code calls none. Start() and Start(int)
+    /// bind to IPAddress.Any inside the library - one edit to the adapter would put the device on the
+    /// network without any address in our source changing, which is what a text scan looks for
+    /// (OutboundGuards says what that was measured to miss). And whichever one it was, the library
+    /// would read the messages itself again, and one it cannot read would end the program.
     /// </remarks>
     public const string LibraryClientNamespace = "ISCSI.Client";
-
-    /// <summary>The only way our code may start the library's listener.</summary>
-    public const string LibraryStart = "ISCSI.Server.ISCSIServer::Start(System.Net.IPEndPoint)";
 
     /// <summary>The prefix of every start of the library's listener, whatever its parameters.</summary>
     public const string LibraryStartPrefix = "ISCSI.Server.ISCSIServer::Start(";
@@ -208,9 +220,9 @@ internal static class OutboundRegisters
     /// The network types a shipped library of somebody else's may name, exactly, per file.
     /// </summary>
     /// <remarks>
-    /// One library, the one that IS the iSCSI target: it listens, accepts, receives and sends on
-    /// the socket our adapter gives it a loopback endpoint for - and it carries the client the
-    /// entry above keeps out of reach. Any other library naming a network type turns this red,
+    /// One library, the one that IS the iSCSI target. Our adapter lets it send on a connection made to
+    /// this machine, and nothing more. The listener and the client it also carries are kept out of
+    /// reach by the entry above. Any other library naming a network type turns this red,
     /// and so does this one naming a type it did not name when this was measured.
     /// </remarks>
     public static readonly IReadOnlyDictionary<string, string[]> LibraryNetworkTypes = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)

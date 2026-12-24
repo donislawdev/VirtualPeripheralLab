@@ -25,7 +25,7 @@ namespace Vpl.Adapters.Iscsi;
 /// that crosses no threshold - the one lock there is belongs to FaultSwitchboard and is
 /// taken once per scheduled switch (ADR-58).
 /// </remarks>
-internal sealed class VplScsiTarget : SCSITarget
+internal sealed class VplScsiTarget
 {
     private readonly VirtualSCSITarget _inner;
     private readonly VirtualDisk _disk;
@@ -45,10 +45,9 @@ internal sealed class VplScsiTarget : SCSITarget
         _inner = new VirtualSCSITarget([disk]);
         _disk = disk;
 
-        // Commands come to these two by a call, from the thread of the target in front of them. A thread of their
-        // own would do nothing but keep the device in memory after the run.
-        DeviceServer.EndCommands(_inner);
-        DeviceServer.EndCommands(this);
+        // Commands come to it by a call, from the thread of CommandQueue. A thread of its own would do nothing but
+        // keep the device in memory after the run.
+        LibraryInternals.EndCommands(_inner);
         _properties = properties;
 
         SectorSizeKind sectorSize = properties.SectorSize
@@ -552,7 +551,7 @@ internal sealed class VplScsiTarget : SCSITarget
     /// <param name="armed">Whether the system call succeeded and was read back.</param>
     public void CompleteDeferredArming(bool armed) => _switchboard.CompleteDeferredArming(armed);
 
-    public override SCSIStatusCodeName ExecuteCommand(
+    public SCSIStatusCodeName ExecuteCommand(
         byte[] commandBytes,
         LUNStructure lun,
         byte[] data,

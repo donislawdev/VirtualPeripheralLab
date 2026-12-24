@@ -21,11 +21,9 @@ namespace Vpl.Structure.Tests;
 /// 🔴 WHAT IT FOUND THE DAY IT WAS WRITTEN, measured on the build of commit eaeae62. The iSCSI
 /// library ships a client that connects out, and a listener whose two shortest start methods
 /// bind to every address. Neither is used, and both are held below. Measured the same day with
-/// one-off mutations of the adapter: replacing the start with Start(PortalPort) is caught by
-/// LoopbackBindingTests too, but only by its canary, because the one loopback address in the
-/// source went with it. Start(new IPEndPoint(IPAddress.Loopback, PortalPort).Port) - bound to
-/// every address, with the loopback endpoint still in the text - passed all four of its tests,
-/// and two here went red.
+/// one-off mutations of the adapter: Start(new IPEndPoint(IPAddress.Loopback, PortalPort).Port) -
+/// bound to every address, with the loopback endpoint still in the text - passed every test of
+/// LoopbackBindingTests, and two here went red.
 ///
 /// ⚠️ WHAT IT DOES NOT PROVE, said before anybody leans on it, as section 3 requires. A test of
 /// references is not a measurement of traffic. It does not see:
@@ -157,7 +155,7 @@ public sealed class OutboundGuards
         AssemblyFacts library = Libraries().First(item => string.Equals(item.File, "ISCSI.dll", StringComparison.OrdinalIgnoreCase)).Facts;
 
         Assert.Contains("System.Net.IPEndPoint", adapter.TypeReferences);
-        Assert.Contains(OutboundRegisters.LibraryStart, adapter.MemberReferences);
+        Assert.Contains("ISCSI.Server.ISCSIServer::AddTarget(ISCSI.Server.ISCSITarget)", adapter.MemberReferences);
         Assert.Contains("kernel32.dll!CreateFileW", adapter.NativeImports);
         Assert.Contains("tdh.dll!TdhGetEventInformation", own["Vpl.Adapters.Observation"].NativeImports);
         Assert.Contains("System.Net.Sockets.Socket", library.TypeReferences);
@@ -201,7 +199,7 @@ public sealed class OutboundGuards
         Assert.Empty(OwnProblems("Vpl.Adapters.Iscsi", clean with
         {
             TypeReferences = ["System.Net.IPEndPoint", "ISCSI.Server.ISCSIServer"],
-            MemberReferences = ["System.Net.IPAddress::Loopback", OutboundRegisters.LibraryStart],
+            MemberReferences = ["System.Net.IPAddress::Loopback", "System.Net.Sockets.Socket::Accept()"],
             NativeImports = ["kernel32.dll!CreateFileW"],
         }));
 
@@ -216,6 +214,8 @@ public sealed class OutboundGuards
         Assert.Single(OwnProblems("Vpl.Adapters.Iscsi", clean with { TypeReferences = ["ISCSI.Client.ISCSIClient"] }));
         Assert.Single(OwnProblems("Vpl.Adapters.Iscsi", clean with { MemberReferences = ["ISCSI.Server.ISCSIServer::Start(System.Int32)"] }));
         Assert.Single(OwnProblems("Vpl.Adapters.Iscsi", clean with { MemberReferences = ["ISCSI.Server.ISCSIServer::Start()"] }));
+        Assert.Single(OwnProblems("Vpl.Adapters.Iscsi", clean with { MemberReferences = ["ISCSI.Server.ISCSIServer::Start(System.Net.IPEndPoint)"] }));
+        Assert.Single(OwnProblems("Vpl.Adapters.Iscsi", clean with { MemberReferences = ["System.Net.Sockets.Socket::Connect(System.Net.EndPoint)"] }));
 
         AssemblyFacts library = Facts("Some.Library");
         Assert.Empty(LibraryProblems("ISCSI.dll", library with { TypeReferences = ["System.Net.Sockets.Socket"], NativeImports = ["kernel32.dll!CloseHandle"] }));
@@ -266,10 +266,9 @@ public sealed class OutboundGuards
         }
 
         foreach (string member in facts.MemberReferences.Where(member =>
-            member.StartsWith(OutboundRegisters.LibraryStartPrefix, StringComparison.Ordinal)
-            && !string.Equals(member, OutboundRegisters.LibraryStart, StringComparison.Ordinal)))
+            member.StartsWith(OutboundRegisters.LibraryStartPrefix, StringComparison.Ordinal)))
         {
-            yield return $"  {project} starts the iSCSI listener with {member}, which binds to every address";
+            yield return $"  {project} lets the iSCSI library listen with {member}, and then the library reads messages on its own";
         }
     }
 

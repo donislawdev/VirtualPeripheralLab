@@ -20,8 +20,8 @@ the scenario format raises `scenarioSchema`.
 
 - **The fault `abrupt-disconnect` pulls the device out while your application is writing.** On the write
   that crosses the threshold the device is gone, and a moment later Windows removes the disk with its
-  drive letter. Your application gets error 1117 first and error 3 once the disk is gone. After it ends,
-  the run plugs the device in again for a moment and names the files that are missing. The new scenario
+  drive letter. Your application gets error 1117 or 433 first, and error 3 once the disk is gone. After it
+  ends, the run plugs the device in again for a moment and names the files that are missing. The new scenario
   `pulled-out-mid-write` shows it.
 
 - **The JSON report says whether a pulled out device was really gone.** The new field
@@ -47,8 +47,10 @@ the scenario format raises `scenarioSchema`.
 
 - **A message the tool cannot read no longer ends the run.** The virtual device answers on a port that only
   programs on this computer can reach, and one malformed message from any of them made the whole tool
-  close in the middle of a run. Now the tool closes that connection, Windows connects to the device again
-  by itself, your application goes on, and the run says that it happened.
+  close in the middle of a run. Windows itself sends one when the device goes away during a large write.
+  The tool now reads that one, and any other costs only the connection it came over. If that was the
+  connection of Windows, it connects again by itself, your application goes on, and the run says that it
+  happened.
 
 - **The run sees your application's programs on every build of Windows 11.** On some builds Windows
   stopped delivering the events the run used to follow them. The device and its faults worked, but

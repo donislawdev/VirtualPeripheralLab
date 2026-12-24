@@ -57,9 +57,9 @@
   <Property Name="sonar.issue.ignore.multicriteria.said.ruleKey">powershelldre:S8677</Property>
   <Property Name="sonar.issue.ignore.multicriteria.said.resourceKey">packaging/*.ps1</Property>
 
-  <!-- "Make sure that reaching a private field is safe here." The iSCSI library can wait for ever while it
-       stops, and has no public way out of that. Its version is fixed, and the tests of this one file fail
+  <!-- "Make sure that reaching a private field is safe here." The iSCSI library never ends a thread of its
+       own, and has no public way out of that. Its version is fixed, and the tests of this one file fail
        on the day a field is not where it was. -->
   <Property Name="sonar.issue.ignore.multicriteria.library.ruleKey">csharpsquid:S3011</Property>
-  <Property Name="sonar.issue.ignore.multicriteria.library.resourceKey">src/Vpl.Adapters.Iscsi/DeviceServer.cs</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.library.resourceKey">src/Vpl.Adapters.Iscsi/LibraryInternals.cs</Property>
 </SonarQubeAnalysisProperties>
