@@ -4,12 +4,25 @@ slug: okno
 seoTitle: Okno - scenariusz awarii nośnika bez terminala
 description: "vpl-gui.exe: wybierz scenariusz i program, zatwierdź dokładne polecenie, śledź dziennik, zatrzymaj przebieg w każdej chwili i zapisz raport JSON albo JUnit XML."
 lead: "`vpl-gui.exe` to ten sam silnik co wiersz poleceń, tylko z oknem. Wszystko, co robi okno, robi też wiersz poleceń."
-translatedFrom: "e12ed30ea188"
+translatedFrom: "deab73867a8f"
 ---
+
+## Dwa ekrany
+
+{{< not-in "0.4.5" >}}
+**Wersja 0.4.5, czyli ta, którą dziś pobierzesz, ma jeden ekran, *Uruchom scenariusz*.** *Awarie ręcznie* będą w następnym wydaniu.
+{{< /not-in >}}
+
+U góry wybierasz, co chcesz zrobić:
+
+- *Uruchom scenariusz* - narzędzie uruchamia Twój program i psuje urządzenie tak, jak mówi plik. O tym ekranie jest ta strona i na nim otwiera się okno.
+- *Awarie ręcznie* - sam otwierasz dowolny program, a awarie włączasz i wyłączasz przyciskiem. Jak to zrobić, pokazują [Awarie ręcznie](/docs/faults-by-hand/).
+
+Ekran można zmienić, gdy nie ma żadnego urządzenia. W trakcie przebiegu i dopóki trzymasz urządzenie, drugi ekran czeka.
 
 ## Uruchom scenariusz
 
-Okno otwiera się na ekranie *Uruchom scenariusz*. Prosi o cztery rzeczy:
+Ekran prosi o cztery rzeczy:
 
 - **Scenariusz** - plik YAML, który opisuje urządzenie i to, co się psuje. Okno pokazuje jego nazwę i opis zaraz po wybraniu.
 - **Program** - plik `.exe`, który chcesz przetestować, albo [profil uruchomienia](/docs/launch-profile/), który go wskazuje razem z argumentami i katalogiem roboczym.
@@ -42,3 +55,4 @@ Gdy Twój program się zakończy, urządzenie znika, a karta wyniku mówi, co si
 
 - `--language=pl` - okno po polsku. Domyślny jest angielski, niezależnie od języka Windows. Nazwy awarii i pola scenariusza zostają angielskie w każdym języku, bo podróżują w plikach scenariuszy.
 - `--scenario=<ścieżka>` - otwiera okno z wczytanym już scenariuszem.
+- `--screen=manual` - otwiera okno na ekranie *Awarie ręcznie*. Będzie w następnym wydaniu, razem z tym ekranem.

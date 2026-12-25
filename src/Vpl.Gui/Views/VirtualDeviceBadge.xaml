@@ -32,8 +32,7 @@
             BorderBrush="{StaticResource AccentBase}"
             BorderThickness="{StaticResource StrokeHairline}"
             CornerRadius="{StaticResource RadiusControl}"
-            Padding="{StaticResource SpacingTight}"
-            Margin="{StaticResource SpacingSnug}">
+            Padding="{StaticResource SpacingTight}">
         <TextBlock x:Name="Label"
                    AutomationProperties.AutomationId="virtualDeviceBadge"
                    Foreground="{StaticResource AccentBase}"

@@ -16,8 +16,8 @@ namespace Vpl.Adapters.Observation;
 /// that end is counted as an orphan rather than glued on, and a write the system makes later from
 /// its cache is named through the file key, the one handle it carries.
 ///
-/// Every finished operation goes to the builder, with no path when it was elsewhere, because only
-/// the builder knows which processes are the application's.
+/// Every finished operation is told on, with no path when it was elsewhere, because only the listener
+/// knows whose work matters to it.
 ///
 /// 🔴 A READ OR WRITE SAYS HOW IT REACHES THE VOLUME BY ITS FLAGS - M1 compared the paging bit with
 /// the System process on every write, and probe a4b2 (2026-12-09) counted every cached write twice
@@ -41,7 +41,7 @@ internal sealed class KernelFileJoin
     /// <summary>What the files on our volume are called. Names from any other volume are dropped here.</summary>
     private readonly VolumeNames names;
 
-    private readonly MonitorEvidenceBuilder builder;
+    private readonly IFileEvents told;
 
     /// <summary>
     /// Which of the processes being followed opened each file object, on any volume, from its create to
@@ -75,14 +75,18 @@ internal sealed class KernelFileJoin
 
     /// <summary>Starts a join for one session.</summary>
     /// <param name="volumeDeviceName">The kernel's name of our volume, without a trailing separator, or null.</param>
-    /// <param name="builder">Where finished operations go.</param>
-    public KernelFileJoin(string? volumeDeviceName, MonitorEvidenceBuilder builder)
+    /// <param name="told">Where finished operations go.</param>
+    public KernelFileJoin(string? volumeDeviceName, IFileEvents told)
     {
-        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(told);
 
         names = new VolumeNames(volumeDeviceName);
-        this.builder = builder;
+        this.told = told;
     }
+
+    /// <summary>Our volume has another name from now on, because the device was plugged in again. Any thread may say so.</summary>
+    /// <param name="volumeDeviceName">The new name, or null when there is none.</param>
+    public void Follow(string? volumeDeviceName) => names.Follow(volumeDeviceName);
 
     /// <summary>Requests whose address was used again before their end arrived.</summary>
     public long Orphans { get; private set; }
@@ -147,7 +151,7 @@ internal sealed class KernelFileJoin
             case KernelEventKind.Cleanup:
                 if (names.GoneWith(record) is { } gone)
                 {
-                    builder.Deleted(record.IssuerProcessId, gone);
+                    told.Deleted(record.IssuerProcessId, gone);
                 }
 
                 Wait(record.Irp, Pending.Reservation);
@@ -180,7 +184,7 @@ internal sealed class KernelFileJoin
         long parent = numbersById.GetValueOrDefault(record.ParentProcessId);
         long number = ++processesStarted;
         numbersById[record.ProcessId] = number;
-        builder.Started(new ProcessStart(
+        told.Started(new ProcessStart(
             at, record.ProcessId, number, record.ParentProcessId, parent, FileNameOf(record.Name)));
     }
 
@@ -189,7 +193,7 @@ internal sealed class KernelFileJoin
     {
         if (numbersById.TryGetValue(record.ProcessId, out long number))
         {
-            builder.Ended(new ProcessEnd(at, record.ProcessId, number, record.ExitCode));
+            told.Ended(new ProcessEnd(at, record.ProcessId, number, record.ExitCode));
         }
     }
 
@@ -217,7 +221,7 @@ internal sealed class KernelFileJoin
             ? (long)Math.Min(record.ExtraInformation, long.MaxValue)
             : 0;
 
-        builder.Observed(new IoEvent(waiting.At, waiting.ProcessId, waiting.Operation, waiting.Path, bytes, record.Status, waiting.Route, waiting.Folder));
+        told.Observed(new IoEvent(waiting.At, waiting.ProcessId, waiting.Operation, waiting.Path, bytes, record.Status, waiting.Route, waiting.Folder));
     }
 
     /// <summary>Keeps the path of a deletion or a rename with its request, until the request's end says whether it happened.</summary>
@@ -253,11 +257,11 @@ internal sealed class KernelFileJoin
                 return waiting with { Path = change.Path };
 
             case PathChangeKind.Deleted when change.Path is { } deleted:
-                builder.Deleted(waiting.ProcessId, deleted);
+                told.Deleted(waiting.ProcessId, deleted);
                 return waiting;
 
             case PathChangeKind.DeletionTakenBack when change.Path is { } kept:
-                builder.DeletionTakenBack(kept);
+                told.DeletionTakenBack(kept);
                 return waiting;
 
             default:
@@ -270,7 +274,7 @@ internal sealed class KernelFileJoin
     {
         string? to = change.Path;
         string? from = names.Renamed(change.FileObject, change.FileKey, to);
-        bool folder = to is not null && builder.Renamed(processId, from, to);
+        bool folder = to is not null && told.Renamed(processId, from, to);
 
         if (from is null)
         {
@@ -301,7 +305,7 @@ internal sealed class KernelFileJoin
     /// <summary>Keeps who opened a file object, or forgets the address when nobody we follow did.</summary>
     private void RememberOpener(scoped in KernelRecord record)
     {
-        if (builder.Follows(record.IssuerProcessId))
+        if (told.Follows(record.IssuerProcessId))
         {
             openers[record.FileObject] = record.IssuerProcessId;
         }

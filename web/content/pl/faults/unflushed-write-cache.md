@@ -5,7 +5,7 @@ seoTitle: Test utraty danych z zapisów, których nie zrzucono
 description: "Wirtualny pendrive trzyma każdy zapis w pamięci podręcznej i traci to, czego nie zrzucono, gdy znika. Znajdź zapis zgłoszony, zanim trafił na nośnik."
 lead: "Urządzenie potwierdza każdy zapis i trzyma go w pamięci podręcznej. To, czego nikt nie kazał zrzucić, przepada, gdy urządzenie znika na końcu przebiegu - jakby pendrive wyjęto zaraz po tym, jak Twoja aplikacja skończyła."
 effect: "zapisy zostają w pamięci podręcznej, która przepada bez zrzucenia"
-translatedFrom: "e462412e55d9"
+translatedFrom: "229d28400886"
 ---
 
 ## Co widzi Twoja aplikacja
@@ -27,6 +27,8 @@ Reguła `data-integrity` mówi, ile to kosztowało: których plików nie ma po p
 **Zapis przez plik tymczasowy może zgubić zmianę nazwy.** Na exFAT i FAT32 program może zapisać plik tymczasowy, zrzucić go, zmienić jego nazwę na nazwę starego i mimo to zostawić urządzenie bez nowego pliku pod tą nazwą. Zmiana nazwy to własny wpis systemu plików i nikt go nie zrzucił. `unflushed-completion` jest w takim przebiegu zachowana, bo każdy plik został zrzucony, a `data-integrity` jest złamana.
 
 **Użyj urządzenia wymiennego z exFAT albo FAT32.** Przy NTFS i na dysku stałym, który właśnie szyfruje, Windows wysyła własne żądania zrzucenia, więc dane, których aplikacja nie zrzuciła, i tak mogą być bezpieczne, a reguła mówi o tym, zamiast oceniać.
+
+**W Windows Server 2025 użyj dysku stałego.** Od urządzenia wymiennego ten system żąda, żeby każdy zapis od razu trafił na nośnik, więc nic nie czeka w pamięci podręcznej i nic nie przepada. Przy `removable: false` awaria działa tak, jak opisano tutaj.
 
 **Zrzucenie i zamknięcie ratuje plik, nie wolumin.** Plik zrzucony przed zamknięciem jest na nośniku. Własne wpisy systemu plików, zapisane po tym zrzuceniu i przez nikogo niezrzucone, mogą jeszcze być w pamięci podręcznej, więc przebieg, w którym Twoja aplikacja zrzuciła wszystko, może dalej pokazać kilka kilobajtów niezrzuconych.
 

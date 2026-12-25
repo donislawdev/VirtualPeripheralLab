@@ -104,7 +104,7 @@ public sealed class SurfaceParityTests
     /// count from both sides, the same shape the ceiling got one slice earlier, and
     /// adding a function forces this number up in the same change.
     /// </remarks>
-    private const int RegisteredFunctionsFloor = 4;
+    private const int RegisteredFunctionsFloor = 5;
 
     [Fact]
     public void NoEntryIsHalfWritten()

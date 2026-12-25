@@ -144,7 +144,7 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
         // low threshold is therefore satisfied the moment the schedule is loaded.
         int deferredFinished = 0;
 
-        if (target.DeferredArmingIsDue)
+        if (target.Schedule.DeferredArmingIsDue)
         {
             InjectOutcome first = FinishDeferredArming(target);
 
@@ -196,7 +196,7 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     {
         if (target.Presence.IsGone)
         {
-            _ = SpinWait.SpinUntil(() => target.PendingDeferredFault != FaultKind.AbruptDisconnect, RemovalPatience);
+            _ = SpinWait.SpinUntil(() => target.Schedule.PendingDeferredFault != FaultKind.AbruptDisconnect, RemovalPatience);
         }
     }
 
@@ -211,6 +211,32 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
         target?.Disarm();
 
         return WaitUntilStopped() && (!MediumMayBeProtected || WindowsStorage.SetDiskReadOnly(drive(), false));
+    }
+
+    /// <summary>Takes off the disk the read only state write-protect gave it, and remembers that it did.</summary>
+    /// <remarks>
+    /// For a session, where the device goes on after the fault. A run asks about the protection again once its
+    /// evidence has closed, which is why <see cref="LetTheMediumTakeWrites"/> leaves the answer as it was.
+    /// </remarks>
+    /// <returns>False when the disk may still be read only.</returns>
+    public bool TakeTheProtectionOff()
+    {
+        if (_askedToProtect && !WindowsStorage.SetDiskReadOnly(drive(), false))
+        {
+            return false;
+        }
+
+        _askedToProtect = false;
+        _mediumReportedProtected = false;
+        return true;
+    }
+
+    /// <summary>Forgets how the last schedule went, so that the next one speaks for itself alone.</summary>
+    /// <remarks>Only once nothing of the last one can still be in flight.</remarks>
+    public void ForgetTheLastSchedule()
+    {
+        _deferredArmingProblem = null;
+        _deviceReportedGone = false;
     }
 
     /// <summary>Waits until no system call of a switch can still be in flight, or says that one is.</summary>
@@ -257,25 +283,25 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
     /// </remarks>
     private InjectOutcome FinishDeferredArming(VplScsiTarget target)
     {
-        if (target.PendingDeferredEntry is { Kind: FaultKind.NoSpace } noSpace)
+        if (target.Schedule.PendingDeferredEntry is { Kind: FaultKind.NoSpace } noSpace)
         {
             // The ballast first and the switch second, the order write-protect keeps below: the
             // step counts as fired only once the volume is as full as asked (ADR-51, ADR-65).
             InjectOutcome filled = ballast.Lay(noSpace.Parameters.FreeBytes);
-            target.CompleteDeferredArming(filled.Armed);
+            target.Schedule.CompleteDeferredArming(filled.Armed);
             return filled;
         }
 
-        if (target.PendingDeferredFault == FaultKind.AbruptDisconnect)
+        if (target.Schedule.PendingDeferredFault == FaultKind.AbruptDisconnect)
         {
             InjectOutcome gone = ConfirmTheDeviceIsGone();
-            target.CompleteDeferredArming(gone.Armed);
+            target.Schedule.CompleteDeferredArming(gone.Armed);
             return gone;
         }
 
-        if (target.PendingDeferredFault != FaultKind.WriteProtect)
+        if (target.Schedule.PendingDeferredFault != FaultKind.WriteProtect)
         {
-            target.CompleteDeferredArming(armed: false);
+            target.Schedule.CompleteDeferredArming(armed: false);
             return InjectOutcome.NotSupported(AdapterMessageKeys.FaultNotSupported);
         }
 
@@ -294,7 +320,7 @@ internal sealed class FaultArming(Func<OurDrive> drive, VolumeBallast ballast)
         // because the attribute stands above the target, and the same scenario reports the
         // same code on every machine - which is what D24 asks for. Catalogue 3h.3.
         InjectOutcome outcome = ProtectTheMedium();
-        target.CompleteDeferredArming(outcome.Armed);
+        target.Schedule.CompleteDeferredArming(outcome.Armed);
         return outcome;
     }
 

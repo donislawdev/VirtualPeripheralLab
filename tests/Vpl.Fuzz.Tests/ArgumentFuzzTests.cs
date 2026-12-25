@@ -71,6 +71,7 @@ public sealed class ArgumentFuzzTests
 
     private static readonly string[] ReportToOutput = [CommandOptions.JUnitFlag, CommandOptions.DataChannel];
 
+    // "device hold" is not among them: it needs no file, so half of what is drawn here would make a real device.
     private static readonly Gen<string[]> RealCommand = Gen.OneOf<string[]>(["run"], ["device", "preview"], ["device", "create"]);
 
     /// <summary>Mostly a command there is, because a line without one is answered before the rest of it is read.</summary>

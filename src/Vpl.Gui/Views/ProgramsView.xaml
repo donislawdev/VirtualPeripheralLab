@@ -1,0 +1,46 @@
+<!--
+    Which programs used the device, the errors they got, and the files that did not survive.
+
+    IN A WELL OF THE JOURNAL'S HEIGHT, so that going from one to the other moves nothing on the
+    screen, and a program that fails a hundred times does not push the buttons off it.
+
+    The columns share their widths between the heading and every row, so a number stands under its
+    word whatever the language and the amount.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.ProgramsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:gui="clr-namespace:Vpl.Gui">
+
+    <Border Style="{StaticResource SurfaceWell}"
+            Height="{StaticResource HeightLogVisible}"
+            Margin="{StaticResource SpacingSnug}">
+        <ScrollViewer gui:WheelHandover.ToPageAtTheEnds="True">
+            <StackPanel Grid.IsSharedSizeScope="True">
+                <ItemsControl x:Name="Notes"
+                              Focusable="False"
+                              ItemTemplate="{StaticResource SentenceTemplate}" />
+                <StackPanel x:Name="ProgramList">
+                    <ContentControl x:Name="Heading"
+                                    Focusable="False"
+                                    ContentTemplate="{StaticResource ProgramRowTemplate}" />
+                    <ItemsControl x:Name="Programs"
+                                  AutomationProperties.AutomationId="programs"
+                                  Focusable="False"
+                                  ItemTemplate="{StaticResource ProgramRowTemplate}" />
+                </StackPanel>
+                <StackPanel x:Name="ErrorList" Margin="{StaticResource SpacingSectionGap}">
+                    <TextBlock x:Name="ErrorsHeading" Style="{StaticResource TextHint}" />
+                    <ItemsControl x:Name="Errors"
+                                  AutomationProperties.AutomationId="programErrors"
+                                  Focusable="False"
+                                  ItemTemplate="{StaticResource SentenceTemplate}" />
+                </StackPanel>
+                <TextBlock x:Name="Lost" Style="{StaticResource TextProblem}" />
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

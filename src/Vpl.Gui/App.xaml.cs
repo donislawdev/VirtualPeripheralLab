@@ -44,6 +44,12 @@ public partial class App : System.Windows.Application
     private const string CreateScreen = "device-create";
     private const string RunScreen = "run";
 
+    private const string ManualScreen = "manual";
+    private const string ScreenPrefix = "--screen=";
+
+    /// <summary>Opens the program on the manual screen.</summary>
+    internal const string ManualScreenArgument = ScreenPrefix + ManualScreen;
+
     private const string LanguagePrefix = "--language=";
 
     /// <summary>
@@ -72,6 +78,53 @@ public partial class App : System.Windows.Application
     /// </remarks>
     protected override void OnStartup(StartupEventArgs e)
     {
+        CatchWhatNothingElseDoes();
+
+        string screen = RunScreen;
+        string scenario = string.Empty;
+        ManualDeviceChoice device = ManualDeviceChoice.Usual;
+
+        foreach (string argument in e.Args)
+        {
+            Take(argument, LanguagePrefix, value => Language = value);
+            Take(argument, ScreenPrefix, value => screen = value);
+            Take(argument, ManualDeviceChoice.ArgumentPrefix, value => device = ManualDeviceChoice.Read(value));
+            Take(argument, "--scenario=", value => scenario = value);
+        }
+
+        // The run and the manual screen take a carried form: they are the windows that offer the restart.
+        (FormHandover? carried, bool handoverRefused) = FormHandover.Read(e.Args);
+
+        base.OnStartup(e);
+
+        Window window = screen switch
+        {
+            GalleryScreen => new Views.GalleryWindow(),
+            PreviewScreen => new Views.PreviewDeviceWindow(scenario),
+            CreateScreen => new Views.CreateDeviceWindow(scenario),
+            ManualScreen => new Views.ManualSessionWindow(
+                device,
+                carried?.Scenario ?? scenario,
+                RunScreenModel.HandoverNotice(handoverRefused, carried?.LeftBehind ?? [], Language)),
+            _ => new Views.RunScenarioWindow(scenario, carried, handoverRefused),
+        };
+
+        // Closing the screen in sight ends the program, with the other one hidden behind it.
+        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        ScreenNavigator.Begin(screen == ManualScreen ? ToolScreen.FaultsByHand : ToolScreen.RunScenario, window);
+
+        static void Take(string argument, string prefix, Action<string> set)
+        {
+            if (argument.StartsWith(prefix, StringComparison.Ordinal) && argument.Length > prefix.Length)
+            {
+                set(argument[prefix.Length..]);
+            }
+        }
+    }
+
+    /// <summary>What happens when a failure reaches the program itself, or Windows ends the session.</summary>
+    private void CatchWhatNothingElseDoes()
+    {
         // 🔴 WIRED BEFORE ANYTHING ELSE, INCLUDING BUILDING A WINDOW. A failure while a
         // screen is being constructed is exactly as capable of ending this process as one
         // later on, and until these are attached there is nothing to catch it.
@@ -99,40 +152,6 @@ public partial class App : System.Windows.Application
         // the screen's own single release. Its sentences go nowhere on purpose: the session is
         // ending, nobody will read a dialog, and the next run names whatever was left.
         SessionEnding += (_, _) => _ = LastResort.Release();
-
-        string screen = RunScreen;
-        string scenario = string.Empty;
-
-        foreach (string argument in e.Args)
-        {
-            Take(argument, LanguagePrefix, value => Language = value);
-            Take(argument, "--screen=", value => screen = value);
-            Take(argument, "--scenario=", value => scenario = value);
-        }
-
-        // Only the run screen takes a carried form: it is the one window that offers the restart.
-        (FormHandover? carried, bool handoverRefused) = FormHandover.Read(e.Args);
-
-        base.OnStartup(e);
-
-        Window window = screen switch
-        {
-            GalleryScreen => new Views.GalleryWindow(),
-            PreviewScreen => new Views.PreviewDeviceWindow(scenario),
-            CreateScreen => new Views.CreateDeviceWindow(scenario),
-            _ => new Views.RunScenarioWindow(scenario, carried, handoverRefused),
-        };
-
-        MainWindow = window;
-        window.Show();
-
-        static void Take(string argument, string prefix, Action<string> set)
-        {
-            if (argument.StartsWith(prefix, StringComparison.Ordinal) && argument.Length > prefix.Length)
-            {
-                set(argument[prefix.Length..]);
-            }
-        }
     }
 
     /// <summary>

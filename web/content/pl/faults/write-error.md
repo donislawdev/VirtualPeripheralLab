@@ -5,7 +5,7 @@ seoTitle: "Błąd urządzenia We/Wy: symulacja nieudanego zapisu (1117)"
 description: "Wirtualny pendrive odrzuca zapisy, a Ty widzisz, co aplikacja zrobi z błędem urządzenia We/Wy 1117 - każdy zapis albo jeden na N, od startu albo po progu."
 lead: "Urządzenie odrzuca zapisy: każdy albo jeden na N. To pendrive na wykończeniu, który część tego, co dostaje, jeszcze przyjmuje."
 effect: "zapisy są odrzucane"
-translatedFrom: "58982a1055e6"
+translatedFrom: "3e865ec9812a"
 messages:
   - from: "ERROR_IO_DEVICE · 1117 · 0x8007045D"
     text: "Nie można wykonać żądania z powodu błędu urządzenia We/Wy."
@@ -38,6 +38,14 @@ Próg taki jak `bytesWritten` liczy bajty przyjęte przez nośnik, a nie bajty z
 Windows ponawia odrzucony zapis, a przy `frequency: { oneIn: 5 }` ponowienie prawie zawsze trafia na zapis, który urządzenie przyjmie. Zmierzone na maszynie testowej: 68 odrzuconych zapisów, a aplikacja nie zobaczyła żadnego błędu. Jeden na dwa przepuścił 3 błędy, każdy zapis 51.
 
 Dlatego raport liczy osobno to, co odrzuciło urządzenie, i to, na czym nie powiodło się własnym procesom Twojej aplikacji. Przebieg, w którym te liczby się różnią, zadał Twojej aplikacji mniejsze pytanie, niż sugeruje scenariusz. Żeby mieć pewność, że błąd do niej dotrze, odrzucaj każdy zapis.
+
+## Zapis, który wygląda na udany
+
+Na dysku stałym Windows przyjmuje dane, mówi aplikacji, że zapis jest gotowy, a na urządzenie wysyła je chwilę później. Gdy urządzenie wtedy je odrzuci, aplikacja się o tym nie dowie. Zmierzone na stałym dysku z NTFS przy kopiowaniu programem `robocopy`: zgłosił 54 pliki, których nie skopiował, a o 6 kolejnych nie wiedział.
+
+Program dowie się tylko wtedy, gdy zapyta: `FlushFileBuffers`, a w .NET `FileStream.Flush(true)`, wraca z kodem 1117. Ekran [Awarie ręcznie](/docs/faults-by-hand/) wymienia pliki, które program uważa za zapisane, choć ich nie ma.
+
+**NTFS może wyjść z tego uszkodzony.** Jeśli odrzucony zapis był jego własnym wpisem, szkoda może się ujawnić dopiero później. Gdy takie urządzenie znowu działało, a potem zostało wyrwane, w jednej próbie przepadły prawie wszystkie pliki, a w innej Windows w ogóle nie mógł otworzyć dysku i zwracał `ERROR_FILE_CORRUPT` 1392. Tak samo zachowuje się prawdziwy psujący się dysk.
 
 ## Co sprawdzić w aplikacji
 

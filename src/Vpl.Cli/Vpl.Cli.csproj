@@ -30,6 +30,7 @@
        no public surface for this to change. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Vpl.Fuzz.Tests" />
+    <InternalsVisibleTo Include="Vpl.Cli.Tests" />
   </ItemGroup>
 
 </Project>

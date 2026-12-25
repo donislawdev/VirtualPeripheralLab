@@ -90,8 +90,29 @@ internal sealed class FileRecord(string path, FlushLog volumeFlushes)
     /// </remarks>
     public bool Folder { get; set; }
 
+    /// <summary>The program that wrote to it last, kept only by a manual session. Empty when nobody knows its name.</summary>
+    public string? LastWrittenBy { get; set; }
+
+    /// <summary>
+    /// Whether a program was refused something on this file after it last wrote to it, so it knows that not all of it
+    /// was stored. Kept only by a manual session.
+    /// </summary>
+    public bool ProgramWasTold { get; set; }
+
+    /// <summary>Whether Windows keeps it for itself: in its own folder, or one of the hidden files NTFS is made of.</summary>
+    public bool IsWindowsOwn =>
+        Path.StartsWith('$') || Path.StartsWith(WindowsOwnFolder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a person would look for it on the device: a program wrote to it and nobody deleted it.</summary>
+    /// <remarks>Without the streams beside a file, which Explorer adds to a downloaded one and which have no name of their own.</remarks>
+    public bool HoldsWhatAProgramWrote =>
+        LastWrittenBy is not null && !Deleted && !Folder && !IsRoot && !IsWindowsOwn && !Path.Contains(':');
+
+    /// <summary>The path of the root folder.</summary>
+    public const string Root = "\\";
+
     /// <summary>Whether this is the root, which stands for the volume itself.</summary>
-    public bool IsRoot => Path == "\\";
+    public bool IsRoot => Path == Root;
 
     public long WrittenByOthers { get; set; }
 
@@ -137,6 +158,7 @@ internal sealed class FileRecord(string path, FlushLog volumeFlushes)
         WrittenByOthers += other.WrittenByOthers;
         Coverage = other.Coverage;
         Folder = other.Folder;
+        LastWrittenBy = other.LastWrittenBy ?? LastWrittenBy;
     }
 
     /// <summary>A followed process flushed it - the whole volume, when it is the root.</summary>

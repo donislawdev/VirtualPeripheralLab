@@ -3,7 +3,7 @@ using Vpl.Core.Devices;
 
 namespace Vpl.Adapters.Iscsi;
 
-/// <summary>Keeps this run's volume as full as no-space asked, and gives the space back once - ADR-65.</summary>
+/// <summary>Keeps this run's volume as full as no-space asked, and gives the space back - ADR-65.</summary>
 /// <remarks>
 /// One per attempt to create a device. How the ballast is laid is <see cref="NoSpaceBallast"/>'s. Two
 /// threads meet here: the one that arms the fault lays it, and the run's own gives it back.
@@ -26,6 +26,9 @@ internal sealed class VolumeBallast(Func<OurDrive> drive)
 
     private long? _freeBytes;
 
+    /// <summary>Whether the file still sits on a medium that was pulled out before it could be deleted.</summary>
+    private bool _leftOnTheMedium;
+
     /// <summary>The free space read back once no-space was armed, or null when it never was.</summary>
     /// <remarks>
     /// Kept after the ballast is given back, because it is read after the evidence closed, and by
@@ -39,6 +42,41 @@ internal sealed class VolumeBallast(Func<OurDrive> drive)
             {
                 return _freeBytes;
             }
+        }
+    }
+
+    /// <summary>Lets go of the ballast of a device that was pulled out while it was full.</summary>
+    /// <remarks>
+    /// Closing the file is what deletes it, and the volume it was on is gone, so the file stays on the medium and
+    /// comes back with it. It is remembered here, because only a file this device laid may be deleted by its name.
+    /// </remarks>
+    public void LeaveOnTheMedium()
+    {
+        lock (_gate)
+        {
+            _leftOnTheMedium |= _ballast is not null;
+        }
+
+        GiveBack();
+    }
+
+    /// <summary>Gives the space back, the one left on the medium included, and is ready to be laid again.</summary>
+    /// <remarks>For a session, where the device goes on after the fault. No switch may still be in flight.</remarks>
+    /// <param name="volume">This device's volume as it is now, or null when it has none.</param>
+    public void PutRight(string? volume)
+    {
+        GiveBack();
+
+        lock (_gate)
+        {
+            if (_leftOnTheMedium && volume is not null && NoSpaceBallast.DeleteLeftBehind(volume))
+            {
+                _ = WindowsVolume.Flush(volume, drive().Serial);
+                _leftOnTheMedium = false;
+            }
+
+            _givenBack = false;
+            _freeBytes = null;
         }
     }
 

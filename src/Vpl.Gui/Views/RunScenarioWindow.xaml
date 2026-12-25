@@ -30,7 +30,7 @@
 
     <StackPanel Margin="{StaticResource SpacingSection}">
 
-        <views:VirtualDeviceBadge />
+        <views:ScreenSwitch x:Name="Screens" Current="RunScenario" ScreenChosen="OnScreenChosen" />
 
         <TextBlock x:Name="Heading" Style="{StaticResource TextScreenTitle}" />
 
@@ -113,21 +113,14 @@
              under the button that raised it, in this window's own look, and the safe answer
              takes the keyboard. Closing the window during a run asks the same question, because
              closing has to stop the run first. -->
-        <StackPanel x:Name="StopConfirmation" Visibility="Collapsed">
-            <TextBlock x:Name="StopQuestion"
-                       AutomationProperties.AutomationId="stopQuestion"
-                       Style="{StaticResource TextReadingBlock}" />
-            <WrapPanel>
-                <Button x:Name="ConfirmStopButton"
-                        AutomationProperties.AutomationId="confirmStop"
-                        Click="OnConfirmStop"
-                        Margin="{StaticResource SpacingSnug}" />
-                <Button x:Name="KeepRunningButton"
-                        AutomationProperties.AutomationId="keepRunning"
-                        Click="OnKeepRunning"
-                        Margin="{StaticResource SpacingSnug}" />
-            </WrapPanel>
-        </StackPanel>
+        <views:ConfirmationPanel x:Name="StopConfirmation"
+                                 QuestionAutomationId="stopQuestion"
+                                 ConfirmKey="{x:Static gui:UiStrings.ActionConfirmStop}"
+                                 ConfirmAutomationId="confirmStop"
+                                 KeepKey="{x:Static gui:UiStrings.ActionKeepRunning}"
+                                 KeepAutomationId="keepRunning"
+                                 Confirmed="OnConfirmStop"
+                                 Kept="OnKeepRunning" />
 
         <TextBlock x:Name="RunStatus"
                    AutomationProperties.AutomationId="runStatus"

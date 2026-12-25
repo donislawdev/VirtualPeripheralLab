@@ -1,0 +1,27 @@
+<!--
+    One field of a form: its label, the text, a note about what to type, and what is wrong with it.
+
+    It shows a SettingField put in as its data, so a list of settings is a list of these.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.LabelledField"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <HeaderedContentControl Style="{StaticResource FormRow}" Header="{Binding Label}">
+        <StackPanel MaxWidth="{StaticResource WidthReadingColumn}" HorizontalAlignment="Left">
+            <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.AutomationId="{Binding Id}"
+                     AutomationProperties.Name="{Binding Label}"
+                     AutomationProperties.HelpText="{Binding Hint}"
+                     Width="{StaticResource WidthShortField}"
+                     HorizontalAlignment="Left" />
+            <TextBlock Text="{Binding Hint}" Style="{StaticResource TextHint}" />
+            <TextBlock Text="{Binding Problem}"
+                       AutomationProperties.LiveSetting="Polite"
+                       Style="{StaticResource TextProblem}" />
+        </StackPanel>
+    </HeaderedContentControl>
+</UserControl>

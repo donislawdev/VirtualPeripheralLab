@@ -21,6 +21,12 @@ timeline:
 
 The format has no setting yet to choose which bytes change. The device alters a fixed region of its own, and the report gives its offset and its length, so a run never pretends that someone chose it.
 
+## Which files it reaches
+
+The region is one sector at the very end of the device, so most files never meet it. On exFAT it belongs to the file that fills the drive completely: on a drive filled with 80 files, one came back changed. On FAT32 and NTFS no file lay there at all.
+
+So your application meets this fault when it fills an exFAT drive to the last byte, or when it reads the device itself, as a program that makes or checks disk images does.
+
 ## How the run knows
 
 A fault that fails at nothing can only be proven by its content, so the tool reads the device itself and compares. That read bypasses the system cache, because it has to: the same content read from the same device gave zero differing bytes through the file system and eight by a raw sector read. The cache had hidden a fault injected on the tool's own device.

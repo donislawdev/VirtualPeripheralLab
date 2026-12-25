@@ -1,0 +1,289 @@
+<!--
+    Blocks.xaml - what a screen is put together from: the roles of text, the surfaces, a section
+    and a row that names a value.
+
+    NOT ONE DESIGN VALUE IS WRITTEN HERE. Every colour, spacing and size is a name from
+    Appearance.xaml, which is merged below, so this file can be read and tried without the
+    application around it.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:gui="clr-namespace:Vpl.Gui"
+    xmlns:verdicts="clr-namespace:Vpl.Core.Verdicts;assembly=Vpl.Core">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Appearance.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!--
+        WHY THESE DEFAULT STYLES CARRY NO BasedOn.
+
+        A default style is keyed by TYPE, not by name, and the dictionary merged LAST
+        wins for that type outright while the loser disappears without a trace. The
+        library's dictionaries are merged in App.xaml BEFORE ours, which is what makes
+        the style below govern a stock TextBlock, and the ones in Controls.xaml a stock
+        Button. That order is a condition, not a preference - reversing it hands our
+        named values second place and nothing warns you.
+
+        The reason we do not chain onto the library lives in App.xaml, beside the merge
+        it belongs to, and it is OUR OWN measurement: their TextBlock style is empty,
+        and BasedOn on their Button would import eight design values we deliberately do
+        not set. Do NOT restate that reason here. Two copies of it would rot apart, and
+        one already did.
+    -->
+    <Style TargetType="TextBlock">
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightRegular}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- ================================================================
+         NAMED TEXT ROLES - the two shapes of prose this product writes in
+         blocks rather than in labels.
+
+         Keyed rather than defaulted because they must NOT govern every
+         TextBlock: a caption or a plan field is not held to a reading
+         column and must not be.
+
+         WHY THEY EXIST AT ALL. Both appear on a device screen and on the
+         gallery, and the gallery is the screen whose entire job is to make
+         drift visible. A second declaration of the look there would be the
+         one place drift could hide, since a catalogue that has quietly
+         stopped matching the thing it catalogues still looks correct. One
+         declaration, two screens, nothing to keep in step.
+
+         BasedOn is explicit and load bearing. Setting Style by name turns
+         OFF the type keyed default, so without this the blocks would lose
+         their colour, their size and their wrapping all at once - and the
+         loss looks like a design choice rather than like a mistake. The
+         reference resolves to the style above because a StaticResource is
+         answered by what is already defined in this dictionary.
+         ================================================================ -->
+    <Style x:Key="TextReadingBlock" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="MaxWidth" Value="{StaticResource WidthReadingColumn}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="{StaticResource SpacingSnug}" />
+    </Style>
+
+    <!-- A NOTE UNDER A CONTROL: what to type, or what the chosen answer means. Smaller and quieter
+         than the control, because it is read once and the control many times. -->
+    <Style x:Key="TextHint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontSize" Value="{StaticResource TypeCaptionSize}" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+        <Setter Property="MaxWidth" Value="{StaticResource WidthReadingColumn}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="{StaticResource SpacingStackTight}" />
+    </Style>
+
+    <!-- WHAT STANDS IN THE WAY of what a person asked for, said beside it. The amber of "blocked" and not
+         the red of "failed": nothing broke, something has to be put right first. What a release could
+         not tidy up is said in it too, because a leftover is no verdict about the device either. It
+         takes no room while there is nothing in the way. -->
+    <Style x:Key="TextProblem" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="{StaticResource VerdictBlocked}" />
+        <Setter Property="MaxWidth" Value="{StaticResource WidthReadingColumn}" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Margin" Value="{StaticResource SpacingStackTight}" />
+        <Style.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- THE TITLE OF A SCREEN. Written out by hand on all three windows until 2026-11-17,
+         size, weight and margin each time, and the run screen would have been the fourth
+         copy - the count at which the interface rules stop calling it a habit. -->
+    <Style x:Key="TextScreenTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontSize" Value="{StaticResource TypeTitleSize}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="Margin" Value="{StaticResource SpacingSnug}" />
+    </Style>
+
+    <!-- THE HEADING OF A SECTION of a screen. Body size in the strong weight, because the
+         closed type scale has nothing between body and title, and a heading at title size
+         would compete with the screen's own name. Weight is what separates it from the
+         sentences under it. Reached through ScreenSection, never written beside one. -->
+    <Style x:Key="TextSectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="Margin" Value="{StaticResource SpacingSnug}" />
+    </Style>
+
+    <!-- THE MARK BESIDE A VERDICT and the colour of the words that go with it, keyed on the
+         attached VerdictLook.Status. One mapping for every place a verdict appears - a rule
+         on the run screen, the run's headline, the gallery - so "failed is red with an x"
+         cannot come out differently in one of them.
+
+         🔴 THE MARK IS THE PART THAT CARRIES THE MEANING WITHOUT COLOUR. Part of the audience
+         does not separate these hues, and the four shapes are different enough to read in
+         greyscale. They are shapes, not prose, so they are not translated.
+
+         The enum values are named through x:Static rather than written as words, so renaming
+         a status breaks the build here instead of leaving a trigger that never fires. -->
+    <Style x:Key="TextVerdictMark" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="Foreground" Value="{StaticResource VerdictNotApplicable}" />
+        <Setter Property="Text" Value="-" />
+        <Style.Triggers>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Passed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictPassed}" />
+                <Setter Property="Text" Value="+" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Failed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictFailed}" />
+                <Setter Property="Text" Value="x" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Blocked}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictBlocked}" />
+                <Setter Property="Text" Value="!" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="TextVerdictToned" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="{StaticResource VerdictNotApplicable}" />
+        <Style.Triggers>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Passed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictPassed}" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Failed}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictFailed}" />
+            </Trigger>
+            <Trigger Property="gui:VerdictLook.Status" Value="{x:Static verdicts:VerdictStatus.Blocked}">
+                <Setter Property="Foreground" Value="{StaticResource VerdictBlocked}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ================================================================
+         SURFACES - a card that holds a result, and a well that holds a
+         log. Both were one Border with five values written beside it, and
+         the run screen would have added the third and fourth copy.
+
+         They carry the look and nothing about placement. Margin and
+         alignment stay with whoever puts one down, because the plan card
+         sits loose on its screen and the result card fills a capped column.
+         ================================================================ -->
+    <Style x:Key="SurfaceCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StrokeSubtle}" />
+        <Setter Property="BorderThickness" Value="{StaticResource StrokeHairline}" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSurface}" />
+        <Setter Property="Padding" Value="{StaticResource SpacingBase}" />
+    </Style>
+
+    <!-- SUNKEN, because a log is the one thing on a screen that the screen did not write: it
+         is what the run said, in order. A surface below the page tells the eye it is looking
+         INTO something rather than at another card. -->
+    <Style x:Key="SurfaceWell" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource SurfaceSunken}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StrokeSubtle}" />
+        <Setter Property="BorderThickness" Value="{StaticResource StrokeHairline}" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusSurface}" />
+        <Setter Property="Padding" Value="{StaticResource SpacingBase}" />
+    </Style>
+
+    <!-- A SECTION OF A SCREEN: a heading and what belongs under it, set apart from the
+         section above by SpacingSectionGap. Added 2026-11-17 with the run screen, whose
+         parts the interface rules require to be sections with headings of their own rather
+         than a stack of controls.
+
+         A HeaderedContentControl rather than a UserControl, because a section has no
+         behaviour of its own - it is a look around content, which is what a style is for.
+         It is not a tab stop: a person tabbing through a screen lands on the inputs inside a
+         section, never on the section. -->
+    <Style x:Key="ScreenSection" TargetType="HeaderedContentControl">
+        <Setter Property="Margin" Value="{StaticResource SpacingSectionGap}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="HeaderTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" Style="{StaticResource TextSectionHeading}" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <StackPanel>
+                        <ContentPresenter ContentSource="Header" />
+                        <ContentPresenter />
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A FIELD AND ITS VALUE, one row of a list of them. The device plan wrote this out and
+         the run result needs the same row, so it lives here and both point at it. Any item
+         with a Field and a Value fits: the plan's rows and the run's facts are different
+         records on purpose (the plan's is a glossary term), and the binding asks only for
+         the two names.
+
+         A docked field rather than a grid with a column, for the reason DevicePlanView gave
+         when this was written: Width takes a Double, so the field column is a name from
+         this file and not a number.
+
+         A WIDTH, NOT A MINIMUM. With a minimum, one name longer than the column pushed its own
+         value aside and left the values of a card on two left edges. A long name wraps instead.
+
+         🔴 DOCKED, NOT A HORIZONTAL STACK, since the consent window. A horizontal stack hands
+         its children unlimited width, so a value never wraps - and a full path or the byte
+         form of one is far wider than any window. The value takes whatever width is left and
+         wraps inside it, while the field keeps its column. -->
+    <DataTemplate x:Key="FieldValueRowTemplate">
+        <DockPanel Margin="{StaticResource SpacingStackTight}">
+            <TextBlock DockPanel.Dock="Left"
+                       Text="{Binding Field}"
+                       Foreground="{StaticResource TextSecondary}"
+                       Width="{StaticResource WidthPlanFieldColumn}"
+                       Margin="{StaticResource SpacingInlineSnug}" />
+            <TextBlock Text="{Binding Value}"
+                       Foreground="{StaticResource TextPrimary}"
+                       Margin="{StaticResource SpacingInlineSnug}" />
+        </DockPanel>
+    </DataTemplate>
+
+    <!-- ONE SENTENCE OF A LIST: a line of a log, an error a program got. -->
+    <DataTemplate x:Key="SentenceTemplate">
+        <TextBlock Text="{Binding}" Margin="{StaticResource SpacingStackTight}" />
+    </DataTemplate>
+
+    <!-- A NAME AND THREE AMOUNTS IN COLUMNS, for the heading of the list of programs and for each of
+         them. The columns take their widths from the widest entry of the whole list, so whatever
+         holds the list has to set Grid.IsSharedSizeScope. -->
+    <DataTemplate x:Key="ProgramRowTemplate">
+        <Grid Margin="{StaticResource SpacingStackTight}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource ColumnFill}" />
+                <ColumnDefinition Width="{StaticResource ColumnFitContent}" SharedSizeGroup="Written" />
+                <ColumnDefinition Width="{StaticResource ColumnFitContent}" SharedSizeGroup="Read" />
+                <ColumnDefinition Width="{StaticResource ColumnFitContent}" SharedSizeGroup="Errors" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="NameCell" Grid.Column="0" Text="{Binding Name}" />
+            <TextBlock x:Name="WrittenCell" Grid.Column="1"
+                       Text="{Binding Written}"
+                       HorizontalAlignment="Right"
+                       Margin="{StaticResource SpacingInlineLeadLoose}" />
+            <TextBlock x:Name="ReadCell" Grid.Column="2"
+                       Text="{Binding Read}"
+                       HorizontalAlignment="Right"
+                       Margin="{StaticResource SpacingInlineLeadLoose}" />
+            <TextBlock x:Name="ErrorsCell" Grid.Column="3"
+                       Text="{Binding Errors}"
+                       HorizontalAlignment="Right"
+                       Margin="{StaticResource SpacingInlineLeadLoose}" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                <Setter TargetName="NameCell" Property="Foreground" Value="{StaticResource TextSecondary}" />
+                <Setter TargetName="WrittenCell" Property="Foreground" Value="{StaticResource TextSecondary}" />
+                <Setter TargetName="ReadCell" Property="Foreground" Value="{StaticResource TextSecondary}" />
+                <Setter TargetName="ErrorsCell" Property="Foreground" Value="{StaticResource TextSecondary}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+</ResourceDictionary>

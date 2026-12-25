@@ -93,6 +93,10 @@ public sealed class MessageCatalogueTests
 
         // W15, ADR-60: the top level sections of the wrong node kind.
         "SectionRefusalKeys",
+
+        // ADR-78: what a manual session says and what it refuses.
+        "SessionMessageKeys",
+        "SessionRefusalKeys",
         "TargetRefusalKeys",
         "TimelineRefusalKeys",
     ];

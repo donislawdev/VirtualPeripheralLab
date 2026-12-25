@@ -1,7 +1,7 @@
 ---
 title: The command line
 linkTitle: Command line
-seoTitle: vpl command line - run, device preview, device create
+seoTitle: vpl command line - run, device create, device hold
 description: "Every command of vpl, the Virtual Peripheral Lab command line: run a scenario, preview or create a device, write JUnit XML, and what goes to which channel."
 lead: "`vpl.exe` does everything the window does. It speaks English only, so a script reads the same on every machine."
 ---
@@ -18,8 +18,13 @@ lead: "`vpl.exe` does everything the window does. It speaks English only, so a s
 - **`--junit <path>`** - also writes the run as a JUnit XML report. `--junit -` sends it to standard output in place of the JSON report.
 - **`vpl device preview <scenario-file>`** - the device a scenario describes, as JSON, creating nothing.
 - **`vpl device create <scenario-file>`** - creates the device, proves Windows sees it, and releases it again.
+- **`vpl device hold [<scenario-file>]`** - creates a device and keeps it while you type which fault to switch on. Without a file it is a 512 MB USB drive. [Faults by hand](/docs/faults-by-hand/#from-the-command-line) lists what you can type.
 
-A device is created only when a command asks for one: `vpl device create`, or `vpl run` with a launch profile. Previewing and reading a scenario need no administrator rights and change nothing on the machine.
+{{< not-in "0.4.5" >}}
+**`vpl device hold` is not in version 0.4.5**, the one to download today. It comes with the next release.
+{{< /not-in >}}
+
+A device is created only when a command asks for one: `vpl device create`, `vpl device hold`, or `vpl run` with a launch profile. Previewing and reading a scenario need no administrator rights and change nothing on the machine.
 
 ## Channels
 

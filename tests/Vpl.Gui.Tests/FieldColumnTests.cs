@@ -44,7 +44,7 @@ public sealed class FieldColumnTests
         // without this line that depended on which other test had run first.
         RuntimeHelpers.RunClassConstructor(typeof(System.Windows.Application).TypeHandle);
 
-        var theme = new ResourceDictionary { Source = new Uri("/vpl-gui;component/Theme/Appearance.xaml", UriKind.Relative) };
+        var theme = new ResourceDictionary { Source = new Uri("/vpl-gui;component/Theme/Blocks.xaml", UriKind.Relative) };
         var template = (DataTemplate)theme["FieldValueRowTemplate"];
         var card = new StackPanel { Width = CardWidth, Resources = theme };
 

@@ -73,11 +73,12 @@ public sealed class TextContrastTests
     private static readonly string[] NonTextColours =
     [
         "StrokeSubtleColor", "AccentHoverColor", "DangerBaseColor", "DangerHoverColor",
-        "ActivityWorkingColor", "ActivityChangingColor",
+        "ActivityWorkingColor", "ActivityChangingColor", "SeriesWrittenColor", "SeriesReadColor",
     ];
 
     /// <summary>The marks of the run activity badge, which carry its state to the eye.</summary>
-    private static readonly string[] ActivityMarkColours = ["ActivityWorkingColor", "ActivityChangingColor"];
+    private static readonly string[] ActivityMarkColours =
+        ["ActivityWorkingColor", "ActivityChangingColor", "SeriesWrittenColor", "SeriesReadColor"];
 
     [Fact]
     public void EveryTextColourIsReadableOnEverySurface()
@@ -258,7 +259,7 @@ public sealed class TextContrastTests
     /// </summary>
     private static IEnumerable<(string File, string Brush)> ForegroundBrushes()
     {
-        foreach (string file in ViewScan.Files().Append(Wcag.DictionaryPath))
+        foreach (string file in ViewScan.Files().Concat(ViewScan.Dictionaries()))
         {
             if (!File.Exists(file))
             {

@@ -29,6 +29,23 @@ internal static class ViewScan
             .ToArray();
     }
 
+    /// <summary>
+    /// The appearance dictionary, where the values are, and then every other dictionary of the theme,
+    /// which may only name them.
+    /// </summary>
+    public static string[] Dictionaries()
+    {
+        string values = Path.Combine(RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml");
+
+        return
+        [
+            values,
+            .. Directory.GetFiles(Path.GetDirectoryName(values)!, "*.xaml", SearchOption.AllDirectories)
+                .Where(path => !path.Equals(values, StringComparison.OrdinalIgnoreCase))
+                .Order(StringComparer.Ordinal),
+        ];
+    }
+
     public static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

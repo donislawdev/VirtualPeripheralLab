@@ -158,6 +158,68 @@ public sealed class TargetGuardTests
                 new GuardedReconnectCheck(inner, ThisRun, claims).Check(target, TestContext.Current.CancellationToken));
     }
 
+    /// <summary>
+    /// 🔴 Switching a fault on by hand is the same thing as arming one, so every request of a session stands
+    /// behind the guard, the harmless looking questions about the state and the files included.
+    /// </summary>
+    [Fact]
+    public void ManualControl_ReachesTheExecutorOnlyForADeviceOfThisRun()
+    {
+        var inner = new RecordingControl();
+        Action<IManualControl, DeviceId>[] requests =
+        [
+            (control, target) => control.Read(target),
+            (control, target) => control.SwitchOn(target, new FaultScheduleEntry(0, FaultKind.WriteError, FaultParameters.None)),
+            (control, target) => control.CallOff(target),
+            (control, target) => control.MakeHealthy(target),
+            (control, target) => control.GoneFrom(target, ["a.txt"]),
+        ];
+
+        Assert.All(requests, request =>
+        {
+            inner.Received.Clear();
+            request(new GuardedManualControl(inner, ThisRun, [new DeviceClaim(ThisRun, OurDevice)]), OurDevice);
+            Assert.Equal([OurDevice], inner.Received);
+
+            Refused(request, [new DeviceClaim(ThisRun, OurDevice)], UsersPhysicalDisk);
+            Refused(request, [], OurDevice);
+            Refused(request, [new DeviceClaim(AnotherRun, OurDevice)], OurDevice);
+            Assert.Single(inner.Received);
+        });
+
+        void Refused(Action<IManualControl, DeviceId> request, DeviceClaim[] claims, DeviceId target) =>
+            Assert.Throws<InvalidOperationException>(() => request(new GuardedManualControl(inner, ThisRun, claims), target));
+    }
+
+    private sealed class RecordingControl : IManualControl
+    {
+        public List<DeviceId> Received { get; } = [];
+
+        public ControlReading Read(DeviceId target)
+        {
+            Received.Add(target);
+            return ControlReading.Healthy;
+        }
+
+        public ControlOutcome SwitchOn(DeviceId target, FaultScheduleEntry fault) => Noted(target);
+
+        public ControlOutcome CallOff(DeviceId target) => Noted(target);
+
+        public ControlOutcome MakeHealthy(DeviceId target) => Noted(target);
+
+        public IReadOnlyList<string>? GoneFrom(DeviceId target, IReadOnlyList<string> files)
+        {
+            Received.Add(target);
+            return [];
+        }
+
+        private ControlOutcome Noted(DeviceId target)
+        {
+            Received.Add(target);
+            return ControlOutcome.Success;
+        }
+    }
+
     private sealed class RecordingCheck : IReconnectCheck
     {
         public List<DeviceId> Received { get; } = [];

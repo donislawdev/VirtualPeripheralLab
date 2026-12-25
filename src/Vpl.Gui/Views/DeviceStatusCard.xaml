@@ -1,0 +1,70 @@
+<!--
+    How the device is right now, and what can be done with it as a whole.
+
+    THE HEADLINE SAYS IT IN WORDS and the mark beside it repeats it in colour, so nobody has to tell
+    the colours apart. The buttons stand under what they change. None of them is filled while a fault
+    can be switched on below, because that is what the screen is for. Once the device is pulled out,
+    plugging it back in is the only way on, and it is filled then.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.DeviceStatusCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border Style="{StaticResource SurfaceCard}" Margin="{StaticResource SpacingSnug}">
+        <StackPanel>
+            <DockPanel>
+                <Ellipse x:Name="Mark"
+                         DockPanel.Dock="Left"
+                         Width="{StaticResource SizeActivityMark}"
+                         Height="{StaticResource SizeActivityMark}"
+                         Margin="{StaticResource SpacingInlineSnug}"
+                         VerticalAlignment="Center" />
+                <TextBlock x:Name="Drive"
+                           DockPanel.Dock="Right"
+                           AutomationProperties.AutomationId="deviceDrive"
+                           FontWeight="{StaticResource TypeWeightStrong}"
+                           Margin="{StaticResource SpacingInlineLeadSnug}"
+                           VerticalAlignment="Center" />
+                <TextBlock x:Name="Headline"
+                           AutomationProperties.AutomationId="deviceState"
+                           AutomationProperties.LiveSetting="Polite"
+                           FontSize="{StaticResource TypeTitleSize}"
+                           FontWeight="{StaticResource TypeWeightStrong}" />
+            </DockPanel>
+
+            <TextBlock x:Name="Note"
+                       Foreground="{StaticResource TextSecondary}"
+                       Margin="{StaticResource SpacingStackTight}" />
+            <TextBlock x:Name="Waiting"
+                       AutomationProperties.AutomationId="waitingFault"
+                       Margin="{StaticResource SpacingStackTight}" />
+
+            <!-- Why the last thing asked for was not done. It goes with the next thing asked for. -->
+            <ItemsControl x:Name="Trouble" AutomationProperties.AutomationId="sessionTrouble" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" Style="{StaticResource TextProblem}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <WrapPanel Margin="{StaticResource SpacingFormLabel}">
+                <Button x:Name="RepairButton"
+                        AutomationProperties.AutomationId="repairDevice"
+                        Click="OnRepair"
+                        Margin="{StaticResource SpacingWrapSnug}" />
+                <Button x:Name="CancelButton"
+                        AutomationProperties.AutomationId="cancelWaitingFault"
+                        Click="OnCancel"
+                        Margin="{StaticResource SpacingWrapSnug}" />
+                <Button x:Name="ReleaseButton"
+                        AutomationProperties.AutomationId="releaseDevice"
+                        Click="OnRelease"
+                        Margin="{StaticResource SpacingWrapSnug}" />
+            </WrapPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

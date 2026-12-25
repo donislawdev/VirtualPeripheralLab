@@ -27,6 +27,8 @@ The rule `data-integrity` says what it cost: which files are gone once the devic
 
 **Use a removable device with exFAT or FAT32.** With NTFS, or on a fixed device it is encrypting, Windows sends flushes of its own, so the data your application left unflushed may be safe anyway, and the rule says that instead of judging.
 
+**On Windows Server 2025 use a fixed device.** There Windows asks a removable device to store every write at once, so nothing waits in its cache and nothing is lost. With `removable: false` the fault works as described here.
+
 **Flushed and closed saves the file, not the volume.** A file flushed before it is closed is on the medium. The file system's own records, written after that flush and flushed by nobody, may still be in the cache, so a run where your application flushed everything can still show a few kilobytes unflushed.
 
 ## In a scenario

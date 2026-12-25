@@ -22,7 +22,7 @@ lead: "A tool that quietly fails to cover something is worse than one that says 
 - **The device lives on the loopback interface.** The tool serves it through an iSCSI target on `127.0.0.1` for the length of a run, never on an address another machine can reach. Another program on the same machine could still reach it while the run lasts.
 - **The tool leaves the iSCSI initiator service running** if it had to start it, and says so. Stopping it would disconnect any other storage attached through it on this machine. For the same reason the initiator keeps an entry for the run's device in its list of targets until that service restarts. The device itself is gone.
 - **The device holds its bytes in memory**, so it can be at most about 2 GB, and a run uses as much memory as the device is large.
-- **One run at a time on a machine.** While one run holds a device, a second one creates nothing and says so.
+- **One run at a time on a machine.** While one run holds a device, a second one creates nothing and says so. A device you keep [by hand](/docs/faults-by-hand/) counts as a run.
 - **The check of the saved files has an end.** It goes through at most 20,000 files and folders, and it does not look at empty folders or at the alternate data streams of NTFS. When it could not look at every file, the run says so.
 
 ## Things Windows does that the tool reports as they are

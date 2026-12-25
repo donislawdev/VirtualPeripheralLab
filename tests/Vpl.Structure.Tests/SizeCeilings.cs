@@ -20,21 +20,22 @@ internal static class SizeCeilings
     internal const string TestFileLength = "test file length";
 
     /// <summary>
-    /// 441 lines of code, Views/RunScenarioWindow.xaml.cs. MonitorEvidenceBuilder.cs is next at 403.
-    /// Down from 859 on 2026-12-22, when the device's executor and the run were split.
+    /// 425 lines of code, Views/RunScenarioWindow.xaml.cs. EtwIoMonitor.cs is next at 368.
+    /// Down from 859 on 2026-12-22, when the device's executor and the run were split, and from 441 on
+    /// 2026-12-24, when the question before a stop became a component two windows use.
     /// </summary>
-    internal const int LongestShippedFile = 441;
+    internal const int LongestShippedFile = 425;
 
-    /// <summary>Four at 330 lines of code or more.</summary>
+    /// <summary>Four at 298 lines of code or more.</summary>
     internal const int ShippedFilesNearLongest = 4;
 
     /// <summary>
-    /// 323 lines of markup, Gui/Theme/Appearance.xaml - every design value the window uses, in one
-    /// dictionary. The longest view, GalleryWindow.xaml, is at 165.
+    /// 284 lines of markup, Gui/Theme/Controls.xaml - how the controls look, split on 2026-12-24 from
+    /// Appearance.xaml, which keeps every design value the window uses. Blocks.xaml came of the same split.
     /// </summary>
-    internal const int LongestShippedMarkupFile = 323;
+    internal const int LongestShippedMarkupFile = 284;
 
-    /// <summary>One at 227 lines of markup or more: the theme itself.</summary>
+    /// <summary>One at 199 lines of markup or more: the look of the controls itself.</summary>
     internal const int MarkupFilesNearLongest = 1;
 
     /// <summary>

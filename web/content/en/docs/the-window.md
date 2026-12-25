@@ -5,9 +5,22 @@ description: "vpl-gui.exe: choose a scenario and your program, approve the exact
 lead: "`vpl-gui.exe` is the same engine as the command line, with a face. Everything it does, the command line does too."
 ---
 
+## Two screens
+
+{{< not-in "0.4.5" >}}
+**Version 0.4.5, the one to download today, has one screen, *Run a scenario*.** *Faults by hand* comes with the next release.
+{{< /not-in >}}
+
+At the top you choose what you want to do:
+
+- *Run a scenario* - the tool starts your program and breaks the device as a file says. This page is about that screen, and the window opens on it.
+- *Faults by hand* - you open any program yourself and switch faults on and off with a button. [Faults by hand](/docs/faults-by-hand/) shows how.
+
+You can change the screen when no device exists. During a run, or while you hold a device, the other screen waits.
+
 ## Run a scenario
 
-The window opens on *Run a scenario*. It asks for four things:
+The screen asks for four things:
 
 - **Scenario** - the YAML file that describes the device and what goes wrong. The window shows its name and its description as soon as you choose it.
 - **Program** - the `.exe` you want to test, or a [launch profile](/docs/launch-profile/) that names it with its arguments and working directory.
@@ -40,3 +53,4 @@ When your program ends, the device goes away and the result card says what happe
 
 - `--language=pl` - the window in Polish. English is the default, whatever language Windows is in. Fault names and scenario fields stay English in every language, because they travel inside scenario files.
 - `--scenario=<path>` - opens with that scenario already loaded.
+- `--screen=manual` - opens on *Faults by hand*. The next release has it, together with that screen.

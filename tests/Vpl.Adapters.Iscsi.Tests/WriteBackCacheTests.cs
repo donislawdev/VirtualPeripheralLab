@@ -212,4 +212,31 @@ public sealed class WriteBackCacheTests
         Assert.Equal(0, cache.Commit());
         Assert.DoesNotContain(medium, b => b != 0);
     }
+
+    /// <summary>
+    /// A device made healthy loses nothing: what it held is on the medium, the register agrees, and a write that
+    /// was on its way in goes there as well. The count of flushed bytes stays, because no program asked.
+    /// </summary>
+    [Fact]
+    public void WritingDownWhatIsHeldLosesNothingAndKeepsNothingAfterwards()
+    {
+        var medium = new byte[4 * SectorBytes];
+        var register = new DivergenceRegister(medium, SectorBytes);
+        var cache = new WriteBackCache(medium, SectorBytes, register);
+        cache.Begin();
+        cache.Hold(1, Filled(SectorBytes, 0x5A));
+
+        Assert.Equal(SectorBytes, cache.WriteDown());
+        cache.Hold(2, Filled(SectorBytes, 0x33));
+
+        Assert.Equal([.. Filled(SectorBytes, 0), .. Filled(SectorBytes, 0x5A), .. Filled(SectorBytes, 0x33), .. Filled(SectorBytes, 0)], medium);
+        Assert.Empty(register.Read().Sectors);
+        Assert.False(cache.TryRead(1, new byte[SectorBytes]));
+        Assert.Equal(0, cache.GiveUp());
+        Assert.Equal((0, 0), (cache.UnflushedBytes, cache.FlushedBytes));
+
+        cache.Begin();
+        cache.Hold(3, Filled(SectorBytes, 0x77));
+        Assert.Equal(0, medium[3 * SectorBytes]);
+    }
 }

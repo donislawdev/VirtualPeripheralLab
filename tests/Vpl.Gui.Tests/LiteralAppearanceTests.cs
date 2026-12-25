@@ -59,14 +59,14 @@ public sealed class LiteralAppearanceTests
     {
         var offences = new List<string>();
 
-        foreach (string file in ViewScan.Files())
+        foreach (string file in FilesThatOnlyNameValues())
         {
             string[] lines = File.ReadAllLines(file);
             for (int number = 0; number < lines.Length; number++)
             {
                 foreach (string property in DesignProperties)
                 {
-                    foreach (Match match in Regex.Matches(lines[number], property + @"\s*=\s*""([^""]*)""", RegexOptions.None, RegexLimit.Time))
+                    foreach (Match match in Regex.Matches(lines[number], SpellingOf(property), RegexOptions.None, RegexLimit.Time))
                     {
                         string value = match.Groups[1].Value.Trim();
                         if (value.Length == 0 || NamedReference.IsMatch(value))
@@ -110,7 +110,7 @@ public sealed class LiteralAppearanceTests
         HashSet<string> ours = OurDictionaryKeys();
         var offences = new List<string>();
 
-        foreach (string file in ViewScan.Files())
+        foreach (string file in FilesThatOnlyNameValues())
         {
             string[] lines = File.ReadAllLines(file);
             for (int number = 0; number < lines.Length; number++)
@@ -122,16 +122,22 @@ public sealed class LiteralAppearanceTests
                     // A reference keyed by TYPE rather than by name, which is how a
                     // style reaches for a library style to build on. Views do not
                     // carry those, and one appearing here means a decision was made
-                    // somewhere it cannot be seen.
+                    // somewhere it cannot be seen. In a dictionary of the theme it is a style
+                    // chaining onto our own default, and the guard below reads those.
                     if (named.StartsWith('{'))
                     {
+                        if (ViewScan.Dictionaries().Contains(file, StringComparer.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
                         offences.Add($"{Path.GetFileName(file)}:{number + 1} type keyed reference {named}");
                         continue;
                     }
 
                     if (!ours.Contains(named))
                     {
-                        offences.Add($"{Path.GetFileName(file)}:{number + 1} {named} is not in Appearance.xaml");
+                        offences.Add($"{Path.GetFileName(file)}:{number + 1} {named} is not in our dictionaries");
                     }
                 }
             }
@@ -165,25 +171,8 @@ public sealed class LiteralAppearanceTests
     /// loaded dictionary, so the guard needs no desktop and no single threaded
     /// apartment to run.
     /// </summary>
-    private static HashSet<string> OurDictionaryKeys()
-    {
-        // One reading of where the dictionary lives. Two spellings of the same path
-        // is two things to keep in step, and this file now needs it twice.
-        string path = DictionaryPath();
-
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        if (!File.Exists(path))
-        {
-            return keys;
-        }
-
-        foreach (Match match in DictionaryKey.Matches(File.ReadAllText(path)))
-        {
-            keys.Add(match.Groups[1].Value);
-        }
-
-        return keys;
-    }
+    private static HashSet<string> OurDictionaryKeys() =>
+        [.. ViewScan.Dictionaries().SelectMany(path => DictionaryKey.Matches(File.ReadAllText(path))).Select(match => match.Groups[1].Value)];
 
     /// <summary>
     /// Every style this dictionary chains onto has to be one of ours.
@@ -217,32 +206,20 @@ public sealed class LiteralAppearanceTests
         var offences = new List<string>();
         int found = 0;
 
-        string[] lines = File.ReadAllLines(DictionaryPath());
-        for (int number = 0; number < lines.Length; number++)
+        foreach (string file in ViewScan.Dictionaries())
         {
-            foreach (Match match in ChainedStyle.Matches(lines[number]))
+            string[] lines = File.ReadAllLines(file);
+
+            for (int number = 0; number < lines.Length; number++)
             {
-                found++;
-                string named = match.Groups[1].Value.Trim();
-
-                // A type keyed reference is how a style chains onto the default for a
-                // type. Ours are unprefixed, because our own defaults are keyed by the
-                // plain framework type. A PREFIXED one - ui:Button and its like - reaches
-                // into a library, which is the case this guard exists for.
-                if (TypeKeyed.Match(named) is { Success: true } typed)
+                foreach (Match match in ChainedStyle.Matches(lines[number]))
                 {
-                    string typeName = typed.Groups[1].Value;
-                    if (typeName.Contains(':', StringComparison.Ordinal))
+                    found++;
+
+                    if (NotOurs(match.Groups[1].Value.Trim(), ours) is { } offence)
                     {
-                        offences.Add($"Appearance.xaml:{number + 1} chains onto the library type {typeName}");
+                        offences.Add($"{Path.GetFileName(file)}:{number + 1} chains onto {offence}");
                     }
-
-                    continue;
-                }
-
-                if (!ours.Contains(named))
-                {
-                    offences.Add($"Appearance.xaml:{number + 1} chains onto {named}, which is not ours");
                 }
             }
         }
@@ -258,6 +235,22 @@ public sealed class LiteralAppearanceTests
         Assert.True(found > 0, "The dictionary carries no BasedOn at all, so this guard checked nothing.");
     }
 
+    /// <summary>What a style chains onto, when it is not ours, or null.</summary>
+    private static string? NotOurs(string named, HashSet<string> ours)
+    {
+        // A type keyed reference is how a style chains onto the default for a type. Ours are
+        // unprefixed, because our own defaults are keyed by the plain framework type. A PREFIXED
+        // one - ui:Button and its like - reaches into a library, which is the case this guard
+        // exists for.
+        if (TypeKeyed.Match(named) is { Success: true } typed)
+        {
+            string typeName = typed.Groups[1].Value;
+            return typeName.Contains(':', StringComparison.Ordinal) ? $"the library type {typeName}" : null;
+        }
+
+        return ours.Contains(named) ? null : $"{named}, which is not ours";
+    }
+
     private static readonly Regex ChainedStyle =
         new(@"BasedOn\s*=\s*""\{\s*(?:Static|Dynamic)Resource\s+(\{[^}]*\}|[A-Za-z0-9_.]+)",
             RegexOptions.Compiled, RegexLimit.Time);
@@ -265,8 +258,32 @@ public sealed class LiteralAppearanceTests
     private static readonly Regex TypeKeyed =
         new(@"^\{\s*x:Type\s+([^}\s]+)\s*\}$", RegexOptions.Compiled, RegexLimit.Time);
 
-    private static string DictionaryPath() =>
-        Path.Combine(ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml");
+    /// <summary>
+    /// The views, and every dictionary of the theme but the one that holds the values.
+    /// </summary>
+    private static string[] FilesThatOnlyNameValues() => [.. ViewScan.Files(), .. ViewScan.Dictionaries()[1..]];
+
+    /// <summary>
+    /// A design property given a value, on an element or in a setter of a style.
+    /// </summary>
+    private static string SpellingOf(string property) =>
+        @"(?:\b" + property + @"\s*=|\bProperty\s*=\s*""" + property + @"""\s+Value\s*=)\s*""([^""]*)""";
+
+    /// <summary>
+    /// A style writes its value in a setter, a view on the element. Both spellings are put before the
+    /// pattern, because one it does not know would pass as a file without offences.
+    /// </summary>
+    [Theory]
+    [InlineData("<Border Padding=\"12\" />", "12")]
+    [InlineData("<Setter Property=\"Padding\" Value=\"12\" />", "12")]
+    [InlineData("<Setter TargetName=\"Shell\" Property=\"Padding\" Value=\"{StaticResource SpacingBase}\" />", "{StaticResource SpacingBase}")]
+    [InlineData("<Setter Property=\"HorizontalAlignment\" Value=\"Left\" />", null)]
+    public void AValueIsFoundOnAnElementAndInASetter(string line, string? expected)
+    {
+        Match found = Regex.Match(line, SpellingOf("Padding"), RegexOptions.None, RegexLimit.Time);
+
+        Assert.Equal(expected, found.Success ? found.Groups[1].Value : null);
+    }
 
     [Fact]
     public void TheGuardActuallyReadsSomething()

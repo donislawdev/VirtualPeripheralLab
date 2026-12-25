@@ -130,6 +130,11 @@ internal static class Messages
     public const string HelpExitCodesHeading = "help.exitCodes.heading";
     public const string HelpUsageDevicePreview = "help.usage.devicePreview";
     public const string HelpUsageDeviceCreate = "help.usage.deviceCreate";
+    public const string HelpUsageDeviceHold = "help.usage.deviceHold";
+
+    /// <summary>The scenario handed to a manual session has faults, and they are left to the person.</summary>
+    public const string TimelineLeftToThePerson = "session.timelineLeftToThePerson";
+
     public const string DeviceReportsFalseCapacity = "device.reportsFalseCapacity";
 
     /// <summary>
@@ -171,7 +176,7 @@ internal static class Messages
         return $"help.usage.{camel}";
     }
 
-    private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> English = SessionMessages.AddedTo(new(StringComparer.Ordinal)
     {
         // 🔴 THE SECOND HALF OF THIS SENTENCE STOPPED BEING TRUE ON 2026-09-05 AND WAS
         // REWRITTEN RATHER THAN LEFT. It said "so no rule could be judged", which was
@@ -820,6 +825,8 @@ internal static class Messages
             "Show what the device will be, creating nothing.",
         [HelpUsageDeviceCreate] =
             "Create the device, prove it exists, then release it again.",
+        [HelpUsageDeviceHold] =
+            "Create a device and keep it, switching faults on and off as you type.",
 
         [AdapterMessageKeys.ExecutorAlreadyHolds] =
             "This tool is already holding a device, so it did not create another one. Whatever it "
@@ -1263,7 +1270,7 @@ internal static class Messages
             + "machine rather than of a disk. The scenario is not wrong: a smaller device, "
             + "or the same one on a machine with more free memory, would have been built. "
             + "Nothing was created and nothing was left behind.",
-    };
+    });
 
     /// <summary>
     /// Renders a key. An unknown key is reported as itself rather than silently

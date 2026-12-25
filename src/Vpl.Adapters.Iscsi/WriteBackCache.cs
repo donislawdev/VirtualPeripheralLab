@@ -63,6 +63,9 @@ internal sealed class WriteBackCache
 
         /// <summary>The period is over: what is held is lost, and still answers reads.</summary>
         GivenUp,
+
+        /// <summary>The period is over and nothing was lost: a write goes to the medium, as on a healthy device.</summary>
+        WrittenDown,
     }
 
     /// <param name="medium">The bytes a commit writes into. Shared with the disk, never copied.</param>
@@ -157,20 +160,16 @@ internal sealed class WriteBackCache
 
         lock (_gate)
         {
+            if (_period == Period.WrittenDown)
+            {
+                Array.Copy(data, 0, _medium, offset, writable);
+                _divergence.Written(sectorIndex, writable);
+                return;
+            }
+
             Array.Copy(data, 0, _shadow, offset, writable);
 
-            for (long sector = sectorIndex; sector <= last; sector++)
-            {
-                int word = (int)(sector / 64);
-                ulong bit = 1UL << (int)(sector % 64);
-
-                if ((_dirty[word] & bit) == 0)
-                {
-                    _dirty[word] |= bit;
-                    _dirtySectors++;
-                    _droppedBytes += _period == Period.Running ? 0 : _bytesPerSector;
-                }
-            }
+            MarkUnderGate(sectorIndex, last);
 
             if (_period == Period.Running)
             {
@@ -182,6 +181,23 @@ internal sealed class WriteBackCache
             if (_period == Period.None)
             {
                 ForgetUnderGate();
+            }
+        }
+    }
+
+    /// <summary>Marks the sectors as ones the medium does not have. After the period they are lost the same moment.</summary>
+    private void MarkUnderGate(long first, long last)
+    {
+        for (long sector = first; sector <= last; sector++)
+        {
+            int word = (int)(sector / 64);
+            ulong bit = 1UL << (int)(sector % 64);
+
+            if ((_dirty[word] & bit) == 0)
+            {
+                _dirty[word] |= bit;
+                _dirtySectors++;
+                _droppedBytes += _period == Period.Running ? 0 : _bytesPerSector;
             }
         }
     }
@@ -293,41 +309,68 @@ internal sealed class WriteBackCache
                 return 0;
             }
 
-            long committed = 0;
+            long committed = CommitUnderGate();
+            _flushedBytes += committed;
+            return committed;
+        }
+    }
 
-            for (int word = 0; word < _dirty.Length; word++)
+    private long CommitUnderGate()
+    {
+        long committed = 0;
+
+        for (int word = 0; word < _dirty.Length; word++)
+        {
+            ulong bits = _dirty[word];
+
+            if (bits == 0)
             {
-                ulong bits = _dirty[word];
+                continue;
+            }
 
-                if (bits == 0)
+            for (int i = 0; i < 64; i++)
+            {
+                if ((bits & (1UL << i)) == 0)
                 {
                     continue;
                 }
 
-                for (int i = 0; i < 64; i++)
+                long offset = (((long)word * 64) + i) * _bytesPerSector;
+                int length = (int)Math.Min(_bytesPerSector, _medium.Length - offset);
+
+                if (length > 0)
                 {
-                    if ((bits & (1UL << i)) == 0)
-                    {
-                        continue;
-                    }
-
-                    long offset = (((long)word * 64) + i) * _bytesPerSector;
-                    int length = (int)Math.Min(_bytesPerSector, _medium.Length - offset);
-
-                    if (length > 0)
-                    {
-                        Array.Copy(_shadow, offset, _medium, offset, length);
-                        _divergence.Written(((long)word * 64) + i, length);
-                        committed += length;
-                    }
+                    Array.Copy(_shadow, offset, _medium, offset, length);
+                    _divergence.Written(((long)word * 64) + i, length);
+                    committed += length;
                 }
-
-                _dirty[word] = 0;
             }
 
-            _dirtySectors = 0;
-            _flushedBytes += committed;
-            return committed;
+            _dirty[word] = 0;
+        }
+
+        _dirtySectors = 0;
+        return committed;
+    }
+
+    /// <summary>Ends the period with nothing lost: what is held goes to the medium, and so does all that comes after.</summary>
+    /// <remarks>
+    /// A write may have asked whether the device withholds just before this and arrive just after it. It goes
+    /// straight to the medium too, because by then the device is healthy and nobody would ever write it down.
+    /// Not counted as flushed: no program asked for it.
+    /// </remarks>
+    /// <returns>How many bytes reached the medium.</returns>
+    public long WriteDown()
+    {
+        lock (_gate)
+        {
+            if (_period != Period.Running)
+            {
+                return 0;
+            }
+
+            _period = Period.WrittenDown;
+            return CommitUnderGate();
         }
     }
 

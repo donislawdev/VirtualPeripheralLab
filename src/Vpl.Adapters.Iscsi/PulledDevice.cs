@@ -33,7 +33,9 @@ internal static class PulledDevice
             return ReconnectReading.NotMade(MediumCheckReason.NoFileSystem, divergence);
         }
 
-        if (PutBack(device, target) is not { } volume || !device.Arming.LetTheMediumTakeWrites(target))
+        if (!PutBack(device, target)
+            || AttachWait.ForOurVolume(device.Drive, AttachWait.ReturnTimeout) is not { } volume
+            || !device.Arming.LetTheMediumTakeWrites(target))
         {
             return ReconnectReading.NotMade(MediumCheckReason.VolumeDidNotComeBack, divergence);
         }
@@ -48,16 +50,16 @@ internal static class PulledDevice
             : ReconnectReading.NotMade(MediumCheckReason.VolumeDidNotComeBack, divergence);
     }
 
-    /// <summary>Makes the device answer again, and waits until Windows shows its volume.</summary>
-    /// <returns>The volume, or null when Windows does not show it.</returns>
-    private static string? PutBack(IscsiDevice device, VplScsiTarget target)
+    /// <summary>Makes the device answer again, and waits until Windows shows its disk.</summary>
+    /// <returns>False when Windows does not show it. The device is away again then, and can be put back once more.</returns>
+    public static bool PutBack(IscsiDevice device, VplScsiTarget target)
     {
         // The thread that asked Windows whether the device had gone must not be asking while it comes back.
         target.Disarm();
 
         if (!device.Arming.WaitUntilStopped())
         {
-            return null;
+            return false;
         }
 
         // A device that lost its power lost whatever it had not written down.
@@ -69,10 +71,10 @@ internal static class PulledDevice
         if (number < 0)
         {
             target.Presence.Leave();
-            return null;
+            return false;
         }
 
         device.FoundAgainAt(number);
-        return AttachWait.ForOurVolume(device.Drive, AttachWait.ReturnTimeout);
+        return true;
     }
 }

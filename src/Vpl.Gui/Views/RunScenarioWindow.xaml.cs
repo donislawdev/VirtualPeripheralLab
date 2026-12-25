@@ -127,8 +127,6 @@ public partial class RunScenarioWindow : Window
 
         RunButton.Content = Text(UiStrings.ActionRun);
         StopButton.Content = Text(UiStrings.ActionStop);
-        ConfirmStopButton.Content = Text(UiStrings.ActionConfirmStop);
-        KeepRunningButton.Content = Text(UiStrings.ActionKeepRunning);
 
         ApplicationOutput.LineCeiling = ApplicationOutputLines;
         Result.SaveRequested += OnSaveReport;
@@ -324,7 +322,7 @@ public partial class RunScenarioWindow : Window
         _lastScenarioPath = scenario.Path ?? string.Empty;
         Result.Show(RunScreenModel.From(result, active.WithApplication, _culture));
         ResultSection.Visibility = Visibility.Visible;
-        HideStopConfirmation();
+        StopConfirmation.Withdraw();
 
         bool somethingToRead = threw || result.Report?.Hold is { Created: true, Released: false };
 
@@ -352,7 +350,7 @@ public partial class RunScenarioWindow : Window
     {
         if (OffersStop(_active))
         {
-            ShowStopConfirmation(UiStrings.StopQuestion);
+            StopConfirmation.Ask(Text(UiStrings.StopQuestion));
         }
     }
 
@@ -360,16 +358,12 @@ public partial class RunScenarioWindow : Window
     private static bool OffersStop(ActiveRun? active) => active is { } run
         && RunScreenModel.OffersStop(running: true, run.WithApplication, run.StopRequested, run.Interruption.Phase);
 
-    private async void OnConfirmStop(object sender, RoutedEventArgs e)
-    {
-        HideStopConfirmation();
-        await RequestStopAsync().ConfigureAwait(true);
-    }
+    private async void OnConfirmStop(object? sender, EventArgs e) => await RequestStopAsync().ConfigureAwait(true);
 
-    private void OnKeepRunning(object sender, RoutedEventArgs e)
-    {
-        HideStopConfirmation();
+    private void OnScreenChosen(object? sender, ScreenChosenEventArgs e) => ScreenNavigator.GoTo(e.Screen, this);
 
+    private void OnKeepRunning(object? sender, EventArgs e)
+    {
         // Whoever answered "keep running" to a close has decided to stay.
         _closeWhenStopped = false;
         Refresh();
@@ -405,21 +399,6 @@ public partial class RunScenarioWindow : Window
 
         await request.ConfigureAwait(true);
     }
-
-    private void ShowStopConfirmation(string questionKey)
-    {
-        StopQuestion.Text = Text(questionKey);
-        StopConfirmation.Visibility = Visibility.Visible;
-
-        // The safe answer takes the keyboard, as in the consent window.
-        Dispatcher.Post(() =>
-        {
-            StopConfirmation.BringIntoView();
-            KeepRunningButton.Focus();
-        }, DispatcherPriority.Background);
-    }
-
-    private void HideStopConfirmation() => StopConfirmation.Visibility = Visibility.Collapsed;
 
     /// <summary>Takes the application's newest lines into its log, and refreshes what the run is doing.</summary>
     private void OnPulse(object? sender, EventArgs e)
@@ -464,6 +443,7 @@ public partial class RunScenarioWindow : Window
         bool running = _active is not null;
 
         RefreshScenario();
+        Screens.HeldBecause = running ? ManualStrings.ScreenHeldByRun : null;
 
         // Open during a read, which a pause in typing starts (FilePathRow) - SettledRead.
         ScenarioRow.IsEnabled = !running;
@@ -532,7 +512,7 @@ public partial class RunScenarioWindow : Window
         // A question nobody can answer any more goes: the run moved into the release, or ended.
         if (!offered)
         {
-            HideStopConfirmation();
+            StopConfirmation.Withdraw();
         }
     }
 
@@ -682,7 +662,7 @@ public partial class RunScenarioWindow : Window
         // During the release there is nothing to ask: the window closes when it is done.
         if (OffersStop(active))
         {
-            ShowStopConfirmation(UiStrings.StopQuestionClosing);
+            StopConfirmation.Ask(Text(UiStrings.StopQuestionClosing));
         }
 
         Refresh();

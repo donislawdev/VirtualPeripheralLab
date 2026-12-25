@@ -42,7 +42,7 @@ public sealed class DisabledLookTests
     /// rather than a gap nobody meets until the screenshot that would have shown it is
     /// never taken.
     /// </remarks>
-    private static readonly string[] InputsWeStyle = ["Button", "TextBox"];
+    private static readonly string[] InputsWeStyle = ["Button", "TextBox", "ListBox", "CheckBox"];
 
     /// <summary>
     /// The named values a disabled control is allowed to be dimmed with.
@@ -143,5 +143,5 @@ public sealed class DisabledLookTests
 
     private static string Dictionary() =>
         File.ReadAllText(Path.Combine(
-            ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml"));
+            ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Controls.xaml"));
 }

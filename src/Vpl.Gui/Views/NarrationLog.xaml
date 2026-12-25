@@ -34,13 +34,7 @@
                 <Grid>
                     <TextBlock x:Name="EmptyNote" Foreground="{StaticResource TextSecondary}" />
                     <ScrollViewer x:Name="Scroller" gui:WheelHandover.ToPageAtTheEnds="True">
-                        <ItemsControl x:Name="Lines">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding}" Margin="{StaticResource SpacingStackTight}" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl x:Name="Lines" ItemTemplate="{StaticResource SentenceTemplate}" />
                     </ScrollViewer>
                 </Grid>
             </Border>

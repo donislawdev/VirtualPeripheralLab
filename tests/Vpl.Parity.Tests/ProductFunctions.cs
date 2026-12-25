@@ -130,6 +130,16 @@ internal static class ProductFunctions
         },
         new()
         {
+            Id = "manual-session",
+            Origin = "product-spec 8.1, ADR-78",
+            Command = ["device", "hold"],
+            CommandSide = SideState.Present,
+            View = "ManualSessionWindow.xaml",
+            ViewSide = SideState.Present,
+            Note = "The same session behind both. The window draws the traffic, and the command takes its lines from another program as well.",
+        },
+        new()
+        {
             Id = "control-gallery",
             Origin = "rule 13 section 3",
             Command = ["gallery"],

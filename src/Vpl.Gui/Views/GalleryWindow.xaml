@@ -237,7 +237,7 @@
         <ItemsControl x:Name="StateResidue" Margin="{StaticResource SpacingSnug}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <TextBlock Text="{Binding}" Style="{StaticResource TextResidueLine}" />
+                    <TextBlock Text="{Binding}" Style="{StaticResource TextProblem}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
@@ -249,7 +249,7 @@
              the product's own sentences where it has them. -->
         <TextBlock x:Name="BadgeCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
-        <views:VirtualDeviceBadge />
+        <views:VirtualDeviceBadge Margin="{StaticResource SpacingSnug}" />
 
         <TextBlock x:Name="SectionCaption" FontSize="{StaticResource TypeCaptionSize}"
                    Foreground="{StaticResource TextSecondary}" Margin="{StaticResource SpacingSnug}" />
@@ -309,6 +309,8 @@
             <views:RunActivityBadge x:Name="ActivityStoppingSample" />
             <views:RunActivityBadge x:Name="ActivityFinishingSample" />
         </WrapPanel>
+
+        <views:GalleryManualPart />
 
         <!-- THE LONGEST TRANSLATION the project allows. A control that comes apart on a longer
              string is the commonest visual fault there is, and it is never visible on a screen

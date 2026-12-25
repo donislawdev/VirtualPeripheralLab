@@ -6,13 +6,14 @@ namespace Vpl.Adapters.Observation;
 /// the event and dropped, so this holds names from our volume only, and its memory grows with the
 /// files on the device rather than with the machine.
 /// </remarks>
-internal sealed class VolumeNames(string? volumeDeviceName)
+internal sealed class VolumeNames
 {
     /// <summary>FILE_DELETE_ON_CLOSE: how most programs keep a temporary file.</summary>
     private const uint DeleteOnClose = 0x1000;
 
     /// <summary>The kernel's name of our volume, or null when the device has none.</summary>
-    private readonly string? volume = string.IsNullOrEmpty(volumeDeviceName) ? null : volumeDeviceName.TrimEnd('\\');
+    /// <remarks>Volatile, because a manual session changes it while the events are being read.</remarks>
+    private volatile string? volume;
 
     /// <summary>Open files, by file object, from create to close.</summary>
     private readonly Dictionary<ulong, string> byObject = [];
@@ -23,18 +24,27 @@ internal sealed class VolumeNames(string? volumeDeviceName)
     /// <summary>Open files that go when they are closed. Only their open says so, and no event of a deletion follows.</summary>
     private readonly HashSet<ulong> deletedOnClose = [];
 
+    /// <summary>Starts with no file seen yet.</summary>
+    /// <param name="volumeDeviceName">The kernel's name of our volume, without a trailing separator, or null.</param>
+    public VolumeNames(string? volumeDeviceName) => Follow(volumeDeviceName);
+
+    /// <summary>Our volume has another name from now on. Files opened under the one before keep theirs.</summary>
+    /// <param name="volumeDeviceName">The new name, or null when there is none.</param>
+    public void Follow(string? volumeDeviceName) =>
+        volume = string.IsNullOrEmpty(volumeDeviceName) ? null : volumeDeviceName.TrimEnd('\\');
+
     /// <summary>The path on our volume, from its root with the leading separator, or null for any other place.</summary>
     /// <remarks>Compared where it lies, so a name from elsewhere never becomes a string.</remarks>
     public string? OnOurVolume(ReadOnlySpan<char> name)
     {
-        if (volume is null
-            || !name.StartsWith(volume, StringComparison.OrdinalIgnoreCase)
-            || (name.Length > volume.Length && name[volume.Length] != '\\'))
+        if (volume is not { } ours
+            || !name.StartsWith(ours, StringComparison.OrdinalIgnoreCase)
+            || (name.Length > ours.Length && name[ours.Length] != '\\'))
         {
             return null;
         }
 
-        return name.Length == volume.Length ? "\\" : name[volume.Length..].ToString();
+        return name.Length == ours.Length ? "\\" : name[ours.Length..].ToString();
     }
 
     /// <summary>The name of the file an operation touches, if it is on our volume and was seen.</summary>

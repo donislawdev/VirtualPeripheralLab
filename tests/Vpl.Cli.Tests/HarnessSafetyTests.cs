@@ -93,6 +93,15 @@ public sealed class HarnessSafetyTests : IDisposable
         Assert.True(CommandRunner.CouldReachTheMachine(line));
     }
 
+    /// <summary>The one command that makes a device without a file is refused with one and without one.</summary>
+    [Theory]
+    [InlineData(true, "device", "hold")]
+    [InlineData(true, "device", "hold", "tests/scenarios/write-error-at-start.yaml")]
+    [InlineData(false, "device", "hold", "no-such-scenario.yaml")]
+    [InlineData(false, "device", "hold", "--allow-launch")]
+    public void HoldingADeviceIsRefusedUnlessTheLineIsWrong(bool refused, params string[] line) =>
+        Assert.Equal(refused, CommandRunner.CouldReachTheMachine(line));
+
     /// <summary>
     /// 🔴 NEGATIVE CONTROL. Consent on its own is not the pair, and dozens of tests
     /// pass it.

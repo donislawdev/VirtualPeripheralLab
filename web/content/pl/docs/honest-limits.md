@@ -4,7 +4,7 @@ slug: ograniczenia
 seoTitle: Uczciwe ograniczenia - czego narzędzie jeszcze nie umie
 description: "Czego jeszcze nie zbudowano, co ograniczono z założenia i co Windows robi sam: siedem z dziewięciu reguł nie ocenia, brak zwolnionego tempa, tylko nośniki."
 lead: "Narzędzie, które po cichu czegoś nie obejmuje, jest gorsze od takiego, które mówi, czego nie umie. Oto lista."
-translatedFrom: "eaafe4c0fe87"
+translatedFrom: "d376d5a44600"
 ---
 
 ## Jeszcze nie zbudowane
@@ -24,7 +24,7 @@ translatedFrom: "eaafe4c0fe87"
 - **Urządzenie żyje na interfejsie pętli zwrotnej.** Narzędzie udostępnia je przez cel iSCSI na `127.0.0.1` na czas przebiegu, nigdy pod adresem osiągalnym z innej maszyny. Inny program na tej samej maszynie mógłby się do niego dostać, póki trwa przebieg.
 - **Narzędzie zostawia działającą usługę inicjatora iSCSI**, jeśli musiało ją uruchomić, i o tym mówi. Zatrzymanie jej odłączyłoby każdą inną pamięć masową podłączoną przez nią na tej maszynie. Z tego samego powodu inicjator trzyma na swojej liście celów wpis dla urządzenia z przebiegu, dopóki ta usługa się nie uruchomi ponownie. Samego urządzenia już nie ma.
 - **Urządzenie trzyma swoje bajty w pamięci**, więc może mieć najwyżej około 2 GB, a przebieg zużywa tyle pamięci, ile wynosi rozmiar urządzenia.
-- **Jeden przebieg naraz na maszynie.** Gdy jeden przebieg trzyma urządzenie, drugi niczego nie tworzy i o tym mówi.
+- **Jeden przebieg naraz na maszynie.** Gdy jeden przebieg trzyma urządzenie, drugi niczego nie tworzy i o tym mówi. Urządzenie trzymane [ręcznie](/docs/faults-by-hand/) liczy się jak przebieg.
 - **Sprawdzanie zapisanych plików ma granicę.** Obejmuje najwyżej 20 000 plików i folderów, a nie obejmuje pustych folderów ani alternatywnych strumieni danych NTFS. Gdy nie dało się obejrzeć każdego pliku, przebieg o tym mówi.
 
 ## Co Windows robi sam, a narzędzie podaje tak, jak jest

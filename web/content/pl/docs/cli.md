@@ -1,10 +1,10 @@
 ---
 title: Wiersz poleceń
 slug: wiersz-polecen
-seoTitle: Wiersz poleceń vpl - run, device preview, device create
+seoTitle: Wiersz poleceń vpl - run, device create, device hold
 description: "Każde polecenie vpl, wiersza poleceń Virtual Peripheral Lab: uruchomienie scenariusza, podgląd i tworzenie urządzenia, JUnit XML i co trafia na który kanał."
 lead: "`vpl.exe` robi wszystko, co robi okno. Mówi tylko po angielsku, żeby skrypt czytał go tak samo na każdej maszynie."
-translatedFrom: "e43d0f628882"
+translatedFrom: "8fc82e2d111d"
 ---
 
 ## Co wypisuje --help
@@ -19,8 +19,13 @@ translatedFrom: "e43d0f628882"
 - **`--junit <ścieżka>`** - zapisuje przebieg także jako raport JUnit XML. `--junit -` wysyła go na standardowe wyjście zamiast raportu JSON.
 - **`vpl device preview <plik-scenariusza>`** - urządzenie opisane w scenariuszu, jako JSON, bez tworzenia czegokolwiek.
 - **`vpl device create <plik-scenariusza>`** - tworzy urządzenie, sprawdza, że Windows je widzi, i znowu je zwalnia.
+- **`vpl device hold [<plik-scenariusza>]`** - tworzy urządzenie i trzyma je, a Ty wpisujesz, którą awarię włączyć. Bez pliku jest to pendrive 512 MB. Co można wpisać, mówi strona [Awarie ręcznie](/docs/faults-by-hand/#z-wiersza-poleceń).
 
-Urządzenie powstaje tylko wtedy, gdy polecenie o nie prosi: `vpl device create` albo `vpl run` z profilem uruchomienia. Podgląd i odczyt scenariusza nie wymagają uprawnień administratora i niczego na maszynie nie zmieniają.
+{{< not-in "0.4.5" >}}
+**Polecenia `vpl device hold` nie ma w wersji 0.4.5**, czyli tej, którą dziś pobierzesz. Będzie w następnym wydaniu.
+{{< /not-in >}}
+
+Urządzenie powstaje tylko wtedy, gdy polecenie o nie prosi: `vpl device create`, `vpl device hold` albo `vpl run` z profilem uruchomienia. Podgląd i odczyt scenariusza nie wymagają uprawnień administratora i niczego na maszynie nie zmieniają.
 
 ## Kanały
 

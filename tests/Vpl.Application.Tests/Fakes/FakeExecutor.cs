@@ -18,7 +18,7 @@ namespace Vpl.Application.Tests.Fakes;
 /// Writes, reads and flushes are logged once per kind rather than per call, so a test can ask
 /// "did the layout get cleared before arming" without counting how many ranges the layout has.
 /// </remarks>
-internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadings, IReconnectCheck, IDisposable
+internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadings, IReconnectCheck, IManualControl, IDisposable
 {
     public static readonly DeviceId Device = new("fake-device-1");
 
@@ -26,6 +26,7 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     private readonly Dictionary<long, byte[]> flushed = [];
     private FaultSchedule? armed;
     private long refused;
+    private long? byHandFiredAt;
 
     // ----- scripting ------------------------------------------------------
 
@@ -157,7 +158,8 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
 
     public long MediumBytesWritten => MediumBytesNow;
 
-    public IReadOnlyList<long> FaultFiredAtBytes => armed is null ? [] : [.. armed.Entries.Select(_ => 0L)];
+    public IReadOnlyList<long> FaultFiredAtBytes =>
+        byHandFiredAt is { } fired ? [fired] : armed is null ? [] : [.. armed.Entries.Select(_ => 0L)];
 
     public ClosedEvidence CloseEvidence()
     {
@@ -215,7 +217,7 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     /// <summary>The letter the partition is read to carry. Settable for a letter asked for and not there.</summary>
     public char? AssignedDriveLetter
     {
-        get => FaultState.DiskGone ? null : field;
+        get => FaultState.DiskGone || Control.IsPulledOut ? null : field;
         set;
     } = 'T';
 
@@ -261,6 +263,98 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
         return CheckWith(stop);
     }
 
+    // ----- IManualControl --------------------------------------------------
+
+    /// <summary>How the device is now. A test moves it on when a fault that waited is to take effect.</summary>
+    public ControlReading Control { get; set; } = ControlReading.Healthy;
+
+    /// <summary>Happens while a fault is being called off.</summary>
+    public Action? DuringCallOff { get; set; }
+
+    /// <summary>Happens while a fault is being switched on, whether it then succeeds or not.</summary>
+    public Action? DuringSwitchOn { get; set; }
+
+    /// <summary>What the next request answers instead of succeeding.</summary>
+    public ControlOutcome? RefuseControlWith { get; set; }
+
+    /// <summary>Writes this much to the device, which makes the fault that waits for it act.</summary>
+    /// <param name="bytes">How much is written in all afterwards.</param>
+    public void WriteUpTo(long bytes)
+    {
+        MediumBytesNow = bytes;
+
+        if (Control.Waiting is { } waiting && waiting.ThresholdBytes <= bytes)
+        {
+            byHandFiredAt = waiting.ThresholdBytes;
+            Control = new ControlReading(waiting.Kind, null, FaultBehaviour.TakesTheDeviceAway(waiting.Kind), null);
+        }
+    }
+
+    /// <summary>Every fault that was switched on, as it was asked for.</summary>
+    public List<FaultScheduleEntry> SwitchedOn { get; } = [];
+
+    /// <inheritdoc/>
+    public long MediumBytesRead { get; set; }
+
+    ControlReading IManualControl.Read(DeviceId target) => Control;
+
+    /// <inheritdoc/>
+    public ControlOutcome SwitchOn(DeviceId target, FaultScheduleEntry fault) => Controlled("executor:switch-on", () =>
+    {
+        SwitchedOn.Add(fault);
+        bool now = fault.ThresholdBytes <= MediumBytesNow;
+        byHandFiredAt = now ? MediumBytesNow : -1;
+        Control = now
+            ? new ControlReading(fault.Kind, null, FaultBehaviour.TakesTheDeviceAway(fault.Kind), null)
+            : new ControlReading(
+                FaultBehaviour.EndsTheSchedule(Control.Acting) ? FaultKind.None : Control.Acting, fault, IsPulledOut: false, null);
+    });
+
+    /// <inheritdoc/>
+    public ControlOutcome CallOff(DeviceId target) =>
+        Controlled("executor:call-off", () =>
+        {
+            DuringCallOff?.Invoke();
+            Control = Control with { Waiting = null };
+        });
+
+    /// <inheritdoc/>
+    public ControlOutcome MakeHealthy(DeviceId target) =>
+        Controlled("executor:make-healthy", () => Control = ControlReading.Healthy);
+
+    /// <summary>Which files are gone, whoever asks about them, or null when nobody can look.</summary>
+    public IReadOnlyList<string>? Gone { get; set; } = [];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string>? GoneFrom(DeviceId target, IReadOnlyList<string> files)
+    {
+        log.Add("executor:look-for-files");
+        return Gone is { } gone ? [.. files.Where(gone.Contains)] : null;
+    }
+
+    private ControlOutcome Controlled(string what, Action change)
+    {
+        log.Add(what);
+
+        if (what == "executor:switch-on")
+        {
+            DuringSwitchOn?.Invoke();
+        }
+
+        if (Control.IsPulledOut && what != "executor:make-healthy")
+        {
+            return ControlOutcome.Failed("error.device.isPulledOut");
+        }
+
+        if (RefuseControlWith is { } refused)
+        {
+            return refused;
+        }
+
+        change();
+        return ControlOutcome.Success;
+    }
+
     // ----- lifetime -------------------------------------------------------
 
     public void Dispose() => log.Add("executor:dispose");
@@ -269,6 +363,6 @@ internal sealed class FakeExecutor(EventLog log) : IDeviceExecutor, IDeviceReadi
     public Func<ExecutorHandle> Factory() => () =>
     {
         log.Add("factory:executor");
-        return new ExecutorHandle(this, this, this, this);
+        return new ExecutorHandle(this, this, this, this, this);
     };
 }

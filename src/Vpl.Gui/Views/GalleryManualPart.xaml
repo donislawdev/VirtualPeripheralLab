@@ -1,0 +1,67 @@
+<!--
+    The part of the gallery that shows what the manual screen is built from, in every state.
+
+    ON ITS OWN BECAUSE MOST OF THESE STATES NEED A DEVICE. The screen itself reaches them only after
+    one was created, which no screenshot tool on the owner's machine may cause, so this is where a
+    person sees a device pulled out, a fault waiting and a minute of traffic without making any.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.GalleryManualPart"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="clr-namespace:Vpl.Gui.Views">
+
+    <StackPanel MaxWidth="{StaticResource WidthPageColumn}" HorizontalAlignment="Left">
+
+        <!-- The bare controls: ordinary, disabled, and with the longest text the project allows. -->
+        <TextBlock x:Name="ChoicesCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <ListBox x:Name="ChoicesNormal" Margin="{StaticResource SpacingSnug}" />
+        <ListBox x:Name="ChoicesDisabled" Margin="{StaticResource SpacingSnug}" IsEnabled="False" />
+        <WrapPanel Margin="{StaticResource SpacingSnug}">
+            <CheckBox x:Name="CheckOff" Margin="{StaticResource SpacingWrapSnug}" />
+            <CheckBox x:Name="CheckOn" Margin="{StaticResource SpacingWrapSnug}" IsChecked="True" />
+            <CheckBox x:Name="CheckDisabled" Margin="{StaticResource SpacingWrapSnug}" IsChecked="True" IsEnabled="False" />
+        </WrapPanel>
+
+        <TextBlock x:Name="FormCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <views:ChoiceRow x:Name="RowWithNote" />
+        <views:ChoiceRow x:Name="RowUnlabelled" ShowsCaption="False" />
+        <views:LabelledField x:Name="FieldEmpty" />
+        <views:LabelledField x:Name="FieldWithProblem" />
+        <views:LabelledField x:Name="FieldDisabled" IsEnabled="False" />
+
+        <TextBlock x:Name="SwitchCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <views:ScreenSwitch x:Name="SwitchFree" />
+        <views:ScreenSwitch x:Name="SwitchHeld" Current="FaultsByHand" />
+
+        <TextBlock x:Name="CardCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <views:DeviceStatusCard x:Name="CardCreating" />
+        <views:DeviceStatusCard x:Name="CardHealthy" />
+        <views:DeviceStatusCard x:Name="CardActing" />
+        <views:DeviceStatusCard x:Name="CardWaiting" />
+        <views:DeviceStatusCard x:Name="CardOut" />
+        <views:DeviceStatusCard x:Name="CardReleasing" />
+
+        <TextBlock x:Name="QuestionCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <views:ConfirmationPanel x:Name="Question" />
+
+        <TextBlock x:Name="DeviceCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <views:DeviceForm x:Name="DeviceUsual" />
+        <views:DeviceForm x:Name="DeviceWithBadName" />
+        <views:DeviceForm x:Name="DeviceOfScenario" />
+
+        <TextBlock x:Name="FaultCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <views:FaultForm x:Name="FaultReady" />
+        <views:FaultForm x:Name="FaultRefused" />
+
+        <TextBlock x:Name="WatchCaption" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+        <views:TrafficView x:Name="TrafficQuiet" />
+        <views:TrafficView x:Name="TrafficBusy" />
+        <views:ProgramsView x:Name="ProgramsNone" />
+        <views:ProgramsView x:Name="ProgramsBusy" />
+        <views:ProgramsView x:Name="ProgramsUnknown" />
+        <views:SessionWatch x:Name="WatchOver" />
+    </StackPanel>
+</UserControl>

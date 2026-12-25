@@ -1,6 +1,5 @@
 using System.Net;
 using System.Runtime.Versioning;
-using System.Security.Principal;
 using Vpl.Core;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
@@ -122,21 +121,6 @@ internal sealed class IscsiDevice : IDisposable
     /// </remarks>
     public ObservedLayout ObservedLayout { get; private set; } = ObservedLayout.Unknown;
 
-    /// <summary>Whether this process holds administrator rights.</summary>
-    /// <remarks>
-    /// 🔴 Asked directly rather than inferred from a failure, and that is the whole
-    /// point. Measured on the test machine: a process without these rights asking
-    /// about the iSCSI service is told "Cannot find any service with service name
-    /// 'MSiSCSI'" - the system claims the service DOES NOT EXIST. A tool that passed
-    /// that message on would tell the user something false about their own computer.
-    /// </remarks>
-    public static bool HasCreationRights()
-    {
-        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
-        var principal = new WindowsPrincipal(identity);
-        return principal.IsInRole(WindowsBuiltInRole.Administrator);
-    }
-
     /// <summary>Creates the device, or answers why not with everything it had built taken down again.</summary>
     public CreateOutcome Create(DeviceProperties properties)
     {
@@ -175,7 +159,7 @@ internal sealed class IscsiDevice : IDisposable
         // Asked before anything is attempted. Measured: below this bar the system
         // reports that its own iSCSI service DOES NOT EXIST, so a tool that discovered
         // the barrier by failing would repeat a false statement to the user.
-        if (!HasCreationRights())
+        if (!CreationRights.Held())
         {
             return CreateOutcome.Failed(AdapterMessageKeys.AdministratorRequired, ExitCode.NotEvaluable);
         }

@@ -36,7 +36,7 @@
         <!-- Said out loud rather than left for the reader to notice by comparing forms. -->
         <TextBlock x:Name="HostileWarning"
                    AutomationProperties.AutomationId="consentLooksHostile"
-                   Style="{StaticResource TextResidueLine}"
+                   Style="{StaticResource TextProblem}"
                    Visibility="Collapsed" />
 
         <Grid Margin="{StaticResource SpacingSnug}">

@@ -38,7 +38,7 @@ page = "/download"
 # page follows it too.
 [[sidebar]]
 key = "side_start"
-pages = ["/docs", "/docs/getting-started", "/download", "/docs/the-window"]
+pages = ["/docs", "/docs/getting-started", "/download", "/docs/the-window", "/docs/faults-by-hand"]
 
 [[sidebar]]
 key = "side_use"

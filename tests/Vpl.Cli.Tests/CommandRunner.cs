@@ -43,9 +43,9 @@ internal static class CommandRunner
         if (CouldReachTheMachine(arguments))
         {
             throw new InvalidOperationException(
-                "This command line carries --allow-launch together with a launch profile "
-                + "that exists, which is the pair that makes the tool create a real "
-                + "device (ADR-33). Tests must not do that on whatever machine happens "
+                "This command line makes the tool create a real device: it carries "
+                + "--allow-launch together with a launch profile that exists (ADR-33), or it "
+                + "holds a device for a person (ADR-78). Tests must not do that on whatever machine happens "
                 + "to be running them. If the scenario cannot produce a device and the "
                 + "test asserts that it did not, call "
                 + nameof(RunAcceptingThatADeviceCouldBeMade) + " instead and say why.");
@@ -78,6 +78,14 @@ internal static class CommandRunner
     {
         ArgumentNullException.ThrowIfNull(arguments);
 
+        // The one command that makes a device without being given anything (ADR-78). With an option or with a file
+        // that is not there it is refused before that, and those are the lines a test has a use for.
+        if (arguments is ["device", "hold", .. string[] rest]
+            && (rest.Length == 0 || rest.Any(NamesAFile)))
+        {
+            return true;
+        }
+
         if (!arguments.Contains("--allow-launch", StringComparer.Ordinal))
         {
             return false;
@@ -96,7 +104,7 @@ internal static class CommandRunner
                 continue;
             }
 
-            if (File.Exists(value) || File.Exists(Path.Combine(RepositoryRoot(), value)))
+            if (NamesAFile(value))
             {
                 return true;
             }
@@ -104,6 +112,9 @@ internal static class CommandRunner
 
         return false;
     }
+
+    private static bool NamesAFile(string word) =>
+        File.Exists(word) || File.Exists(Path.Combine(RepositoryRoot(), word));
 
     /// <summary>
     /// How long a child may take before this harness calls it a hang rather than slow.

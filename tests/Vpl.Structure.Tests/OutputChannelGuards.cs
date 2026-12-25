@@ -27,13 +27,14 @@ public sealed class OutputChannelGuards
         ["src/Vpl.Cli/Program.cs"] = 1,
     };
 
-    /// <summary>The one file that sets the console up before the first word is written to it.</summary>
+    /// <summary>The one file that sets the console up before the first word is written to it or read from it.</summary>
     private const string SetsTheConsoleUp = "src/Vpl.Cli/Terminal/ConsoleLetters.cs";
 
     /// <summary>All that file does with the console. None of it writes a word.</summary>
     private static readonly string[] SettingUp =
     [
-        "IsErrorRedirected", "IsOutputRedirected", "OpenStandardError", "OpenStandardOutput", "OutputEncoding", "SetError", "SetOut",
+        "In", "InputEncoding", "IsErrorRedirected", "IsInputRedirected", "IsOutputRedirected", "OpenStandardError", "OpenStandardInput",
+        "OpenStandardOutput", "OutputEncoding", "SetError", "SetOut",
     ];
 
     [Fact]

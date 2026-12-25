@@ -67,6 +67,10 @@ public static class FaultNames
     /// </remarks>
     public const string AbruptDisconnect = "abrupt-disconnect";
 
+    /// <summary>Every fault that can be asked for, the most ordinary ones first.</summary>
+    public static IReadOnlyList<string> All { get; } =
+        [WriteError, NoSpace, WriteProtect, AbruptDisconnect, UnflushedWriteCache, Latency, SilentCorruption];
+
     /// <summary>Resolves a catalogue name to a fault this version can carry out.</summary>
     /// <returns><c>true</c> when the name is one this version knows how to inject.</returns>
     public static bool TryResolve(string? catalogueName, out FaultKind kind)

@@ -24,7 +24,7 @@ An archive unzips to a folder you run from. Keep the folder together: the window
 
 ## What you need
 
-- **Windows 11, 64-bit.** That is where everything on this site was measured. Windows 10 and Windows Server have not been tried yet, and a report from either is welcome.
+- **Windows 11, 64-bit.** That is where most of what this site says was measured. It worked on Windows Server 2025 in our tests too. Windows 10 and older servers have not been tried yet, and a report from them is welcome.
 - **Administrator rights to create a device.** Windows attaches the device through its iSCSI initiator service, and only an administrator may start that service and add a disk. Start the window or the terminal as administrator. Without those rights the tool says so and creates nothing. Previewing and reading a scenario need no rights at all.
 - **The Windows iSCSI initiator**, which is part of Windows. The tool starts its service when it is not running.
 - **Memory for the device.** The device keeps its bytes in memory, so a 64 MB scenario needs about 64 MB more while it runs.

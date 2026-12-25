@@ -16,7 +16,9 @@
     <!-- The command line tool is referenced so that its executable lands next to
          these tests and can be run as a real process. These tests deliberately do
          not call into its types: the promise being kept is what a person and a
-         pipeline observe from outside, which is an exit code and two channels. -->
+         pipeline observe from outside, which is an exit code and two channels.
+         One exception: SessionInputTests reads lines the way `vpl device hold` does,
+         because running that command makes a real device. -->
     <ProjectReference Include="..\..\src\Vpl.Cli\Vpl.Cli.csproj" />
     <ProjectReference Include="..\..\src\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>

@@ -1,0 +1,41 @@
+<!--
+    A fault being put together: which one, with what settings, and when it is to start.
+
+    THE FIELDS COME FROM THE FAULT. The program holds one list of what every fault takes, and this
+    form shows a field for each of them, so a fault added there has its fields here.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.FaultForm"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="clr-namespace:Vpl.Gui.Views">
+
+    <StackPanel>
+        <views:ChoiceRow x:Name="Fault" Chosen="OnFaultChosen" />
+        <ItemsControl x:Name="Settings" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <views:LabelledField />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <views:ChoiceRow x:Name="Start" Chosen="OnStartChosen" />
+        <views:LabelledField x:Name="StartField" Visibility="Collapsed" />
+
+        <WrapPanel>
+            <Button x:Name="SwitchOnButton"
+                    AutomationProperties.AutomationId="switchFaultOn"
+                    Style="{StaticResource ButtonPrimary}"
+                    Click="OnSwitchOn"
+                    Margin="{StaticResource SpacingSnug}" />
+        </WrapPanel>
+        <TextBlock x:Name="Refusal"
+                   AutomationProperties.AutomationId="faultRefusal"
+                   AutomationProperties.LiveSetting="Assertive"
+                   Style="{StaticResource TextProblem}"
+                   Margin="{StaticResource SpacingSnug}" />
+        <TextBlock x:Name="Note" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+    </StackPanel>
+</UserControl>

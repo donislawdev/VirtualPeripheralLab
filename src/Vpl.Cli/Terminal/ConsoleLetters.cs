@@ -45,6 +45,25 @@ internal static class ConsoleLetters
 #pragma warning restore CA2000
     }
 
+    /// <summary>
+    /// The standard input, read so that a name with Polish letters arrives whole. A keyboard is read as UTF-16, like
+    /// the screen above, and everything else as UTF-8, which is what this program writes and what PowerShell 7 sends.
+    /// </summary>
+    public static TextReader OpenInput()
+    {
+        if (Console.IsInputRedirected)
+        {
+            return new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            Console.InputEncoding = Encoding.Unicode;
+        }
+
+        return Console.In;
+    }
+
     /// <summary>The writer .NET itself makes for a channel: nothing waits in it, so a program killed later loses no line.</summary>
     private static StreamWriter WriterOf(Stream channel, Encoding encoding) => new(channel, encoding) { AutoFlush = true };
 }

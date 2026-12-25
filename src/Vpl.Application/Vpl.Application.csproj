@@ -12,4 +12,10 @@
     <ProjectReference Include="..\Vpl.Core\Vpl.Core.csproj" />
   </ItemGroup>
 
+  <!-- Two threads meeting in KeptBeside cannot be arranged through a whole use case. This changes
+       what the tests see and nothing about what the layer exposes. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vpl.Application.Tests" />
+  </ItemGroup>
+
 </Project>

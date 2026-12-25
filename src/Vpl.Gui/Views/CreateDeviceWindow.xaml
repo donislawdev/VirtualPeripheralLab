@@ -29,7 +29,7 @@
 
     <StackPanel Margin="{StaticResource SpacingSection}">
 
-        <views:VirtualDeviceBadge />
+        <views:VirtualDeviceBadge Margin="{StaticResource SpacingSnug}" />
 
         <TextBlock x:Name="Heading" Style="{StaticResource TextScreenTitle}" />
 
@@ -77,7 +77,7 @@
                          cost of leaving it: the workaround looks like ordinary markup,
                          so the next person copies it. Somebody did, into the gallery. -->
                     <TextBlock Text="{Binding}"
-                               Style="{StaticResource TextResidueLine}" />
+                               Style="{StaticResource TextProblem}" />
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

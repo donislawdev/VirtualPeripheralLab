@@ -29,7 +29,7 @@ public sealed class CorePurityGuards
     private static readonly Dictionary<string, string[]> Assemblies = new(StringComparer.Ordinal)
     {
         ["Vpl.Core"] = ["System.Collections", "System.Linq", "System.Memory", "System.Runtime", "System.Threading"],
-        ["Vpl.Application"] = ["System.Collections", "System.Linq", "System.Memory", "System.Runtime", "Vpl.Core"],
+        ["Vpl.Application"] = ["System.Collections", "System.Collections.Concurrent", "System.Linq", "System.Memory", "System.Runtime", "Vpl.Core"],
     };
 
     /// <summary>
@@ -67,6 +67,10 @@ public sealed class CorePurityGuards
         {
             ["System.Guid::NewGuid()"] = "names a run, so that two reports are never taken for one. Nothing is decided by it",
             ["System.Environment::get_ProcessId()"] = "tells the monitor which process is ours, so that our own writes are not taken for the application's",
+            ["System.IO.Path::GetFileNameWithoutExtension(System.String)"] = "names a saved scenario after its file, as text, and never asks the disk",
+            ["System.IO.Path::GetPathRoot(System.String)"] = "sees whether a scenario would be saved on the virtual device, from the text of its path",
+            ["System.TimeProvider::GetTimestamp()"] = "the clock a manual session was handed, so that a test can hold it still",
+            ["System.TimeProvider::GetElapsedTime(System.Int64)"] = "the same clock",
         },
     };
 
