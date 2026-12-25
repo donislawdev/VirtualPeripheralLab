@@ -38,6 +38,14 @@ Windows retries a refused write, and with `frequency: { oneIn: 5 }` the retry al
 
 That is why the report counts what the device refused apart from what your application's own processes failed on. A run where the two differ asked your application a smaller question than the scenario suggests. To be sure the error reaches it, refuse every write.
 
+## A save that looks fine and is not
+
+On a fixed disk Windows takes the data, tells your application that the write is done and sends it to the device a moment later. When the device refuses it then, nobody tells your application. Measured on a fixed NTFS device with `robocopy`: it reported 54 files it could not copy, and did not know about 6 more.
+
+A program finds out only if it asks: `FlushFileBuffers`, or `FileStream.Flush(true)` in .NET, comes back with 1117. The screen [Faults by hand](/docs/faults-by-hand/) names the files a program believes are saved and are not.
+
+**NTFS can come out of this damaged.** When the refused write was one of its own records, the harm may show only later. After such a device worked again and was then pulled out, in one test nearly every file on it was gone, and in another Windows could not open the drive at all, with `ERROR_FILE_CORRUPT` 1392. A real failing disk does the same.
+
 ## What to check in your application
 
 - Does it report that the save failed, rather than saying it is done?

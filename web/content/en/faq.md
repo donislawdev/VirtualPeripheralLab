@@ -14,7 +14,7 @@ faq:
   - question: Does it need administrator rights?
     answer: "To create a device, yes - starting the iSCSI initiator service and adding a disk to Windows both need them. To preview or read a scenario, no."
   - question: Does it work on Windows 10 or Windows Server?
-    answer: "It has not been tried there yet. Everything on this site was measured on Windows 11, 64-bit, and a report from Windows 10 or Windows Server is welcome in the [issue tracker](https://github.com/donislawdev/VirtualPeripheralLab/issues)."
+    answer: "On Windows Server 2025 it worked in our tests: the device, the faults, the window and the command line. Windows 10 and older servers have not been tried yet. Unless a page says otherwise, what it says was measured on Windows 11, 64-bit. A report from another Windows is welcome in the [issue tracker](https://github.com/donislawdev/VirtualPeripheralLab/issues)."
   - question: Can it simulate a keyboard, a mouse or a serial port?
     answer: "Not in this version. It is storage only: USB sticks, memory cards and fixed disks."
   - question: Is it free? Can I use it at work?

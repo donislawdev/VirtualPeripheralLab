@@ -5,7 +5,7 @@ slug: pobierz
 seoTitle: Pobierz Virtual Peripheral Lab dla Windows 11
 description: "Pobierz Virtual Peripheral Lab dla Windows 11: instalator, okno i wiersz poleceń w jednym archiwum albo sam wiersz poleceń dla agenta CI."
 lead: "Pobierz instalator albo archiwum ze [strony wydań](https://github.com/donislawdev/VirtualPeripheralLab/releases/latest). Archiwum nie wymaga instalacji - rozpakuj je i uruchom - a oba programy mają w sobie własne środowisko .NET."
-translatedFrom: "8a326900f299"
+translatedFrom: "58f3cba14e3e"
 ---
 
 ## Pliki
@@ -26,7 +26,7 @@ Archiwum rozpakowuje się do folderu, z którego uruchamiasz programy. Nie rozdz
 
 ## Czego potrzebujesz
 
-- **Windows 11, 64-bit.** Na nim zmierzono wszystko, co jest na tej stronie. Windows 10 i Windows Server nie były jeszcze sprawdzane, a zgłoszenie z któregoś z nich jest mile widziane.
+- **Windows 11, 64-bit.** Na nim zmierzono większość tego, co jest na tej stronie. W naszych próbach działał też w Windows Server 2025. Windows 10 i starsze serwery nie były jeszcze sprawdzane, a zgłoszenie z nich jest mile widziane.
 - **Uprawnień administratora, żeby utworzyć urządzenie.** Windows podłącza urządzenie przez swoją usługę inicjatora iSCSI, a tylko administrator może ją uruchomić i dodać dysk. Uruchom okno albo terminal jako administrator. Bez tych uprawnień narzędzie mówi o tym i niczego nie tworzy. Podgląd i odczyt scenariusza nie wymagają żadnych uprawnień.
 - **Inicjatora iSCSI Windows**, który jest częścią systemu. Narzędzie samo uruchamia jego usługę, jeśli nie działa.
 - **Pamięci na urządzenie.** Urządzenie trzyma swoje bajty w pamięci, więc scenariusz z dyskiem 64 MB potrzebuje w trakcie przebiegu około 64 MB więcej.

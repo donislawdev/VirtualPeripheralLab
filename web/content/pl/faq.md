@@ -4,7 +4,7 @@ slug: pytania
 seoTitle: Pytania o Virtual Peripheral Lab
 description: "Czy to atrapa? Czy dotyka moich dysków, potrzebuje internetu albo uprawnień administratora? Czy jest darmowy w pracy? Krótkie odpowiedzi na pierwsze pytania."
 lead: "O co ludzie pytają najpierw, w skrócie. Reszta dokumentacji idzie głębiej."
-translatedFrom: "60f1c157c95b"
+translatedFrom: "d0bd021c539f"
 layout: faq
 faq:
   - question: Czy to atrapa?
@@ -16,7 +16,7 @@ faq:
   - question: Czy potrzebuje uprawnień administratora?
     answer: "Do utworzenia urządzenia tak - uruchomienie usługi inicjatora iSCSI i dodanie dysku do Windows ich wymagają. Do podglądu i odczytu scenariusza nie."
   - question: Czy działa na Windows 10 albo Windows Server?
-    answer: "Jeszcze go tam nie próbowano. Wszystko na tej stronie zmierzono na Windows 11 64-bit, a zgłoszenie z Windows 10 albo Windows Server jest mile widziane w [zgłoszeniach](https://github.com/donislawdev/VirtualPeripheralLab/issues)."
+    answer: "W Windows Server 2025 w naszych próbach działało wszystko: urządzenie, awarie, okno i wiersz poleceń. Windows 10 i starszych serwerów jeszcze nie sprawdzaliśmy. O ile strona nie mówi inaczej, to, co na niej jest, zmierzono na Windows 11 64-bit. Zgłoszenie z innego Windows jest mile widziane w [zgłoszeniach](https://github.com/donislawdev/VirtualPeripheralLab/issues)."
   - question: Czy symuluje klawiaturę, mysz albo port szeregowy?
     answer: "Nie w tej wersji. To tylko pamięć masowa: pendrive'y, karty pamięci i dyski stałe."
   - question: Czy jest darmowy? Czy mogę go używać w pracy?

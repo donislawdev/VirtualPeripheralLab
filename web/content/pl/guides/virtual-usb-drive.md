@@ -5,7 +5,7 @@ slug: wirtualny-pendrive
 seoTitle: Jak zrobić wirtualny pendrive w Windows 11 do testów
 description: "Dysk wymienny w Windows 11 bez prawdziwego pendrive'a: co potrafi plik VHD, a czego nie, i wirtualny pendrive, który umie też zwolnić, zapełnić się i zawieść."
 lead: "Potrzebujesz pendrive'a do testu, a nie masz go pod ręką, albo chcesz mieć taki sam na każdym komputerze. Windows sam potrafi utworzyć wirtualny dysk, ale nie wymienny."
-translatedFrom: "eb4b0e046264"
+translatedFrom: "4c937acb6559"
 ---
 
 ## Co Windows potrafi sam
@@ -18,7 +18,7 @@ Niektóre programy do otwierania obrazów dysków potrafią pokazać obraz jako 
 
 ## Wirtualny pendrive
 
-[Virtual Peripheral Lab](/) to darmowy, otwarty program, który daje Windows 11 wirtualny pendrive na czas pracy Twojego programu. Pendrive ma system plików i literę, a Windows nazywa go wymiennym wszędzie, gdzie pytaliśmy: w `Get-Volume`, w `DriveInfo.DriveType` w .NET, w `Win32_DiskDrive` i w `Win32_LogicalDisk`.
+[Virtual Peripheral Lab](/) to darmowy, otwarty program, który daje Windows 11 wirtualny pendrive. Ma on system plików i literę, a Windows nazywa go wymiennym wszędzie, gdzie pytaliśmy: w `Get-Volume`, w `DriveInfo.DriveType` w .NET, w `Win32_DiskDrive` i w `Win32_LogicalDisk`.
 
 Urządzenie opisuje krótki plik. To jest zdrowy pendrive 64 MB:
 
@@ -41,11 +41,25 @@ Plik `my-app.yaml` mówi, który program uruchomić, a [profil uruchomienia](/do
 
 `fileSystem` może też mieć wartość `FAT32` albo `NTFS`, a `removable: false` daje dysk stały.
 
+## Używaj go ręcznie
+
+Pendrive można też utworzyć bez żadnego pliku i używać go samemu, w Eksploratorze plików albo w dowolnym programie. W oknie wybierz *Awarie ręcznie*, potem rozmiar i system plików, i naciśnij *Utwórz urządzenie*. W terminalu wystarczy jeden wiersz:
+
+```
+vpl device hold
+```
+
+Dysk zostaje, dopóki go nie zwolnisz, i możesz go zepsuć w trakcie pracy. Oba sposoby pokazują [Awarie ręcznie](/docs/faults-by-hand/).
+
+{{< not-in "0.4.5" >}}
+**Tego nie ma w wersji 0.4.5**, czyli tej, którą dziś pobierzesz. Tam pendrive istnieje tylko wtedy, gdy działa program uruchomiony przez narzędzie.
+{{< /not-in >}}
+
 ## Czym ten pendrive nie jest
 
 - **To nie jest urządzenie USB.** Windows podłącza go jako dysk przez iSCSI, wewnątrz Twojego komputera. Program, który zapisuje pliki, nie zauważy różnicy, ale program, który szuka sprzętu USB, na przykład po numerze producenta i produktu, go nie znajdzie.
-- **Istnieje tylko wtedy, gdy działa Twój program.** Nie da się go jeszcze podłączyć i poklikać ręcznie.
-- **Mieszka w pamięci**, więc może mieć najwyżej około 2 GB, a jego zawartość znika na końcu przebiegu.
+- **Nie zostaje na stałe.** Znika, gdy zakończy się testowany program albo gdy go zwolnisz, razem ze wszystkim, co na nim było.
+- **Mieszka w pamięci**, więc może mieć najwyżej około 2 GB i tyle pamięci zajmuje, dopóki istnieje.
 - **Wymaga uprawnień administratora**, bo dodaje dysk do Windows.
 
 ## A teraz go zepsuj

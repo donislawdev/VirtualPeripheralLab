@@ -19,12 +19,12 @@ Not one error but a few, one after another, because Windows needs up to about tw
 
 | When | What the application does | What it gets |
 |---|---|---|
-| In the first moments | writes, reads, flushes or creates a file | `ERROR_IO_DEVICE` 1117 |
-| Around the moment the disk goes | opens a file that is there | 1117 or `ERROR_NO_SUCH_DEVICE` 433, and the call itself can take about two seconds |
+| In the first moments | writes, reads, flushes or creates a file | `ERROR_IO_DEVICE` 1117 or `ERROR_NO_SUCH_DEVICE` 433 |
+| Around the moment the disk goes | opens a file that is there | 1117 or 433, and the call itself can take about two seconds |
 | Afterwards | uses a file it still holds open | `ERROR_FILE_INVALID` 1006 |
 | Afterwards | uses any path on the drive | `ERROR_PATH_NOT_FOUND` 3 |
 
-In .NET all of them arrive as an `IOException`, and the last one as its subclass `DirectoryNotFoundException`. An application that handles only the first code meets the others a second later. Now and then a neighbouring code comes instead, such as `ERROR_MEDIA_CHANGED` 1110, so treat every error from a drive that is gone the same way.
+In .NET all of them arrive as an `IOException`, and the last one as its subclass `DirectoryNotFoundException`. An application that handles only the first code meets the others a second later. Now and then a neighbouring code comes instead, such as `ERROR_DEV_NOT_EXIST` 55, `ERROR_NOT_READY` 21 or `ERROR_MEDIA_CHANGED` 1110, so treat every error from a drive that is gone the same way.
 
 ## In a scenario
 
@@ -33,6 +33,8 @@ timeline:
   - on: { bytesWritten: 1048576 }
     apply: abrupt-disconnect
 ```
+
+To pull the drive out with a button and plug it back in, use [Faults by hand](/docs/faults-by-hand/).
 
 `abrupt-disconnect` has no settings of its own. Nothing can follow it in a timeline, because there is no device left to do anything to.
 
@@ -47,7 +49,7 @@ The rule `data-integrity` is broken when such a file is gone, no error told your
 ## Good to know
 
 - **Windows formats the device first, and that counts.** `bytesWritten` counts every byte the device took. On a 64 MB device formatting takes about 55 KB on exFAT, a few megabytes on FAT32 and about 9 MB on NTFS. With a lower threshold the device is gone before your application starts.
-- **A fixed NTFS disk can lose the most.** Windows keeps writes to such a disk in memory and sends them later. With `removable: false` and NTFS, one measured run lost all 34 files the application had written and closed without an error. On a removable exFAT drive the closed files were still there.
+- **A fixed NTFS disk can lose the most.** Windows keeps writes to such a disk in memory and sends them later. With `removable: false` and NTFS, one measured run lost all 34 files the application had written and closed without an error. On a removable exFAT drive the closed files were still there. A fixed exFAT disk loses files too: on Windows Server 2025 one closed 15 seconds before the disk went was gone.
 - **The file being written at that moment comes back cut short or empty.** That is what a pulled out drive really leaves behind.
 - **This is not `pulled-out-too-early`.** In that scenario the application finishes its work without an error, and what it never flushed is lost afterwards. Here the drive goes while it works. [`unflushed-write-cache`](/faults/unflushed-write-cache/) is the fault behind the other one.
 
@@ -60,7 +62,7 @@ The rule `data-integrity` is broken when such a file is gone, no error told your
 - Does it avoid calling a save finished that it could not finish?
 
 ```csharp
-catch (IOException e) when ((e.HResult & 0xFFFF) is 1117 or 433 or 1006 or 3)
+catch (IOException e) when ((e.HResult & 0xFFFF) is 1117 or 433 or 1006 or 55 or 21 or 3)
 {
     // The drive is gone. Stop, keep what is still in memory and ask for the drive.
 }

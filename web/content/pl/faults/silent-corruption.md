@@ -5,7 +5,7 @@ seoTitle: Symulacja cichego przekłamania danych na dysku
 description: "Wirtualny dysk, który przy odczycie zwraca inne bajty, niż zapisano, bez żadnego błędu. Test dla aplikacji, która sprawdza, co czyta, i dla takiej, która nie."
 lead: "Odczyty z jednej części urządzenia zwracają inne bajty, niż zapisano, bez żadnego błędu. Zapis jest przyjęty, odczyt się kończy, a zła jest tylko treść."
 effect: "odczyty zwracają inne bajty, niż zapisano"
-translatedFrom: "395815e03849"
+translatedFrom: "45c6106d28cc"
 ---
 
 ## Co widzi Twoja aplikacja
@@ -21,6 +21,12 @@ timeline:
 ```
 
 Format nie ma jeszcze ustawienia, które wybiera zmieniane bajty. Urządzenie zmienia ustalony przez siebie obszar, a raport podaje jego przesunięcie i długość, więc przebieg nigdy nie udaje, że ktoś go wybrał.
+
+## Których plików sięga
+
+Ten obszar to jeden sektor na samym końcu urządzenia, więc większość plików nigdy na niego nie trafia. Na exFAT należy do pliku, który zapełnia dysk do końca: na dysku zapełnionym 80 plikami jeden wrócił zmieniony. Na FAT32 i NTFS nie leżał tam żaden plik.
+
+Twoja aplikacja spotka więc tę awarię, gdy zapełni dysk z exFAT do ostatniego bajtu albo gdy czyta samo urządzenie, tak jak program, który tworzy lub sprawdza obrazy dysków.
 
 ## Skąd przebieg to wie
 

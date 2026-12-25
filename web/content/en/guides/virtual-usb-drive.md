@@ -16,7 +16,7 @@ Some programs that open disk images can show one as removable. OSFMount, for exa
 
 ## A virtual pendrive
 
-[Virtual Peripheral Lab](/) is a free, open source program that gives Windows 11 a virtual pendrive for as long as your program runs. It has a file system and a drive letter, and Windows calls it removable everywhere we asked: in `Get-Volume`, in `DriveInfo.DriveType` in .NET, in `Win32_DiskDrive` and in `Win32_LogicalDisk`.
+[Virtual Peripheral Lab](/) is a free, open source program that gives Windows 11 a virtual pendrive. It has a file system and a drive letter, and Windows calls it removable everywhere we asked: in `Get-Volume`, in `DriveInfo.DriveType` in .NET, in `Win32_DiskDrive` and in `Win32_LogicalDisk`.
 
 A short file describes the device. This one is a 64 MB pendrive with nothing wrong with it:
 
@@ -39,11 +39,25 @@ vpl run scenarios/plain-pendrive.yaml --launch-profile my-app.yaml
 
 `fileSystem` can also be `FAT32` or `NTFS`, and `removable: false` makes a fixed disk.
 
+## Use it by hand
+
+You can also create the pendrive without any file and use it yourself, in File Explorer or in any program. In the window choose *Faults by hand*, pick the size and the file system and press *Create device*. In a terminal the same is one line:
+
+```
+vpl device hold
+```
+
+The drive stays until you release it, and you can make it fail while you work on it. [Faults by hand](/docs/faults-by-hand/) shows both ways.
+
+{{< not-in "0.4.5" >}}
+**This is not in version 0.4.5**, the one to download today. There the pendrive exists only while a program started by the tool runs.
+{{< /not-in >}}
+
 ## What it is not
 
 - **It is not a USB device.** Windows connects it as a disk over iSCSI, inside your own computer. A program that saves files cannot tell, but a program that looks for USB hardware, by its vendor and product number for example, will not find it.
-- **It is there only while your program runs.** You cannot plug it in and click around by hand yet.
-- **It lives in memory**, so it can have at most about 2 GB, and what was on it is gone when the run ends.
+- **It does not stay.** It goes away when the program under test ends, or when you release it, and what was on it is gone.
+- **It lives in memory**, so it can have at most about 2 GB, and it takes that much memory while it exists.
 - **It needs administrator rights**, because it adds a disk to Windows.
 
 ## Now make it fail
