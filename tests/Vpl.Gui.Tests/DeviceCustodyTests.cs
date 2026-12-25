@@ -1,4 +1,5 @@
 using Vpl.Application.Narration;
+using Vpl.Application.Tests;
 using Vpl.Application.Tests.Fakes;
 using Vpl.Core;
 using Vpl.Core.Devices;
@@ -16,10 +17,11 @@ namespace Vpl.Gui.Tests;
 /// go unreleased. With the custody the second press is refused, because a window that has
 /// released is Spent - the owner's decision of 2026-10-27.
 ///
-/// ⚠️ THESE TESTS TOUCH THE PROCESS WIDE LAST RESORT, and they are safe only because no
-/// other class in this assembly does. Tests inside one class run one after another, and
-/// each one starts and ends with nothing registered.
+/// ⚠️ THESE TESTS TOUCH THE PROCESS WIDE LAST RESORT, so they share a collection with every
+/// other class that does, and run one after another. Each one starts and ends with nothing
+/// registered.
 /// </remarks>
+[Collection(UseCaseCollection.Name)]
 public sealed class DeviceCustodyTests : IDisposable
 {
     private static readonly DeviceProperties Complete = new()

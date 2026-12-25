@@ -1,0 +1,418 @@
+<!--
+    Controls.xaml - how the controls look: buttons, text fields and the ways of choosing.
+
+    NOT ONE DESIGN VALUE IS WRITTEN HERE. Every colour, spacing and size is a name from
+    Appearance.xaml, which stays the one place where a value may be a number, and
+    LiteralAppearanceTests holds this file to that like any view.
+
+    It merges Blocks.xaml, which merges Appearance.xaml, because the names above have to be there
+    before a style asks for them. App.xaml therefore names this file alone, and every value exists
+    once.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:gui="clr-namespace:Vpl.Gui">
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Blocks.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- ================================================================
+         DEFAULT STYLE PER CONTROL TYPE - consistency has to come from the
+         default rather than from remembering to apply a style. Anything
+         that needs remembering will one day not be remembered, and it will
+         be one screen in thirty: exactly the one nobody checks.
+
+         The focus visual is here rather than left to the platform because
+         the rule is that the indicator is VISIBLE, not merely present.
+         ================================================================ -->
+    <Style x:Key="FocusVisual">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle
+                        Stroke="{StaticResource AccentBase}"
+                        StrokeThickness="{StaticResource StrokeFocus}"
+                        SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- THE FOCUS RING FOR A CONTROL FILLED WITH THE ACCENT. Added 2026-11-17 with the
+         primary button. The ordinary ring is drawn in the accent over the control's own
+         edge, and on an accent filled button that is the accent on the accent - a ring
+         that is there and cannot be seen, which is the one thing the rule above forbids.
+         The dark text colour is the stroke instead: it is the colour already proven to
+         stand out from this fill, and FocusContrastTests holds the pair. -->
+    <Style x:Key="FocusVisualOnAccent">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle
+                        Stroke="{StaticResource TextOnAccent}"
+                        StrokeThickness="{StaticResource StrokeFocus}"
+                        SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The button carries its own template rather than only setters, and that is a
+         MEASURED necessity rather than thoroughness.
+
+         Measured 2026-08-18 by looking at a screenshot: with setters alone, a disabled
+         button came out WHITE next to two dark siblings. The stock template answers
+         IsEnabled=False with a trigger of its own that swaps the background for a system
+         brush, and a Setter on the control cannot outrank a trigger inside the template
+         it is handed to. The value was set, and it did not reach the pixel.
+
+         That is exactly the failure rule 13 section 8 exists to catch: a control must
+         look like its nearest sibling, and nothing but a live screenshot was going to
+         say that it did not. -->
+    <Style TargetType="Button">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StrokeSubtle}" />
+        <Setter Property="BorderThickness" Value="{StaticResource StrokeHairline}" />
+        <Setter Property="Padding" Value="{StaticResource SpacingBase}" />
+        <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <!-- The state brushes are VALUES the template asks for, not values written into it -
+             ButtonLook says why. These three reproduce the look this button had before they
+             existed: hover keeps the fill and lights the outline, press sinks the fill. -->
+        <Setter Property="gui:ButtonLook.HoverBackground" Value="{StaticResource SurfaceRaised}" />
+        <Setter Property="gui:ButtonLook.HoverBorderBrush" Value="{StaticResource AccentBase}" />
+        <Setter Property="gui:ButtonLook.PressedBackground" Value="{StaticResource SurfaceSunken}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shell"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            Padding="{TemplateBinding Padding}">
+                        <!-- 🔴 THE CAPTION TAKES THE BUTTON'S COLOUR ONLY BECAUSE OF THE EMPTY STYLE
+                             BELOW. A text caption is drawn by a TextBlock this presenter makes, and the
+                             type keyed TextBlock style of this dictionary reaches into it and paints it
+                             TextPrimary - a style setter outranks the colour the TextBlock would
+                             otherwise inherit from the button. Measured 2026-12-01 on the gallery
+                             render and on the guest's desktop: the primary button's caption was
+                             #F2F2F2 on the accent (2.83:1), not TextOnAccent, since 2026-11-17, while
+                             TextContrastTests stayed green on the dictionary's values. An implicit
+                             style nearer to the TextBlock wins over the dictionary's, and this one
+                             sets nothing, so the caption inherits Foreground from the button. -->
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock" />
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="Background"
+                                    Value="{Binding Path=(gui:ButtonLook.HoverBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+                            <Setter TargetName="Shell" Property="BorderBrush"
+                                    Value="{Binding Path=(gui:ButtonLook.HoverBorderBrush), RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Trigger>
+                        <!-- After hover, so a press wins while the pointer is still over it. -->
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shell" Property="Background"
+                                    Value="{Binding Path=(gui:ButtonLook.PressedBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+                        </Trigger>
+                        <!-- The shell dims, and the caption with it. No second colour for the
+                             caption: the disabled look every screenshot since 2026-08-18 shows is
+                             the caption's own colour under this opacity, and TextDisabled under it
+                             as well dims it twice, to a grey nobody reads. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- THE PRIMARY BUTTON - the one action a screen exists for, filled with the accent so a
+         person finds it in a second. Added 2026-11-17 with the run screen, the first screen
+         whose main action is not the only button on it.
+
+         A NAMED VARIANT, NOT A SECOND TEMPLATE. It chains onto the type keyed style and
+         changes values only: the fill, the caption colour, and the state brushes ButtonLook
+         carries. The ordinary hover would light an accent outline on an accent fill, which is
+         no change at all, so hover brightens the whole button instead, and a press returns it
+         to the base accent - visible against the hover it comes from.
+
+         DISABLED needs nothing here. The template's own trigger dims the shell, caption and
+         all, and a template trigger outranks this style's setters, so a primary button that
+         cannot be pressed looks like every other control that cannot. -->
+    <Style x:Key="ButtonPrimary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{StaticResource AccentBase}" />
+        <Setter Property="BorderBrush" Value="{StaticResource AccentBase}" />
+        <Setter Property="Foreground" Value="{StaticResource TextOnAccent}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualOnAccent}" />
+        <Setter Property="gui:ButtonLook.HoverBackground" Value="{StaticResource AccentHover}" />
+        <Setter Property="gui:ButtonLook.HoverBorderBrush" Value="{StaticResource AccentHover}" />
+        <Setter Property="gui:ButtonLook.PressedBackground" Value="{StaticResource AccentBase}" />
+    </Style>
+
+    <!-- THE BUTTON THAT ENDS SOMETHING - Stop, filled red so a person in a hurry finds it among
+         the others. Added 2026-12-01 at the owner's request after the first real use.
+
+         The same named variant as the primary button, with the danger fill instead of the
+         accent: same template, same hover that brightens the whole button, same press that
+         returns it to the base fill. Its caption is TextOnAccent for the reason the primary's
+         is, dark text on a light fill.
+
+         DISABLED needs nothing here either. Stop is disabled whenever there is nothing to stop,
+         and then it dims like every other control that cannot be pressed - the red is what a
+         person sees exactly while stopping is possible. -->
+    <Style x:Key="ButtonDanger" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{StaticResource DangerBase}" />
+        <Setter Property="BorderBrush" Value="{StaticResource DangerBase}" />
+        <Setter Property="Foreground" Value="{StaticResource TextOnAccent}" />
+        <Setter Property="FontWeight" Value="{StaticResource TypeWeightStrong}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisualOnAccent}" />
+        <Setter Property="gui:ButtonLook.HoverBackground" Value="{StaticResource DangerHover}" />
+        <Setter Property="gui:ButtonLook.HoverBorderBrush" Value="{StaticResource DangerHover}" />
+        <Setter Property="gui:ButtonLook.PressedBackground" Value="{StaticResource DangerBase}" />
+    </Style>
+
+    <!-- The text box carries a template for the SAME MEASURED REASON the button does,
+         and it went without one until now only because nothing had ever disabled it.
+
+         The stock template answers IsEnabled=False with a trigger that swaps the
+         background for a system brush, and a Setter on the control cannot outrank a
+         trigger inside the template it is handed to. That is exactly how a disabled
+         button came out WHITE beside two dark siblings on 2026-08-18.
+
+         W6 created the first state in this product where a text box is disabled: while
+         a device is being built, every input goes inert. So the control that had never
+         needed the repair suddenly had the same defect available to it, in the same
+         place, for the same reason - and no screen had shown it yet.
+
+         Keyed by TYPE rather than by name, so the gallery sample and the real input are
+         the same thing by construction. Consistency has to come from the default: a
+         style that must be remembered will one day not be, on exactly the one screen
+         nobody checks. -->
+    <Style TargetType="TextBox">
+        <Setter Property="Background" Value="{StaticResource SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{StaticResource StrokeSubtle}" />
+        <Setter Property="BorderThickness" Value="{StaticResource StrokeHairline}" />
+        <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}" />
+        <Setter Property="SelectionBrush" Value="{StaticResource AccentBase}" />
+        <Setter Property="Padding" Value="{StaticResource SpacingTight}" />
+        <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TextBox">
+                    <Border x:Name="Shell"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{StaticResource RadiusControl}"
+                            Padding="{TemplateBinding Padding}">
+                        <!-- Named PART_ContentHost because the control finds its own
+                             editing surface by that name and by nothing else. A template
+                             without it builds, shows the border, and silently refuses to
+                             take a single keystroke. -->
+                        <ScrollViewer x:Name="PART_ContentHost"
+                                      Focusable="False"
+                                      HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollBarVisibility="Hidden" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
+                            <Setter Property="Foreground" Value="{StaticResource TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ================================================================
+         A ROW OF A FORM: its label in a column, what belongs to it beside.
+         The labels of every row stand under each other because the column
+         is as wide in every one of them.
+         ================================================================ -->
+    <Style x:Key="FormRow" TargetType="HeaderedContentControl">
+        <Setter Property="Margin" Value="{StaticResource SpacingSnug}" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="HeaderTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}"
+                               Width="{StaticResource WidthFormLabelColumn}"
+                               Foreground="{StaticResource TextSecondary}"
+                               Margin="{StaticResource SpacingFormLabel}" />
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <DockPanel>
+                        <ContentPresenter DockPanel.Dock="Left" ContentSource="Header" VerticalAlignment="Top" />
+                        <ContentPresenter />
+                    </DockPanel>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The same row where the heading above already asks the question: what belongs to it begins at
+         the left edge, and the label is kept for a screen reader alone. -->
+    <Style x:Key="FormRowUnlabelled" TargetType="HeaderedContentControl" BasedOn="{StaticResource FormRow}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="HeaderedContentControl">
+                    <ContentPresenter />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ================================================================
+         ONE OF SEVERAL, ALL IN SIGHT. A list whose answers stand side by
+         side, so a person reads every one of them and picks with one click
+         or an arrow key. A drop-down list would hide them behind another
+         click, and this product asks for one of seven at most.
+
+         THE MARK SAYS WHICH ONE IS CHOSEN, not only the colour. It is a
+         filled circle against an empty one, as on every radio button, so
+         a chosen answer does not look like a button that was pressed.
+         ================================================================ -->
+    <Style TargetType="ListBoxItem">
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBoxItem">
+                    <Border Margin="{StaticResource SpacingWrapSnug}">
+                        <Border x:Name="Shell"
+                                Background="{StaticResource SurfaceRaised}"
+                                BorderBrush="{StaticResource StrokeSubtle}"
+                                BorderThickness="{StaticResource StrokeHairline}"
+                                CornerRadius="{StaticResource RadiusControl}"
+                                Padding="{StaticResource SpacingSnug}">
+                            <DockPanel>
+                                <Ellipse x:Name="Mark"
+                                         DockPanel.Dock="Left"
+                                         Width="{StaticResource SizeActivityMark}"
+                                         Height="{StaticResource SizeActivityMark}"
+                                         Stroke="{StaticResource TextSecondary}"
+                                         Margin="{StaticResource SpacingInlineSnug}"
+                                         VerticalAlignment="Center" />
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                            <Setter TargetName="Mark" Property="Stroke" Value="{StaticResource AccentBase}" />
+                            <Setter TargetName="Mark" Property="Fill" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="ListBox">
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+        <Setter Property="KeyboardNavigation.DirectionalNavigation" Value="Contained" />
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <WrapPanel />
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ListBox">
+                    <!-- No scroller of its own: every answer is in sight, or this is the wrong control. -->
+                    <Border x:Name="Shell">
+                        <ItemsPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ON OR OFF. The library has a check box of its own, but its colours follow the accent chosen in
+         Windows, and every other control here keeps ours. -->
+    <Style TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+        <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <!-- The painted background is what a click between the box and the words lands on. -->
+                    <Border x:Name="Shell" Background="{StaticResource SurfaceBase}" Padding="{StaticResource SpacingTight}">
+                        <DockPanel>
+                            <Border x:Name="Box"
+                                    DockPanel.Dock="Left"
+                                    Width="{StaticResource SizeCheckBox}"
+                                    Height="{StaticResource SizeCheckBox}"
+                                    Background="{StaticResource SurfaceRaised}"
+                                    BorderBrush="{StaticResource TextSecondary}"
+                                    BorderThickness="{StaticResource StrokeHairline}"
+                                    CornerRadius="{StaticResource RadiusControl}"
+                                    Margin="{StaticResource SpacingInlineSnug}"
+                                    VerticalAlignment="Center">
+                                <Path x:Name="Tick"
+                                      Data="{StaticResource ShapeTick}"
+                                      Stretch="Uniform"
+                                      Stroke="{StaticResource TextOnAccent}"
+                                      StrokeThickness="{StaticResource StrokeFocus}"
+                                      Margin="{StaticResource SpacingTight}"
+                                      Visibility="Hidden" />
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBase}" />
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBase}" />
+                            <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Shell" Property="Opacity" Value="{StaticResource OpacityDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

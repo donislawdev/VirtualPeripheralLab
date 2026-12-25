@@ -646,7 +646,7 @@ public sealed class CommandSurfaceTests
             Assert.False(
                 code == (int)ExitCode.Ok,
                 $"'{string.Join(' ', command)}' reported success on a scenario path that does not "
-                + "exist. This guard rests on no command being able to act without its file. "
+                + "exist. This guard rests on no command being able to act on a file it cannot find. "
                 + "Rework it before trusting it again.");
 
             Assert.False(
@@ -845,7 +845,7 @@ public sealed class CommandSurfaceTests
 
             string[] words = [.. tokens
                 .Skip(1)
-                .TakeWhile(token => !token.StartsWith('<') && !token.StartsWith('-'))];
+                .TakeWhile(token => token[0] is not ('<' or '[' or '-'))];
 
             if (words.Length > 0)
             {
@@ -941,6 +941,7 @@ public sealed class CommandSurfaceTests
     [InlineData("run", " ")]
     [InlineData("device", "preview", "")]
     [InlineData("device", "create", "")]
+    [InlineData("device", "hold", "")]
     [InlineData("run", LibraryScenario, "--launch-profile", "")]
     [InlineData("run", LibraryScenario, "--junit", " ")]
     public void AnEmptyPathIsAUsageErrorBeforeAnythingIsRead(params string[] words)

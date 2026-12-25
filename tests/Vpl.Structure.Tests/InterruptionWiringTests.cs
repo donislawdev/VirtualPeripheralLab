@@ -56,10 +56,11 @@ public sealed class InterruptionWiringTests
     private const string Lifetime = "DeviceLifetime.cs";
 
     /// <summary>How a use case creates a device: through the lifetime, never by asking for an executor itself.</summary>
-    private const string GoesThroughTheLifetime = "lifetime.Hold";
+    /// <remarks>The making of the lifetime and not a call on it, because a call can be spelled without a name before it.</remarks>
+    private const string GoesThroughTheLifetime = "new DeviceLifetime(";
 
     /// <summary>The use cases that create a device today, named rather than counted.</summary>
-    private static readonly string[] UseCasesThatCreateADevice = ["ScenarioRun.cs", "DeviceProofRun.cs"];
+    private static readonly string[] UseCasesThatCreateADevice = ["ScenarioRun.cs", "DeviceProofRun.cs", "ManualSession.cs"];
 
     /// <summary>A source file with every line comment removed.</summary>
     private static string Code(string path)
@@ -99,7 +100,7 @@ public sealed class InterruptionWiringTests
         Assert.True(entry.Length > 3_000, $"Only {entry.Length} characters were read from the entry point.");
         Assert.Contains("private static int Main(", entry, StringComparison.Ordinal);
 
-        // Named, not counted: a third use case that creates a device has to be added here on
+        // Named, not counted: another use case that creates a device has to be added here on
         // purpose, and one that disappears cannot be replaced by another without anybody noticing.
         Assert.Equal(
             UseCasesThatCreateADevice.OrderBy(name => name, StringComparer.Ordinal),

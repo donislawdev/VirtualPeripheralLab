@@ -23,9 +23,17 @@ namespace Vpl.Adapters.Storage;
 public static class AtomicFile
 {
     /// <summary>Writes text through <paramref name="write"/> and puts it at <paramref name="path"/> in one step.</summary>
-    /// <exception cref="IOException">The folder is not there, the disk is full, or the file is in use.</exception>
+    /// <exception cref="IOException">
+    /// The folder is not there, the disk is full, the file is in use, or it is there already and was not to be replaced.
+    /// </exception>
     /// <exception cref="UnauthorizedAccessException">The folder or the file may not be written.</exception>
-    public static void WriteText(string path, Action<TextWriter> write)
+    /// <param name="path">Where the file goes.</param>
+    /// <param name="write">Writes the content.</param>
+    /// <param name="replace">
+    /// Whether a file already there is replaced. The last step decides it, so a file that appears while the content
+    /// is being written is safe as well.
+    /// </param>
+    public static void WriteText(string path, Action<TextWriter> write, bool replace = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(write);
@@ -49,7 +57,7 @@ public static class AtomicFile
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporary, target, overwrite: true);
+            File.Move(temporary, target, overwrite: replace);
         }
         catch
         {

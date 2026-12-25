@@ -38,6 +38,7 @@ internal sealed class KernelEventReading(
 
     private Thread? decoder;
     private volatile bool abandoned;
+    private volatile bool misread;
     private long dropped;
 
     /// <summary>What the decoder found wrong. Read once <see cref="Finish"/> has returned.</summary>
@@ -45,6 +46,12 @@ internal sealed class KernelEventReading(
 
     /// <summary>Events that arrived and were not read. Read once <see cref="Finish"/> has returned.</summary>
     public long NotRead => Interlocked.Read(ref dropped) + undecoded;
+
+    /// <summary>Whether anything that arrived was not read. Can be asked while the decoder works.</summary>
+    public bool MissedSome => misread || Interlocked.Read(ref dropped) > 0;
+
+    /// <summary>The time of the last event taken, on the run's clock. Can be asked while the decoder works.</summary>
+    public long ReadUpTo => Interlocked.Read(ref lastTimestamp);
 
     /// <summary>What the decoder found wrong, in words, empty when nothing. Read once <see cref="Finish"/> has returned.</summary>
     /// <remarks>
@@ -155,6 +162,7 @@ internal sealed class KernelEventReading(
             {
                 // A decoder that threw read nothing it can vouch for, which is what this reason says. The
                 // first one speaks for the rest: the same mistake can come back with every event of a run.
+                misread = true;
                 reasons.Add(MonitorCoverageReason.UnknownEventLayout);
                 problem = problem.Length == 0 ? unexpected.Message : problem;
             }
@@ -178,7 +186,7 @@ internal sealed class KernelEventReading(
         }
         else
         {
-            lastTimestamp = timestamp;
+            Interlocked.Exchange(ref lastTimestamp, timestamp);
         }
 
         KernelLayout? layout = KernelEvents.LayoutOf(copied, out Guid provider, out ushort id, out byte version, out bool sixtyFourBit);
@@ -211,6 +219,7 @@ internal sealed class KernelEventReading(
 
     private void Unread(Guid provider, ushort id, byte version)
     {
+        misread = true;
         reasons.Add(MonitorCoverageReason.UnknownEventLayout);
         string source = provider == KernelEvents.KernelFile ? "Kernel-File" : "Process";
         _ = unreadKinds.Add(string.Create(CultureInfo.InvariantCulture, $"{source} {id} version {version}"));

@@ -132,6 +132,29 @@ public static class WindowSizing
         }
     }
 
+    /// <summary>Makes the window as tall as what it shows now, when that is taller than the window is.</summary>
+    /// <remarks>
+    /// For a screen that changes into another one in the same window. Never shorter, because a window that
+    /// jumps away from under the pointer is worse than one with some room at the bottom.
+    /// </remarks>
+    /// <param name="window">The window.</param>
+    public static void GrowToContent(Window window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        if (window.WindowState != WindowState.Normal || !window.IsLoaded)
+        {
+            return;
+        }
+
+        double height = window.ActualHeight;
+        window.SizeToContent = SizeToContent.Height;
+        window.UpdateLayout();
+        window.Height = Math.Max(height, window.ActualHeight);
+        window.SizeToContent = AfterFirstLayout;
+        ScreenWorkArea.KeepInside(window);
+    }
+
     private static SizeHandover? HandoverOf(Window window) => window.GetValue(HandoverProperty) as SizeHandover;
 
     private static void OnFitsContentThenFreeChanged(DependencyObject target, DependencyPropertyChangedEventArgs change)

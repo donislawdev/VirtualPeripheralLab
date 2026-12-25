@@ -49,7 +49,7 @@ internal static class CommandProbe
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// The command reported success on a scenario that does not exist. This guard is
-    /// built on the assumption that no command can do anything without its file, and
+    /// built on the assumption that no command can act on a file it cannot find, and
     /// that is the assumption failing rather than the command misbehaving - so it is
     /// raised loudly instead of being read as a recognised command.
     /// </exception>
@@ -62,7 +62,7 @@ internal static class CommandProbe
             throw new InvalidOperationException(
                 $"'{string.Join(' ', command)}' reported success on a scenario path that does not "
                 + "exist. This guard never runs a command for real, and that rests on no command "
-                + "being able to act without its file. Rework the probe before trusting it again.");
+                + "being able to act on a file it cannot find. Rework the probe before trusting it again.");
         }
 
         return code != (int)ExitCode.Usage;

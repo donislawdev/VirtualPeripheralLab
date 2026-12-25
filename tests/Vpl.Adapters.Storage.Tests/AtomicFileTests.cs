@@ -75,6 +75,18 @@ public sealed class AtomicFileTests : IDisposable
     }
 
     [Fact]
+    public void AFileThatIsNotToBeReplacedStaysAsItWas()
+    {
+        string path = PathFor("scenario.yaml");
+        File.WriteAllText(path, "the scenario somebody wrote");
+
+        Assert.Throws<IOException>(() => AtomicFile.WriteText(path, writer => writer.Write("x"), replace: false));
+
+        Assert.Equal("the scenario somebody wrote", File.ReadAllText(path));
+        Assert.Single(Directory.GetFiles(this.directory));
+    }
+
+    [Fact]
     public void AFolderThatIsNotThereIsAnIoErrorAndCreatesNothing()
     {
         string path = Path.Combine(this.directory, "missing", "report.json");

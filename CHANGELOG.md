@@ -18,6 +18,22 @@ the scenario format raises `scenarioSchema`.
 
 ### Added
 
+- **You can switch faults on and off by hand.** The window has a new screen, *Faults by hand*. Create a
+  virtual USB drive or a fixed disk, open any program on it, and press a button to make the drive fail.
+  A fault starts at once, in a few seconds, or in the middle of a save, after as much more data as you
+  say. You can repair the device, or plug a pulled out one back in, as many times as you like.
+
+- **The new screen shows what your programs went through.** It lists every program that used the device, how
+  much it wrote and read, and which errors it got on which file. It also names files that a program
+  believes are saved, although Windows could not store them on the device afterwards. When a device is
+  plugged back in, it names the files that are gone.
+
+- **What you did by hand can be saved as a scenario.** The file holds the device and its faults, each at
+  the number of bytes at which it really started, and `vpl run` repeats it.
+
+- **`vpl device hold` does the same from the command line.** It creates a device and waits for what you
+  type, for example `write-error` or `abrupt-disconnect bytesWritten=3MB`. `help` lists everything.
+
 - **The fault `abrupt-disconnect` pulls the device out while your application is writing.** On the write
   that crosses the threshold the device is gone, and a moment later Windows removes the disk with its
   drive letter. Your application gets error 1117 or 433 first, and error 3 once the disk is gone. After it
@@ -44,6 +60,10 @@ the scenario format raises `scenarioSchema`.
   bytes the device did not keep, and lists the files with what became of each.
 
 ### Fixed
+
+- **The tool no longer takes several times the memory of its device.** While an application wrote a lot, the
+  memory of finished writes was given back late: with a 512 MB device the tool could reach 1.4 GB after
+  one gigabyte of writes. It now takes about as much as the device holds.
 
 - **A message the tool cannot read no longer ends the run.** The virtual device answers on a port that only
   programs on this computer can reach, and one malformed message from any of them made the whole tool

@@ -70,7 +70,12 @@ internal sealed class VirtualDisk : Disk
 
     private long _corruptionLength;
 
+    private readonly TransferMemory _transfers = new();
+
     private long _servedOperations;
+
+    /// <summary>Behind <see cref="BytesRead"/>.</summary>
+    private long _bytesRead;
 
     private long _alteredBytes;
 
@@ -93,7 +98,11 @@ internal sealed class VirtualDisk : Disk
     /// <summary>Takes note of a write that a fault refused, with the bytes that came in it.</summary>
     /// <param name="sectorIndex">Where it was meant to go, or below zero when the command did not say.</param>
     /// <param name="data">What was meant to be written.</param>
-    public void NoteRefusedWrite(long sectorIndex, byte[] data) => _divergence.NotWritten(sectorIndex, data);
+    public void NoteRefusedWrite(long sectorIndex, byte[] data)
+    {
+        _transfers.Passed(data.Length);
+        _divergence.NotWritten(sectorIndex, data);
+    }
 
     /// <summary>Bytes acknowledged that the medium does not hold - cached now or dropped.</summary>
     public long UnflushedBytes => _cache?.UnflushedBytes ?? 0;
@@ -157,6 +166,17 @@ internal sealed class VirtualDisk : Disk
         _cache?.GiveUp();
     }
 
+    /// <summary>Ends the withholding period with nothing lost: what was held is written to the medium.</summary>
+    /// <remarks>
+    /// The cache stops holding first and the flag goes down after it. The other way round, a write could reach the
+    /// medium and then be covered by an older one that was still held.
+    /// </remarks>
+    public void WriteDownWhatIsHeld()
+    {
+        _cache?.WriteDown();
+        _withholding = false;
+    }
+
     /// <summary>The device goes away with whatever it held, so reads show the medium alone.</summary>
     /// <remarks>Changes nothing while writes are being withheld: that period has to end first.</remarks>
     public void LoseWhatWasGivenUp()
@@ -183,6 +203,9 @@ internal sealed class VirtualDisk : Disk
     /// that counted.
     /// </remarks>
     public long ServedOperations => Volatile.Read(ref _servedOperations);
+
+    /// <summary>How many bytes this disk has handed out, whoever asked for them.</summary>
+    public long BytesRead => Volatile.Read(ref _bytesRead);
 
     /// <summary>How many bytes an armed corruption has actually changed on the way out.</summary>
     public long AlteredBytes => Volatile.Read(ref _alteredBytes);
@@ -284,6 +307,8 @@ internal sealed class VirtualDisk : Disk
         // Counted here rather than at the target, so that an operation the fault REFUSED
         // is not counted as served: a refused write never reaches this method at all.
         Interlocked.Increment(ref _servedOperations);
+        Interlocked.Add(ref _bytesRead, buffer.Length);
+        _transfers.Passed(buffer.Length);
 
         if (_corrupting)
         {
@@ -325,6 +350,7 @@ internal sealed class VirtualDisk : Disk
         // reports success - so a run against one has to be able to see that the
         // application was writing, not conclude it never came near the device.
         Interlocked.Increment(ref _servedOperations);
+        _transfers.Passed(data.Length);
 
         // Silently dropped past the real end, and silent is correct here. This is the
         // measured behaviour of a device that lies about its capacity: the application

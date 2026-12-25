@@ -389,6 +389,35 @@ internal sealed class FaultSwitchboard
         }
     }
 
+    /// <summary>The entry whose moment has not come yet, or whose system call is still under way. Null when nothing waits.</summary>
+    public FaultScheduleEntry? WaitingEntry
+    {
+        get
+        {
+            lock (_gate)
+            {
+                int waiting = _deferredEntry >= 0 ? _deferredEntry : _nextEntry;
+                return waiting < _entries.Length ? _entries[waiting] : null;
+            }
+        }
+    }
+
+    /// <summary>Stops the schedule and leaves the fault that acts now as it is.</summary>
+    /// <remarks>
+    /// For a session, where a person may change their mind about a fault that still waits (ADR-78). A deferred
+    /// switch whose system call is under way finds the schedule stopped and arms nothing, and what the call did is
+    /// for the caller to take back, once the thread that makes it has ended.
+    /// </remarks>
+    public void CallOff()
+    {
+        lock (_gate)
+        {
+            SilenceUnderGate();
+        }
+
+        _deferredDue.Set();
+    }
+
     /// <summary>Stops the schedule and the active fault together, for good.</summary>
     /// <remarks>
     /// 🔴 ONE LOCK FOR BOTH HALVES, OR THE RACE STAYS OPEN - ADR-51 and ADR-58. Silencing the
@@ -444,13 +473,19 @@ internal sealed class FaultSwitchboard
 
     private void StopUnderGate()
     {
-        _stopped = true;
-        Volatile.Write(ref _nextThreshold, long.MaxValue);
-        Volatile.Write(ref _nextEntry, _entries.Length);
+        SilenceUnderGate();
 
         // Arm(None) is the port's own contract - a second fault replaces the first - used
         // for its identity rather than for a new mechanism.
         _arm(new FaultScheduleEntry(0, FaultKind.None, FaultParameters.None));
+    }
+
+    /// <summary>Nothing in the schedule can take effect any more. The fault that acts is not touched.</summary>
+    private void SilenceUnderGate()
+    {
+        _stopped = true;
+        Volatile.Write(ref _nextThreshold, long.MaxValue);
+        Volatile.Write(ref _nextEntry, _entries.Length);
     }
 
     private long ThresholdAfter(int entry) =>

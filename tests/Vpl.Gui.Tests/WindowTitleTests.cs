@@ -46,6 +46,7 @@ public sealed class WindowTitleTests
         UiStrings.CreateHeading,
         UiStrings.RunHeading,
         UiStrings.ConsentHeading,
+        ManualStrings.Heading,
     ];
 
     [Fact]

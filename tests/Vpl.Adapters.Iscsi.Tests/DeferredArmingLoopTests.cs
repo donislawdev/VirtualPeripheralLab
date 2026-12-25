@@ -87,13 +87,13 @@ public sealed class DeferredArmingLoopTests
         Assert.True(problems.TryDequeue(out string? problem), "The failure was swallowed without a word.");
         Assert.Equal(AdapterMessageKeys.MediumCouldNotBeProtected, problem);
         Assert.False(serving.IsFaulted, "The exception left the thread.");
-        Assert.False(target.DeferredArmingIsDue);
+        Assert.False(target.Schedule.DeferredArmingIsDue);
         Assert.Equal(-1, target.FiredAtBytes[0]);
 
         // Nothing half armed: the medium still takes writes and the target refuses none.
         Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 4, blocks: 8));
         Assert.Equal(0, target.RefusedOperations);
-        Assert.True(target.ScheduleIsExhausted);
+        Assert.True(target.Schedule.IsExhausted);
 
         // And the thread still obeys the one way it is told to stop.
         target.Disarm();

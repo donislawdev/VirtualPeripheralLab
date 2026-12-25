@@ -123,7 +123,8 @@ internal sealed class DeviceLifetime(
             });
 
             var check = new GuardedReconnectCheck(handle.Check, runId, [claim]);
-            held = new HeldDevice(created, guarded, handle.Readings, check, release);
+            var control = new GuardedManualControl(handle.Control, runId, [claim]);
+            held = new HeldDevice(created, guarded, handle.Readings, check, control, release);
             return created;
         }
     }

@@ -32,13 +32,13 @@ internal static class DeferredArmingLoop
         ArgumentNullException.ThrowIfNull(finish);
         ArgumentNullException.ThrowIfNull(reportProblem);
 
-        while (target.WaitForDeferredArming())
+        while (target.Schedule.WaitForDeferredArming())
         {
             InjectOutcome outcome;
 
             // Asked before the call, while the switch still waits: a call that throws may have
             // completed it already, and the sentence has to name the fault that was owed.
-            FaultKind owed = target.PendingDeferredFault;
+            FaultKind owed = target.Schedule.PendingDeferredFault;
 
             try
             {
@@ -53,7 +53,7 @@ internal static class DeferredArmingLoop
                 // under its full name is a different experiment - so the schedule runs on
                 // for the steps that asked for nothing that went wrong. Finishing twice is
                 // harmless: the target ignores a completion with nothing waiting.
-                target.CompleteDeferredArming(armed: false);
+                target.Schedule.CompleteDeferredArming(armed: false);
                 outcome = InjectOutcome.NotSupported(AdapterMessageKeys.DeferredArmingFailed(owed));
             }
 

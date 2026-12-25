@@ -40,6 +40,9 @@ finds out it exists.
   after another: a write error, a medium that turns read only, slow operations, a full volume, a
   write cache that loses what was not flushed, reads that return other bytes than were stored, and a
   device pulled out in the middle of a write.
+- **Break it by hand** - create a drive, open any program on it, and switch faults on and off with a
+  button while you click. The tool shows which program got which error, and saves what you did as a
+  scenario you can run again.
 - **Give your application the real error** - a locked memory card gives it `ERROR_WRITE_PROTECT`
   19, a full pendrive `ERROR_DISK_FULL` 112, a failing write `ERROR_IO_DEVICE` 1117. The faults
   happen inside the device, so they travel the whole way up through Windows, as a real failure does.
@@ -77,6 +80,9 @@ Grab the latest build from the
 | `VirtualPeripheralLab-win-x64.msi` | The window and the command line, installed for every account on the machine, with `vpl` on PATH |
 | `VirtualPeripheralLab-win-x64.zip` | The window and the command line, `vpl-gui.exe` and `vpl.exe` - no .NET to install |
 | `vpl-cli-win-x64.zip` | The command line alone, for a CI agent |
+
+This page describes the code on `main`. What the latest release does not have yet is listed under
+*Unreleased* in [CHANGELOG.md](CHANGELOG.md).
 
 Windows 11, 64-bit. Each archive unzips to a folder you run from - nothing to install. The full
 archive's `VirtualPeripheralLab` folder holds both programs, five WPF libraries the window loads
@@ -175,11 +181,20 @@ writes it as JSON or as JUnit XML.
 
 ![The consent screen of Virtual Peripheral Lab, titled Start this program? It says nothing has been created yet, and shows the program, its working directory and the folder the device will also appear in, each one as written, with hidden characters shown and as bytes, then two buttons - Start the program and Do not start.](.github/readme/consent.png)
 
+**By hand:** choose *Faults by hand* at the top of the window. Pick a USB drive or a fixed disk, its
+size and its file system, and press *Create device*. Windows shows a new drive. Save something on it with
+any program you like, then choose a fault and press *Switch the fault on*: now, in a few seconds, or in
+the middle of a save, after so many more bytes. *Repair the device* makes it work again, and after a
+drive was pulled out it plugs it back in and names the files that are gone.
+
+![The Faults by hand screen of Virtual Peripheral Lab with a virtual USB drive in use. On the left the state of the device says that write-error is on, with the buttons Repair the device and Release the device, and below it the next fault to choose and when it starts. On the right a sentence says which file a program could not write, and a chart shows how much was written to the device and read from it in the last minute.](.github/readme/by-hand.png)
+
 **From the command line**, in a terminal started as administrator:
 
 ```
 vpl device preview scenarios/dying-pendrive.yaml           the device this scenario describes, creating nothing
 vpl device create scenarios/dying-pendrive.yaml            create it, prove Windows sees it, release it again
+vpl device hold                                            create a USB drive and switch faults on as you type
 vpl run scenarios/dying-pendrive.yaml --launch-profile my-app.yaml
                                                            the whole thing: device, your program, faults, report
 vpl run scenarios/dying-pendrive.yaml --launch-profile my-app.yaml --junit results.xml
@@ -340,7 +355,7 @@ a failure, and can never run anything.
 | `write-protect` | The medium is read only - `ERROR_WRITE_PROTECT` 19 when it starts that way | - |
 | `latency` | Every operation is slow | `delayMs`, and `frequency` like `write-error` |
 | `no-space` | The volume is full - `ERROR_DISK_FULL` 112 | `freeBytes` left free |
-| `abrupt-disconnect` | The device disappears in the middle of a write - `ERROR_IO_DEVICE` 1117, and once Windows has removed the disk, `ERROR_PATH_NOT_FOUND` 3 | - |
+| `abrupt-disconnect` | The device disappears in the middle of a write - `ERROR_IO_DEVICE` 1117 or `ERROR_NO_SUCH_DEVICE` 433, and once Windows has removed the disk, `ERROR_PATH_NOT_FOUND` 3 | - |
 | `unflushed-write-cache` | Writes succeed, and whatever was not flushed is gone when the device goes away | - |
 | `silent-corruption` | Reads from one part of the device return other bytes than were written, with no error at all | - |
 
@@ -356,6 +371,12 @@ One in two let 3 errors through, every write 51. The run above shows the same th
 the report counts what the device refused apart from what your application's own processes failed
 on - a run where the two differ asked your application a smaller question than the scenario
 suggests.
+
+**On a fixed disk a save can fail without your application knowing.** Windows takes the data, says the
+write is done and sends it to the device a moment later. When the device refuses it then, only a program
+that asks finds out - `FlushFileBuffers`, or `FileStream.Flush(true)` in .NET. Measured with `robocopy` on
+a fixed NTFS device: it reported 54 files it could not copy and did not know about 6 more. *Faults by
+hand* names such files.
 
 ---
 
@@ -397,7 +418,8 @@ vpl run scenarios/no-space-after-1mb.yaml --launch-profile ci-app.yaml --allow-l
   and on everything from `20` up. The table is under [Exit codes](#exit-codes).
 
 **One run at a time on a machine.** While one run holds a device, a second one creates nothing and
-says so, so two jobs on one agent cannot fight over a device.
+says so, so two jobs on one agent cannot fight over a device. A device you keep by hand counts as a
+run.
 
 ---
 
@@ -484,10 +506,10 @@ test machine or a CI agent - which is where this tool belongs - that is usually 
 
 ## Requirements
 
-- Windows 11, 64-bit. That is where everything on this page was measured. Windows 10 and Windows
-  Server have not been tried yet - a report from either is welcome. Windows 10 lacks the source of
-  events the run uses to follow your application's programs, so expect the rules about your
-  application to end there as "could not judge".
+- Windows 11, 64-bit. That is where most of this page was measured. It worked on Windows Server 2025 in
+  our tests too. Windows 10 and older servers have not been tried yet - a report from them is welcome.
+  Windows 10 lacks the source of events the run uses to follow your application's programs, so expect
+  the rules about your application to end there as "could not judge".
 - Administrator rights to create a device. Previewing and reading a scenario need none.
 - The Windows iSCSI initiator, which is part of Windows. The tool starts its service if it is not
   running.
@@ -526,6 +548,7 @@ machine, because each run attaches a real disk to Windows for as long as it last
 vpl run <scenario-file> [--launch-profile <path>] [--allow-launch] [--junit <path>|-]
 vpl device preview <scenario-file>
 vpl device create <scenario-file>
+vpl device hold [<scenario-file>]
 vpl --help
 ```
 
@@ -537,6 +560,9 @@ vpl --help
   output in place of the JSON report.
 - **`vpl device preview`** - the device a scenario describes, as JSON, creating nothing.
 - **`vpl device create`** - creates the device, proves Windows sees it, and releases it again.
+- **`vpl device hold`** - creates a device and keeps it while you type which fault to switch on, for example
+  `write-error` or `abrupt-disconnect bytesWritten=3MB`. Without a file it is a 512 MB USB drive. `help`
+  lists everything you can type, and `release` takes the device away.
 
 The JSON report goes to standard output and everything a person reads goes to standard error, so
 `vpl run ... > report.json` keeps the two apart. The command line is English only, so a script reads
@@ -581,7 +607,8 @@ wins, and the summary still names every category.
 
 ## The window
 
-`vpl-gui.exe` is the same engine with a face. It opens on *Run a scenario*: a scenario, a program or a
+`vpl-gui.exe` is the same engine with a face. It has two screens, *Run a scenario* and *Faults by hand*,
+and opens on the first: a scenario, a program or a
 launch profile, an optional folder for the device, and *Run*. While the run lasts it shows the run log
 and, under it, what your program prints, and *Stop* ends your program and releases the device. The
 result card has the exit code, what each fault did, what your program did, and the verdict for each
@@ -590,6 +617,7 @@ rule. *Save report...* writes the JSON or the JUnit XML report.
 - `--language=pl` - Polish. English is the default, whatever language Windows is in. Fault names and
   scenario fields stay English in every language, because they travel inside scenario files.
 - `--scenario=<path>` - opens with that scenario already loaded.
+- `--screen=manual` - opens on *Faults by hand*.
 
 ---
 
@@ -639,8 +667,8 @@ endorsed by or sponsored by Microsoft. Windows is a trademark of the Microsoft g
 **Working end to end:** virtual pendrives and disks with a file system and a drive letter or folder,
 faults on a timeline, starting your application with consent shown first, what each fault did and
 what your application's own processes did, the JSON and JUnit XML reports, exit codes, one run at a
-time on a machine, the window in English and Polish and the command line, and a library of ready
-scenarios.
+time on a machine, the window in English and Polish and the command line, faults switched on by hand, and a library of
+ready scenarios.
 
 **Not there yet:** everything under [Honest limits](#honest-limits), above all the other seven verdicts.
 

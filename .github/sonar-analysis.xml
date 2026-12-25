@@ -17,14 +17,14 @@
        says, and build.yml already fails on that. -->
   <Property Name="sonar.cs.roslyn.ignoreIssues">true</Property>
 
-  <!-- Two tables of sentences, one entry for each key, in English and in Polish. The search for
+  <!-- Tables of sentences, one entry for each key, in English and in Polish. The search for
        copies reads every sentence as the same word, so to it any two parts of such a table are a
        copy of each other, and no way of splitting them changes that. Only that search leaves them
-       out: every other rule still reads both files. -->
-  <Property Name="sonar.cpd.exclusions">src/Vpl.Cli/Messages.cs,src/Vpl.Gui/UiStrings.cs</Property>
+       out: every other rule still reads these files. -->
+  <Property Name="sonar.cpd.exclusions">src/Vpl.Cli/Messages.cs,src/Vpl.Cli/SessionMessages.cs,src/Vpl.Gui/UiStrings.cs,src/Vpl.Gui/SessionStrings.cs,src/Vpl.Gui/ManualStrings.*.cs</Property>
 
   <!-- Each name in this list has its rule and its place below. -->
-  <Property Name="sonar.issue.ignore.multicriteria">root,arguments,windows,caught,title,said,library</Property>
+  <Property Name="sonar.issue.ignore.multicriteria">root,arguments,windows,caught,title,said,library,memory</Property>
 
   <!-- "This image might run as root." Nothing builds these files, they only name an image, and each
        script under ci that starts one starts it as the account it runs under itself. -->
@@ -62,4 +62,10 @@
        on the day a field is not where it was. -->
   <Property Name="sonar.issue.ignore.multicriteria.library.ruleKey">csharpsquid:S3011</Property>
   <Property Name="sonar.issue.ignore.multicriteria.library.resourceKey">src/Vpl.Adapters.Iscsi/LibraryInternals.cs</Property>
+
+  <!-- "Do not call GC.Collect." This one class exists to call it. The whole device is one array in memory,
+       and .NET then leaves what finished transfers used until there is more of it than the device is
+       large. The class says what was measured. -->
+  <Property Name="sonar.issue.ignore.multicriteria.memory.ruleKey">csharpsquid:S1215</Property>
+  <Property Name="sonar.issue.ignore.multicriteria.memory.resourceKey">src/Vpl.Adapters.Iscsi/TransferMemory.cs</Property>
 </SonarQubeAnalysisProperties>

@@ -89,4 +89,22 @@ internal static class AttachWait
 
         return null;
     }
+
+    /// <summary>Waits until our partition carries a drive letter, and hands it over.</summary>
+    public static char? ForALetter(OurDrive drive, TimeSpan patience)
+    {
+        Stopwatch elapsed = Stopwatch.StartNew();
+
+        while (elapsed.Elapsed < patience)
+        {
+            if (WindowsStorage.ReadDriveLetter(drive) is { } letter)
+            {
+                return letter;
+            }
+
+            Thread.Sleep(AttachPollStep);
+        }
+
+        return null;
+    }
 }

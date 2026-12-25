@@ -179,8 +179,7 @@ public sealed class AppearanceTypeTests
     /// wrong exactly as a view can.
     /// </remarks>
     private static IEnumerable<string> FilesToScan() =>
-        ViewScan.Files().Append(
-            Path.Combine(ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml"));
+        [.. ViewScan.Files(), .. ViewScan.Dictionaries()];
 
     /// <summary>The declared type of every named value in the dictionary.</summary>
     /// <remarks>
@@ -190,15 +189,8 @@ public sealed class AppearanceTypeTests
     private static IReadOnlyDictionary<string, string> ResourceTypes()
     {
         var types = new Dictionary<string, string>(StringComparer.Ordinal);
-        string path = Path.Combine(
-            ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Theme", "Appearance.xaml");
 
-        if (!File.Exists(path))
-        {
-            return types;
-        }
-
-        foreach (Match match in DeclaredResource.Matches(File.ReadAllText(path)))
+        foreach (Match match in ViewScan.Dictionaries().SelectMany(path => DeclaredResource.Matches(File.ReadAllText(path))))
         {
             types[match.Groups[2].Value] = match.Groups[1].Value;
         }

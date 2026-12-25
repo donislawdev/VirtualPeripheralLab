@@ -54,13 +54,14 @@ public sealed class GalleryCoverageTests
     /// shown. A style worn bare on a screen still has to appear on the gallery by name.
     /// </remarks>
     /// <remarks>
-    /// ButtonDanger JOINED ON 2026-12-01, worn by the run screen's Stop.
+    /// ButtonDanger JOINED ON 2026-12-01, worn by the run screen's Stop. TextHint and FormRow came on
+    /// 2026-12-24 with the manual screen.
     /// </remarks>
     private static readonly string[] NamedTextRoles =
     [
-        "TextReadingBlock", "TextResidueLine", "ToolWindow",
+        "TextReadingBlock", "TextProblem", "ToolWindow",
         "TextScreenTitle", "ScreenSection", "ButtonPrimary", "ButtonDanger",
-        "SurfaceCard", "SurfaceWell", "TextVerdictMark", "TextVerdictToned",
+        "SurfaceCard", "SurfaceWell", "TextVerdictMark", "TextVerdictToned", "TextHint", "FormRow",
     ];
 
     /// <summary>
@@ -72,10 +73,11 @@ public sealed class GalleryCoverageTests
     /// DataTemplate has no appearance of its own to catalogue, so requiring them here
     /// would be noise, and noise is what gets a guard switched off.
     /// </remarks>
-    private static readonly string[] CatalogueableControls = ["Button", "TextBox", "TextBlock", "ItemsControl"];
+    private static readonly string[] CatalogueableControls =
+        ["Button", "TextBox", "TextBlock", "ItemsControl", "ListBox", "CheckBox"];
 
     /// <summary>Controls that can go inert, and so have a disabled look to show.</summary>
-    private static readonly string[] InputsWithADisabledLook = ["Button", "TextBox"];
+    private static readonly string[] InputsWithADisabledLook = ["Button", "TextBox", "ListBox", "CheckBox"];
 
     /// <summary>
     /// Components the screens are built from that the gallery does not show yet, each one
@@ -95,7 +97,7 @@ public sealed class GalleryCoverageTests
     public void EveryNamedTextRoleADeviceScreenWearsIsInTheGallery()
     {
         HashSet<string> onDeviceScreens = NamedStyles(DeviceScreens());
-        HashSet<string> inTheGallery = NamedStyles([GalleryFile(), .. ComponentFilesTheGalleryPlaces()]);
+        HashSet<string> inTheGallery = NamedStyles([.. GalleryFiles(), .. ComponentFilesTheGalleryPlaces()]);
 
         // Equality, not containment. If a screen stops using a role the list has to
         // lose it too, otherwise this guard slowly becomes a list of things that used
@@ -117,7 +119,7 @@ public sealed class GalleryCoverageTests
     public void EveryControlADeviceScreenShowsIsInTheGallery()
     {
         HashSet<string> onDeviceScreens = ControlsUsed(DeviceScreens());
-        HashSet<string> inTheGallery = ControlsUsed([GalleryFile()]);
+        HashSet<string> inTheGallery = ControlsUsed(GalleryFiles());
 
         string[] missing = [.. onDeviceScreens.Except(inTheGallery).Order()];
         Assert.True(
@@ -141,7 +143,7 @@ public sealed class GalleryCoverageTests
     [Fact]
     public void EveryComponentTheScreensAreBuiltFromIsInTheGallery()
     {
-        string gallery = File.ReadAllText(GalleryFile());
+        string gallery = Gallery();
         string[] components = Components();
 
         // The floor: the scenario path row and the plan view exist today, so a scan finding
@@ -175,7 +177,7 @@ public sealed class GalleryCoverageTests
     [Fact]
     public void TheGalleryShowsEveryInputInItsDisabledState()
     {
-        string gallery = File.ReadAllText(GalleryFile());
+        string gallery = Gallery();
 
         // 🔴 THE STATE THIS PROJECT HAS MEASURED TWICE AND GOT WRONG BOTH TIMES. A
         // disabled Button came out WHITE beside two dark siblings, because a trigger
@@ -228,13 +230,13 @@ public sealed class GalleryCoverageTests
         // stood on a count that one class satisfied on its own.
         string[] screens = DeviceScreens();
         Assert.True(screens.Length >= 2, "Fewer device screens than this project has.");
-        Assert.True(File.Exists(GalleryFile()), "The gallery view was not found.");
+        Assert.True(GalleryFiles().Length >= 2, "The gallery view or its manual part was not found.");
 
         Assert.True(
             NamedStyles(screens).Count > 0,
             "No device screen names a style at all, so the role comparison compares nothing.");
         Assert.True(
-            ControlsUsed([GalleryFile()]).Count >= CatalogueableControls.Length,
+            ControlsUsed(GalleryFiles()).Count >= CatalogueableControls.Length,
             "The gallery carries fewer control kinds than this guard knows about.");
     }
 
@@ -286,7 +288,7 @@ public sealed class GalleryCoverageTests
     /// </summary>
     private static string[] ComponentFilesTheGalleryPlaces()
     {
-        string gallery = File.ReadAllText(GalleryFile());
+        string gallery = Gallery();
         return [.. ViewScan.Files()
             .Where(path => ComponentRoot.IsMatch(File.ReadAllText(path)))
             .Where(path => PlacesComponent(gallery, Path.GetFileNameWithoutExtension(path)))];
@@ -299,11 +301,16 @@ public sealed class GalleryCoverageTests
 
     /// <summary>Every view except the catalogue itself.</summary>
     private static string[] DeviceScreens() =>
-        [.. ViewScan.Files().Where(path =>
-            !Path.GetFileName(path).Equals("GalleryWindow.xaml", StringComparison.OrdinalIgnoreCase))];
+        [.. ViewScan.Files().Except(GalleryFiles())];
 
-    private static string GalleryFile() =>
-        Path.Combine(ViewScan.RepositoryRoot(), "src", "Vpl.Gui", "Views", "GalleryWindow.xaml");
+    /// <summary>
+    /// The gallery and its parts. A part is a component as well, so one that no other gallery file places is
+    /// reported like any component nobody can see.
+    /// </summary>
+    private static string[] GalleryFiles() =>
+        [.. ViewScan.Files().Where(path => Path.GetFileName(path).StartsWith("Gallery", StringComparison.Ordinal))];
+
+    private static string Gallery() => string.Concat(GalleryFiles().Select(File.ReadAllText));
 
     private static string Join(IEnumerable<string> names) =>
         string.Join(", ", names.DefaultIfEmpty("(nothing)"));

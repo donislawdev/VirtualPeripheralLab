@@ -24,7 +24,7 @@ namespace Vpl.Core.Observation;
 /// on our volume, or those of a followed process, leave anything behind - a record per file on our
 /// device and a few numbers per followed process.
 /// </remarks>
-public sealed class MonitorEvidenceBuilder
+public sealed class MonitorEvidenceBuilder : IFileEvents
 {
     private readonly int hostProcessId;
 
@@ -62,7 +62,7 @@ public sealed class MonitorEvidenceBuilder
         files = new FilesByName(volumeFlushes);
     }
 
-    /// <summary>A process started somewhere on the machine.</summary>
+    /// <inheritdoc/>
     public void Started(in ProcessStart start)
     {
         bool child = start.ParentProcessId == hostProcessId;
@@ -80,7 +80,7 @@ public sealed class MonitorEvidenceBuilder
         }
     }
 
-    /// <summary>A process ended somewhere on the machine.</summary>
+    /// <inheritdoc/>
     public void Ended(in ProcessEnd end)
     {
         if (!followed.TryGetValue(end.SequenceNumber, out FollowedProcess? process) || process.End is not null)
@@ -99,10 +99,11 @@ public sealed class MonitorEvidenceBuilder
         }
     }
 
-    /// <summary>Whether what this process does may turn out to be the application's.</summary>
+    /// <inheritdoc/>
+    /// <remarks>Here, whether what it does may turn out to be the application's.</remarks>
     public bool Follows(int processId) => followedById.ContainsKey(processId);
 
-    /// <summary>A file operation ended somewhere on the machine.</summary>
+    /// <inheritdoc/>
     /// <remarks>
     /// Requests are counted for whoever asked. Paging is counted for nobody - the same bytes were
     /// counted at their request - and only tells when a write reached the volume, together with
@@ -186,7 +187,7 @@ public sealed class MonitorEvidenceBuilder
         }
     }
 
-    /// <summary>A file on our volume was deleted.</summary>
+    /// <inheritdoc/>
     public void Deleted(int processId, string devicePath)
     {
         FileRecord file = files.At(devicePath);
@@ -194,11 +195,10 @@ public sealed class MonitorEvidenceBuilder
         Touched(file, processId);
     }
 
-    /// <summary>A deletion asked for before was taken back, so the file stays with everything it holds.</summary>
+    /// <inheritdoc/>
     public void DeletionTakenBack(string devicePath) => files.At(devicePath).Deleted = false;
 
-    /// <summary>A file or a folder on our volume was renamed. The old name is null when the monitor never saw it.</summary>
-    /// <returns>Whether it was a folder, so names from inside it that are kept elsewhere can follow.</returns>
+    /// <inheritdoc/>
     public bool Renamed(int processId, string? fromDevicePath, string toDevicePath)
     {
         FileRecord file = files.Rename(fromDevicePath, toDevicePath, out bool folder);
@@ -402,7 +402,7 @@ public sealed class MonitorEvidenceBuilder
     /// 🔴 HERE AS WELL AS IN THE ADAPTER. The folder of a program can carry a person's name, and the
     /// report promises the file name only (ADR-67), so the promise is kept where the report is made.
     /// </remarks>
-    private static string FileNameOf(string image)
+    internal static string FileNameOf(string image)
     {
         int separator = image.LastIndexOfAny(['\\', '/']);
         return separator >= 0 ? image[(separator + 1)..] : image;

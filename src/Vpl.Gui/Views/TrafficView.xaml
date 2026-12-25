@@ -1,0 +1,73 @@
+<!--
+    What goes through the device: totals, the last minute as a drawing, and what the faults did.
+
+    THE NUMBERS COME FIRST and each stands beside a mark in the colour of its line, so they are the
+    key to the drawing as well. One scale for both lines, because two would make a small amount look
+    like a large one.
+
+    The drawing is for the eye alone. Everything it shows can be read in the numbers and, a second at
+    a time, in the line under it while the pointer is over the drawing.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.TrafficView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel>
+        <DockPanel Margin="{StaticResource SpacingSnug}">
+            <Ellipse DockPanel.Dock="Left"
+                     Width="{StaticResource SizeActivityMark}"
+                     Height="{StaticResource SizeActivityMark}"
+                     Fill="{StaticResource SeriesWritten}"
+                     Margin="{StaticResource SpacingInlineSnug}" />
+            <TextBlock x:Name="Written" AutomationProperties.AutomationId="trafficWritten" />
+        </DockPanel>
+        <DockPanel Margin="{StaticResource SpacingSnug}">
+            <Ellipse DockPanel.Dock="Left"
+                     Width="{StaticResource SizeActivityMark}"
+                     Height="{StaticResource SizeActivityMark}"
+                     Fill="{StaticResource SeriesRead}"
+                     Margin="{StaticResource SpacingInlineSnug}" />
+            <TextBlock x:Name="Read" AutomationProperties.AutomationId="trafficRead" />
+        </DockPanel>
+
+        <Border Style="{StaticResource SurfaceWell}"
+                Margin="{StaticResource SpacingSnug}"
+                MouseMove="OnPointerMoved"
+                MouseLeave="OnPointerLeft">
+            <Canvas x:Name="Drawing"
+                    Height="{StaticResource HeightTrafficChart}"
+                    SizeChanged="OnDrawingResized">
+                <Line x:Name="TopLine" Stroke="{StaticResource StrokeSubtle}" />
+                <Line x:Name="BaseLine" Stroke="{StaticResource StrokeSubtle}" />
+                <Line x:Name="PointerLine" Stroke="{StaticResource TextSecondary}" Visibility="Collapsed" />
+                <Polyline x:Name="ReadLine"
+                          Stroke="{StaticResource SeriesRead}"
+                          StrokeThickness="{StaticResource StrokeFocus}"
+                          StrokeLineJoin="Round" />
+                <Polyline x:Name="WrittenLine"
+                          Stroke="{StaticResource SeriesWritten}"
+                          StrokeThickness="{StaticResource StrokeFocus}"
+                          StrokeLineJoin="Round" />
+            </Canvas>
+        </Border>
+        <TextBlock x:Name="Scale"
+                   AutomationProperties.AutomationId="trafficScale"
+                   Style="{StaticResource TextHint}"
+                   Margin="{StaticResource SpacingSnug}" />
+
+        <ItemsControl x:Name="Effects"
+                      ItemTemplate="{StaticResource FieldValueRowTemplate}"
+                      Focusable="False"
+                      Margin="{StaticResource SpacingSnug}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="2" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+        </ItemsControl>
+        <TextBlock x:Name="Note" Style="{StaticResource TextHint}" Margin="{StaticResource SpacingSnug}" />
+    </StackPanel>
+</UserControl>

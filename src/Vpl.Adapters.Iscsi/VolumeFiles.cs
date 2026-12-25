@@ -79,6 +79,26 @@ internal static class VolumeFiles
         return new FileMap(map.Files, map.Damaged, [.. map.Gaps]);
     }
 
+    /// <summary>Which of these files are not there any more, or lie where the file system is damaged.</summary>
+    /// <remarks>
+    /// Asked about the same way as in the walk, so nothing is changed and no link is followed. A file another
+    /// program refuses to share is there, and so is one that could not be looked at for a reason of its own.
+    /// </remarks>
+    /// <param name="volumePath">The volume by its own name, with the trailing separator.</param>
+    /// <param name="files">The files, from its root.</param>
+    public static IReadOnlyList<string> GoneFrom(string volumePath, IReadOnlyList<string> files) =>
+        [.. files.Where(file => IsGone(volumePath + file))];
+
+    private static bool IsGone(string fullPath)
+    {
+        using SafeFileHandle file = OpenToLook(fullPath);
+        int error = file.IsInvalid ? Marshal.GetLastWin32Error() : 0;
+        return error is ErrorFileNotFound or ErrorPathNotFound || IsDamage(error);
+    }
+
+    private static SafeFileHandle OpenToLook(string fullPath) =>
+        DeviceHandle.Open(fullPath, FileReadAttributes, OpenReparsePoint | BackupSemantics);
+
     /// <summary>Whether this error means the file system itself is damaged there, or gone.</summary>
     public static bool IsDamage(int error) =>
         error is ErrorFileCorrupt or ErrorDiskCorrupt or ErrorUnrecognizedVolume;
@@ -87,7 +107,7 @@ internal static class VolumeFiles
     {
         string path = fullPath[rootLength..];
 
-        using SafeFileHandle file = DeviceHandle.Open(fullPath, FileReadAttributes, OpenReparsePoint | BackupSemantics);
+        using SafeFileHandle file = OpenToLook(fullPath);
 
         if (file.IsInvalid)
         {

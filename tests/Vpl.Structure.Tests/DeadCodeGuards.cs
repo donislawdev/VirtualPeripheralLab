@@ -47,13 +47,9 @@ public sealed class DeadCodeGuards
         ["Vpl.Core.Runs.LastResort.IsHoldingSomething"] =
             "Exists for the tests, and its comment says so in as many words: for guards, not for callers.",
         ["Vpl.Adapters.Iscsi.DeviceAdmission.IsOccupied"] = PendingStale,
-        ["Vpl.Adapters.Iscsi.FaultSwitchboard.ArmDirectly"] = Pending,
         ["Vpl.Adapters.Iscsi.FaultSwitchboard.IsExhausted"] = Pending,
         ["Vpl.Adapters.Iscsi.FaultSwitchboard.NextThreshold"] = Pending,
         ["Vpl.Adapters.Iscsi.FileSystemNames.Raw"] = Pending,
-        ["Vpl.Adapters.Iscsi.VplScsiTarget.Arm"] = Pending,
-        ["Vpl.Adapters.Iscsi.VplScsiTarget.ScheduleIsExhausted"] = Pending,
-        ["Vpl.Adapters.Observation.KernelFileJoin.Waiting"] = Pending,
         ["Vpl.Cli.CommandCatalogue.UsageOf"] =
             "Reached by nothing at all, not even a test, and its comment describes callers in messages that do not " +
             "call it. Found 2026-12-21 when this scan was added and listed in OBS-127 for the owner to decide.",

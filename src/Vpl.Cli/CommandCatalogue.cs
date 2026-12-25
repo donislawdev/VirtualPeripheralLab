@@ -26,6 +26,9 @@ internal sealed record CommandEntry(
     int MaximumArguments,
     Func<CommandOptions, int> Run)
 {
+    /// <summary>How few arguments the command can do with. All but one need the file they work on.</summary>
+    public int MinimumArguments { get; init; } = 1;
+
     /// <summary>
     /// Translation key for the one line help shows, DERIVED from the words above.
     /// </summary>
@@ -96,6 +99,15 @@ internal static class CommandCatalogue
             AcceptedOptions: [],
             MaximumArguments: 1,
             Run: Commands.DeviceCreateCommand.Run),
+        new(
+            Words: ["device", "hold"],
+            ArgumentsHint: "[<scenario-file>]",
+            AcceptedOptions: [],
+            MaximumArguments: 1,
+            Run: Commands.DeviceHoldCommand.Run)
+        {
+            MinimumArguments = 0,
+        },
     ];
 
     /// <summary>

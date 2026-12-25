@@ -321,4 +321,38 @@ public sealed class FaultSwitchboardTests
         Assert.Equal(new long[] { -1 }, seen);
         Assert.Equal(new long[] { 150 }, rig.Switchboard.ReadFiredAtBytes());
     }
+
+    /// <summary>A person who changes their mind about what waits keeps what acts now.</summary>
+    [Fact]
+    public void CallingOffStopsWhatWaitsAndLeavesWhatActs()
+    {
+        var rig = new Rig(blockOn: null);
+        rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteError), At(200, FaultKind.Latency)]));
+        rig.Switchboard.Advance(150);
+        Assert.Equal(FaultKind.Latency, rig.Switchboard.WaitingEntry?.Kind);
+
+        rig.Switchboard.CallOff();
+        rig.Switchboard.Advance(250);
+
+        Assert.Equal(new[] { FaultKind.WriteError }, rig.Armed.ToArray());
+        Assert.Null(rig.Switchboard.WaitingEntry);
+        Assert.False(rig.Switchboard.WaitForDeferredArming());
+    }
+
+    /// <summary>A system call that comes back after the calling off arms nothing, and the next schedule still works.</summary>
+    [Fact]
+    public void ASwitchUnderWayWhenItIsCalledOffArmsNothing()
+    {
+        var rig = new Rig(blockOn: null);
+        rig.Switchboard.Load(FaultSchedule.Of([At(100, FaultKind.WriteProtect)]));
+        rig.Switchboard.Advance(150);
+        Assert.Equal(FaultKind.WriteProtect, rig.Switchboard.WaitingEntry?.Kind);
+
+        rig.Switchboard.CallOff();
+        rig.Switchboard.CompleteDeferredArming(armed: true);
+        Assert.Empty(rig.Armed);
+
+        rig.Switchboard.Load(FaultSchedule.Of([At(0, FaultKind.Latency)]));
+        Assert.Equal(new[] { FaultKind.Latency }, rig.Armed.ToArray());
+    }
 }

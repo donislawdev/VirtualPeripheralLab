@@ -268,6 +268,35 @@ public sealed class KernelFileJoinTests
         Assert.Empty(Conclude().Files);
     }
 
+    /// <summary>
+    /// A device plugged in again is a volume with a number of its own. What is opened there is ours from then on,
+    /// the volume before is nobody's, and a file still open from before keeps its name until its last error is heard.
+    /// </summary>
+    [Fact]
+    public void ADevicePluggedInAgainIsFollowedUnderItsNewName()
+    {
+        Create(irp: 1, fileObject: 0xA, @"\Device\HarddiskVolume7\open.bin");
+        End(irp: 1);
+
+        join.Follow(@"\Device\HarddiskVolume12\");
+
+        Operation(KernelEventKind.Write, irp: 2, fileObject: 0xA);
+        End(irp: 2, bytes: 10);
+        Create(irp: 3, fileObject: 0xB, @"\Device\HarddiskVolume12\new.bin");
+        End(irp: 3);
+        Operation(KernelEventKind.Write, irp: 4, fileObject: 0xB);
+        End(irp: 4, bytes: 20);
+        Create(irp: 5, fileObject: 0xC, @"\Device\HarddiskVolume7\late.bin");
+        End(irp: 5);
+
+        MonitorEvidence evidence = Conclude();
+
+        Assert.Equal(
+            [("new.bin", 20L), ("open.bin", 10L)],
+            evidence.Files.Select(file => (file.Path, file.BytesWrittenByApplication)).Order());
+        Assert.Equal(1, evidence.OutsideDevice.FilesOpened);
+    }
+
     [Fact]
     public void ARequestAddressUsedAgainBeforeItsEndIsAnOrphanNotAGluedOperation()
     {

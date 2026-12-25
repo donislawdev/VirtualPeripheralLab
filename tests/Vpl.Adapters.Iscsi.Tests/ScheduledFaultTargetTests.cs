@@ -160,14 +160,14 @@ public sealed class ScheduledFaultTargetTests
         // Below the threshold: served, and the fault has not started.
         Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 0, blocks: 2));
         Assert.Equal(0, target.RefusedOperations);
-        Assert.False(target.ScheduleIsExhausted);
+        Assert.False(target.Schedule.IsExhausted);
 
         // The write that crosses it is served too - the crossing is only known once the
         // bytes have been taken - and the one after it is refused.
         Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 2, blocks: 2));
         Assert.Equal(SCSIStatusCodeName.CheckCondition, Write(target, sector: 4, blocks: 1));
         Assert.Equal(1, target.RefusedOperations);
-        Assert.True(target.ScheduleIsExhausted);
+        Assert.True(target.Schedule.IsExhausted);
     }
 
     /// <summary>The switch is recorded at the count it happened, not the one asked for.</summary>
@@ -212,7 +212,7 @@ public sealed class ScheduledFaultTargetTests
 
         Write(target, sector: 0, blocks: 8);
 
-        Assert.True(target.ScheduleIsExhausted);
+        Assert.True(target.Schedule.IsExhausted);
         Assert.True(target.FiredAtBytes[0] >= 0, "The first switch was skipped.");
         Assert.True(target.FiredAtBytes[1] >= 0, "The second switch was skipped.");
 
@@ -248,7 +248,7 @@ public sealed class ScheduledFaultTargetTests
         Assert.Equal(0, target.RefusedOperations);
 
         // And the schedule still says it is finished, which is what the report reads.
-        Assert.True(target.ScheduleIsExhausted);
+        Assert.True(target.Schedule.IsExhausted);
     }
 
     /// <summary>
@@ -286,7 +286,7 @@ public sealed class ScheduledFaultTargetTests
 
         Write(target, sector: 0, blocks: 8);
 
-        Assert.True(target.ScheduleIsExhausted);
+        Assert.True(target.Schedule.IsExhausted);
         Assert.Equal(0, target.RefusedOperations);
         Assert.Equal(0, target.DelayedOperations);
         Assert.Empty(target.FiredAtBytes);

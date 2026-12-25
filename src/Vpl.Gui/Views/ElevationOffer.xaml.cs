@@ -17,12 +17,18 @@ public partial class ElevationOffer : UserControl
     {
         InitializeComponent();
 
-        Explanation.Text = UiStrings.Render(UiStrings.ElevationOffer, _culture);
+        ExplanationKey = UiStrings.ElevationOffer;
         RestartButton.Content = UiStrings.Render(UiStrings.ActionRestartAsAdministrator, _culture);
     }
 
     /// <summary>Raised when the person presses the button.</summary>
     public event EventHandler? RestartRequested;
+
+    /// <summary>Why the rights are needed, in the words of the screen that offers the restart.</summary>
+    public string ExplanationKey
+    {
+        set => Explanation.Text = UiStrings.Render(value, _culture);
+    }
 
     /// <summary>Whether the button can be pressed - not while a run is going.</summary>
     public bool CanRestart

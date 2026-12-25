@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using Vpl.Core.Runs;
 
@@ -42,32 +41,12 @@ internal static class ProgramsLeftRunning
         var named = new List<ProgramLeftRunning>();
         foreach (int id in processIds)
         {
-            if (NameOf(id) is { } name && !name.Equals(WindowsConsole, StringComparison.OrdinalIgnoreCase))
+            if (ProcessNames.Of(id) is { } name && !name.Equals(WindowsConsole, StringComparison.OrdinalIgnoreCase))
             {
                 named.Add(new ProgramLeftRunning(name, id));
             }
         }
 
         return named;
-    }
-
-    /// <summary>The program's name, empty when Windows will not tell it, null when it has ended meanwhile.</summary>
-    private static string? NameOf(int processId)
-    {
-        try
-        {
-            using Process running = Process.GetProcessById(processId);
-            return running.ProcessName;
-        }
-        catch (Exception gone) when (gone is ArgumentException or InvalidOperationException)
-        {
-            // It ended between the list and this question, so there is nothing left to name.
-            return null;
-        }
-        catch (Win32Exception)
-        {
-            // Still there, and the run says so by its number alone.
-            return string.Empty;
-        }
     }
 }

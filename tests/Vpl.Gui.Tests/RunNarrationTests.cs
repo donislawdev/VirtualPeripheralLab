@@ -2,9 +2,11 @@ using System.Reflection;
 using Vpl.Adapters.Iscsi;
 using Vpl.Adapters.Launch;
 using Vpl.Application.Narration;
+using Vpl.Application.Sessions;
 using Vpl.Core.Devices;
 using Vpl.Core.Runs;
 using Vpl.Core.Scenarios;
+using Vpl.Core.Sessions;
 using Vpl.Core.Verdicts;
 using Xunit;
 
@@ -40,6 +42,8 @@ public sealed class RunNarrationTests
         typeof(LaunchMessageKeys),
         typeof(AdapterMessageKeys),
         typeof(VerdictReasons),
+        typeof(SessionMessageKeys),
+        typeof(SessionRefusalKeys),
     ];
 
     /// <summary>Keys of those holders a run on this screen never says.</summary>

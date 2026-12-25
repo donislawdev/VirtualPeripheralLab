@@ -193,6 +193,18 @@ public static class AdapterMessageKeys
     /// </remarks>
     public const string DiskStayedAfterTheDeviceWent = "error.device.diskStayedAfterTheDeviceWent";
 
+    /// <summary>A fault was asked for while the device was pulled out.</summary>
+    public const string DeviceIsPulledOut = "error.device.deviceIsPulledOut";
+
+    /// <summary>The device answers again and Windows does not show it, so it was taken away once more.</summary>
+    public const string DeviceDidNotComeBack = "error.device.deviceDidNotComeBack";
+
+    /// <summary>The last request is still inside a call to Windows, so nothing else was started on top of it.</summary>
+    public const string LastChangeStillUnderWay = "error.device.lastChangeStillUnderWay";
+
+    /// <summary>Windows would not take the read only state off the disk, so nothing can be written to it yet.</summary>
+    public const string MediumStayedProtected = "error.device.mediumStayedProtected";
+
     /// <summary>The sentence for a deferred switch whose system call threw, by the fault it owed.</summary>
     /// <remarks>
     /// Asked by the fault rather than fixed, because the loop that catches the throw serves several

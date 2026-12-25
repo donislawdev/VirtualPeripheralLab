@@ -52,10 +52,10 @@ public sealed class AbruptDisconnectTargetTests
         Write(new PullableTarget(device, device.Presence), sector: 0, blocks: 2);
 
         Assert.Equal(-1, device.FiredAtBytes.Single());
-        Assert.Equal(FaultKind.AbruptDisconnect, device.PendingDeferredFault);
+        Assert.Equal(FaultKind.AbruptDisconnect, device.Schedule.PendingDeferredFault);
 
         long answered = Stopwatch.GetTimestamp();
-        device.CompleteDeferredArming(armed: true);
+        device.Schedule.CompleteDeferredArming(armed: true);
 
         SwitchboardRecord record = device.CloseSchedule();
         Assert.Equal(2 * SectorBytes, record.FiredAtBytes.Single());
@@ -69,7 +69,7 @@ public sealed class AbruptDisconnectTargetTests
         VplScsiTarget device = DeviceWith(FaultKind.AbruptDisconnect, thresholdBytes: SectorBytes);
         Write(new PullableTarget(device, device.Presence), sector: 0, blocks: 1);
 
-        device.CompleteDeferredArming(armed: false);
+        device.Schedule.CompleteDeferredArming(armed: false);
 
         Assert.Equal(-1, device.CloseSchedule().FiredAtBytes.Single());
         Assert.True(device.Presence.IsGone);
@@ -112,11 +112,11 @@ public sealed class AbruptDisconnectTargetTests
             Task first = await Task.WhenAny(
                 waiting, Task.Delay(TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken));
             Assert.NotSame(waiting, first);
-            device.CompleteDeferredArming(armed: true);
+            device.Schedule.CompleteDeferredArming(armed: true);
         }
 
         await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        Assert.Equal(waits ? FaultKind.None : fault, device.PendingDeferredFault);
+        Assert.Equal(waits ? FaultKind.None : fault, device.Schedule.PendingDeferredFault);
     }
 
     private static VplScsiTarget DeviceWith(FaultKind fault, long thresholdBytes)

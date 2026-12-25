@@ -298,25 +298,17 @@ internal sealed class VplScsiTarget
     /// </remarks>
     public IReadOnlyList<long> FiredAtBytes => _switchboard.ReadFiredAtBytes();
 
-    /// <summary>Whether every scheduled switch has happened.</summary>
-    public bool ScheduleIsExhausted => _switchboard.IsExhausted;
+    /// <summary>
+    /// The steps still to come, and the switches that wait for a system call this target cannot make itself. Handed
+    /// over whole to whoever makes those calls or changes the steps by hand.
+    /// </summary>
+    public FaultSwitchboard Schedule => _switchboard;
 
-    /// <summary>Whether a switch is waiting for somebody to make its system call.</summary>
-    public bool DeferredArmingIsDue => _switchboard.DeferredArmingIsDue;
+    /// <summary>The fault that acts at this moment.</summary>
+    public FaultKind ActingFault => Volatile.Read(ref _armed).Kind;
 
-    /// <summary>The fault a waiting switch will become, or None when none waits.</summary>
-    /// <remarks>
-    /// 🔴 ASKED RATHER THAN ASSUMED, BECAUSE ONE FAULT DEFERS TODAY AND THAT WILL CHANGE.
-    /// The thread that finishes these switches knows how to make exactly one system call.
-    /// A second deferring fault added to FaultBehaviour without a branch there would
-    /// silently get write-protect's call made on its behalf, and the run would report a
-    /// fault it never armed - the delayed fuse this project has already named twice. So
-    /// the kind travels out and is checked, instead of being taken for granted.
-    /// </remarks>
-    public FaultKind PendingDeferredFault => _switchboard.PendingDeferredFault;
-
-    /// <summary>The whole entry a waiting switch will become, parameters included, or null.</summary>
-    public FaultScheduleEntry? PendingDeferredEntry => _switchboard.PendingDeferredEntry;
+    /// <summary>Writes to the medium what the device is holding back, and holds nothing back from here on.</summary>
+    public void WriteDownWhatIsHeld() => _disk.WriteDownWhatIsHeld();
 
     /// <summary>How many data operations an armed delay actually held back.</summary>
     /// <remarks>
@@ -538,18 +530,6 @@ internal sealed class VplScsiTarget
         _switchboard.Load(schedule);
         return true;
     }
-
-    /// <summary>Waits until a deferred switch is due, or until the device goes away.</summary>
-    /// <remarks>
-    /// A poll would have answered the same question later and less exactly - ADR-48
-    /// measured what polling costs. The wait itself is the switchboard's.
-    /// </remarks>
-    /// <returns><c>false</c> when the wait ended because the device is on its way out.</returns>
-    public bool WaitForDeferredArming() => _switchboard.WaitForDeferredArming();
-
-    /// <summary>Finishes a deferred switch once its system call has come back.</summary>
-    /// <param name="armed">Whether the system call succeeded and was read back.</param>
-    public void CompleteDeferredArming(bool armed) => _switchboard.CompleteDeferredArming(armed);
 
     public SCSIStatusCodeName ExecuteCommand(
         byte[] commandBytes,

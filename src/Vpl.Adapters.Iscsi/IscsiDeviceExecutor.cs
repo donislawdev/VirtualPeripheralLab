@@ -42,6 +42,12 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
     /// <summary>The device of the latest attempt. Before the first one, a device nobody asked for anything.</summary>
     private IscsiDevice _device = new();
 
+    /// <summary>An executor that holds nothing yet.</summary>
+    public IscsiDeviceExecutor() => ByHand = new ControlByHand(() => _device);
+
+    /// <summary>What a manual session changes the device through - ADR-78.</summary>
+    public IManualControl ByHand { get; }
+
     public CreateOutcome Create(DeviceProperties properties)
     {
         ArgumentNullException.ThrowIfNull(properties);
@@ -71,7 +77,7 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
     /// presses Run - from the same check that would refuse the creation, never from a second one
     /// that could disagree with it.
     /// </remarks>
-    public static bool HasCreationRights() => IscsiDevice.HasCreationRights();
+    public static bool HasCreationRights() => CreationRights.Held();
 
     public WriteOutcome Write(DeviceId target, long offset, ReadOnlyMemory<byte> data) =>
         OnOurDevice(
@@ -317,6 +323,9 @@ public sealed class IscsiDeviceExecutor : IDeviceExecutor, IDeviceReadings, IRec
         string.Equals(target.Value, _device.Serial, StringComparison.Ordinal)
             ? ReconnectCheck.Of(_device, stop)
             : throw new InvalidOperationException("The check was asked about a device this executor does not hold.");
+
+    /// <inheritdoc/>
+    public long MediumBytesRead => _device.Disk?.BytesRead ?? 0;
 
     public ReleaseOutcome Release(DeviceId target) =>
         string.Equals(target.Value, _device.Serial, StringComparison.Ordinal)

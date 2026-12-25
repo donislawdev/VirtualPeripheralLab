@@ -1,0 +1,22 @@
+<!--
+    A question asked on the screen rather than in a dialog, right under the button that raised it.
+
+    THE SAFE ANSWER TAKES THE KEYBOARD, so Enter pressed by habit changes nothing. Hidden until
+    something is asked.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.ConfirmationPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+
+    <StackPanel>
+        <TextBlock x:Name="Question" Style="{StaticResource TextReadingBlock}" />
+        <WrapPanel>
+            <Button x:Name="ConfirmButton" Click="OnConfirm" Margin="{StaticResource SpacingSnug}" />
+            <Button x:Name="KeepButton" Click="OnKeep" Margin="{StaticResource SpacingSnug}" />
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

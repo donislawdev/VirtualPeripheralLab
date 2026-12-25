@@ -74,7 +74,7 @@ public sealed class DeferredArmingTargetTests
 
     /// <summary>Runs a wait off this thread so a wrong one cannot hang the suite.</summary>
     private static Task<bool> WaitingFor(VplScsiTarget target) =>
-        Task.Run(target.WaitForDeferredArming);
+        Task.Run(target.Schedule.WaitForDeferredArming);
 
     /// <summary>Whether a wait has finished within the time allowed.</summary>
     /// <remarks>
@@ -107,12 +107,12 @@ public sealed class DeferredArmingTargetTests
         VplScsiTarget target = NewTarget();
         target.LoadSchedule(FaultSchedule.Of([At(2 * SectorBytes, FaultKind.WriteProtect)]));
 
-        Assert.False(target.DeferredArmingIsDue);
+        Assert.False(target.Schedule.DeferredArmingIsDue);
 
         Write(target, sector: 0, blocks: 4);
 
-        Assert.True(target.DeferredArmingIsDue, "Crossing the threshold raised no request.");
-        Assert.Equal(FaultKind.WriteProtect, target.PendingDeferredFault);
+        Assert.True(target.Schedule.DeferredArmingIsDue, "Crossing the threshold raised no request.");
+        Assert.Equal(FaultKind.WriteProtect, target.Schedule.PendingDeferredFault);
 
         // Nothing has been armed: the medium still takes writes, and the switch has no
         // count against it because it has not happened.
@@ -136,7 +136,7 @@ public sealed class DeferredArmingTargetTests
         target.LoadSchedule(FaultSchedule.Of([At(2 * SectorBytes, FaultKind.WriteProtect)]));
 
         Write(target, sector: 0, blocks: 4);
-        Assert.True(target.DeferredArmingIsDue);
+        Assert.True(target.Schedule.DeferredArmingIsDue);
 
         // Well past the threshold, twice, so that neither the crossing write nor the one
         // after it can be the reason nothing happened.
@@ -145,8 +145,8 @@ public sealed class DeferredArmingTargetTests
 
         Assert.Equal(-1, target.FiredAtBytes[0]);
         Assert.Equal(0, target.RefusedOperations);
-        Assert.True(target.DeferredArmingIsDue);
-        Assert.Equal(FaultKind.WriteProtect, target.PendingDeferredFault);
+        Assert.True(target.Schedule.DeferredArmingIsDue);
+        Assert.Equal(FaultKind.WriteProtect, target.Schedule.PendingDeferredFault);
     }
 
     /// <summary>
@@ -172,9 +172,9 @@ public sealed class DeferredArmingTargetTests
         Write(target, sector: 4, blocks: 8);
         long beforeTheAnswer = target.MediumBytesWritten;
 
-        target.CompleteDeferredArming(armed: true);
+        target.Schedule.CompleteDeferredArming(armed: true);
 
-        Assert.False(target.DeferredArmingIsDue);
+        Assert.False(target.Schedule.DeferredArmingIsDue);
         Assert.Equal(beforeTheAnswer, target.FiredAtBytes[0]);
         Assert.True(
             target.FiredAtBytes[0] > atTheDecision,
@@ -199,9 +199,9 @@ public sealed class DeferredArmingTargetTests
         target.LoadSchedule(FaultSchedule.Of([At(2 * SectorBytes, FaultKind.WriteProtect)]));
 
         Write(target, sector: 0, blocks: 4);
-        target.CompleteDeferredArming(armed: false);
+        target.Schedule.CompleteDeferredArming(armed: false);
 
-        Assert.False(target.DeferredArmingIsDue);
+        Assert.False(target.Schedule.DeferredArmingIsDue);
         Assert.Equal(-1, target.FiredAtBytes[0]);
 
         // Nothing is in force, so the medium still takes writes.
@@ -230,17 +230,17 @@ public sealed class DeferredArmingTargetTests
         Assert.Equal(0, target.FiredAtBytes[0]);
 
         Write(target, sector: 0, blocks: 4);
-        Assert.True(target.DeferredArmingIsDue);
+        Assert.True(target.Schedule.DeferredArmingIsDue);
 
         // The application keeps writing while the call is out.
         Write(target, sector: 4, blocks: 8);
         long beforeTheAnswer = target.MediumBytesWritten;
 
-        target.CompleteDeferredArming(armed: true);
+        target.Schedule.CompleteDeferredArming(armed: true);
 
         Assert.Equal(beforeTheAnswer, target.FiredAtBytes[1]);
-        Assert.True(target.ScheduleIsExhausted);
-        Assert.False(target.DeferredArmingIsDue);
+        Assert.True(target.Schedule.IsExhausted);
+        Assert.False(target.Schedule.DeferredArmingIsDue);
         Assert.Equal(SCSIStatusCodeName.CheckCondition, Write(target, sector: 12, blocks: 1));
     }
 
@@ -261,10 +261,10 @@ public sealed class DeferredArmingTargetTests
         target.LoadSchedule(FaultSchedule.Of([At(2 * SectorBytes, FaultKind.WriteProtect)]));
 
         Write(target, sector: 0, blocks: 4);
-        Assert.True(target.DeferredArmingIsDue);
+        Assert.True(target.Schedule.DeferredArmingIsDue);
 
         target.Disarm();
-        target.CompleteDeferredArming(armed: true);
+        target.Schedule.CompleteDeferredArming(armed: true);
 
         Assert.Equal(-1, target.FiredAtBytes[0]);
         Assert.Equal(SCSIStatusCodeName.Good, Write(target, sector: 4, blocks: 1));
@@ -333,8 +333,8 @@ public sealed class DeferredArmingTargetTests
         target.LoadSchedule(FaultSchedule.Of([At(0, FaultKind.WriteProtect)]));
 
         // Due the moment it was loaded, and finished here the way the executor does it.
-        Assert.True(target.DeferredArmingIsDue);
-        target.CompleteDeferredArming(armed: true);
+        Assert.True(target.Schedule.DeferredArmingIsDue);
+        target.Schedule.CompleteDeferredArming(armed: true);
 
         Task<bool> waiting = WaitingFor(target);
 
@@ -372,8 +372,8 @@ public sealed class DeferredArmingTargetTests
         VplScsiTarget target = NewTarget();
         target.LoadSchedule(schedule);
 
-        Assert.False(target.DeferredArmingIsDue);
-        Assert.Equal(FaultKind.None, target.PendingDeferredFault);
+        Assert.False(target.Schedule.DeferredArmingIsDue);
+        Assert.Equal(FaultKind.None, target.Schedule.PendingDeferredFault);
     }
 
     /// <summary>The calls a schedule owes are counted from the schedule, whatever the device did.</summary>
@@ -396,7 +396,7 @@ public sealed class DeferredArmingTargetTests
         VplScsiTarget target = NewTarget();
         target.LoadSchedule(schedule);
         Write(target, sector: 0, blocks: 4);
-        target.CompleteDeferredArming(armed: true);
+        target.Schedule.CompleteDeferredArming(armed: true);
 
         Assert.Equal(1, FaultSwitchboard.DeferredSwitchesIn(schedule));
     }

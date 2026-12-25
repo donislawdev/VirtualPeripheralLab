@@ -322,7 +322,7 @@ public static class UiStrings
     public const string ActionStartProgram = "gui.action.startProgram";
     public const string ActionDoNotStart = "gui.action.doNotStart";
 
-    private static readonly Dictionary<string, string> English = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> English = SessionStrings.InEnglish(ManualStrings.InEnglish(new(StringComparer.Ordinal)
     {
         [WindowTitle] = "Virtual Peripheral Lab",
         [WindowTitleFormat] = "{0} - {1}",
@@ -1241,9 +1241,9 @@ public static class UiStrings
         [VerdictReasons.ApplicationWasTold] =
             "files the application wrote did not survive, but it got an error while working on each of "
             + "them, so it had a chance to react. Files: {0}. Names: {1}.",
-    };
+    }));
 
-    private static readonly Dictionary<string, string> Polish = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, string> Polish = SessionStrings.InPolish(ManualStrings.InPolish(new(StringComparer.Ordinal)
     {
         [WindowTitle] = "Virtual Peripheral Lab",
         [WindowTitleFormat] = "{0} - {1}",
@@ -2159,7 +2159,7 @@ public static class UiStrings
         [VerdictReasons.ApplicationWasTold] =
             "pliki, które aplikacja zapisała, nie przetrwały, ale przy każdym z nich dostała błąd, "
             + "więc mogła zareagować. Pliki: {0}. Nazwy: {1}.",
-    };
+    }));
 
     /// <summary>Every language the interface carries, keyed by culture name.</summary>
     /// <remarks>

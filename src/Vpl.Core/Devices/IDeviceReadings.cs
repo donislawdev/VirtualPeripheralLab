@@ -75,4 +75,10 @@ public interface IDeviceReadings
 
     /// <summary>The exception creation caught and undid, or null - with its stack, for a report.</summary>
     Exception? CreationFailure { get; }
+
+    /// <summary>
+    /// How many bytes have been read from the device since it was made, Windows' own reading included. For a person
+    /// watching a session: no scenario depends on it.
+    /// </summary>
+    long MediumBytesRead { get; }
 }

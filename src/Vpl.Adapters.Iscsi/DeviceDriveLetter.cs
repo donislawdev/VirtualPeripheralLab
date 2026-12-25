@@ -41,6 +41,7 @@ internal sealed class DeviceDriveLetter
     public string? Settle(OurDrive drive, RequestedDriveLetter wanted, List<string> notes)
     {
         char? named = wanted.Kind == DriveLetterKind.Specific ? wanted.Letter : null;
+        WasAskedFor = wanted.WantsOne;
 
         // 🔴 WINDOWS MAY HAVE GOT THERE FIRST, and this whole branch exists because of a
         // measurement rather than a design. A device asking for a named letter failed
@@ -144,6 +145,9 @@ internal sealed class DeviceDriveLetter
     /// letter that was taken away.
     /// </remarks>
     public char? BeforeAssignment { get; private set; }
+
+    /// <summary>Whether the device was to have a letter, so that one missing after a return is worth waiting for.</summary>
+    public bool WasAskedFor { get; private set; }
 
     /// <summary>Status codes MSFT_Partition.AddAccessPath answers with.</summary>
     /// <remarks>

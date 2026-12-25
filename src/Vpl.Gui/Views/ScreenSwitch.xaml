@@ -1,0 +1,23 @@
+<!--
+    The top of both screens of the program: the way between them, and the badge that says every device
+    made here is a virtual one.
+
+    WHILE A DEVICE OR A RUN IS UNDER WAY it is dimmed and says when it opens again, rather than
+    vanishing: a person who knows it was there would look for it.
+
+    Not a single design value is written here, and no text a person reads either.
+-->
+<UserControl
+    x:Class="Vpl.Gui.Views.ScreenSwitch"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:views="clr-namespace:Vpl.Gui.Views">
+
+    <StackPanel Margin="{StaticResource SpacingSnug}">
+        <DockPanel>
+            <views:VirtualDeviceBadge DockPanel.Dock="Right" VerticalAlignment="Top" Margin="{StaticResource SpacingStackTight}" />
+            <ListBox x:Name="Screens" AutomationProperties.AutomationId="screens" SelectionChanged="OnSelectionChanged" />
+        </DockPanel>
+        <TextBlock x:Name="Held" Style="{StaticResource TextHint}" Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

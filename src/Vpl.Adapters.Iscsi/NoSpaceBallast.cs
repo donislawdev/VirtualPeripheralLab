@@ -146,6 +146,26 @@ internal sealed class NoSpaceBallast : IDisposable
     internal static bool TryTake(SafeFileHandle handle, long bytes) =>
         SetFileInformationByHandle(handle, FileEndOfFileInfo, ref bytes, sizeof(long));
 
+    /// <summary>Deletes a ballast that a pulled out device kept, once the volume is there again.</summary>
+    /// <remarks>Only for a volume this process laid one on. The caller remembers that, because the name alone does not say whose it is.</remarks>
+    /// <param name="volumeRoot">The volume, with its trailing separator.</param>
+    /// <returns>False when the file is still there.</returns>
+    public static bool DeleteLeftBehind(string volumeRoot)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(volumeRoot);
+
+        try
+        {
+            // A file that is not there is no error: the medium may never have learnt of it.
+            File.Delete(volumeRoot + FileName);
+            return true;
+        }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Closes the handle, which deletes the ballast and gives the space back.</summary>
     /// <remarks>
     /// ⚠️ IT WRITES TO THE DEVICE - about 1 MB on FAT32 for a 512 MB ballast, measured - so it is
