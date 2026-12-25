@@ -26,11 +26,7 @@ public partial class ChoiceRow : UserControl
     public event EventHandler? Chosen;
 
     /// <summary>The chosen answer, or null before there is a question.</summary>
-    public object? Value
-    {
-        get => _value;
-        set => Choices.SelectedItem = Choices.Items.OfType<Choice>().FirstOrDefault(choice => Equals(choice.Value, value));
-    }
+    public object? Value => _value;
 
     /// <summary>
     /// Whether the question stands beside the answers. Without it they begin at the left edge, for a place
@@ -38,8 +34,13 @@ public partial class ChoiceRow : UserControl
     /// </summary>
     public bool ShowsCaption
     {
-        set => Row.SetResourceReference(StyleProperty, value ? "FormRow" : "FormRowUnlabelled");
-    }
+        get;
+        set
+        {
+            field = value;
+            Row.SetResourceReference(StyleProperty, value ? "FormRow" : "FormRowUnlabelled");
+        }
+    } = true;
 
     /// <summary>Asks a question.</summary>
     /// <param name="caption">The question, in a word or two.</param>
@@ -52,15 +53,20 @@ public partial class ChoiceRow : UserControl
         AutomationProperties.SetName(Choices, caption);
         AutomationProperties.SetAutomationId(Choices, automationId);
         Choices.ItemsSource = choices;
-        Value = chosen;
+        Choose(chosen);
     }
+
+    /// <summary>Chooses an answer, as a click on it would. One that is not offered changes nothing.</summary>
+    /// <param name="value">What the answer stands for.</param>
+    public void Choose(object? value) =>
+        Choices.SelectedItem = Choices.Items.OfType<Choice>().FirstOrDefault(choice => Equals(choice.Value, value));
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Choices.SelectedItem is not Choice chosen)
         {
             // A click with Ctrl takes the choice away, and a question here always has an answer.
-            Value = _value;
+            Choose(_value);
             return;
         }
 

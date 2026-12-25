@@ -60,9 +60,9 @@ public partial class DeviceForm : UserControl
         set
         {
             ArgumentNullException.ThrowIfNull(value);
-            Kind.Value = value.Sort;
-            Size.Value = value.SizeBytes;
-            FileSystem.Value = value.FileSystem;
+            Kind.Choose(value.Sort);
+            Size.Choose(value.SizeBytes);
+            FileSystem.Choose(value.FileSystem);
             _name.Text = value.Label;
         }
     }

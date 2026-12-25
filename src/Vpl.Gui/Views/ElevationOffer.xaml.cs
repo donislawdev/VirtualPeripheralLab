@@ -27,7 +27,12 @@ public partial class ElevationOffer : UserControl
     /// <summary>Why the rights are needed, in the words of the screen that offers the restart.</summary>
     public string ExplanationKey
     {
-        set => Explanation.Text = UiStrings.Render(value, _culture);
+        get;
+        set
+        {
+            field = value;
+            Explanation.Text = UiStrings.Render(value, _culture);
+        }
     }
 
     /// <summary>Whether the button can be pressed - not while a run is going.</summary>

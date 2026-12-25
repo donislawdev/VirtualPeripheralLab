@@ -30,6 +30,8 @@ public sealed class SessionCommandTests
     [InlineData("healthy now", SessionRequest.Refused)]
     [InlineData("rm -rf", SessionRequest.Refused)]
     [InlineData("abrupt-disconnect", SessionRequest.SwitchOn)]
+    [InlineData("silent-corruption  \r", SessionRequest.SwitchOn)]
+    [InlineData("write-error\u00A0oneIn=5", SessionRequest.SwitchOn)]
     public void ALineAsksForOneThing(string line, SessionRequest expected) =>
         Assert.Equal(expected, SessionCommand.Parse(line, Device).Request);
 

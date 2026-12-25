@@ -39,7 +39,7 @@ public partial class SessionWatch : UserControl
         News.Text = string.Empty;
         Journal.Clear();
         Traffic.Follow(new TrafficHistory(TimeProvider.System));
-        Pane.Value = WatchPane.Traffic;
+        Pane.Choose(WatchPane.Traffic);
         Refresh();
     }
 

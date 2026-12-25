@@ -22,30 +22,43 @@ public partial class ConfirmationPanel : UserControl
     /// <summary>The words on the button that goes ahead.</summary>
     public string ConfirmKey
     {
-        set => ConfirmButton.Content = UiStrings.Render(value, _culture);
-    }
+        get;
+        set
+        {
+            field = value;
+            ConfirmButton.Content = UiStrings.Render(value, _culture);
+        }
+    } = string.Empty;
 
     /// <summary>The words on the button that leaves everything as it is.</summary>
     public string KeepKey
     {
-        set => KeepButton.Content = UiStrings.Render(value, _culture);
-    }
+        get;
+        set
+        {
+            field = value;
+            KeepButton.Content = UiStrings.Render(value, _culture);
+        }
+    } = string.Empty;
 
     /// <summary>The name a tool finds the question by.</summary>
     public string QuestionAutomationId
     {
+        get => AutomationProperties.GetAutomationId(Question);
         set => AutomationProperties.SetAutomationId(Question, value);
     }
 
     /// <summary>The name a tool finds the yes by.</summary>
     public string ConfirmAutomationId
     {
+        get => AutomationProperties.GetAutomationId(ConfirmButton);
         set => AutomationProperties.SetAutomationId(ConfirmButton, value);
     }
 
     /// <summary>The name a tool finds the no by.</summary>
     public string KeepAutomationId
     {
+        get => AutomationProperties.GetAutomationId(KeepButton);
         set => AutomationProperties.SetAutomationId(KeepButton, value);
     }
 

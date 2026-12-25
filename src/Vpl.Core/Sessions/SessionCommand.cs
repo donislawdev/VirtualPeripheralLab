@@ -46,8 +46,6 @@ public sealed record SessionCommand(
 {
     private const char SettingSign = '=';
 
-    private static readonly char[] Blank = [' ', '\t'];
-
     /// <summary>The words that are not faults, with what each asks for.</summary>
     /// <remarks>None is the name of a fault, and a test holds that.</remarks>
     public static IReadOnlyDictionary<string, SessionRequest> Words { get; } =
@@ -82,9 +80,9 @@ public sealed record SessionCommand(
             return new SessionCommand(SessionRequest.Nothing);
         }
 
-        int end = text.IndexOfAny(Blank);
-        string word = end < 0 ? text : text[..end];
-        string rest = end < 0 ? string.Empty : text[end..].Trim();
+        // Any white space ends a word, also the hard space that comes with a command copied from a web page.
+        string word = string.Concat(text.TakeWhile(letter => !char.IsWhiteSpace(letter)));
+        string rest = text[word.Length..].Trim();
 
         if (!Words.TryGetValue(word, out SessionRequest request))
         {
@@ -106,7 +104,7 @@ public sealed record SessionCommand(
     {
         var settings = new List<KeyValuePair<string, string>>();
 
-        foreach (string part in rest.Split(Blank, StringSplitOptions.RemoveEmptyEntries))
+        foreach (string part in rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             int sign = part.IndexOf(SettingSign, StringComparison.Ordinal);
 

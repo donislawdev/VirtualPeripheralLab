@@ -57,7 +57,7 @@ public sealed class SessionFuzzTests
                 if (command.Fault is { } fault)
                 {
                     // No free space at all is what no-space means without the setting, so typing it leaves no trace.
-                    int typed = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Length - 1;
+                    int typed = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length - 1;
                     int unseen = fault is { Kind: FaultKind.NoSpace, Parameters.FreeBytes: 0 } ? 1 : 0;
                     Assert.InRange(typed - Settings(fault), 0, unseen);
                     TimelineStep read = Assert.Single(Reopened([new SessionStep(fault, 0)], "a", "b").Steps);

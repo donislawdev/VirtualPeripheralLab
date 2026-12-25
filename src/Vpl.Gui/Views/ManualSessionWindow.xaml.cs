@@ -132,9 +132,8 @@ public partial class ManualSessionWindow : Window
         ReleaseConfirmation.Withdraw();
         Watch.End();
         WatchSection.Header = Text(ManualStrings.JournalSection);
-        _createNote = Text(wentWell
-            ? ManualStrings.SessionOver
-            : wasReady ? ManualStrings.SessionOverWithTrouble : ManualStrings.SessionNeverBegan);
+        string afterTrouble = wasReady ? ManualStrings.SessionOverWithTrouble : ManualStrings.SessionNeverBegan;
+        _createNote = Text(wentWell ? ManualStrings.SessionOver : afterTrouble);
 
         // Whoever closed the window has seen it off, unless there is something they have to read.
         if (_closeWhenReleased && wentWell)

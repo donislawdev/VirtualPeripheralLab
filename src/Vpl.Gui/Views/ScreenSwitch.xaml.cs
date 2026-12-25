@@ -40,8 +40,10 @@ public partial class ScreenSwitch : UserControl
     /// <summary>The key of the sentence that says why the other screen has to wait, or null when it does not.</summary>
     public string? HeldBecause
     {
+        get;
         set
         {
+            field = value;
             Screens.IsEnabled = value is null;
             Held.Text = value is null ? string.Empty : UiStrings.Render(value, _culture);
             Held.Visibility = value is null ? Visibility.Collapsed : Visibility.Visible;

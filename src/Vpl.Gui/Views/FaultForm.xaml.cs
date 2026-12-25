@@ -53,13 +53,19 @@ public partial class FaultForm : UserControl
     /// <summary>Whether a fault can be asked for now.</summary>
     public bool CanSwitchOn
     {
+        get => SwitchOnButton.IsEnabled;
         set => SwitchOnButton.IsEnabled = value;
     }
 
     /// <summary>Whether the device is away, which is why nothing can be asked for.</summary>
     public bool DeviceIsOut
     {
-        set => Note.Text = Text(value ? ManualStrings.WhilePulledOut : ManualStrings.OneAtATime);
+        get;
+        set
+        {
+            field = value;
+            Note.Text = Text(value ? ManualStrings.WhilePulledOut : ManualStrings.OneAtATime);
+        }
     }
 
     /// <summary>Says what is wrong with the form, or takes the sentence away.</summary>

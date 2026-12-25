@@ -45,8 +45,10 @@ public sealed class RunningSession(DeviceProperties device) : IDisposable
     /// <param name="executors">Makes the executor that creates the device.</param>
     /// <param name="instruments">The lock, the clock and the place for scenarios.</param>
     public Task<ExitCode> RunAsync(INarrator narrator, Func<ExecutorHandle> executors, SessionInstruments instruments) =>
-        Task.Run(() => new ManualSession(narrator, interruption, executors, instruments)
-            .Run(Device, inbox, seen => state = seen));
+        // Never called off from outside: the session has a device to release, and hears of a stop by itself.
+        Task.Run(
+            () => new ManualSession(narrator, interruption, executors, instruments).Run(Device, inbox, seen => state = seen),
+            CancellationToken.None);
 
     /// <summary>Asks for one thing. False when the session is not taking any more.</summary>
     /// <param name="command">What to do.</param>
@@ -73,7 +75,7 @@ public sealed class RunningSession(DeviceProperties device) : IDisposable
         if (!ReleaseAsked)
         {
             ReleaseAsked = true;
-            stopping = Task.Run(() => interruption.Request(source));
+            stopping = Task.Run(() => interruption.Request(source), CancellationToken.None);
         }
     }
 

@@ -55,7 +55,7 @@ public static class SessionScenario
         Field(text, "sectorSize", device.SectorSize?.ToScenarioValue());
         Field(text, "fileSystem", device.FileSystem);
         Field(text, "volumeLabel", device.VolumeLabel is { } label ? Quoted(label) : null);
-        Field(text, "removable", device.Removable is { } removable ? (removable ? "true" : "false") : null);
+        Field(text, "removable", device.Removable switch { true => "true", false => "false", null => null });
         Field(text, "driveLetter", device.DriveLetter?.ToScenarioValue());
     }
 
