@@ -46,7 +46,6 @@ public sealed class RunningSessionTests : IDisposable
         Assert.False(session.Ask(new SessionCommand(SessionRequest.MakeHealthy)));
 
         Assert.Equal(ExitCode.Interrupted, await work.WaitAsync(Patience, TestContext.Current.CancellationToken));
-        await session.CloseAsync();
         Assert.True(executor.WasReleased);
     }
 
@@ -67,7 +66,6 @@ public sealed class RunningSessionTests : IDisposable
         session.Release(InterruptionSource.Person);
 
         Assert.Equal(ExitCode.Interrupted, await work.WaitAsync(Patience, TestContext.Current.CancellationToken));
-        await session.CloseAsync();
         Assert.True(executor.WasReleased);
     }
 
@@ -84,7 +82,22 @@ public sealed class RunningSessionTests : IDisposable
 
         session.Release(InterruptionSource.Person);
         _ = await work.WaitAsync(Patience, TestContext.Current.CancellationToken);
-        await session.CloseAsync();
+    }
+
+    /// <summary>What went wrong reaches the window, and the session is over all the same.</summary>
+    [Fact]
+    public async Task ASessionThatThrowsStillLetsGoOfEverything()
+    {
+        Task<ExitCode> work = session.RunAsync(
+            new SilentNarrator(),
+            () => throw new InvalidOperationException("nothing makes a device here"),
+            new SessionInstruments(
+                new ScriptedRunLock(log), TimeProvider.System, new ScriptedStore(), new ScriptedWatcher(log)));
+
+        InvalidOperationException told = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => work.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.Equal("nothing makes a device here", told.Message);
+        Assert.False(session.Ask(new SessionCommand(SessionRequest.Status)));
     }
 
     private static SessionCommand SwitchOn(string fault) =>

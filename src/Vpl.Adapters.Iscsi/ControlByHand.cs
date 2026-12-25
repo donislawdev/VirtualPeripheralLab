@@ -9,8 +9,11 @@ namespace Vpl.Adapters.Iscsi;
 internal sealed class ControlByHand(Func<IscsiDevice> current) : IManualControl
 {
     /// <inheritdoc/>
-    public ControlReading Read(DeviceId target) =>
-        HeldBy(current(), target) is { } held ? ManualControl.Read(current(), held) : ControlReading.Healthy;
+    public ControlReading Read(DeviceId target)
+    {
+        IscsiDevice device = current();
+        return HeldBy(device, target) is { } held ? ManualControl.Read(device, held) : ControlReading.Healthy;
+    }
 
     /// <inheritdoc/>
     public ControlOutcome SwitchOn(DeviceId target, FaultScheduleEntry fault) =>

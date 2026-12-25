@@ -40,15 +40,24 @@ public sealed class RunningSession(DeviceProperties device) : IDisposable
     /// <summary>Whether something asked for has not been done yet.</summary>
     public bool IsBusy => asked > (state?.RequestsDone ?? 0);
 
-    /// <summary>Creates the device and works until it is released. The task ends with the session.</summary>
+    /// <summary>Creates the device and works until it is released. When the task ends, nothing of the session runs any more.</summary>
     /// <param name="narrator">Who hears what happens. It is called on the session's thread.</param>
     /// <param name="executors">Makes the executor that creates the device.</param>
     /// <param name="instruments">The lock, the clock and the place for scenarios.</param>
-    public Task<ExitCode> RunAsync(INarrator narrator, Func<ExecutorHandle> executors, SessionInstruments instruments) =>
-        // Never called off from outside: the session has a device to release, and hears of a stop by itself.
-        Task.Run(
-            () => new ManualSession(narrator, interruption, executors, instruments).Run(Device, inbox, seen => state = seen),
-            CancellationToken.None);
+    public async Task<ExitCode> RunAsync(INarrator narrator, Func<ExecutorHandle> executors, SessionInstruments instruments)
+    {
+        try
+        {
+            // Never called off from outside: the session has a device to release, and hears of a stop by itself.
+            return await Task.Run(
+                () => new ManualSession(narrator, interruption, executors, instruments).Run(Device, inbox, seen => state = seen),
+                CancellationToken.None).ConfigureAwait(true);
+        }
+        finally
+        {
+            await CloseAsync().ConfigureAwait(true);
+        }
+    }
 
     /// <summary>Asks for one thing. False when the session is not taking any more.</summary>
     /// <param name="command">What to do.</param>
@@ -79,11 +88,17 @@ public sealed class RunningSession(DeviceProperties device) : IDisposable
         }
     }
 
-    /// <summary>Waits until nothing of this session runs any more, and lets go of it.</summary>
-    public async Task CloseAsync()
+    /// <summary>Lets go of the session, once whoever asked for its end has finished asking on their own thread.</summary>
+    private async Task CloseAsync()
     {
-        await stopping.ConfigureAwait(false);
-        Dispose();
+        try
+        {
+            await stopping.ConfigureAwait(false);
+        }
+        finally
+        {
+            Dispose();
+        }
     }
 
     /// <inheritdoc/>

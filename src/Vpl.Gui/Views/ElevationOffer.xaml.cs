@@ -33,7 +33,7 @@ public partial class ElevationOffer : UserControl
             field = value;
             Explanation.Text = UiStrings.Render(value, _culture);
         }
-    }
+    } = string.Empty;
 
     /// <summary>Whether the button can be pressed - not while a run is going.</summary>
     public bool CanRestart

@@ -102,9 +102,7 @@ public partial class ManualSessionWindow : Window
         }
 
         _pulse.Stop();
-        bool wasReady = session.State is not null;
-        await session.CloseAsync().ConfigureAwait(true);
-        End(code, wasReady);
+        End(code, wasReady: session.State is not null);
     }
 
     private RunningSession Begin(DeviceProperties device)
