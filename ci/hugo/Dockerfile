@@ -9,4 +9,4 @@
 # ghcr.io/gohugoio/hugo is the image Hugo publishes with each release, built by the Dockerfile
 # in its repository at the same tag. The digest is the multi-platform index, read from ghcr.io
 # on 2026-12-14, and v0.172.3 was Hugo's latest release that day.
-FROM ghcr.io/gohugoio/hugo:v0.172.4@sha256:5d6760b0ab7b8b88b4af9a833301b08e8205a3380b277334dfefb8c769041cf6
+FROM ghcr.io/gohugoio/hugo:v0.173.2@sha256:0529a63bdeefc210bf91fda7beb9db9a9a98bb385e3453b3e3936b6b33a992e1
