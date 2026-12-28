@@ -8,4 +8,4 @@
 #
 # The digest is the multi-platform index, read from ghcr.io on 2026-12-21. v2.8.0 was four days old
 # then, inside the week every new version waits here, so this is the release before it.
-FROM ghcr.io/google/osv-scanner:v2.8.0@sha256:ac5adadd5ad1bedcb2b09b68f7955084237754dbcc2cb77220fdb05d3d71cb7e
+FROM ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612
